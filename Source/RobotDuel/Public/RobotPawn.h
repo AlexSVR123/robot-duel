@@ -76,6 +76,8 @@ struct FArmorTile
 	FTransform RestTransform;
 	bool bHasRestTransform = false;
 	float CoreObservedHp = 0.f;
+	/** 0..1: soot burnt onto the plate by a fire on it; it stays for the rest of the match */
+	float Soot = 0.f;
 };
 
 struct FRobotThermalProfile
@@ -243,6 +245,10 @@ public:
 	FVector Vel = FVector::ZeroVector;
 	float RamCd = 0.f;
 	TArray<FRobotBurn> Burns;
+	/** 0..1 per part: soot left by fire (plates keep theirs in FArmorTile). Each machine blackens its own copy. */
+	TMap<FName, float> Soot;
+	/** A fire on this part or plate has burnt for Dt more seconds: it blackens. */
+	void AddSoot(FName Key, int32 Tile, float Dt);
 	TWeakObjectPtr<ARobotPawn> Enemy;
 	FRobotAimTarget AimTarget;
 

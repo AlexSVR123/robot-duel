@@ -6,6 +6,11 @@
 #include "RobotArena.h"
 #include "RobotArt.h"
 #include "RobotFx.h"
+#include "RobotFireAir.h"
+#include "RobotNiagaraFire.h"
+#include "RobotScars.h"
+#include "RobotNet.h"
+#include "GameFramework/PlayerController.h"
 #include "RobotVillageArt.h"
 #include "RobotAutumnArt.h"
 #include "RobotDuelData.h"
@@ -83,6 +88,7 @@ void FRobotGround::IgnoreTerrain(UPrimitiveComponent* Mover)
 }
 void FRobotGround::AirPass(const FVector& A, const FVector& B, float Strength) { if (ARobotVillageScenery* S = GScenery.Get()) S->Push(A, B, Strength); }
 void FRobotGround::Blast(const FVector& P, float RadiusM, float Damage) { if (ARobotVillageScenery* S = GScenery.Get()) S->Blast(P, RadiusM, Damage); }
+void FRobotGround::Heat(const FVector& P, float RadiusM, float Amount) { if (ARobotVillageScenery* S = GScenery.Get()) S->Heat(P, RadiusM, Amount); }
 void FRobotGround::Reset() { if (ARobotVillageScenery* S = GScenery.Get()) S->ResetTrees(); }
 float FRobotGround::PassStrength(const FWeaponDef& D)
 {
@@ -636,6 +642,7 @@ void ARobotVillageScenery::ResetTrees()
 		T.Tilt = T.TiltV = FVector2D::ZeroVector;
 		for (FCluster& C : T.Clusters) { C.bGone = false; C.Off = C.Vel = FVector::ZeroVector; }
 		T.Snow = 1.f; T.Heat = 0.f; T.Burn = -1.f; T.Char = 0.f; T.Smoulder = 0.f; T.bBurnt = false;
+		T.FireSeed = 0.f; T.SiteIn = 0.f; T.Litter = 0;
 		if (T.bLeafy && T.Bare != T.Bare0) SetBare(T, T.Bare0);
 		for (const FPart& Pt : T.Parts)
 			if (UInstancedStaticMeshComponent* C = Pt.Ism.Get())
@@ -798,13 +805,59 @@ void ARobotVillageScenery::StepSnowBits(float Dt)
 	if (X.Num()) SnowIsm->AddInstances(X, false, true);
 }
 
-void ARobotVillageScenery::Ignite(int32 Ti)
+void ARobotVillageScenery::Heat(const FVector& P, float RadiusM, float Amount)
+{
+	// the server decides what catches fire; its clients are told (ERobotNetEv::TreeFire)
+	if (!Trees.Num() || Amount <= 0.f || P.ContainsNaN() || FRobotNet::IsClient(this)) return;
+	const float Reach = FMath::Max(RadiusM, 0.5f) * 100.f;
+	const int32 X0 = FMath::FloorToInt((P.X - Reach - 600.f) / 2000.f), X1 = FMath::FloorToInt((P.X + Reach + 600.f) / 2000.f);
+	const int32 Y0 = FMath::FloorToInt((P.Y - Reach - 600.f) / 2000.f), Y1 = FMath::FloorToInt((P.Y + Reach + 600.f) / 2000.f);
+	if ((X1 - X0 + 1) * (Y1 - Y0 + 1) > 64) return;
+	for (int32 Cx = X0; Cx <= X1; ++Cx)
+		for (int32 Cy = Y0; Cy <= Y1; ++Cy)
+		{
+			const TArray<int32>* Cell = TreeCells.Find(FIntPoint(Cx, Cy));
+			if (!Cell) continue;
+			for (int32 Ti : *Cell)
+			{
+				FTree& T = Trees[Ti];
+				if (T.bFar || T.bBurnt || T.Burn >= 0.f) continue;
+				// the flame has to lick the boughs, or the trunk under them
+				const float ToCrown = FMath::Max(0.f, FVector::Dist(T.Crown, P) - T.CrownR * 0.75f);
+				const float ToTrunk = FMath::Max(0.f, FMath::PointDistToSegment(P, T.Base, T.Base + FVector(0.f, 0.f, T.Height * 0.6f)) - 40.f) * 1.5f;
+				const float D = FMath::Min(ToCrown, ToTrunk);
+				if (D >= Reach) continue;
+				const float Wet = bWinter ? T.Snow : 0.f;
+				T.Heat += Amount * (1.f - D / Reach) * (1.f - 0.7f * Wet);
+				if (Wet > 0.03f)
+				{
+					// before the boughs can burn the flame has to melt the snow off them
+					T.Snow = FMath::Max(0.f, T.Snow - Amount * 0.3f);
+					Wake(Ti);
+				}
+				if (T.Heat >= 1.f) Ignite(Ti);
+			}
+		}
+}
+
+void ARobotVillageScenery::NetIgnite(int32 Index, float BurnLen)
+{
+	if (Trees.IsValidIndex(Index)) Ignite(Index, FMath::Max(BurnLen, 1.f));
+}
+
+void ARobotVillageScenery::Ignite(int32 Ti, float NetBurnLen)
 {
 	FTree& T = Trees[Ti];
 	if (T.bFar || T.bBurnt || T.Burn >= 0.f) return;
+	const bool bFromServer = NetBurnLen > 0.f;
+	if (!bFromServer && FRobotNet::IsClient(this)) return; // a client's own blasts and flames only draw: the server lights the tree
 	T.Burn = 0.f;
-	T.BurnLen = FMath::FRandRange(18.f, 28.f) * FMath::Sqrt(FMath::Max(T.Mass, 0.4f));
+	// resinous needles go up fast; a leafy crown takes its time
+	T.BurnLen = bFromServer ? NetBurnLen : FMath::FRandRange(18.f, 28.f) * FMath::Sqrt(FMath::Max(T.Mass, 0.4f)) * (T.Look == 3 ? 0.8f : 1.f);
+	T.FireSeed = FMath::FRand(); T.SiteIn = 0.f; T.Litter = 0;
 	Burning.Add(Ti);
+	if (!bFromServer && FRobotNet::HasRemotes(this))
+		FRobotNet::Record(this, MoveTemp(FRobotNetEvent(ERobotNetEv::TreeFire).SetU(uint16(Ti)).SetF(0, T.BurnLen)), true);
 	// the burning trees nearest the fighting get a flickering light (a handful at a time)
 	if (FireLights.Num() < 6)
 	{
@@ -834,6 +887,15 @@ void ARobotVillageScenery::StepFire(float Dt)
 	const bool bFx = FireFxT >= 0.05f; // flames and smoke at 20 Hz
 	const float FxDt = FireFxT;
 	if (bFx) FireFxT = 0.f;
+	// One reliable event lights the tree on every machine; each then draws its own flames, smoke and embers,
+	// so nothing below goes over the network. Only the server lets the fire jump to other trees.
+	FRobotNetMute Local;
+	const bool bDecides = !FRobotNet::IsClient(this);
+	FVector Eye = FVector::ZeroVector; bool bEye = false;
+	if (bFx)
+		if (APlayerController* PC = GetWorld()->GetFirstPlayerController()) { FRotator View; PC->GetPlayerViewPoint(Eye, View); bEye = true; }
+	ARobotFxHost* Host = bFx ? ARobotFxHost::Get(this) : nullptr;
+	const float Fine = Host ? Host->FineDetail() : 1.f;
 	for (int32 b = Burning.Num() - 1; b >= 0; --b)
 	{
 		const int32 Ti = Burning[b];
@@ -845,24 +907,76 @@ void ARobotVillageScenery::StepFire(float Dt)
 		const float Flame = P < 1.f ? FMath::Clamp(P * 4.f, 0.f, 1.f) * FMath::Clamp((1.f - P) * 3.f, 0.f, 1.f) : 0.f;
 		T.Char = FMath::Clamp(P * 1.15f, 0.f, 1.f);
 		T.Snow = FMath::Max(0.f, T.Snow - Dt * 0.35f); // the heat melts what snow is left
+		// the wind at the crown: it leans the flames, carries the smoke and sparks, and drives the fire downwind
+		const FVector Air = RobotFireAir::WindAt(this, T.Crown);
+		const float Blow = Air.Size2D();
+		const FVector Lee = Blow > 0.2f ? FVector(Air.X, Air.Y, 0.f) / Blow : FVector::ZeroVector;
+		const bool bResin = T.Look == 3;
+		const float Big = FMath::Sqrt(FMath::Max(T.Mass, 0.2f));
+		// trees far from the camera burn with fewer seats, less smoke and no sparks
+		const float FarCm = bEye ? FVector::Dist(Eye, T.Crown) : 0.f;
+		const float Near = (FarCm > 11000.f ? 0.45f : FarCm > 6000.f ? 0.7f : 1.f) * Fine;
 		if (bFx && Flame > 0.f)
 		{
-			const int32 NF = FMath::Clamp(FMath::RoundToInt(Flame * 18.f * FxDt * FMath::Sqrt(T.Mass) * 2.f), 1, 4);
-			for (int32 i = 0; i < NF; ++i)
+			// Seats of fire: fixed places in the crown that keep burning (one emitter each, fed before its
+			// flame can gap) and climb with the fire, low boughs first, the whole crown at its height.
+			T.SiteIn -= FxDt;
+			if (T.SiteIn <= 0.f)
 			{
-				// flames climb with the fire: low first, the whole crown at its height
-				const float H = FMath::FRandRange(0.05f, FMath::Clamp(0.25f + P * 2.2f, 0.f, 0.95f));
-				const float Rr = T.CrownR * (1.f - H * 0.8f) * FMath::FRandRange(0.f, 0.8f);
-				const float A = FMath::FRandRange(0.f, 2.f * PI);
-				FRobotFx::Fire(this, T.Base + FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, T.Height * H), FMath::Lerp(1.6f, 3.4f, Flame) * FMath::Sqrt(T.Mass));
+				T.SiteIn = 0.15f;
+				const int32 Seats = FMath::Clamp(FMath::RoundToInt((2.f + 3.f * Flame) * Big * Near), 2, 6);
+				const float Top = FMath::Clamp(0.25f + P * 2.2f, 0.f, 0.95f);
+				const FQuat Sway = TiltQuat(T.Tilt);
+				for (int32 s = 0; s < Seats; ++s)
+				{
+					const float Jit = FMath::Frac(T.FireSeed * 7.31f + s * 0.618f);
+					const float H = FMath::Lerp(0.07f, Top, (s + 0.35f + 0.3f * Jit) / Seats);
+					const float A = (T.FireSeed + s * 0.382f) * 2.f * PI;
+					const float Rr = T.CrownR * (1.f - H * 0.8f) * (0.25f + 0.5f * Jit);
+					// the lee side burns hardest: the wind lays the flames into it
+					FVector At = T.Base + FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, T.Height * H) + Lee * (T.CrownR * 0.2f * FMath::Min(Blow * 0.25f, 1.f));
+					At = T.Pivot + Sway.RotateVector(At - T.Pivot); // the seat rides the swaying crown
+					const float Scale = FMath::Lerp(1.6f, 3.4f, Flame) * Big * (0.8f + 0.4f * Jit) * (bResin ? 1.2f : 1.f);
+					if (!RobotNiagaraFire::Ground(this, At, Scale)) FRobotFx::Fire(this, At, Scale);
+				}
 			}
-			if (FMath::FRand() < FxDt * 2.5f)
-				FRobotFx::Smoke(this, T.Base + FVector(0.f, 0.f, T.Height * FMath::FRandRange(0.7f, 1.05f)), FMath::Lerp(3.f, 6.f, Flame), FMath::FRandRange(5.f, 8.f), 0.07f, FVector(FMath::FRandRange(-0.3f, 0.3f), FMath::FRandRange(-0.3f, 0.3f), 2.6f));
+			// the smoke column: thick and dark over a roaring crown, bent over by the wind as it climbs
+			if (FMath::FRand() < FxDt * (1.2f + 1.8f * Flame) * Near)
+			{
+				const FVector From = T.Base + FVector(FMath::FRandRange(-0.3f, 0.3f) * T.CrownR, FMath::FRandRange(-0.3f, 0.3f) * T.CrownR, T.Height * FMath::FRandRange(0.7f, 1.05f)) + Lee * T.CrownR * 0.25f;
+				FRobotFx::FireSmoke(this, From, FMath::Lerp(3.f, 6.f, Flame) * FMath::Sqrt(Big), FMath::FRandRange(5.f, 8.f), (bResin ? 0.75f : 0.55f) * (0.6f + 0.4f * Flame),
+					Air * 0.5f + FVector(FMath::FRandRange(-0.3f, 0.3f), FMath::FRandRange(-0.3f, 0.3f), 2.6f + 1.4f * Flame), 0.75f * Flame);
+			}
+			// sparks and firebrands lofted on the fire's own draught, then carried off downwind
+			if (Near >= 0.7f && FMath::FRand() < FxDt * (3.f + 6.f * Flame) * (bResin ? 1.6f : 1.f) * Near)
+			{
+				const float A = FMath::FRandRange(0.f, 2.f * PI), Rr = T.CrownR * FMath::FRandRange(0.f, 0.6f);
+				FRobotFx::Ember(this, T.Base + FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, T.Height * FMath::FRandRange(0.35f, 0.95f)),
+					Air * 0.6f + FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(2.5f, 6.f)), FMath::FRandRange(0.016f, 0.03f), FMath::FRandRange(1.2f, 2.6f), 0.9f);
+			}
+			// burning leaves and twigs come down
+			if (Near >= 1.f && Flame > 0.3f && (!T.bLeafy || T.Bare < 0.95f) && FMath::FRand() < FxDt * 0.8f)
+				Shed(T.Crown, T.CrownR * 0.6f, 2, Air * 0.3f + FVector(0.f, 0.f, 1.2f), T.Look);
+			// ... and set the litter under the tree alight: a patch of fire on the ground, a burn where it was
+			const int32 Due = P > 0.62f ? 2 : P > 0.28f ? 1 : 0;
+			if (T.Litter < Due)
+			{
+				++T.Litter;
+				if (ARobotScars* Sc = FarCm < 14000.f ? ARobotScars::Get(this) : nullptr)
+				{
+					const float A = FMath::FRandRange(0.f, 2.f * PI), Rr = T.CrownR * FMath::FRandRange(0.15f, 0.6f);
+					FVector Spot = T.Base + FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, 0.f) + Lee * T.CrownR * 0.3f;
+					Spot.Z = HeightCm(Spot.X, Spot.Y);
+					Sc->AddFire(Spot, Normal(Spot.X, Spot.Y), FMath::FRandRange(0.45f, 0.8f) * Big, FMath::FRandRange(5.f, 9.f), FMath::FRandRange(14.f, 20.f));
+				}
+			}
 		}
-		// the fire jumps to neighbours whose boughs are dry (snowy ones hold out longer)
-		if (Flame > 0.45f)
+		// The fire jumps to neighbours whose boughs are dry (snowy ones hold out longer). Wind lays the flames
+		// over and throws sparks ahead, so it runs downwind much faster than it creeps back against the wind.
+		if (bDecides && Flame > 0.45f)
 		{
 			const FIntPoint Cc(FMath::FloorToInt(T.Base.X / 2000.f), FMath::FloorToInt(T.Base.Y / 2000.f));
+			const float Gale = FMath::Min(Blow, 9.f);
 			for (int32 dx = -1; dx <= 1; ++dx)
 				for (int32 dy = -1; dy <= 1; ++dy)
 					if (const TArray<int32>* Cell = TreeCells.Find(Cc + FIntPoint(dx, dy)))
@@ -872,9 +986,12 @@ void ARobotVillageScenery::StepFire(float Dt)
 							FTree& O = Trees[Oi];
 							if (O.bBurnt || O.Burn >= 0.f) continue;
 							const float Dd = FVector::Dist2D(O.Base, T.Base);
-							const float Reach = (T.CrownR + O.CrownR) * 0.9f + 150.f;
+							const FVector To = FVector(O.Base.X - T.Base.X, O.Base.Y - T.Base.Y, 0.f).GetSafeNormal();
+							const float Down = FVector::DotProduct(To, Lee); // 1 = straight downwind
+							const float Reach = (T.CrownR + O.CrownR) * 0.9f + 150.f + FMath::Max(0.f, Down) * Gale * 110.f;
 							if (Dd > Reach) continue;
-							O.Heat += Dt * Flame * 0.09f * (1.f - Dd / Reach) * (1.f - 0.85f * (bWinter ? O.Snow : 0.f));
+							const float Fan = FMath::Clamp(1.f + Down * Gale * 0.14f, 0.35f, 2.4f);
+							O.Heat += Dt * Flame * 0.09f * Fan * (1.f - Dd / Reach) * (1.f - 0.85f * (bWinter ? O.Snow : 0.f));
 							if (O.Heat >= 1.f) Ignite(Oi);
 						}
 		}
@@ -886,10 +1003,13 @@ void ARobotVillageScenery::StepFire(float Dt)
 		}
 		if (T.bBurnt)
 		{
-			// smoke curls off the black trunk for a while, then it is cold
+			// pale smoke curls off the black trunk and trails away on the wind for a while, then it is cold
 			T.Smoulder -= Dt;
-			if (bFx && FMath::FRand() < FxDt * 1.2f)
-				FRobotFx::Smoke(this, T.Base + FVector(0.f, 0.f, T.Height * FMath::FRandRange(0.2f, 0.6f)), 1.4f, 4.f, 0.2f, FVector(0.f, 0.f, 1.2f));
+			if (bFx && FMath::FRand() < FxDt * 1.2f * Near)
+				FRobotFx::FireSmoke(this, T.Base + FVector(0.f, 0.f, T.Height * FMath::FRandRange(0.2f, 0.6f)), 1.4f, 4.f, 0.2f, Air * 0.3f + FVector(0.f, 0.f, 1.2f), 0.f);
+			// the last embers in the charred wood
+			if (bFx && Near >= 1.f && T.Smoulder > 12.f && FMath::FRand() < FxDt * 0.7f)
+				FRobotFx::Ember(this, T.Base + FVector(0.f, 0.f, T.Height * FMath::FRandRange(0.15f, 0.5f)), Air * 0.4f + FVector(FMath::FRandRange(-0.5f, 0.5f), FMath::FRandRange(-0.5f, 0.5f), FMath::FRandRange(0.8f, 2.f)), 0.014f, FMath::FRandRange(0.8f, 1.6f), 0.9f);
 			if (T.Smoulder <= 0.f) { T.Burn = -1.f; Burning.RemoveAtSwap(b); }
 		}
 		Wake(Ti);
@@ -909,8 +1029,9 @@ void ARobotVillageScenery::StepFire(float Dt)
 			continue;
 		}
 		F.Phase += Dt;
-		const float Flick = 0.75f + 0.15f * FMath::Sin(F.Phase * 13.f) + 0.1f * FMath::Sin(F.Phase * 29.f + 1.3f);
-		L->SetIntensity(1400.f * Flame * Flick * T->Mass);
+		// an uneven flicker: slow breathing with quick, irregular flares on top
+		const float Flick = 0.78f + 0.14f * FMath::PerlinNoise1D(F.Phase * 3.1f) + 0.12f * FMath::PerlinNoise1D(F.Phase * 9.7f + 5.f) + 0.05f * FMath::Sin(F.Phase * 29.f + 1.3f);
+		L->SetIntensity(550.f * Flame * Flick * FMath::Sqrt(FMath::Max(.2f,T->Mass)));
 		L->SetWorldLocation(T->Base + FVector(0.f, 0.f, T->Height * FMath::Clamp(0.2f + P, 0.2f, 0.7f)));
 	}
 }

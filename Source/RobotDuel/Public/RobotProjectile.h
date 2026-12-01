@@ -59,6 +59,8 @@ private:
 	bool bTracer = false;
 	/** Countdown for the tier II/III guns' own flight effects (RobotWeaponFx). */
 	float FxT = 0.f;
+	/** flame packets: time to the next warming of the trees it passes (server) */
+	float HeatIn = 0.f;
 	FLinearColor TracerCol = FLinearColor::White;
 	/** Rockets: a slim airframe (body, nose, band, nozzle, fins) built from basic shapes. It rolls slowly in flight. */
 	void BuildRocket(const FLinearColor& BodyCol, float S, bool bGuided, bool bHunter);

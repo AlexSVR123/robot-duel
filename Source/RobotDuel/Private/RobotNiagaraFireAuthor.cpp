@@ -78,7 +78,7 @@ UTexture2D* TightAtlas(UTexture2D* Source,const FString& Name)
 }
 UMaterial* Material(const FString& Name,UTexture2D* Atlas,bool Burst)
 {
-    auto* M=Fresh<UMaterial>(Name);M->BlendMode=BLEND_Translucent;M->TwoSided=true;M->SetShadingModel(MSM_Unlit);M->bEnableResponsiveAA=true;
+    auto* M=Fresh<UMaterial>(Name);M->BlendMode=Name.Contains(TEXT("Jet"))?BLEND_Translucent:BLEND_Additive;M->TwoSided=true;M->SetShadingModel(MSM_Unlit);M->bEnableResponsiveAA=true;
     M->SetUsageByFlag(MATUSAGE_NiagaraSprites,true);
     auto* Texture=Node<UMaterialExpressionTextureObjectParameter>(M);Texture->ParameterName=TEXT("PhysicalFireAtlas");Texture->Texture=Atlas;Texture->SamplerType=SAMPLERTYPE_LinearColor;
     auto* UV=Node<UMaterialExpressionTextureCoordinate>(M);auto* Age=Node<UMaterialExpressionParticleRelativeTime>(M);auto* Seed=Node<UMaterialExpressionParticleRandom>(M);auto* Tint=Node<UMaterialExpressionParticleColor>(M);
@@ -89,8 +89,27 @@ UMaterial* Material(const FString& Name,UTexture2D* Atlas,bool Burst)
     Sample->Code=(Burst?TEXT("float frame=saturate(Age*(.88+Seed*.2))*63.;"):TEXT("float frame=fmod(Seed*64.+Age*55.,64.);"))+
         FString(TEXT("float a=floor(frame),b=fmod(a+1.,64.);float2 uv=clamp(UV,.004,.996);float2 ta=float2(fmod(a,8.),floor(a/8.)),tb=float2(fmod(b,8.),floor(b/8.));"))+
         TEXT("float4 c=lerp(Texture2DSample(Atlas,AtlasSampler,(uv+ta)/8.),Texture2DSample(Atlas,AtlasSampler,(uv+tb)/8.),frac(frame));")+
-        TEXT("float raw=max(0.,max(c.r,max(c.g,c.b)));float radiance=log2(1.+raw*.035)*1.1;float heat=saturate(radiance*.23);float3 blackbody=lerp(float3(1.,.095,.004),float3(1.,.88,.52),pow(heat,.85));c.rgb=radiance*blackbody;")+
-        TEXT("float fade=smoothstep(0.,.055,Age)*(1.-smoothstep(.68,1.,Age));return float4(min(c.rgb,float3(6.,5.2,3.8))*.65*Tint.rgb,c.a*saturate(raw*1.4)*fade*.8*TintAlpha);");
+        TEXT("float raw=max(0.,max(c.r,max(c.g,c.b)));float radiance=log2(1.+raw*.05)*1.4;float heat=saturate(radiance*.16);float3 blackbody=lerp(float3(1.,.16,.008),float3(1.,.86,.4),pow(heat,1.4));c.rgb=radiance*blackbody;")+
+        TEXT("float fade=smoothstep(0.,.055,Age)*(1.-smoothstep(.68,1.,Age));return float4(min(c.rgb,float3(6.,5.2,3.8))*.3*Tint.rgb,c.a*smoothstep(.15,.9,radiance)*fade*.8*TintAlpha);");
+    if(Name.Contains(TEXT("Jet")))
+    {
+        // A dense liquid stream has a luminous continuous core. The old log-compressed
+        // surface-fire shader suppressed it into a dark ribbon, regardless of particle tint.
+        Sample->Code=TEXT("float frame=fmod(Seed*64.+Age*55.,64.);float a=floor(frame),b=fmod(a+1.,64.);float2 uv=clamp(UV,.004,.996);")
+            TEXT("float2 ta=float2(fmod(a,8.),floor(a/8.)),tb=float2(fmod(b,8.),floor(b/8.));")
+            TEXT("float4 c=lerp(Texture2DSample(Atlas,AtlasSampler,(uv+ta)/8.),Texture2DSample(Atlas,AtlasSampler,(uv+tb)/8.),frac(frame));")
+            TEXT("float raw=max(c.r,max(c.g,c.b));float aging=saturate(Age*1.5);")
+            TEXT("float wobble=(sin(UV.y*19.+Age*19.+Seed*31.)+.5*sin(UV.y*43.-Age*27.+Seed*53.))*.035*aging;")
+            TEXT("float edge=abs(UV.x-.5+wobble);float rough=.55+.45*saturate(c.a*1.7+.35*sin(UV.y*31.+Age*23.+Seed*41.));")
+            TEXT("float width=lerp(.045,.16,aging)*rough;float core=1.-smoothstep(width*.4,width,edge);")
+            TEXT("float shell=(1.-smoothstep(.12+.22*aging,.23+.24*aging,edge))*c.a*saturate(raw*.7);")
+            TEXT("float ends=smoothstep(0.,.12,UV.y)*(1.-smoothstep(.87,1.,UV.y));float fade=(1.-smoothstep(.82,1.,Age));")
+            TEXT("float flutter=.87+.13*sin(Seed*73.+Age*23.+UV.y*27.);float heat=saturate(raw*.06);")
+            TEXT("float3 fringe=lerp(float3(2.5,.22,.006),float3(9.,4.,.7),heat)*saturate(raw*.2);")
+            TEXT("float hot=pow(core,3.);float3 fuel=lerp(float3(4.,.8,.025),float3(20.,14.,7.),hot);")
+            TEXT("float3 rgb=fringe*.7+fuel*core*flutter;float opacity=saturate(shell*.7+core*.45);")
+            TEXT("return float4(rgb*Tint.rgb,opacity*ends*fade*TintAlpha);");
+    }
     auto* RGB=Node<UMaterialExpressionComponentMask>(M);RGB->R=RGB->G=RGB->B=true;RGB->Input.Connect(0,Sample);
     auto* A=Node<UMaterialExpressionComponentMask>(M);A->R=A->G=A->B=false;A->A=true;A->Input.Connect(0,Sample);
     auto* Depth=Node<UMaterialExpressionDepthFade>(M);Depth->FadeDistanceDefault=5;Depth->InOpacity.Connect(0,A);

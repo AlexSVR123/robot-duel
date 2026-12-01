@@ -95,7 +95,38 @@ ARobotProjectile::ARobotProjectile()
 
 namespace
 {
-	TAutoConsoleVariable<float> BulletTraceVisibility(TEXT("rd.BulletTraceVisibility"),.65f,TEXT("Bullet tracer contrast, 0..1; zoom also raises readability. Default 0.65."),ECVF_Default);
+	TAutoConsoleVariable<float> BulletTraceVisibility(TEXT("rd.BulletTraceVisibility"),.85f,TEXT("Bullet tracer contrast, 0..1; zoom also raises readability. Default 0.85."),ECVF_Default);
+
+    RobotTracerVisual::FStreak CameraTrace(const ARobotProjectile* Round,const FVector& Tip,const FVector& Velocity,float PhysicalWidth,float Travel)
+    {
+        FVector Eye=Tip-Velocity.GetSafeNormal()*1000.f,Up=FVector::UpVector;float Fov=70.f;int32 Width=1280,Height=720;
+        float Strength=BulletTraceVisibility.GetValueOnGameThread();
+        if(auto* PC=Round->GetWorld()->GetFirstPlayerController())
+        {
+            FRotator View;PC->GetPlayerViewPoint(Eye,View);Up=View.RotateVector(FVector::UpVector);PC->GetViewportSize(Width,Height);
+            Fov=PC->PlayerCameraManager?PC->PlayerCameraManager->GetFOVAngle():70.f;
+            if(Round->ShotOwner.IsValid() && PC->GetPawn()!=Round->ShotOwner.Get())Strength*=.72f;
+        }
+        if(const auto* Resolution=IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));Resolution && Resolution->GetFloat()>0)
+            Width=FMath::RoundToInt(Width*FMath::Clamp(Resolution->GetFloat()*.01f,.25f,1.f));
+        return RobotTracerVisual::Sample(Tip,Velocity,Eye,Up,Fov,Width,PhysicalWidth,Travel,Velocity.Size(),Strength);
+    }
+    void ContactTrace(const ARobotProjectile* Round,const FVector& From,const FVector& To,float PhysicalWidth,const FLinearColor& Tint)
+    {
+        if(Round->Shot.Def.Kind!=TEXT("bullet") || BulletTraceVisibility.GetValueOnGameThread()<=0.f)return;
+        const FVector Segment=To-From;const float Length=Segment.Size()*.01f;if(Length<.03f)return;
+        const auto Trace=CameraTrace(Round,To,Segment.GetSafeNormal()*Round->Vel.Size(),PhysicalWidth,Length);
+        if(Trace.Opacity<=.001f)return;
+        if(auto* H=ARobotFxHost::Get(Round))
+        {
+            // A fast round can hit and be destroyed entirely between presented frames. Retain
+            // only its final, physically travelled exposure segment for at least one frame.
+            FRobotParticle P;P.Look=ERobotFxLook::Glow;P.Shape=ERobotFxShape::Plane;P.Pos=Trace.Centre;
+            P.Rot=FRotationMatrix::MakeFromXY(Trace.Along,Trace.Across).ToQuat();P.Size0=FVector(Trace.Length,Trace.Width,1);
+            P.Size1=P.Size0*FVector(1,.7f,1);P.Color0=Tint*5.f;P.Color1=Tint;P.Alpha0=Trace.Opacity*.7f;
+            P.Life=FMath::Max(.065f,Round->GetWorld()->GetDeltaSeconds()*1.3f);P.Hold=.1f;H->Spawn(P);
+        }
+    }
 	/** Glowing additive look through Custom Primitive Data (or a plain tint if the generated art is missing). */
 	void SetGlowLook(UStaticMeshComponent* C, UObject* Outer, const FLinearColor& Col, float Bright, float Alpha = 1.f)
 	{
@@ -279,19 +310,7 @@ void ARobotProjectile::TickLook(float Dt)
 		// and a minimum pixel footprint. Collision, gravity, aim and speed stay unchanged.
 		const float Sp = Vel.Size();
 		Travel += Sp * Dt;
-		FVector Eye=GetActorLocation()-Vel.GetSafeNormal()*1000.f,Up=FVector::UpVector;float Fov=70;int32 Width=1280,Height=720;bool OwnShot=!ShotOwner.IsValid();
-		if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
-		{
-			FRotator View;
-			PC->GetPlayerViewPoint(Eye, View);
-			Up=View.RotateVector(FVector::UpVector);PC->GetViewportSize(Width,Height);
-			Fov=PC->PlayerCameraManager?PC->PlayerCameraManager->GetFOVAngle():70.f;
-			OwnShot|=PC->GetPawn()==ShotOwner.Get();
-		}
-		// Maintain coverage at the internal render resolution, including reduced render scale.
-		if(const auto* ScreenPercentage=IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));ScreenPercentage && ScreenPercentage->GetFloat()>0)
-			Width=FMath::RoundToInt(Width*FMath::Clamp(ScreenPercentage->GetFloat()*.01f,.5f,1.f));
-		const auto Trace=RobotTracerVisual::Sample(GetActorLocation(),Vel,Eye,Up,Fov,Width,StreakTh,Travel,Sp,BulletTraceVisibility.GetValueOnGameThread()*(OwnShot?1.f:.72f));
+		const auto Trace=CameraTrace(this,GetActorLocation(),Vel,StreakTh,Travel);
 		Glow->SetWorldLocationAndRotation(Trace.Centre,FRotationMatrix::MakeFromXY(Trace.Along,Trace.Across).ToQuat());
 		Glow->SetWorldScale3D(FVector(Trace.Length,Trace.Width,1.f));
 		SetGlowValue(Glow,TracerCol,1.f,Trace.Opacity);
@@ -486,8 +505,12 @@ void ARobotProjectile::Bounce(const FHitResult& Hit, const FVector& Dir, const F
 void ARobotProjectile::Finish()
 {
 	FRobotNetMute Local;
-	if (Shot.Def.Kind == TEXT("flame") && FMath::FRand() < 0.35f)
-		FRobotFx::Smoke(this, GetActorLocation(), 1.6f, 1.3f, 0.08f, FVector(0, 0, 1.5f));
+	if (Shot.Def.Kind == TEXT("flame"))
+	{
+		// where the burning fuel ends up it sets light to trees (the server decides; clients are told)
+		if (!bCosmetic) FRobotGround::Heat(GetActorLocation(), 2.5f, 0.03f * (1.f + 0.25f * Shot.Def.FuseTier));
+		if (FMath::FRand() < 0.35f) FRobotFx::FireSmoke(this, GetActorLocation(), 1.6f, 1.6f, 0.9f, FVector(0, 0, 1.5f), 0.6f);
+	}
 	Destroy();
 }
 
@@ -514,9 +537,11 @@ void ARobotProjectile::Tick(float Dt)
 		const float L = S.Size();
 		S /= FMath::Max(L, 0.001f);
 		FHitResult H;
-		if (To.ContainsNaN() || Life <= 0.f || FRobotBallistics::OutsideScene(this, To, Vel, bHoming) || C->FirstHit(Prev, S, L / RD_M + 0.05f, ShotOwner.Get(), H))
+		const bool Contact=!To.ContainsNaN() && Life>0.f && !FRobotBallistics::OutsideScene(this,To,Vel,bHoming) && C->FirstHit(Prev,S,L/RD_M+.05f,ShotOwner.Get(),H);
+		if(Contact)ContactTrace(this,Prev,H.ImpactPoint,StreakTh,TracerCol);
+		if (To.ContainsNaN() || Life <= 0.f || FRobotBallistics::OutsideScene(this, To, Vel, bHoming) || Contact)
 		{
-			if (D.Kind == TEXT("flame") && FMath::FRand() < 0.35f) FRobotFx::Smoke(this, GetActorLocation(), 1.6f, 1.3f, 0.08f, FVector(0, 0, 1.5f));
+			if (D.Kind == TEXT("flame") && FMath::FRand() < 0.35f) FRobotFx::FireSmoke(this, GetActorLocation(), 1.6f, 1.6f, 0.9f, FVector(0, 0, 1.5f), 0.6f);
 			Destroy();
 			return;
 		}
@@ -580,6 +605,7 @@ void ARobotProjectile::Tick(float Dt)
 				Finish();
 				return;
 			}
+			ContactTrace(this,Prev,Sp,StreakTh,TracerCol);
 			const float Pass = Field->ShieldHit(FiringRobot, D.Kind, Sp, Dmg);
 			if (Pass > 0.5f)
 			{
@@ -596,6 +622,7 @@ void ARobotProjectile::Tick(float Dt)
 	}
 	if (bHit || Life <= 0.f)
 	{
+		if(bHit)ContactTrace(this,Prev,Hit.ImpactPoint,StreakTh,TracerCol);
 		ARobotPawn* FiringRobot = ShotOwner.Get();
 		const float Dmg=Shot.Damage*DmgMult*ThermalEnergy;
 		const float DirectDmg=Shot.Damage*DmgMult*DirectEfficiency;
@@ -698,7 +725,12 @@ void ARobotProjectile::Tick(float Dt)
 		return;
 	}
 	// the village's trees feel the round go by
-	if (FRobotGround::HasTerrain()) FRobotGround::AirPass(Prev, Next, FRobotGround::PassStrength(D));
+	if (FRobotGround::HasTerrain())
+	{
+		FRobotGround::AirPass(Prev, Next, FRobotGround::PassStrength(D));
+		// a stream of fire through the boughs warms them on the way
+		if (D.Kind == TEXT("flame") && (HeatIn -= Dt) <= 0.f) { HeatIn = 0.1f; FRobotGround::Heat(Next, 1.8f, 0.012f); }
+	}
 	SetActorLocation(Next);
 	if (!Vel.IsNearlyZero()) SetActorRotation(Vel.Rotation());
 	TickLook(Dt);

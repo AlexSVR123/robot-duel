@@ -2,6 +2,8 @@
 
 #include "RobotArt.h"
 #include "RobotFx.h"
+#include "RobotFireAir.h"
+#include "RobotVillageScenery.h"
 #include "RobotProjectile.h" // FRobotShapes
 #include "Components/DecalComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -271,10 +273,19 @@ void ARobotScars::AddChip(const FVector& Pos, const FVector& Normal, const FVect
 
 void ARobotScars::AddFire(const FVector& Pos, const FVector& Normal, float Scale, float FlameLife, float SmokeLife)
 {
+	const FVector N=Normal.GetSafeNormal(UE_SMALL_NUMBER,FVector::UpVector);
+	// Nearby drops refuel one little patch; they must not consume the entire fire/decal pool.
+	if(Scale<=.55f)for(auto& Existing:Fires)
+		if(Existing.Scale<=.6f && FVector::DistSquared(Existing.Pos,Pos)<FMath::Square(65.f) && FVector::DotProduct(Existing.Normal,N)>.9f)
+		{
+			Existing.FlameLife=FMath::Max(Existing.FlameLife-Existing.Age,FlameLife);
+			Existing.SmokeLife=FMath::Max(Existing.SmokeLife-Existing.Age,SmokeLife);
+			Existing.Age=0;Existing.Scale=FMath::Min(.55f,FMath::Max(Existing.Scale,Scale)+.012f);return;
+		}
 	while (Fires.Num() >= MaxFires) Fires.RemoveAt(0);
 	FScarFire F;
 	F.Normal = Normal.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
-	F.Pos = Pos + F.Normal * 12.f;
+	F.Pos = Pos + F.Normal * FMath::Clamp(Scale*12.f,2.f,12.f);
 	F.Scale = FMath::Max(0.15f, Scale);
 	F.FlameLife = FMath::Max(0.5f, FlameLife);
 	F.SmokeLife = FMath::Max(F.FlameLife + 1.f, SmokeLife);
@@ -449,8 +460,10 @@ void ARobotScars::Tick(float Dt)
 			F.LightT -= Dt;
 			if (H && S > 0.3f && F.LightT <= 0.f)
 			{
-				H->Flash(F.Pos + F.Normal * 60.f, FLinearColor(1.f, 0.55f, 0.2f), 1.2f * S * F.Scale, 3.f + 3.f * F.Scale, 0.3f);
+				H->Flash(F.Pos + F.Normal * 60.f, FLinearColor(1.f, 0.55f, 0.2f), (F.Scale<=.55f?.35f*F.Scale*F.Scale:1.2f*F.Scale)*S, F.Scale<=.55f?2.f:3.f+3.f*F.Scale, 0.3f);
 				F.LightT = Rnd(0.18f, 0.3f);
+				// fuel burning under a tree warms its boughs (the server decides whether it catches)
+				FRobotGround::Heat(F.Pos, 1.5f + F.Scale, 0.02f * S);
 			}
 		}
 		else
@@ -460,7 +473,9 @@ void ARobotScars::Tick(float Dt)
 			F.SmokeT -= Dt;
 			if (F.SmokeT <= 0.f)
 			{
-				FRobotFx::Smoke(this, F.Pos + F.Normal * Rnd(30.f, 90.f), (0.9f + 0.8f * F.Scale) * (0.5f + 0.5f * K), 3.5f, 0.1f + 0.08f * (1.f - K), FVector(Rnd(-0.2f, 0.3f), Rnd(-0.2f, 0.2f), 0.8f + 0.9f * K));
+				// the smoke of a dying fire pales from sooty to grey and trails off on the wind
+				FRobotFx::FireSmoke(this, F.Pos + F.Normal * Rnd(30.f, 90.f), (0.9f + 0.8f * F.Scale) * (0.5f + 0.5f * K), 3.5f, 0.25f + 0.45f * K,
+					RobotFireAir::WindAt(this, F.Pos) * 0.3f + FVector(Rnd(-0.2f, 0.3f), Rnd(-0.2f, 0.2f), 0.8f + 0.9f * K), 0.3f * K);
 				F.SmokeT = 0.3f / (0.3f + K);
 			}
 			F.EmberT -= Dt;

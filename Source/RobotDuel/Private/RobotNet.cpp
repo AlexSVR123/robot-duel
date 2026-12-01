@@ -4,10 +4,12 @@
 #include "RobotProjectile.h"
 #include "RobotCombat.h"
 #include "RobotFx.h"
+#include "RobotScars.h"
 #include "RobotWeaponFx.h"
 #include "RobotSound.h"
 #include "RobotModules.h"
 #include "RobotArena.h"
+#include "RobotVillageScenery.h"
 #include "RobotAtmosphere.h"
 #include "RobotDuelData.h"
 #include "RobotPlayerController.h"
@@ -80,6 +82,7 @@ int32 FRobotNetEvent::Priority() const
 	{
 	case ERobotNetEv::Log: case ERobotNetEv::Proj: case ERobotNetEv::ProjEnd: case ERobotNetEv::Blast: case ERobotNetEv::BlastAt:
 	case ERobotNetEv::SmokeScreen: case ERobotNetEv::GunBlast: case ERobotNetEv::Break: case ERobotNetEv::House:
+	case ERobotNetEv::TreeFire:
 		return 0;
 	case ERobotNetEv::Muzzle: case ERobotNetEv::GunMuzzle: case ERobotNetEv::Beam: case ERobotNetEv::GunHitscan: case ERobotNetEv::Float:
 	case ERobotNetEv::RobotMark: case ERobotNetEv::GunImpact: case ERobotNetEv::Flash:
@@ -564,7 +567,10 @@ void URobotNetSubsystem::ReplayOne(const FRobotNetEvent& E)
 		break;
 	}
 	case ERobotNetEv::Flash: FRobotFx::Flash(Ctx, E.A, E.Col, E.F[0], E.F[1]); break;
-	case ERobotNetEv::Fire: FRobotFx::Fire(Ctx, E.A, E.F[0]); break;
+	case ERobotNetEv::Fire:
+		if(E.F[1]>0.f){if(auto* Scars=ARobotScars::Get(Ctx))Scars->AddFire(E.A,E.N,E.F[0],E.F[1],E.F[2]);}
+		else FRobotFx::Fire(Ctx,E.A,E.F[0]);
+		break;
 	case ERobotNetEv::Smoke: FRobotFx::Smoke(Ctx, E.A, E.F[0], E.F[1], E.F[2], E.B / 100.f); break;
 	case ERobotNetEv::Scorch: FRobotFx::Scorch(Ctx, E.A, E.F[0]); break;
 	case ERobotNetEv::ShockRing: FRobotFx::ShockRing(Ctx, E.A, E.F[0], E.Col); break;
@@ -625,6 +631,7 @@ void URobotNetSubsystem::ReplayOne(const FRobotNetEvent& E)
 		break;
 	case ERobotNetEv::Break: if (ARobotArena* A = ARobotArena::Find(this)) A->NetBreak(E.U, E.U2, E.A, E.N); break;
 	case ERobotNetEv::House: if (ARobotArena* A = ARobotArena::Find(this)) A->NetCollapse(E.U, E.N); break;
+	case ERobotNetEv::TreeFire: if (ARobotVillageScenery* Trees = ARobotVillageScenery::Get()) if (Trees->GetWorld() == W) Trees->NetIgnite(E.U, E.F[0]); break;
 	default: break;
 	}
 }

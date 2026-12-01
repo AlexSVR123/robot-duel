@@ -44,6 +44,9 @@ struct ROBOTDUEL_API FRobotGround
 	static void AirPass(const FVector& A, const FVector& B, float Strength);
 	/** A blast at P (radius m, damage): trees round it are thrown back, leaves torn off. */
 	static void Blast(const FVector& P, float RadiusM, float Damage);
+	/** Open flame at P (a flamethrower's stream, burning fuel on the ground, a robot on fire) warms the trees
+	 *  within RadiusM by Amount; a tree catches at 1. The server decides: a client's call does nothing. */
+	static void Heat(const FVector& P, float RadiusM, float Amount);
 	/** New match: the trees get their leaves back. */
 	static void Reset();
 	/** Push strength of a weapon's round, for AirPass. */
@@ -125,6 +128,9 @@ public:
 
 	void Push(const FVector& A, const FVector& B, float Strength);
 	void Blast(const FVector& P, float RadiusM, float Damage);
+	void Heat(const FVector& P, float RadiusM, float Amount);
+	/** Online client: the server's tree Index has caught fire and will burn for BurnLen seconds. */
+	void NetIgnite(int32 Index, float BurnLen);
 	void ResetTrees();
 
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> Chunks;
@@ -256,6 +262,10 @@ private:
 		/** fire: Burn = seconds burning (< 0 = not on fire), Char = how far it has burnt (0..1) */
 		float Burn = -1.f, BurnLen = 22.f, Char = 0.f, Smoulder = 0.f;
 		bool bBurnt = false;
+		/** the look of this tree's fire: where its seats of flame sit, when they are fed next, how much burning
+		 *  litter it has dropped (each machine draws its own from the one ignition) */
+		float FireSeed = 0.f, SiteIn = 0.f;
+		uint8 Litter = 0;
 		/** Alesino's trees: one crown mesh whose leaves thin out (Bare, per-instance data 0) instead of clusters
 		 *  being torn off; Bare0 = how bare it stands at the start of a match, Turn = its autumn colour,
 		 *  LeafPart = the crown in Parts */
@@ -277,7 +287,8 @@ private:
 	void Strip(FTree& T, int32 Ci, const FVector& Away);
 	/** knock Amount (0..1) of the tree's snow off: it drops in clumps and a powder puff */
 	void ShakeSnow(int32 Ti, float Amount, const FVector& Push);
-	void Ignite(int32 Ti);
+	/** NetBurnLen > 0: the server's burn time, replayed on a client. */
+	void Ignite(int32 Ti, float NetBurnLen = 0.f);
 	void StepFire(float Dt);
 	TArray<int32> Burning;
 	struct FFireLight { int32 Tree = INDEX_NONE; TWeakObjectPtr<UPointLightComponent> L; float Phase = 0.f; };

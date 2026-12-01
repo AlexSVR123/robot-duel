@@ -4,6 +4,7 @@
 #include "RobotVillageScenery.h"
 #include "RobotScars.h"
 #include "RobotNiagaraFire.h"
+#include "RobotFireAir.h"
 
 #include "RobotArt.h"
 #include "RobotAtmosphere.h"
@@ -309,6 +310,7 @@ void ARobotFxHost::Tick(float Dt)
 	FCollisionObjectQueryParams SolidObjects;SolidObjects.AddObjectTypesToQuery(ECC_WorldStatic);SolidObjects.AddObjectTypesToQuery(ECC_WorldDynamic);SolidObjects.AddObjectTypesToQuery(ECC_PhysicsBody);
 	FCollisionQueryParams FragmentQuery(SCENE_QUERY_STAT(ImpactFragments),false,this);
 	const bool bTerrain = FRobotGround::HasTerrain(); // the village: chips and sparks bounce on the terrain
+	const FVector AirNow = RobotFireAir::Wind(this); // m/s: what fire smoke and embers ride on
 	for (int32 i = Live.Num() - 1; i >= 0; --i)
 	{
 		FRobotParticle& P = Live[i];
@@ -347,7 +349,17 @@ void ARobotFxHost::Tick(float Dt)
 				P.FlameAxis=RobotBurnFlow::Axis(P.FlameFlow,P.FlameNormal);
 			}
 		}
-		if (!RootBound && P.Drag > 0.f) P.Vel *= FMath::Exp(-P.Drag * Dt);
+		if (!RootBound && P.Drag > 0.f)
+		{
+			if (P.WindBorne > 0.f)
+			{
+				// Drag against the moving air: the puff ends up travelling with the wind, each one in its own small gust.
+				const float Puff = P.WindBorne * (1.f + .22f * FMath::Sin(P.SmokePhase + P.Age * .7f));
+				const FVector Carried(AirNow.X * Puff, AirNow.Y * Puff, 0.f);
+				P.Vel = Carried + (P.Vel - Carried) * FMath::Exp(-P.Drag * Dt);
+			}
+			else P.Vel *= FMath::Exp(-P.Drag * Dt);
+		}
 		const float LiftRamp = P.Gravity < 0.f && P.BuoyancyDelay > 0.f
 			? FMath::SmoothStep(0.f, 0.4f, P.Age - P.BuoyancyDelay) : 1.f;
 		if(!RootBound){P.Vel.Z -= P.Gravity * LiftRamp * Dt;P.Pos += P.Vel * Dt * CM;}
@@ -963,14 +975,11 @@ void FRobotFx::Fire(const UObject* W, const FVector& Pos, float Scale)
 		const FVector At=Pos+FVector(R(-.13f,.13f)*Scale,R(-.13f,.13f)*Scale,Height*.35f)*CM;
 		Flame(W,At,FVector(R(-.2f,.28f),R(-.18f,.18f),R(.45f,.9f)),FVector(R(-.15f,.2f),.04f,1.f),R(.78f,1.1f)*Scale,Height,R(.35f,.62f),R(2.f,2.8f));
 	}
-	if (FMath::FRand() < .28f) Smoke(W, Pos + FVector(0, 0, 95.f * Scale), 1.f * Scale, 1.7f, 0.08f, FVector(.12f,.04f,1.6f));
-	if(FMath::FRand()<.22f)
-	{
-		FRobotParticle Ember;Ember.Shape=ERobotFxShape::Shard;Ember.Pos=Pos+FVector(0,0,35.f*Scale);
-		Ember.Vel=FVector(R(-.8f,.9f),R(-.7f,.7f),R(1.5f,3.f));Ember.Gravity=1.8f;Ember.Drag=.4f;Ember.bWorldCollision=true;
-		Ember.Size0=FVector(.017f,.008f,.008f)*FMath::Sqrt(Scale);Ember.Size1=Ember.Size0*.2f;Ember.Stretch=.025f;
-		Ember.Color0=FLinearColor(2.4f,.6f,.035f);Ember.Color1=FLinearColor(.3f,.02f,.001f);Ember.Life=R(.6f,1.2f);H->Spawn(Ember);
-	}
+	// what rises off it leans with the wind at this spot and is then carried away by it
+	const FVector Air = RobotFireAir::WindAt(W, Pos);
+	if (FMath::FRand() < .28f) FireSmoke(W, Pos + FVector(0, 0, 95.f * Scale) + Air * (12.f * Scale), 1.f * Scale, R(1.7f, 2.4f), .55f, Air * .5f + FVector(0.f, 0.f, 1.6f), .6f);
+	if (FMath::FRand() < .22f)
+		Ember(W, Pos + FVector(0, 0, 35.f * Scale), Air * .4f + FVector(R(-.8f,.9f), R(-.7f,.7f), R(1.5f,3.f)), .017f * FMath::Sqrt(Scale), R(.6f,1.2f), 1.8f);
 }
 
 void FRobotFx::Flame(const UObject* W,const FVector& Pos,const FVector& Velocity,const FVector& Axis,float WidthM,float LengthM,float Life,float Intensity)

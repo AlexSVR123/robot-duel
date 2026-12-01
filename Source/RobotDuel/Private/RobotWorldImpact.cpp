@@ -119,28 +119,30 @@ void FRobotFx::WorldImpact(const UObject* W,const FHitResult& Hit,const FVector&
 		const bool Snow=Surface==ERobotImpactSurface::Snow,Ice=Surface==ERobotImpactSurface::Ice;
 		const bool Soil=Surface==ERobotImpactSurface::Soil || Snow,Wood=Surface==ERobotImpactSurface::Wood,Glass=Surface==ERobotImpactSurface::Glass || Ice;
 		const ERobotFxLook Look=Snow?ERobotFxLook::Snow:Ice?ERobotFxLook::Ice:Soil?ERobotFxLook::Soil:Wood?ERobotFxLook::Wood:Glass?ERobotFxLook::Glass:Surface==ERobotImpactSurface::Brick?ERobotFxLook::Brick:Surface==ERobotImpactSurface::Asphalt?ERobotFxLook::Asphalt:ERobotFxLook::Rubble;
-		const int32 Count=FMath::Clamp(FMath::RoundToInt((9.f+11.f*E)*Detail),9,26);
+		const int32 Count=FMath::Clamp(FMath::RoundToInt((Soil?12.f+10.f*E:9.f+11.f*E)*Detail),Soil?12:9,26);
+		const int32 Large=Soil?5:3;
 		for(int32 I=0;I<Count;++I)
 		{
 			FRobotParticle P;P.Look=Look;P.Shape=ERobotFxShape::Shard;P.Pos=Origin+N*J(.3f,1.5f);
 			const FVector Spray=Outside(FMath::VRandCone(Axis,FMath::Lerp(1.05f,.28f,Graze)),N);
-			P.Vel=Spray*J(I<3?3.f:6.f,I<3?9.f:18.f)*E;P.Gravity=9.8f;P.Drag=I<3?J(.15f,.5f):J(.8f,1.8f);
-			P.bWorldCollision=I<3;P.bFloor=!P.bWorldCollision;P.Restitution=Soil?.12f:Wood?.18f:.3f;P.SurfaceFriction=Soil?.42f:.65f;
-			const float Size=J(I<3?.025f:.006f,I<3?.075f:.025f)*E;
+			P.Vel=Spray*J(I<Large?2.5f:6.f,I<Large?8.f:18.f)*E;P.Gravity=9.8f;P.Drag=I<Large?J(.15f,.5f):J(.8f,1.8f);
+			P.bWorldCollision=I<Large;P.bFloor=!P.bWorldCollision;P.Restitution=Soil?.12f:Wood?.18f:.3f;P.SurfaceFriction=Soil?.42f:.65f;
+			const float Size=J(I<Large?(Soil?.055f:.025f):.006f,I<Large?(Soil?.135f:.075f):.025f)*E;
 			P.Size0=Wood?FVector(Size*J(2.4f,4.8f),Size*.28f,Size*.13f):FVector(Size*J(.7f,1.4f),Size*J(.5f,1.2f),Size*(Glass?.1f:J(.45f,.9f)));
-			P.Size1=P.Size0*(I<3?.95f:.65f);P.Life=I<3?J(1.3f,2.2f):J(.4f,.8f);P.Rot=FMath::VRand().ToOrientationQuat();P.Spin=J(-24.f,24.f);H->Spawn(P);
+			P.Size1=P.Size0*(I<Large?.95f:.65f);P.Life=I<Large?J(1.1f,1.7f):J(.4f,.8f);P.Rot=FMath::VRand().ToOrientationQuat();P.Spin=J(-24.f,24.f);H->Spawn(P);
 		}
-		const FLinearColor Dust=Snow?FLinearColor(.9f,.93f,.98f):Ice?FLinearColor(.78f,.9f,.95f):Soil?FLinearColor(.36f,.27f,.17f):Wood?FLinearColor(.42f,.30f,.17f):Surface==ERobotImpactSurface::Brick?FLinearColor(.49f,.25f,.15f):Surface==ERobotImpactSurface::Asphalt?FLinearColor(.22f,.215f,.2f):FLinearColor(.56f,.55f,.51f);
+		const FLinearColor Dust=Snow?FLinearColor(.9f,.93f,.98f):Ice?FLinearColor(.78f,.9f,.95f):Soil?FLinearColor(.43f,.33f,.21f):Wood?FLinearColor(.42f,.30f,.17f):Surface==ERobotImpactSurface::Brick?FLinearColor(.49f,.25f,.15f):Surface==ERobotImpactSurface::Asphalt?FLinearColor(.22f,.215f,.2f):FLinearColor(.56f,.55f,.51f);
 		const int32 Clouds=Ice?6:Glass?3:FMath::Clamp(FMath::RoundToInt((7.f+4.f*E)*Detail),6,12);
 		for(int32 I=0;I<Clouds;++I)
 		{
 			FRobotParticle P;P.Look=ERobotFxLook::Smoke;const FVector Spray=Outside(FMath::VRandCone(Axis,FMath::Lerp(.9f,.38f,Graze)),N);
 			const bool Burst=I<3;
-			P.Pos=Origin+Spray*J(1.f,9.f)+N*7.f*E;P.Vel=Spray*J(Burst?3.f:1.2f,Burst?8.f:3.6f)*E;P.Drag=Burst?J(3.5f,5.5f):J(1.8f,3.f);P.Gravity=Soil?.85f:.5f;
+			P.Pos=Origin+Spray*J(1.f,9.f)+N*7.f*E;P.Vel=Spray*J(Burst?3.f:1.2f,Burst?8.f:3.6f)*E;P.Drag=Burst?J(3.5f,5.5f):J(1.8f,3.f);P.Gravity=Soil?(Burst?.85f:.35f):.5f;P.WindBorne=Burst?.25f:.8f;
 			const float S=E*(Glass?.4f:Wood?.8f:1.f)*J(.85f,1.3f);
-			P.Size0=FVector(.26f,.19f,.17f)*S;P.Size1=FVector(J(1.1f,1.8f),J(.8f,1.3f),J(.75f,1.15f))*S;
-			P.Color0=Dust*J(.75f,.95f);P.Color1=Dust*1.05f;P.Alpha0=Glass?.24f:Wood?J(.42f,.58f):J(.55f,.78f);
-			P.FadeIn=Burst?.008f:.09f;P.Hold=Burst?.08f:.2f;P.Life=Burst?J(.4f,.7f):J(1.05f,1.65f);H->Spawn(P);
+			P.Size0=(Soil?FVector(.48f,.36f,.29f):FVector(.26f,.19f,.17f))*S;
+			P.Size1=(Soil?FVector(J(1.8f,2.8f),J(1.3f,2.1f),J(.95f,1.65f)):FVector(J(1.1f,1.8f),J(.8f,1.3f),J(.75f,1.15f)))*S;
+			P.Color0=Dust*J(.75f,.95f);P.Color1=Dust*1.05f;P.Alpha0=Glass?.24f:Wood?J(.42f,.58f):Soil?J(.7f,.88f):J(.55f,.78f);
+			P.FadeIn=Burst?.008f:.09f;P.Hold=Burst?.08f:.2f;P.Life=Burst?J(.4f,.7f):J(1.15f,1.8f);H->Spawn(P);
 		}
 	}
 	if(auto* Sc=ARobotScars::Get(W))Sc->AddSurfaceChip(Hit.GetComponent(),Hit.ImpactPoint,N,Dir,Damage,Surface);

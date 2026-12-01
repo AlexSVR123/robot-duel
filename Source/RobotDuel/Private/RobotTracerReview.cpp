@@ -40,7 +40,7 @@ struct FTracerReview:TSharedFromThis<FTracerReview>
         {
             const auto T=RobotTracerVisual::Sample(Tip,Velocity,FVector(0,-Range*100,10000),FVector::UpVector,Fov,Width,.01f,20,600,.65f);
             const float Pixel=Range*2.f*FMath::Tan(FMath::DegreesToRadians(Fov*.5f))/Width;
-            Footprint&=T.Width/Pixel>=FMath::Min(2.39f,.45f/Pixel)-.001f;Finite&=T.Length<=4.51f && T.Width<=.45f && T.Opacity>0 && T.Opacity<=.95f;
+            Footprint&=T.Width/Pixel>=FMath::Min(3.79f,.8f/Pixel)-.001f;Finite&=T.Length<=8.01f && T.Width<=.8f && T.Opacity>0 && T.Opacity<=.98f;
         }
         Check(Footprint,TEXT("finite traces retain coverage across range, zoom and render resolutions"));Check(Finite,TEXT("contrast and streak extent stay bounded"));
         const auto Normal=RobotTracerVisual::Sample(Tip,Velocity,Eye,FVector::UpVector,70,1280,.01f,20,600,.65f);

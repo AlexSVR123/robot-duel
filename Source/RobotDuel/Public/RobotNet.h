@@ -53,6 +53,8 @@ enum class ERobotNetEv : uint8
 	SmokeScreen,
 	// map changes (sent reliably)
 	Break, House,
+	// a tree caught fire (sent reliably): every machine then burns its own copy
+	TreeFire,
 	Count
 };
 

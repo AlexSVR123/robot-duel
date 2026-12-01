@@ -2,9 +2,8 @@
 #include "RobotBurnFlow.h"
 #include "RobotNiagaraFire.h"
 #include "RobotPawn.h"
-#include "RobotWeather.h"
-#include "RobotDesertWeather.h"
-#include "RobotTropicalWeather.h"
+#include "RobotFireAir.h"
+#include "RobotAtmosphere.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -12,16 +11,34 @@
 namespace
 {
 	float Random(float A,float B){return FMath::FRandRange(A,B);}
-	FVector Wind(const UObject* W)
-	{
-		static TWeakObjectPtr<UWorld> CachedWorld;static uint64 Frame=MAX_uint64;static FVector Air;
-		if(CachedWorld.Get()==W->GetWorld() && Frame==GFrameCounter)return Air;
-		CachedWorld=W->GetWorld();Frame=GFrameCounter;Air=FVector(.12f,.04f,0);
-		if(const auto* Snow=ARobotWeather::Find(W))Air=FVector(Snow->WindDir,0)*Snow->Now.Wind;
-		else if(const auto* Sand=ARobotDesertWeather::Find(W))Air=FVector(.85f,.33f,0)*(1.f+Sand->Density*3.f);
-		else if(const auto* Sea=ARobotTropicalWeather::Find(W))Air=FVector(.6f,-1.4f,0)*(1.f+Sea->Rain);
-		return Air;
-	}
+}
+
+void FRobotFx::FireSmoke(const UObject* W,const FVector& Pos,float SizeM,float Life,float Soot,const FVector& Vel,float Glow)
+{
+	if(!W || Pos.ContainsNaN() || Vel.ContainsNaN())return;
+	// the same optical cloud an ordinary puff leaves, drifting off with the wind
+	if(auto* Optical=URobotAtmosphereSubsystem::Get(W))Optical->AddCloud(ERobotAerosol::Smoke,Pos,SizeM*.5f,.12f,Life,RobotFireAir::Wind(W)*.7f+FVector(0,0,Vel.Z*.4f));
+	auto* H=ARobotFxHost::Get(W);if(!H)return;
+	Soot=FMath::Clamp(Soot,0.f,1.f);Glow=FMath::Clamp(Glow,0.f,1.f);
+	FRobotParticle S;S.Look=ERobotFxLook::Smoke;S.Pos=Pos;S.Vel=Vel+FMath::VRand()*.25f;
+	// Hot smoke climbs at about two metres a second and cools into the wind; soot is heavier and thicker.
+	S.Drag=.75f;S.Gravity=-FMath::Lerp(1.1f,1.6f,Glow);S.WindBorne=1.f;
+	S.Size0=FVector(SizeM*.32f);S.Size1=FVector(SizeM*Random(1.15f,1.5f));
+	const float Grey=FMath::Lerp(.3f,.035f,Soot);const FLinearColor Cold(Grey,Grey,Grey*1.04f);
+	// young smoke still carries the fire's light on its underside
+	S.Color0=FMath::Lerp(Cold,FLinearColor(.6f,.21f,.05f),.55f*Glow);S.Color1=Cold;
+	S.Alpha0=FMath::Lerp(.42f,.7f,Soot);S.FadeIn=.12f;S.Hold=.25f;S.Life=FMath::Max(.3f,Life);
+	H->Spawn(S);
+}
+
+void FRobotFx::Ember(const UObject* W,const FVector& Pos,const FVector& Vel,float SizeM,float Life,float Fall)
+{
+	auto* H=W?ARobotFxHost::Get(W):nullptr;if(!H || Pos.ContainsNaN() || Vel.ContainsNaN())return;
+	FRobotParticle E;E.Shape=ERobotFxShape::Shard;E.Pos=Pos;E.Vel=Vel;
+	E.Gravity=Fall;E.Drag=.5f;E.WindBorne=.85f;E.bWorldCollision=Fall>1.f; // only what falls back needs the ground
+	E.Size0=FVector(SizeM,SizeM*.5f,SizeM*.5f);E.Size1=E.Size0*.2f;E.Stretch=.025f;
+	E.Color0=FLinearColor(2.4f,.6f,.035f);E.Color1=FLinearColor(.3f,.02f,.001f);E.Life=FMath::Max(.1f,Life);
+	H->Spawn(E);
 }
 
 void FRobotFx::BurningPart(ARobotPawn* Robot,FName Key,int32 Tile,float Scale)
@@ -68,7 +85,7 @@ void FRobotFx::AttachedFire(const UObject* W,USceneComponent* Source,const FVect
 	if(!IsValid(Source) || !W || Source->GetWorld()!=W->GetWorld() || SurfacePos.ContainsNaN())return;
 	auto* H=ARobotFxHost::Get(W);if(!H)return;
 	Scale=FMath::Clamp(Scale,.08f,4.f);
-	const FVector Air=Wind(W),Velocity=SourceVelocity.ContainsNaN()?FVector::ZeroVector:SourceVelocity.GetClampedToMaxSize(35);
+	const FVector Air=RobotFireAir::WindAt(W,SurfacePos),Velocity=SourceVelocity.ContainsNaN()?FVector::ZeroVector:SourceVelocity.GetClampedToMaxSize(35);
 	const FVector Flow=Air-Velocity;
 	const FVector N=Normal.GetSafeNormal(UE_SMALL_NUMBER,FVector::UpVector);
 	const FVector Axis=RobotBurnFlow::Axis(Flow,N);
@@ -89,12 +106,10 @@ void FRobotFx::AttachedFire(const UObject* W,USceneComponent* Source,const FVect
 		const float Heat=Random(1.75f,2.15f);P.Color0=FLinearColor(1.f,.88f,.7f)*Heat;P.Color1=FLinearColor(.55f,.29f,.14f)*Heat;
 		P.Alpha0=.85f;P.FadeIn=.025f;P.Hold=.15f;P.Drag=2.f;P.Gravity=-.7f;H->Spawn(P);
 	}
+	// Burning fuel, paint and cable make black, oily smoke. It leaves with part of the robot's own speed,
+	// then the wind takes it, so a walking robot drags a sooty trail that bends downwind.
 	if(FMath::FRand()<.25f)
-		Smoke(W,SurfacePos+Axis*(.4f*Scale*100.f),.7f*Scale,1.7f,.08f,Velocity*.45f+Air*.45f+FVector(0,0,1.35f));
+		FireSmoke(W,SurfacePos+Axis*(.4f*Scale*100.f),.8f*Scale,Random(1.8f,2.6f),.85f,Velocity*.35f+Air*.4f+FVector(0,0,1.35f),.7f);
 	if(FMath::FRand()<.18f)
-	{
-		FRobotParticle E;E.Shape=ERobotFxShape::Shard;E.Pos=SurfacePos;E.Vel=Velocity*.65f+Air*.3f+N*.4f+FVector(Random(-.4f,.4f),Random(-.4f,.4f),Random(.8f,1.9f));
-		E.Gravity=2.2f;E.Drag=.55f;E.bWorldCollision=true;E.Size0=FVector(.013f,.007f,.007f)*FMath::Sqrt(Scale);E.Size1=E.Size0*.2f;E.Stretch=.025f;
-		E.Color0=FLinearColor(1.8f,.4f,.025f);E.Color1=FLinearColor(.2f,.01f,0);E.Life=Random(.45f,.9f);H->Spawn(E);
-	}
+		Ember(W,SurfacePos,Velocity*.65f+Air*.3f+N*.4f+FVector(Random(-.4f,.4f),Random(-.4f,.4f),Random(.8f,1.9f)),.013f*FMath::Sqrt(Scale),Random(.45f,.9f),2.2f);
 }

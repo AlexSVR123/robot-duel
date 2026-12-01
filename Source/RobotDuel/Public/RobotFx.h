@@ -57,6 +57,9 @@ struct FRobotParticle
 	FVector Vel = FVector::ZeroVector;
 	/** m/s^2 pulling down (negative floats up) */
 	float Gravity = 0.f;
+	/** 0 = still air. Above 0 the drag works against the moving air (RobotFireAir), so fire smoke, soot and
+	 *  embers are carried off downwind instead of hanging where they were made. */
+	float WindBorne = 0.f;
 	/** Hot gas first expands along the impact, then begins to rise (seconds). */
 	float BuoyancyDelay = 0.f;
 	/** velocity damping per second */
@@ -202,6 +205,11 @@ struct ROBOTDUEL_API FRobotFx
 	static void AttachedFire(const UObject* W,USceneComponent* Source,const FVector& SurfacePos,const FVector& Normal,const FVector& SourceVelocity,float Scale=1.f);
 	/** Local visual packet shared by burning parts and travelling fuel jets. No damage or network event. */
 	static void Flame(const UObject* W, const FVector& Pos, const FVector& Velocity, const FVector& Axis, float WidthM, float LengthM, float Life, float Intensity = 1.5f);
+	/** Smoke off an open fire: carried by the wind, lit from below while it is young, black for burning fuel
+	 *  (Soot 1) and grey for wood or a dying fire (Soot 0). Each machine makes its own: no network event. */
+	static void FireSmoke(const UObject* W, const FVector& Pos, float SizeM, float Life, float Soot, const FVector& Vel, float Glow = 0.f);
+	/** A glowing fleck lofted off a fire and carried by the wind; Fall > 0 for a burning drip that drops. No network event. */
+	static void Ember(const UObject* W, const FVector& Pos, const FVector& Vel, float SizeM, float Life, float Fall = 1.4f);
 	/** A single smoke puff (trails, damaged parts). */
 	static void Smoke(const UObject* W, const FVector& Pos, float SizeM, float Life, float Darkness = 0.15f, const FVector& Vel = FVector(0, 0, 1.2f));
 	/** Burn mark on the floor under Pos. */

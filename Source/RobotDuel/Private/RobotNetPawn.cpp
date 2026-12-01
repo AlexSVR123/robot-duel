@@ -484,8 +484,11 @@ void ARobotPawn::NetCosmetics(float Dt)
 	}
 	// burning plates and parts
 	for (const FRobotBurn& B : Burns)
+	{
+		AddSoot(B.Key, B.Tile, Dt);
 		if (FMath::FRand() < Dt * 14.f)
 			FRobotFx::BurningPart(this,B.Key,B.Tile);
+	}
 	// a wreck smoulders, wrecked parts trail smoke
 	if (bDead)
 	{

@@ -1,6 +1,7 @@
 param()
 . "$PSScriptRoot\UnrealEnvironment.ps1"
 $Expected = @(
+    'Content\RobotDuel\Generated\V1\M_RD_BulletTraceV5.uasset',
     'Content\RobotDuel\NiagaraFire\NS_RD_SurfaceFireV1.uasset',
     'Content\RobotDuel\NiagaraFire\NS_RD_FuelJetV1.uasset',
     'Content\RobotDuel\NiagaraFire\NS_RD_FireBurstV1.uasset',
@@ -9,7 +10,7 @@ $Expected = @(
     'Content\Alesino\FX\NS_AL_Leaves.uasset'
 )
 $Missing = @($Expected | Where-Object { -not (Test-Path -LiteralPath (Join-Path $ProjectRoot $_)) })
-if ($Missing.Count -eq 0) { Write-Host 'All generated Niagara systems are present.'; return }
+if ($Missing.Count -eq 0) { Write-Host 'All generated effects and the current bullet-tracer material are present.'; return }
 $LogPath = Join-Path $ProjectRoot 'Saved\Logs\PrepareAssets.log'
 New-Item -ItemType Directory -Path (Split-Path -Parent $LogPath) -Force | Out-Null
 # Rendering is required to compile Niagara. Do not add -NullRHI.

@@ -425,6 +425,7 @@ void ARobotPawn::AddPlate(USceneComponent* Parent, FName Zone, const FVector& Lo
 void ARobotPawn::BuildModel()
 {
 	bGaitInit = false; // leg pivots are rebuilt: re-read their rest spots
+	Soot.Reset(); // a rebuilt robot is clean
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	const FChassisDef& Ch = D.Chassis.FindChecked(Loadout.Chassis);
 	const float W = Ch.Size.W, H = Ch.Size.H, Dp = Ch.Size.D, Hip = HipM, As = Ch.ArmScale;
@@ -1330,10 +1331,43 @@ void ARobotPawn::TickPassiveModules(float Dt)
 
 // ------------------------------------------------------------------ fire
 
+namespace
+{
+	/** Soot dulls and blackens paint; at full soot only a trace of the colour is left. */
+	FLinearColor Sooted(const FLinearColor& C, float Soot)
+	{
+		return FMath::Lerp(C, FLinearColor(0.035f, 0.033f, 0.03f), 0.78f * FMath::Clamp(Soot, 0.f, 1.f));
+	}
+}
+
+void ARobotPawn::AddSoot(FName Key, int32 Tile, float Dt)
+{
+	// about six seconds of open flame blacken a plate completely; repaint only on a visible step
+	const float Step = FMath::Max(0.f, Dt) / 6.f;
+	if (Tiles.IsValidIndex(Tile))
+	{
+		FArmorTile& T = Tiles[Tile];
+		const float Was = T.Soot;
+		T.Soot = FMath::Min(1.f, Was + Step);
+		if (FMath::FloorToInt(Was * 10.f) != FMath::FloorToInt(T.Soot * 10.f) && T.bAlive && T.Mesh && !bCloakLook)
+		{
+			FLinearColor C = Sooted(T.Base * (1.f - T.Stage * 0.16f), T.Soot); C.A = 1.f;
+			SetMeshColor(T.Mesh, C);
+		}
+		return;
+	}
+	float& S = Soot.FindOrAdd(Key);
+	const float Was = S;
+	S = FMath::Min(1.f, Was + Step);
+	if (FMath::FloorToInt(Was * 10.f) != FMath::FloorToInt(S * 10.f)) TintPart(Key);
+}
+
 void ARobotPawn::TickBurns(float Dt)
 {
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if (!C) return;
+	// a robot on fire walking through the trees can set them alight (the server decides)
+	if (Burns.Num() && !bDead && FMath::FRand() < Dt * 2.f) FRobotGround::Heat(TorsoPos(), 3.f, 0.05f);
 	const FRulesDef& R = Rules();
 	for (int32 i = Burns.Num() - 1; i >= 0; --i)
 	{
@@ -1349,6 +1383,7 @@ void ARobotPawn::TickBurns(float Dt)
 			continue;
 		}
 		if (B.Tile != INDEX_NONE && !Tiles[B.Tile].bAlive) B.Tile = INDEX_NONE;
+		AddSoot(B.Key, B.Tile, Dt);
 		// flames licking off the burning plate or part (online clients draw these themselves)
 		if (FMath::FRand() < Dt * 14.f)
 			if (FRobotNetMute Local; true) FRobotFx::BurningPart(this,B.Key,B.Tile);
@@ -1410,7 +1445,9 @@ void ARobotPawn::TintPart(FName Key)
 		if (!Base) continue;
 		if (CockpitGlass.Contains(M) && (P->bDestroyed || bKO)) { SetMeshColor(M, FLinearColor(0.02f, 0.02f, 0.02f)); continue; }
 		FLinearColor C = *Base * (bDead ? 0.18f : 0.35f + 0.65f * F);
-		if (bBurning) C = FMath::Lerp(C, FLinearColor(1.f, 0.42f, 0.1f), 0.35f);
+		// what has burnt is black with soot; while the flames are on it the metal also shows their glow
+		if (const float* Black = Soot.Find(Key)) C = Sooted(C, *Black);
+		if (bBurning) C = FMath::Lerp(C, FLinearColor(1.f, 0.42f, 0.1f), 0.22f);
 		C.A = 1.f;
 		SetMeshColor(M, C);
 	}
@@ -1429,7 +1466,7 @@ void ARobotPawn::SetTileStage(int32 Idx)
 		T.CoreObservedHp=T.Hp;
 		const auto& Cr=Rules().TileCrack;const float F=T.Hp/FMath::Max(1.f,T.MaxHp);
 		T.Stage=(Cr.Num()<2 || F>Cr[0])?0:F>Cr[1]?1:2;
-		if (!bCloakLook) { FLinearColor C=T.Base*(1.f-T.Stage*.16f);C.A=1.f;SetMeshColor(T.Mesh,C); }
+		if (!bCloakLook) { FLinearColor C=Sooted(T.Base*(1.f-T.Stage*.16f),T.Soot);C.A=1.f;SetMeshColor(T.Mesh,C); }
 		return;
 	}
 	const TArray<float>& Cr = Rules().TileCrack;
@@ -1448,7 +1485,7 @@ void ARobotPawn::SetTileStage(int32 Idx)
 		Bent.ConcatenateRotation(FRotator(0.f, S * 2.5f, S * 4.f).Quaternion());
 		T.Mesh->SetRelativeTransform(Bent);
 	}
-	if (!bCloakLook) { FLinearColor C = T.Base * (1.f - S * 0.16f); C.A = 1.f; SetMeshColor(T.Mesh, C); }
+	if (!bCloakLook) { FLinearColor C = Sooted(T.Base * (1.f - S * 0.16f), T.Soot); C.A = 1.f; SetMeshColor(T.Mesh, C); }
 }
 
 static void SpawnDebrisFrom(ARobotPawn* Robot, UStaticMeshComponent* Src, const FVector& Out, float Power, const FRobotPart* Part, bool bPlate)
@@ -1576,7 +1613,7 @@ void ARobotPawn::SetCloakLook(bool bOn)
 	{
 		TArray<FName> Keys; Parts.GetKeys(Keys);
 		for (const FName& K : Keys) TintPart(K);
-		for (int32 i = 0; i < Tiles.Num(); ++i) { FArmorTile& T = Tiles[i]; if (T.Mesh) { FLinearColor C = T.Base * (1.f - T.Stage * 0.16f); C.A = 1.f; SetMeshColor(T.Mesh, C); } }
+		for (int32 i = 0; i < Tiles.Num(); ++i) { FArmorTile& T = Tiles[i]; if (T.Mesh) { FLinearColor C = Sooted(T.Base * (1.f - T.Stage * 0.16f), T.Soot); C.A = 1.f; SetMeshColor(T.Mesh, C); } }
 	}
 }
 
