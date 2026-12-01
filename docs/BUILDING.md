@@ -6,7 +6,7 @@ The maintained target is Windows x64 with Unreal Engine 5.8 installed separately
 
 Install Git LFS, clone the repository, and run `git lfs pull`. A `.uasset` beginning with `version https://git-lfs.github.com/spec/v1` is a pointer, not the asset: finish the LFS download before opening the project.
 
-Set `UE_ROOT` to the engine folder, then run `Tools/Build.ps1` followed by `Tools/PrepareAssets.ps1`. The latter launches UnrealEditor-Cmd with rendering enabled and waits for three authoring completion markers plus all six output assets. It requires the editor build, the supplied fire atlases and materials, and the engine's enabled Niagara plugin. It does not need the raw asset downloads in Saved.
+Set `UE_ROOT` to the engine folder, then run `Tools/Build.ps1` followed by `Tools/PrepareAssets.ps1`. The latter launches UnrealEditor with an offscreen empty world and waits for three authoring completion markers plus all six output assets. It requires the editor build, the supplied fire atlases and materials, and the engine's enabled Niagara plugin. It does not need the raw asset downloads in Saved.
 
 If PowerShell script execution is blocked, invoke these local scripts with `powershell -NoProfile -ExecutionPolicy Bypass -File ...` as in the README; no machine-wide policy change is needed.
 

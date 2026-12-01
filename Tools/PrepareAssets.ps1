@@ -13,8 +13,20 @@ if ($Missing.Count -eq 0) { Write-Host 'All generated Niagara systems are presen
 $LogPath = Join-Path $ProjectRoot 'Saved\Logs\PrepareAssets.log'
 New-Item -ItemType Directory -Path (Split-Path -Parent $LogPath) -Force | Out-Null
 # Rendering is required to compile Niagara. Do not add -NullRHI.
-& $EditorCommand $ProjectFile /Game/Maps/Arena -game -RenderOffscreen -windowed -ForceRes -ResX=640 -ResY=360 -unattended -nosplash -nosound -nosteam -NoLiveCoding "-abslog=$LogPath" '-ExecCmds=rd.NiagaraFireAuthor,rd.FrostFxAuthor,rd.AlesinoFx quit'
-if ($LASTEXITCODE -ne 0) { throw "Asset authoring failed. See $LogPath" }
+$AuthorArgs = @(
+    ('"{0}"' -f $ProjectFile),
+    '/Engine/Maps/Entry?game=/Script/Engine.GameModeBase',
+    '-game', '-Multiprocess', '-RenderOffscreen', '-windowed', '-ForceRes', '-ResX=640', '-ResY=360',
+    '-unattended', '-nosplash', '-nosound', '-nosteam', '-NoLiveCoding',
+    ('-abslog="{0}"' -f $LogPath),
+    '-ExecCmds="rd.NiagaraFireAuthor,rd.FrostFxAuthor,rd.AlesinoFx quit"'
+)
+$Author = Start-Process -FilePath $EditorApplication -ArgumentList $AuthorArgs -PassThru -WindowStyle Hidden
+if (-not $Author.WaitForExit(1800000)) {
+    Stop-Process -Id $Author.Id -ErrorAction SilentlyContinue
+    throw "Asset authoring exceeded 30 minutes. See $LogPath"
+}
+if ($Author.ExitCode -ne 0) { throw "Asset authoring failed. See $LogPath" }
 $LogText = Get-Content -LiteralPath $LogPath -Raw
 foreach ($Marker in @('NIAGARA_FIRE_AUTHOR_COMPLETE success=1','FROST_FX_AUTHOR_COMPLETE success=1','ALESINO_FX_COMPLETE success=1')) {
     if (-not $LogText.Contains($Marker)) { throw "Missing authoring confirmation: $Marker. See $LogPath" }
