@@ -1,0 +1,246 @@
+{
+  "library": "The Free Firearm Sound Library",
+  "license": "CC0-1.0",
+  "authors": [
+    "Ben Jaszczak",
+    "Brian Nelson",
+    "Kevin Heras",
+    "Matthew Nanney"
+  ],
+  "source": "https://opengameart.org/content/the-free-firearm-sound-library",
+  "mirror": "https://github.com/buddingmonkey/FreeFirearmsSFXLibrary",
+  "originals": [
+    {
+      "file": "C_28P.wav",
+      "source_path": "Prepared SFX/AK-47/C_28P.wav",
+      "url": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/master/Prepared%20SFX/AK-47/C_28P.wav",
+      "sha256": "e0934c1d79192d2216db62fdf6ab57bf9d5d585267af367a1cfb21f0972a537d",
+      "rate": 96000,
+      "channels": 2,
+      "width": 3,
+      "seconds": 12.472802083333333
+    },
+    {
+      "file": "C_29P.wav",
+      "source_path": "Prepared SFX/AK-47/C_29P.wav",
+      "url": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/master/Prepared%20SFX/AK-47/C_29P.wav",
+      "sha256": "d8731d4c9afce639964fbb5a529677e75c6eb316176aee405d6f634707360987",
+      "rate": 96000,
+      "channels": 2,
+      "width": 3,
+      "seconds": 8.660875
+    },
+    {
+      "file": "C_27P.wav",
+      "source_path": "Prepared SFX/AK-47/C_27P.wav",
+      "url": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/master/Prepared%20SFX/AK-47/C_27P.wav",
+      "sha256": "c61948fe17d7c0e4f4146dff52a70943686fe901da58d14bfe2f097e3a12d70f",
+      "rate": 96000,
+      "channels": 2,
+      "width": 3,
+      "seconds": 9.939114583333334
+    },
+    {
+      "file": "D_32P.wav",
+      "source_path": "Prepared SFX/AR-15/D_32P.wav",
+      "url": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/master/Prepared%20SFX/AR-15/D_32P.wav",
+      "sha256": "acee9d2106b68fe5956225a19d7aedf943d97793817f9bda9d486a2b74b0a812",
+      "rate": 96000,
+      "channels": 2,
+      "width": 3,
+      "seconds": 10.217510416666666
+    },
+    {
+      "file": "B_24P.wav",
+      "source_path": "Prepared SFX/1917/B_24P.wav",
+      "url": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/master/Prepared%20SFX/1917/B_24P.wav",
+      "sha256": "6e0ec58bc70c39d68afdc7dc9e6d100ef6394eb7f4ab9671385d468b3b14b931",
+      "rate": 96000,
+      "channels": 2,
+      "width": 3,
+      "seconds": 11.53078125
+    },
+    {
+      "file": "M_21P.wav",
+      "source_path": "Prepared SFX/Mosin Nagant/M_21P.wav",
+      "url": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/master/Prepared%20SFX/Mosin%20Nagant/M_21P.wav",
+      "sha256": "970ed2322ba61579dc8afaefb4f25e6ae791a3acb1e6e23372ea948cfe2a97b3",
+      "rate": 96000,
+      "channels": 2,
+      "width": 3,
+      "seconds": 17.117635416666666
+    },
+    {
+      "file": "O_21P.wav",
+      "source_path": "Prepared SFX/Nova/O_21P.wav",
+      "url": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/master/Prepared%20SFX/Nova/O_21P.wav",
+      "sha256": "5661d0625e4634f19e6e316c13693b80c8e28cd9f716cf9c75c465153ae40815",
+      "rate": 96000,
+      "channels": 2,
+      "width": 3,
+      "seconds": 6.818822916666667
+    },
+    {
+      "file": "N_30P.wav",
+      "source_path": "Prepared SFX/Mossberg/N_30P.wav",
+      "url": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/master/Prepared%20SFX/Mossberg/N_30P.wav",
+      "sha256": "b5a28243e16f8cb10adfc5225d96e90f108d24393fcfffcaa6dcf203af03634a",
+      "rate": 96000,
+      "channels": 2,
+      "width": 3,
+      "seconds": 8.570572916666666
+    },
+    {
+      "file": "G_33P.wav",
+      "source_path": "Prepared SFX/Carl Gustav M45/G_33P.wav",
+      "url": "https://raw.githubusercontent.com/buddingmonkey/FreeFirearmsSFXLibrary/master/Prepared%20SFX/Carl%20Gustav%20M45/G_33P.wav",
+      "sha256": "e31414f6c410634008662424631942a7966181430a6e0fc306f3b4d51d16495e",
+      "rate": 96000,
+      "channels": 2,
+      "width": 3,
+      "seconds": 11.75153125
+    }
+  ],
+  "takes": [
+    {
+      "file": "rifle_01.wav",
+      "source": "C_28P.wav",
+      "source_start_s": 0.6126666666666667,
+      "source_length_s": 0.32,
+      "sha256": "47d2dbd50d692fd80cfef78202ddc8bdae5562704abeaa8c2fdd5a945caf8e51"
+    },
+    {
+      "file": "rifle_02.wav",
+      "source": "C_28P.wav",
+      "source_start_s": 3.2588229166666665,
+      "source_length_s": 0.32,
+      "sha256": "7d653aceecfae3c6ca9329b338468d2f589be525e95a7dd973207ae701803c73"
+    },
+    {
+      "file": "rifle_03.wav",
+      "source": "C_28P.wav",
+      "source_start_s": 6.0222291666666665,
+      "source_length_s": 0.32,
+      "sha256": "f526c52ef50dcefa2ba2185df5c33c1a52a7a11f8c24827aec4049d5273ebedc"
+    },
+    {
+      "file": "rifle_04.wav",
+      "source": "C_28P.wav",
+      "source_start_s": 9.15778125,
+      "source_length_s": 0.32,
+      "sha256": "b3b5f30fb51fd3d0bfd5c1c76f1f811d595ebead480e3fd072c84b3568413e10"
+    },
+    {
+      "file": "rotary_01.wav",
+      "source": "C_27P.wav",
+      "source_start_s": 0.3701770833333333,
+      "source_length_s": 0.078,
+      "sha256": "b794a39a4d09bdce951f37aa1a8f740a79f3a3a76c67ed17ed365ff266cace10"
+    },
+    {
+      "file": "rotary_02.wav",
+      "source": "C_27P.wav",
+      "source_start_s": 0.541625,
+      "source_length_s": 0.078,
+      "sha256": "b748280f99fc3f3d7da40a0cf9075dcd9bc63dec11c17c4ba685abcd2f205db6"
+    },
+    {
+      "file": "rotary_03.wav",
+      "source": "C_27P.wav",
+      "source_start_s": 0.7288229166666667,
+      "source_length_s": 0.078,
+      "sha256": "8d20d22e0857e4aec74c203a7de0af8a2f0f689b69e07ff19b1d4c78fdaf1652"
+    },
+    {
+      "file": "rotary_04.wav",
+      "source": "C_27P.wav",
+      "source_start_s": 0.99671875,
+      "source_length_s": 0.078,
+      "sha256": "267ef686d7601b848d2bd9373c729ef8573083226999a8fae7b5b8aadba00740"
+    },
+    {
+      "file": "precision_01.wav",
+      "source": "D_32P.wav",
+      "source_start_s": 0.7051041666666666,
+      "source_length_s": 0.24,
+      "sha256": "3ba2a056a6a51d995705a2dbfc8376606a60a74055cace54c44be6f67fa4dfca"
+    },
+    {
+      "file": "precision_02.wav",
+      "source": "D_32P.wav",
+      "source_start_s": 5.64871875,
+      "source_length_s": 0.24,
+      "sha256": "94c745bf351c3bf4adbae2a8910dde6c55f4a0dc91a5c988aaef7923c980247b"
+    },
+    {
+      "file": "heavy_01.wav",
+      "source": "M_21P.wav",
+      "source_start_s": 1.0341875,
+      "source_length_s": 0.42,
+      "sha256": "547d553e0b31fec84f0de1bc08134d13890ab182d267faf826ce888aa93e17c4"
+    },
+    {
+      "file": "heavy_02.wav",
+      "source": "M_21P.wav",
+      "source_start_s": 5.0201770833333335,
+      "source_length_s": 0.42,
+      "sha256": "d3024a34d985c207b98342791b3f3ce4cf4c4a087503d689eec4bdf3dc3bd053"
+    },
+    {
+      "file": "heavy_03.wav",
+      "source": "M_21P.wav",
+      "source_start_s": 9.155958333333333,
+      "source_length_s": 0.42,
+      "sha256": "37d487d3223d6254df2366aa286c4474ddec385351f5875d15bb09e9a667ce4a"
+    },
+    {
+      "file": "heavy_04.wav",
+      "source": "M_21P.wav",
+      "source_start_s": 14.13775,
+      "source_length_s": 0.42,
+      "sha256": "b507e578d16b25298e8de25c482f935c7016df6ea8be8428c9f7ce251e991132"
+    },
+    {
+      "file": "cannon_01.wav",
+      "source": "B_24P.wav",
+      "source_start_s": 1.3093020833333333,
+      "source_length_s": 0.46,
+      "sha256": "b358f0c86b5df1b825e7da027981184f74c63035c15cd2cebb3ba8f85ab39efa"
+    },
+    {
+      "file": "cannon_02.wav",
+      "source": "B_24P.wav",
+      "source_start_s": 6.732708333333333,
+      "source_length_s": 0.46,
+      "sha256": "f76bd35093b97016d72317eb54fe43b21b640bbec6bf8887ee151d53c85ec665"
+    },
+    {
+      "file": "shotgun_a_01.wav",
+      "source": "O_21P.wav",
+      "source_start_s": 0.43053125,
+      "source_length_s": 0.36,
+      "sha256": "d18608e944ee82f20c6a8f2cc8f00869582560a79edb2fb08efe89f06aa1763d"
+    },
+    {
+      "file": "shotgun_a_02.wav",
+      "source": "O_21P.wav",
+      "source_start_s": 3.4648125,
+      "source_length_s": 0.36,
+      "sha256": "e802092ea25db024e2a6044c92ff8f4809b27c4b362ff8516709c41e7f75b68c"
+    },
+    {
+      "file": "shotgun_b_01.wav",
+      "source": "N_30P.wav",
+      "source_start_s": 1.6953125,
+      "source_length_s": 0.36,
+      "sha256": "d66c628f4bdbd064c7022e70e2a5c13f2dc6d0cc425a62908a9d03d58594ebf2"
+    },
+    {
+      "file": "shotgun_b_02.wav",
+      "source": "N_30P.wav",
+      "source_start_s": 4.95996875,
+      "source_length_s": 0.36,
+      "sha256": "799dc0053d6e0d3b10ddb814b9f983f1c4ea5b41953fa82f015a2342efa268c3"
+    }
+  ]
+}

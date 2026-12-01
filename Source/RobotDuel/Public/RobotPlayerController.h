@@ -1,0 +1,147 @@
+// Player controls (same keys as the prototype):
+//   W/S throttle, A/D turn the legs, Q/E sidestep, mouse aims the torso,
+//   left mouse = left arm, right mouse = right arm, Space = shoulder guns, F = superpower,
+//   Tab or M = back to the main menu.
+// Main menu: mouse, or arrow keys / W S to pick a row, A D / left right to change it, Enter to start.
+// Watching AI vs AI: 1 follow blue, 2 follow red, 3 overview (C cycles), mouse turns the overview, wheel zooms.
+// Salvage war: B opens the shop inside a blue dome, or the hangar at your base / while you wait to respawn (B, Esc or Tab closes).
+// Results: Enter = rematch, Tab / M = menu.
+// Keys are read directly (no input assets needed). Move them to Enhanced Input actions when you add a settings menu.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "RobotNet.h"
+#include "RobotDuelGameMode.h"
+#include "RobotPlayerController.generated.h"
+
+class ARobotPawn;
+struct FHudButton;
+
+UCLASS()
+class ROBOTDUEL_API ARobotPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+public:
+	ARobotPlayerController();
+	virtual void BeginPlay() override;
+	virtual void PlayerTick(float DeltaTime) override;
+	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
+	virtual void FlushPressedKeys() override;
+	/** Poll gameplay keys only after a fresh press following a control handover. */
+	bool IsPilotKeyDown(const FKey& Key) const;
+	/** Server respawn: discard cached inputs on the owning client as well as locally. */
+	UFUNCTION(Client, Reliable) void ClientResetPilotInput();
+	virtual void PawnLeavingGame() override;
+	/** Retained until Logout hands the pawn to AI; the engine normally destroys it first. */
+	TWeakObjectPtr<ARobotPawn> DepartingRobot;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Robot Duel") float MouseSensitivity = 0.15f;
+
+	/** Where the crosshair points (world cm) and what is under it. */
+	FVector AimPoint = FVector::ZeroVector;
+	FString AimLabel;
+	bool bAimOnEnemy = false;
+	/** Living hostile robot currently under the crosshair, including a targeted drone's owner. */
+	TWeakObjectPtr<ARobotPawn> CrosshairRobot;
+	ARobotPawn* TargetedEnemy() const;
+	/** Inspect the wreck after a match without the results card covering it. */
+	bool bInspectResults = false;
+	float FreeCameraSpeed = 1000.f;
+	/** Remains available as a compact button when the camera/speed panel is folded. */
+	bool bInspectionControlsVisible = true;
+	UFUNCTION(Exec) void RdControls();
+	/** Settings screen (Esc or O in a match, O or the Settings button in the menu). */
+	bool bSettingsOpen = false;
+	int32 SettingsRow = 0;
+	void OpenSettings();
+	void CloseSettings();
+	/** Mouse position in HUD canvas pixels, excluding camera bars and safe zones. */
+	FVector2D MousePos = FVector2D::ZeroVector;
+
+	// ---- console commands (press ` in game) ----
+	/** RdPlayer <preset index> */
+	UFUNCTION(Exec) void RdPlayer(int32 Preset);
+	/** RdEnemy <preset index, -1 random> */
+	UFUNCTION(Exec) void RdEnemy(int32 Preset);
+	/** RdDifficulty easy|normal|hard */
+	UFUNCTION(Exec) void RdDifficulty(const FString& Level);
+	/** Watch two AI robots fight. */
+	UFUNCTION(Exec) void RdWatch();
+	/** Play against the AI again. */
+	UFUNCTION(Exec) void RdDuel();
+	/** Start an arena team-elimination match: you + two AI versus three AI. */
+	UFUNCTION(Exec) void RdTeam3v3();
+	/** Next matches on the large Salvage war map (either mode; full war rules come in a later port step). */
+	UFUNCTION(Exec) void RdWar();
+	/** Start a Salvage war on the sunny city park map. */
+	UFUNCTION(Exec) void RdCity();
+	/** Start a war on the village map. */
+	UFUNCTION(Exec) void RdVillage();
+	/** 5 vs 5 on Frostpeak Pass, the winter mountain map. */
+	UFUNCTION(Exec) void RdWinter();
+	/** Next matches in the small arena. */
+	UFUNCTION(Exec) void RdArena();
+	/** RdUiScale 1.3: size of the menu and HUD text (1 = the old small size). */
+	UFUNCTION(Exec) void RdUiScale(float Scale);
+	/** RdSpeed 0 pauses; positive values resume at 0.1 to 2 times normal speed. */
+	UFUNCTION(Exec) void RdSpeed(float Multiplier);
+	UFUNCTION(Exec) void RdPause();
+	UFUNCTION(Exec) void RdCamera(const FString& Mode);
+	UFUNCTION(Exec) void RdRestart();
+	/** Back to the main menu. */
+	UFUNCTION(Exec) void RdMenu();
+	/** Open the video / sound settings. */
+	UFUNCTION(Exec) void RdSettings();
+	/** List the presets in the log. */
+	UFUNCTION(Exec) void RdPresets();
+
+	// ---- online ----
+	/** Effect events from the server: batched 30 times a second (may drop under load) / map changes (always arrive). */
+	UFUNCTION(Client, Unreliable) void ClientNetEvents(const TArray<FRobotNetEvent>& Events);
+	UFUNCTION(Client, Reliable) void ClientNetEventsReliable(const TArray<FRobotNetEvent>& Events);
+	/** Crates and barrels that moved. */
+	UFUNCTION(Client, Unreliable) void ClientNetProps(const TArray<FRobotNetProp>& Props);
+	/** Lobby: move to another slot / change your robot. */
+	UFUNCTION(Server, Reliable) void ServerTakeSlot(int32 Index);
+	UFUNCTION(Server, Reliable) void ServerStepPreset(int32 Dir);
+	UFUNCTION(Server, Reliable) void ServerSpectate();
+	/** Item identifiers are re-quoted against this controller's own wallet on the server. */
+	UFUNCTION(Server, Reliable) void ServerShop(uint8 Kind, const FString& Slot, const FString& Id);
+	UFUNCTION(Server, Reliable) void ServerHire(int32 Offer);
+	UFUNCTION(Client, Reliable) void ClientShopResult(bool bOk, const FString& Message);
+	UPROPERTY(Replicated) FRobotPerkPick NetPerk;
+	void OpenNetPerk(bool bWarRound, int32 Mk);
+	void TickNetPerk(float Dt);
+	UFUNCTION(Server, Reliable) void ServerPickPerk(int32 Choice);
+	UFUNCTION(Client, Unreliable) void ClientConfirmedHit(ARobotPawn* Victim, float Amount, bool bShield);
+	/** The Join box in the menu has the keyboard. */
+	bool bTypingAddress = false;
+	/** Online buttons (host menu, client lobby, results). Returns true when it handled the action. */
+	bool DoNetButton(const FHudButton& B);
+
+private:
+	/** Online client: lobby, waiting and results screens. Returns true when the frame's input is used up. */
+	bool TickClient(float Dt);
+	void TickAddressBox();
+	class ARobotDuelGameMode* GM() const;
+	void SetUIMode(bool bUI);
+	void TickMenu(ARobotDuelGameMode* G);
+	void TickResults(ARobotDuelGameMode* G);
+	void TickWatch(ARobotDuelGameMode* G, float Dt);
+	void TickSettings(ARobotDuelGameMode* G);
+	/** Arcade steering: camera-relative W/A/S/D turned into throttle, turn and sidestep for the robot. */
+	void ArcadeSteer(ARobotPawn* P, float Fwd, float Side, float CamYawDeg);
+	bool bPausedForSettings = false;
+	void DoButton(ARobotDuelGameMode* G, const FHudButton& B);
+	/** Clicked menu button under the mouse this frame, if any. */
+	const FHudButton* ClickedButton();
+	bool bUIMode = false;
+	bool bUIModeSet = false;
+	void ResetPilotInput(bool bResetViewControls = true);
+	void RefreshPilotInputContext();
+	TSet<FKey> PilotKeysNeedPress;
+	uint16 PilotInputContext = 0;
+	bool bPilotInputContextSet = false;
+};

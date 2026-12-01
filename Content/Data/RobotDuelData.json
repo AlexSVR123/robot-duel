@@ -1,0 +1,6690 @@
+{
+ "version": 2,
+ "grades": [
+  {
+   "id": "common",
+   "name": "Common",
+   "color": "#a3acb5",
+   "statMult": 1,
+   "weightMult": 1
+  },
+  {
+   "id": "uncommon",
+   "name": "Uncommon",
+   "color": "#5cc977",
+   "statMult": 1.08,
+   "weightMult": 0.97
+  },
+  {
+   "id": "rare",
+   "name": "Rare",
+   "color": "#4b9bff",
+   "statMult": 1.17,
+   "weightMult": 0.94
+  },
+  {
+   "id": "epic",
+   "name": "Epic",
+   "color": "#b56cff",
+   "statMult": 1.27,
+   "weightMult": 0.91
+  },
+  {
+   "id": "legendary",
+   "name": "Legendary",
+   "color": "#ffbe3d",
+   "statMult": 1.38,
+   "weightMult": 0.88
+  }
+ ],
+ "upgrades": {
+  "maxLevel": 5,
+  "statPerLevel": 0.04,
+  "lowDps": 45,
+  "lowDpsPerLevel": 0.1,
+  "levelCost": 120,
+  "levelCostGrowth": 1.5,
+  "promoteCost": 700,
+  "gradeCostGrowth": 1.9,
+  "maxMk": 3,
+  "moduleMkCost": [
+   0,
+   450,
+   1000
+  ]
+ },
+ "chassis": {
+  "scout": {
+   "name": "Scout frame",
+   "desc": "Light and quick to turn. Small payload, thin armour.",
+   "weight": 8,
+   "payload": 20,
+   "speedMult": 1.15,
+   "maneuver": 1.25,
+   "twistRate": 210,
+   "twistLimit": 150,
+   "hp": {
+    "cockpit": 100,
+    "torso": 230,
+    "arm": 85,
+    "leg": 105
+   },
+   "armor": {
+    "cockpit": 12,
+    "torso": 18,
+    "arm": 10,
+    "leg": 12
+   },
+   "slots": [
+    "armL",
+    "armR"
+   ],
+   "sockets": 2,
+   "plateCols": 2,
+   "plateRows": 2,
+   "size": {
+    "w": 1.8,
+    "h": 1.6,
+    "d": 1.5
+   },
+   "hip": 2.3,
+   "armScale": 1,
+   "cockpitStyle": "nose",
+   "ricochet": 0.3,
+   "cham": 0.13,
+   "superId": "hunter"
+  },
+  "panther": {
+   "name": "Panther frame",
+   "desc": "Low, long, feline hunter. The fastest and most agile frame in the hangar: quickest turns and torso twist, light armour, a gun on each flank. Built for Feline legs.",
+   "weight": 7,
+   "payload": 22,
+   "speedMult": 1.28,
+   "maneuver": 1.45,
+   "twistRate": 250,
+   "twistLimit": 160,
+   "hp": {
+    "cockpit": 95,
+    "torso": 215,
+    "arm": 80,
+    "leg": 105
+   },
+   "armor": {
+    "cockpit": 12,
+    "torso": 16,
+    "arm": 9,
+    "leg": 11
+   },
+   "slots": [
+    "armL",
+    "armR"
+   ],
+   "sockets": 2,
+   "plateCols": 2,
+   "plateRows": 2,
+   "size": {
+    "w": 1.5,
+    "h": 1.1,
+    "d": 2.7
+   },
+   "hip": 1.7,
+   "armScale": 0.7,
+   "cockpitStyle": "cat",
+   "ricochet": 0.42,
+   "cham": 0.22,
+   "superId": "pounce"
+  },
+  "brawler": {
+   "name": "Brawler frame",
+   "desc": "Middle weight. Three gun slots, solid core.",
+   "weight": 14,
+   "payload": 32,
+   "speedMult": 1,
+   "maneuver": 1,
+   "twistRate": 160,
+   "twistLimit": 130,
+   "hp": {
+    "cockpit": 145,
+    "torso": 340,
+    "arm": 125,
+    "leg": 145
+   },
+   "armor": {
+    "cockpit": 24,
+    "torso": 32,
+    "arm": 20,
+    "leg": 22
+   },
+   "slots": [
+    "armL",
+    "armR",
+    "shoulderR"
+   ],
+   "sockets": 3,
+   "plateCols": 3,
+   "plateRows": 2,
+   "size": {
+    "w": 2.4,
+    "h": 2,
+    "d": 1.9
+   },
+   "hip": 2.5,
+   "armScale": 1,
+   "cockpitStyle": "top",
+   "ricochet": 0.35,
+   "cham": 0.1,
+   "superId": "overdrive"
+  },
+  "juggernaut": {
+   "name": "Juggernaut frame",
+   "desc": "Huge payload, four gun slots, slow to turn.",
+   "weight": 22,
+   "payload": 46,
+   "speedMult": 0.85,
+   "maneuver": 0.75,
+   "twistRate": 115,
+   "twistLimit": 110,
+   "hp": {
+    "cockpit": 195,
+    "torso": 470,
+    "arm": 165,
+    "leg": 195
+   },
+   "armor": {
+    "cockpit": 34,
+    "torso": 48,
+    "arm": 30,
+    "leg": 32
+   },
+   "slots": [
+    "armL",
+    "armR",
+    "shoulderL",
+    "shoulderR"
+   ],
+   "sockets": 4,
+   "plateCols": 3,
+   "plateRows": 3,
+   "size": {
+    "w": 3.1,
+    "h": 2.4,
+    "d": 2.3
+   },
+   "hip": 2.7,
+   "armScale": 1,
+   "cockpitStyle": "collar",
+   "ricochet": 0.4,
+   "cham": 0.09,
+   "superId": "barrage"
+  },
+  "raider": {
+   "name": "Raider frame",
+   "desc": "Light-medium hunter. Quick, with a shoulder mount for a long gun.",
+   "weight": 11,
+   "payload": 26,
+   "speedMult": 1.08,
+   "maneuver": 1.12,
+   "twistRate": 190,
+   "twistLimit": 140,
+   "hp": {
+    "cockpit": 120,
+    "torso": 280,
+    "arm": 105,
+    "leg": 125
+   },
+   "armor": {
+    "cockpit": 18,
+    "torso": 24,
+    "arm": 15,
+    "leg": 17
+   },
+   "slots": [
+    "armL",
+    "armR",
+    "shoulderL"
+   ],
+   "sockets": 3,
+   "plateCols": 2,
+   "plateRows": 2,
+   "size": {
+    "w": 2.1,
+    "h": 1.75,
+    "d": 1.7
+   },
+   "hip": 2.4,
+   "armScale": 1,
+   "cockpitStyle": "nose",
+   "ricochet": 0.34,
+   "cham": 0.15,
+   "superId": "dash"
+  },
+  "titan": {
+   "name": "Titan frame",
+   "desc": "Super-heavy walking fortress. Four gun slots, five sockets, very slow.",
+   "weight": 30,
+   "payload": 60,
+   "speedMult": 0.72,
+   "maneuver": 0.62,
+   "twistRate": 95,
+   "twistLimit": 100,
+   "hp": {
+    "cockpit": 240,
+    "torso": 600,
+    "arm": 200,
+    "leg": 240
+   },
+   "armor": {
+    "cockpit": 40,
+    "torso": 58,
+    "arm": 36,
+    "leg": 38
+   },
+   "slots": [
+    "armL",
+    "armR",
+    "shoulderL",
+    "shoulderR"
+   ],
+   "sockets": 5,
+   "plateCols": 4,
+   "plateRows": 3,
+   "size": {
+    "w": 3.6,
+    "h": 2.7,
+    "d": 2.6
+   },
+   "hip": 2.9,
+   "armScale": 1,
+   "cockpitStyle": "collar",
+   "ricochet": 0.42,
+   "cham": 0.08,
+   "superId": "fortress"
+  },
+  "specter": {
+   "name": "Specter frame",
+   "desc": "Light infiltrator. Heavily faceted hull that sheds bullets, three sockets, only two guns.",
+   "weight": 9,
+   "payload": 23,
+   "speedMult": 1.12,
+   "maneuver": 1.2,
+   "twistRate": 200,
+   "twistLimit": 150,
+   "hp": {
+    "cockpit": 110,
+    "torso": 255,
+    "arm": 95,
+    "leg": 115
+   },
+   "armor": {
+    "cockpit": 14,
+    "torso": 20,
+    "arm": 12,
+    "leg": 14
+   },
+   "slots": [
+    "armL",
+    "armR"
+   ],
+   "sockets": 3,
+   "plateCols": 2,
+   "plateRows": 2,
+   "size": {
+    "w": 1.9,
+    "h": 1.65,
+    "d": 1.65
+   },
+   "hip": 2.35,
+   "armScale": 1,
+   "cockpitStyle": "nose",
+   "ricochet": 0.44,
+   "cham": 0.2,
+   "superId": "cloak"
+  },
+  "hornet": {
+   "name": "Hornet frame",
+   "desc": "Quick electronic-warfare frame with a shoulder mount. Built to get in close.",
+   "weight": 10,
+   "payload": 24,
+   "speedMult": 1.1,
+   "maneuver": 1.15,
+   "twistRate": 195,
+   "twistLimit": 145,
+   "hp": {
+    "cockpit": 115,
+    "torso": 265,
+    "arm": 100,
+    "leg": 120
+   },
+   "armor": {
+    "cockpit": 16,
+    "torso": 22,
+    "arm": 13,
+    "leg": 15
+   },
+   "slots": [
+    "armL",
+    "armR",
+    "shoulderR"
+   ],
+   "sockets": 3,
+   "plateCols": 2,
+   "plateRows": 2,
+   "size": {
+    "w": 2,
+    "h": 1.7,
+    "d": 1.6
+   },
+   "hip": 2.35,
+   "armScale": 1,
+   "cockpitStyle": "top",
+   "ricochet": 0.37,
+   "cham": 0.14,
+   "superId": "emp"
+  },
+  "warden": {
+   "name": "Warden frame",
+   "desc": "Sturdy medium-heavy support frame. Carries its own repair rig, four sockets.",
+   "weight": 18,
+   "payload": 38,
+   "speedMult": 0.93,
+   "maneuver": 0.88,
+   "twistRate": 140,
+   "twistLimit": 120,
+   "hp": {
+    "cockpit": 170,
+    "torso": 400,
+    "arm": 145,
+    "leg": 170
+   },
+   "armor": {
+    "cockpit": 28,
+    "torso": 38,
+    "arm": 24,
+    "leg": 26
+   },
+   "slots": [
+    "armL",
+    "armR",
+    "shoulderL"
+   ],
+   "sockets": 4,
+   "plateCols": 3,
+   "plateRows": 2,
+   "size": {
+    "w": 2.7,
+    "h": 2.2,
+    "d": 2.1
+   },
+   "hip": 2.6,
+   "armScale": 1,
+   "cockpitStyle": "collar",
+   "ricochet": 0.39,
+   "cham": 0.11,
+   "superId": "repair"
+  },
+  "corvid": {
+   "name": "Corvid frame",
+   "desc": "Forward-swept striker with a raked prow canopy and dorsal radiator fins. Very quick, one light shoulder mount, thin armour; the sharp prow sheds glancing hits.",
+   "weight": 9.5,
+   "payload": 25,
+   "speedMult": 1.2,
+   "maneuver": 1.3,
+   "twistRate": 220,
+   "twistLimit": 150,
+   "hp": {
+    "cockpit": 105,
+    "torso": 245,
+    "arm": 90,
+    "leg": 110
+   },
+   "armor": {
+    "cockpit": 13,
+    "torso": 19,
+    "arm": 11,
+    "leg": 13
+   },
+   "slots": [
+    "armL",
+    "armR",
+    "shoulderR"
+   ],
+   "sockets": 2,
+   "plateCols": 2,
+   "plateRows": 2,
+   "size": {
+    "w": 2.0,
+    "h": 1.5,
+    "d": 2.2
+   },
+   "hip": 2.35,
+   "armScale": 0.9,
+   "cockpitStyle": "nose",
+   "ricochet": 0.38,
+   "cham": 0.16,
+   "superId": "dash"
+  },
+  "anvil": {
+   "name": "Anvil frame",
+   "desc": "Hunch-backed assault frame: rounded carapace, a recessed head under a heavy brow, layered shoulder pauldrons and a rear reactor drum. Four gun slots, slow but very tough.",
+   "weight": 24,
+   "payload": 50,
+   "speedMult": 0.82,
+   "maneuver": 0.72,
+   "twistRate": 110,
+   "twistLimit": 110,
+   "hp": {
+    "cockpit": 205,
+    "torso": 500,
+    "arm": 175,
+    "leg": 205
+   },
+   "armor": {
+    "cockpit": 36,
+    "torso": 50,
+    "arm": 32,
+    "leg": 33
+   },
+   "slots": [
+    "armL",
+    "armR",
+    "shoulderL",
+    "shoulderR"
+   ],
+   "sockets": 4,
+   "plateCols": 3,
+   "plateRows": 3,
+   "size": {
+    "w": 3.0,
+    "h": 2.35,
+    "d": 2.4
+   },
+   "hip": 2.7,
+   "armScale": 1.15,
+   "cockpitStyle": "collar",
+   "ricochet": 0.43,
+   "cham": 0.08,
+   "superId": "barrage"
+  },
+  "heron": {
+   "name": "Heron frame",
+   "desc": "Tall marksman with a keel chest, a mono-eye sensor head and swept shoulder crests. Medium armour, one shoulder mount, steady aim.",
+   "weight": 15,
+   "payload": 34,
+   "speedMult": 0.98,
+   "maneuver": 0.95,
+   "twistRate": 175,
+   "twistLimit": 140,
+   "hp": {
+    "cockpit": 150,
+    "torso": 330,
+    "arm": 120,
+    "leg": 150
+   },
+   "armor": {
+    "cockpit": 22,
+    "torso": 30,
+    "arm": 18,
+    "leg": 21
+   },
+   "slots": [
+    "armL",
+    "armR",
+    "shoulderL"
+   ],
+   "sockets": 3,
+   "plateCols": 2,
+   "plateRows": 3,
+   "size": {
+    "w": 2.1,
+    "h": 2.2,
+    "d": 1.8
+   },
+   "hip": 2.6,
+   "armScale": 1.05,
+   "cockpitStyle": "top",
+   "ricochet": 0.4,
+   "cham": 0.12,
+   "superId": "hunter"
+  },
+  "aegis": {
+   "name": "Aegis assault frame",
+   "desc": "Layered assault chassis with a protected sensor head, four weapon mounts, broad shoulder guards and split rear heat exchangers. Faster than a Juggernaut, with less payload and armour.",
+   "weight": 20,
+   "payload": 42,
+   "speedMult": 0.92,
+   "maneuver": 0.85,
+   "twistRate": 135,
+   "twistLimit": 120,
+   "hp": {
+    "cockpit": 180,
+    "torso": 430,
+    "arm": 155,
+    "leg": 180
+   },
+   "armor": {
+    "cockpit": 30,
+    "torso": 43,
+    "arm": 27,
+    "leg": 29
+   },
+   "slots": [
+    "armL",
+    "armR",
+    "shoulderL",
+    "shoulderR"
+   ],
+   "sockets": 4,
+   "plateCols": 3,
+   "plateRows": 2,
+   "size": {
+    "w": 3.05,
+    "h": 2.3,
+    "d": 2.4
+   },
+   "hip": 2.6,
+   "armScale": 1.08,
+   "cockpitStyle": "collar",
+   "ricochet": 0.39,
+   "cham": 0.1,
+   "superId": "fortress"
+  }
+ },
+ "legs": {
+  "walker": {
+   "name": "Biped legs",
+   "desc": "All-rounder. Can sidestep a little.",
+   "weight": 6,
+   "speed": 9,
+   "accel": 14,
+   "turn": 105,
+   "strafe": 0.45,
+   "grip": 7,
+   "payloadBonus": 4,
+   "hpMult": 1,
+   "armorBonus": 0,
+   "hipMult": 1
+  },
+  "tracks": {
+   "name": "Tracks",
+   "desc": "Slow and stable. Carries more, tougher. No sidestep.",
+   "weight": 9,
+   "speed": 7.2,
+   "accel": 9,
+   "turn": 78,
+   "strafe": 0,
+   "grip": 14,
+   "payloadBonus": 12,
+   "hpMult": 1.35,
+   "armorBonus": 10,
+   "hipMult": 0.62
+  },
+  "strider": {
+   "name": "Strider legs",
+   "desc": "Long reverse-knee legs: quick and agile on foot, good sidestep, lighter armour.",
+   "weight": 5,
+   "speed": 10.8,
+   "accel": 13,
+   "turn": 118,
+   "strafe": 0.65,
+   "grip": 5,
+   "payloadBonus": 0,
+   "hpMult": 0.85,
+   "armorBonus": -3,
+   "hipMult": 1.12
+  },
+  "paws": {
+   "name": "Feline legs",
+   "desc": "Four digitigrade running legs, like a big cat: very quick, nimble, good sidestep. Light armour.",
+   "weight": 5,
+   "speed": 11.8,
+   "accel": 17,
+   "turn": 135,
+   "strafe": 0.6,
+   "grip": 6,
+   "payloadBonus": 0,
+   "hpMult": 0.82,
+   "armorBonus": -3,
+   "hipMult": 1
+  },
+  "hover": {
+   "name": "Hover pods",
+   "desc": "Fast and slippery. Slides when hit. Fragile.",
+   "weight": 4,
+   "speed": 12.5,
+   "accel": 10,
+   "turn": 125,
+   "strafe": 0.9,
+   "grip": 1.6,
+   "payloadBonus": -4,
+   "hpMult": 0.72,
+   "armorBonus": -6,
+   "hipMult": 0.8
+  }
+ },
+ "reactors": {
+  "light": {
+   "name": "Light reactor",
+   "desc": "Cheap on weight, runs hot.",
+   "weight": 2,
+   "power": 0.92,
+   "heatCap": 100,
+   "cooling": 22
+  },
+  "standard": {
+   "name": "Standard reactor",
+   "desc": "Balanced power and cooling.",
+   "weight": 4,
+   "power": 1,
+   "heatCap": 140,
+   "cooling": 28
+  },
+  "heavy": {
+   "name": "Heavy reactor",
+   "desc": "More power, big heat sink. Heavy.",
+   "weight": 7,
+   "power": 1.15,
+   "heatCap": 190,
+   "cooling": 36
+  }
+ },
+ "armor": {
+  "none": {
+   "name": "Bare frame",
+   "desc": "No plates. Light and quick.",
+   "weight": 0,
+   "armor": 0,
+   "bHasTile": false,
+   "tile": {
+    "hp": 0,
+    "armor": 0,
+    "ricochet": 0,
+    "slope": 0
+   }
+  },
+  "light": {
+   "name": "Light plates",
+   "desc": "Thin plates that stop small-arms fire.",
+   "weight": 2.5,
+   "armor": 6,
+   "bHasTile": true,
+   "tile": {
+    "slope": 0,
+    "hp": 16,
+    "armor": 12,
+    "ricochet": 0.4
+   }
+  },
+  "composite": {
+   "name": "Composite plates",
+   "desc": "Good all-round plates.",
+   "weight": 5.5,
+   "armor": 14,
+   "bHasTile": true,
+   "tile": {
+    "slope": 0,
+    "hp": 26,
+    "armor": 22,
+    "ricochet": 0.5
+   }
+  },
+  "sloped": {
+   "name": "Sloped plates",
+   "desc": "Angled faces: bullets glance off far more often. Fewer HP.",
+   "weight": 4.5,
+   "armor": 10,
+   "bHasTile": true,
+   "tile": {
+    "slope": 0.42,
+    "hp": 19,
+    "armor": 18,
+    "ricochet": 0.75
+   }
+  },
+  "heavy": {
+   "name": "Heavy plates",
+   "desc": "Thick plates that take a beating. Heavy.",
+   "weight": 9.5,
+   "armor": 24,
+   "bHasTile": true,
+   "tile": {
+    "slope": 0,
+    "hp": 40,
+    "armor": 34,
+    "ricochet": 0.55
+   }
+  }
+ },
+ "weapons": {
+  "mg": {
+   "name": "Machine gun",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "Fast and weak. Shreds lightly armoured parts.",
+   "ric": 1,
+   "weight": 1.5,
+   "damage": 6,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 10,
+   "speed": 170,
+   "spread": 1.4,
+   "pen": 4,
+   "heat": 1.1,
+   "range": 45,
+   "impulse": 0.6,
+   "drop": 0.15,
+   "hp": 40,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "autocannon": {
+   "name": "Autocannon",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "Heavy shells that punch through armour.",
+   "ric": 0.85,
+   "weight": 3.5,
+   "damage": 24,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 2.4,
+   "speed": 120,
+   "spread": 0.7,
+   "pen": 22,
+   "heat": 5,
+   "range": 60,
+   "impulse": 5,
+   "drop": 0.3,
+   "hp": 60,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "scatter": {
+   "name": "Scatter cannon",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "Close-range shotgun. Huge damage up close.",
+   "ric": 1.1,
+   "weight": 3,
+   "damage": 8,
+   "pellets": 8,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.1,
+   "speed": 105,
+   "spread": 5.5,
+   "pen": 6,
+   "heat": 8,
+   "range": 22,
+   "impulse": 1,
+   "drop": 0.25,
+   "hp": 55,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "rockets": {
+   "name": "Rocket pod",
+   "shortName": "",
+   "kind": "rocket",
+   "desc": "Four-rocket salvo. Splash hits several parts.",
+   "ric": 0.35,
+   "weight": 4.5,
+   "damage": 30,
+   "pellets": 1,
+   "salvo": 4,
+   "salvoGap": 0.13,
+   "fireRate": 0.42,
+   "speed": 46,
+   "spread": 2.2,
+   "pen": 12,
+   "heat": 16,
+   "range": 70,
+   "impulse": 55,
+   "drop": 0.04,
+   "hp": 55,
+   "splash": 4.2,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "railgun": {
+   "name": "Railgun",
+   "shortName": "",
+   "kind": "rail",
+   "desc": "Instant, slow-firing, ignores most armour.",
+   "ric": 0,
+   "weight": 7,
+   "damage": 95,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.4,
+   "speed": 0,
+   "spread": 0.08,
+   "pen": 70,
+   "heat": 34,
+   "range": 130,
+   "impulse": 40,
+   "drop": 0,
+   "hp": 70,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "laser": {
+   "name": "Pulse laser",
+   "shortName": "",
+   "kind": "beam",
+   "desc": "Instant hits, no recoil, generates lots of heat.",
+   "ric": 0,
+   "weight": 2.5,
+   "damage": 13,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 3.2,
+   "speed": 0,
+   "spread": 0,
+   "pen": 28,
+   "heat": 6.5,
+   "range": 55,
+   "impulse": 0,
+   "drop": 0,
+   "hp": 45,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "cwLaser": {
+   "name": "Cutting laser",
+   "shortName": "Cutter",
+   "kind": "beam",
+   "desc": "Continuous beam: hold the trigger and keep it on one spot. The longer it dwells, the hotter the spot: up to 3x damage and far deeper armour penetration. Moving off the spot loses the heat.",
+   "ric": 0,
+   "weight": 3,
+   "damage": 2.6,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 15,
+   "speed": 0,
+   "spread": 0,
+   "pen": 16,
+   "heat": 0.75,
+   "range": 45,
+   "impulse": 0,
+   "drop": 0,
+   "hp": 50,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0.045,
+   "boltW": 0,
+   "col": "#ff7a3c",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": "",
+   "localHeatCapacity": 46,
+   "localCoolingRate": 5,
+   "shotRecovery": 0,
+   "beamFocusRangeM": 28,
+   "bHold": true,
+   "holdMax": 3,
+   "holdTime": 1.8
+  },
+  "minigun": {
+   "name": "Rotary cannon",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "Six spinning barrels: a storm of small shells.",
+   "ric": 1,
+   "weight": 4,
+   "damage": 4.5,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 18,
+   "speed": 165,
+   "spread": 2.2,
+   "pen": 7,
+   "heat": 0.75,
+   "range": 42,
+   "impulse": 0.4,
+   "drop": 0.15,
+   "hp": 50,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "flamer": {
+   "name": "Flamethrower",
+   "shortName": "",
+   "kind": "flame",
+   "desc": "Short range. Sets everything it touches on fire.",
+   "ric": 0,
+   "weight": 2.5,
+   "damage": 3,
+   "pellets": 2,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 9,
+   "speed": 26,
+   "spread": 6,
+   "pen": 0,
+   "heat": 1.4,
+   "range": 14,
+   "impulse": 0,
+   "drop": -0.08,
+   "hp": 45,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": true,
+   "burn": {
+    "dps": 7,
+    "time": 2.5
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "mortar": {
+   "name": "Mortar",
+   "shortName": "",
+   "kind": "shell",
+   "desc": "Heavy arcing shells. Big blast, slow to reload.",
+   "ric": 0.2,
+   "weight": 5,
+   "damage": 70,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.3,
+   "speed": 34,
+   "spread": 1.2,
+   "pen": 16,
+   "heat": 22,
+   "range": 75,
+   "impulse": 60,
+   "drop": 1,
+   "hp": 60,
+   "splash": 5,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "arc": {
+   "name": "Arc projector",
+   "shortName": "",
+   "kind": "arc",
+   "desc": "Lightning that jumps to a second part, or to a nearby drone.",
+   "ric": 0,
+   "weight": 3.5,
+   "damage": 20,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.4,
+   "speed": 0,
+   "spread": 0.3,
+   "pen": 45,
+   "heat": 8,
+   "range": 28,
+   "impulse": 2,
+   "drop": 0,
+   "hp": 50,
+   "splash": 0,
+   "chain": 0.5,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "needler": {
+   "name": "Needle gun",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "Fires three hardened needles per pull. Long range, good armour piercing.",
+   "ric": 0.6,
+   "weight": 2,
+   "damage": 7,
+   "pellets": 1,
+   "salvo": 3,
+   "salvoGap": 0.05,
+   "fireRate": 2.2,
+   "speed": 230,
+   "spread": 0.5,
+   "pen": 18,
+   "heat": 2.6,
+   "range": 65,
+   "impulse": 0.5,
+   "drop": 0.05,
+   "hp": 45,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "grenade": {
+   "name": "Grenade launcher",
+   "shortName": "",
+   "kind": "shell",
+   "desc": "Lobs grenades in a short arc. The blast reaches robots behind low cover.",
+   "ric": 0.25,
+   "weight": 3.5,
+   "damage": 38,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.9,
+   "speed": 42,
+   "spread": 1.4,
+   "pen": 12,
+   "heat": 7,
+   "range": 50,
+   "impulse": 25,
+   "drop": 0.75,
+   "hp": 50,
+   "splash": 3.2,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "hmg": {
+   "name": "Heavy machine gun",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "Big-calibre machine gun. Slower than the light MG but every round bites through armour.",
+   "ric": 0.9,
+   "weight": 2.8,
+   "damage": 10,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 7,
+   "speed": 175,
+   "spread": 1.6,
+   "pen": 11,
+   "heat": 1.6,
+   "range": 55,
+   "impulse": 1.1,
+   "drop": 0.15,
+   "hp": 50,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "atgm": {
+   "name": "Guided missile",
+   "shortName": "",
+   "kind": "rocket",
+   "desc": "One heavy guided missile at a time. Slow, but it steers onto the target and punches deep.",
+   "ric": 0.3,
+   "weight": 4,
+   "damage": 85,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.33,
+   "speed": 38,
+   "spread": 0.8,
+   "pen": 40,
+   "heat": 18,
+   "range": 90,
+   "impulse": 50,
+   "drop": 0.02,
+   "hp": 55,
+   "splash": 2.2,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": true,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "basicMg": {
+   "name": "Salvage MG",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "A scrap-built machine gun. Every robot in a salvage war starts with one.",
+   "ric": 1,
+   "weight": 1,
+   "damage": 3,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 9.1,
+   "speed": 160,
+   "spread": 1.8,
+   "pen": 2,
+   "heat": 0.6,
+   "range": 40,
+   "impulse": 0.3,
+   "drop": 0.15,
+   "hp": 35,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": true,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": false,
+   "fuseTier": 0,
+   "fuseBase": "",
+   "fuseLook": "",
+   "fx": ""
+  },
+  "incMg": {
+   "name": "Incendiary MG",
+   "shortName": "Inc MG",
+   "kind": "bullet",
+   "desc": "A machine gun fed with thermite-tipped rounds from a fuel-cooled breech. Harder hitting, and one round in four sets the spot on fire.",
+   "ric": 1,
+   "weight": 2.2,
+   "damage": 8.2,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 10,
+   "speed": 170,
+   "spread": 1.4,
+   "pen": 6,
+   "heat": 1.3,
+   "range": 48,
+   "impulse": 0.6,
+   "drop": 0.15,
+   "hp": 50,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.25,
+    "dps": 6,
+    "time": 3
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff8a3a",
+   "tracer": "#ffb070",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "mg",
+   "fuseLook": "tank",
+   "fx": ""
+  },
+  "incHmg": {
+   "name": "Incendiary HMG",
+   "shortName": "Inc HMG",
+   "kind": "bullet",
+   "desc": "Big-calibre incendiary rounds: deep hits that keep burning.",
+   "ric": 0.9,
+   "weight": 3.4,
+   "damage": 13.3,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 7,
+   "speed": 175,
+   "spread": 1.6,
+   "pen": 14,
+   "heat": 1.9,
+   "range": 55,
+   "impulse": 1.1,
+   "drop": 0.15,
+   "hp": 60,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.25,
+    "dps": 7,
+    "time": 3
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff7a2a",
+   "tracer": "#ffa060",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "hmg",
+   "fuseLook": "tank",
+   "fx": ""
+  },
+  "dragon": {
+   "name": "Dragon's breath",
+   "shortName": "Dragon",
+   "kind": "bullet",
+   "desc": "A shotgun firing magnesium pellets: a cone of white-hot sparks that sets everything up close on fire.",
+   "ric": 1.1,
+   "weight": 3.6,
+   "damage": 10.3,
+   "pellets": 9,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.1,
+   "speed": 105,
+   "spread": 5.5,
+   "pen": 7,
+   "heat": 8,
+   "range": 26,
+   "impulse": 1,
+   "drop": 0.25,
+   "hp": 62,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.2,
+    "dps": 7,
+    "time": 3
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff6a1a",
+   "tracer": "#ffa060",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "scatter",
+   "fuseLook": "tank",
+   "fx": ""
+  },
+  "napalm": {
+   "name": "Napalm projector",
+   "shortName": "Napalm",
+   "kind": "flame",
+   "desc": "Thickened fuel under high pressure: reaches further and the fire it leaves burns much hotter and longer.",
+   "ric": 0,
+   "weight": 3.2,
+   "damage": 4.9,
+   "pellets": 2,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 9,
+   "speed": 34,
+   "spread": 6,
+   "pen": 0,
+   "heat": 1.6,
+   "range": 21,
+   "impulse": 0,
+   "drop": -0.08,
+   "hp": 55,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": true,
+   "burn": {
+    "dps": 12,
+    "time": 4
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff4a1a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "flamer",
+   "fuseLook": "tank",
+   "fx": ""
+  },
+  "plasmaL": {
+   "name": "Light plasma gun",
+   "shortName": "Plasma",
+   "kind": "plasma",
+   "desc": "The laser heats a fuel pellet into a bolt of plasma held in a magnetic sheath. It splashes on impact, melts armour and can set the spot on fire.",
+   "ric": 0,
+   "weight": 3.2,
+   "damage": 39.8,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.8,
+   "speed": 85,
+   "spread": 0.45,
+   "pen": 32,
+   "heat": 7,
+   "range": 60,
+   "impulse": 6,
+   "drop": 0,
+   "hp": 55,
+   "splash": 1.6,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.3,
+    "dps": 5,
+    "time": 2
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0.3,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#7fe8ff",
+   "tracer": "",
+   "blast": "plasma",
+   "sfx": "plasma",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "laser",
+   "fuseLook": "plasma",
+   "fx": ""
+  },
+  "plasmaH": {
+   "name": "Heavy plasma cannon",
+   "shortName": "H-Plasma",
+   "kind": "plasma",
+   "desc": "A big plasma bolt, slow to charge. Each hit bursts in a ball of violet fire that melts through plates and lights the part.",
+   "ric": 0,
+   "weight": 4.8,
+   "damage": 72,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.75,
+   "speed": 70,
+   "spread": 0.35,
+   "pen": 50,
+   "heat": 17,
+   "range": 72,
+   "impulse": 22,
+   "drop": 0,
+   "hp": 70,
+   "splash": 3,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": true,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.5,
+    "dps": 7,
+    "time": 3
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0.5,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#c49bff",
+   "tracer": "",
+   "blast": "plasma",
+   "sfx": "plasma",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "laser",
+   "fuseLook": "plasma",
+   "fx": ""
+  },
+  "lance": {
+   "name": "Beam lance",
+   "shortName": "Lance",
+   "kind": "beam",
+   "desc": "Two lasers phased into one thick beam: much more damage and armour piercing per pulse.",
+   "ric": 0,
+   "weight": 3.4,
+   "damage": 34.1,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 2,
+   "speed": 0,
+   "spread": 0,
+   "pen": 42,
+   "heat": 9.5,
+   "range": 72,
+   "impulse": 0,
+   "drop": 0,
+   "hp": 58,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0.2,
+   "boltW": 0,
+   "col": "#ff3a9a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "laser",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "tesla": {
+   "name": "Tesla cannon",
+   "shortName": "Tesla",
+   "kind": "arc",
+   "desc": "A heavy lightning gun. Each bolt jumps three times to other parts or drones.",
+   "ric": 0,
+   "weight": 4.6,
+   "damage": 34,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.5,
+   "speed": 0,
+   "spread": 0.3,
+   "pen": 55,
+   "heat": 10,
+   "range": 36,
+   "impulse": 2,
+   "drop": 0,
+   "hp": 62,
+   "splash": 0,
+   "chain": 0.8,
+   "chains": 3,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0.12,
+   "col": "#d0b8ff",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "arc",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "coil": {
+   "name": "Coilgun",
+   "shortName": "Coil",
+   "kind": "rail",
+   "desc": "Magnetic coils throw a single heavy needle at huge speed: instant hits, deep penetration, quicker than a railgun.",
+   "ric": 0,
+   "weight": 3.8,
+   "damage": 59.4,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.9,
+   "speed": 0,
+   "spread": 0.12,
+   "pen": 56,
+   "heat": 14,
+   "range": 110,
+   "impulse": 12,
+   "drop": 0.05,
+   "hp": 58,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#6fd0ff",
+   "tracer": "",
+   "blast": "",
+   "sfx": "railgun",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "needler",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "flechette": {
+   "name": "Flechette rifle",
+   "shortName": "Flechette",
+   "kind": "bullet",
+   "desc": "Five tungsten darts per pull, faster and further than the needle gun.",
+   "ric": 0.6,
+   "weight": 2.6,
+   "damage": 8,
+   "pellets": 1,
+   "salvo": 5,
+   "salvoGap": 0.04,
+   "fireRate": 2.2,
+   "speed": 260,
+   "spread": 0.4,
+   "pen": 22,
+   "heat": 3.4,
+   "range": 75,
+   "impulse": 0.5,
+   "drop": 0.05,
+   "hp": 52,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#bfe6ff",
+   "tracer": "#d8f2ff",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "needler",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "vulcan": {
+   "name": "Vulcan cannon",
+   "shortName": "Vulcan",
+   "kind": "bullet",
+   "desc": "Electric drive spins the barrels to 1400 rounds a minute: a solid wall of tracer.",
+   "ric": 1,
+   "weight": 4.4,
+   "damage": 6,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 24,
+   "speed": 165,
+   "spread": 2,
+   "pen": 9,
+   "heat": 0.8,
+   "range": 48,
+   "impulse": 0.4,
+   "drop": 0.15,
+   "hp": 62,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffd060",
+   "tracer": "#ffe08a",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "minigun",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "stormMg": {
+   "name": "Storm MG",
+   "shortName": "Storm",
+   "kind": "bullet",
+   "desc": "Dual-feed machine gun: fires faster, hits harder, holds tighter.",
+   "ric": 1,
+   "weight": 2,
+   "damage": 7,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 14,
+   "speed": 170,
+   "spread": 1.2,
+   "pen": 6,
+   "heat": 1,
+   "range": 50,
+   "impulse": 0.6,
+   "drop": 0.15,
+   "hp": 48,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffe08a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "mg",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "battle": {
+   "name": "Battle cannon",
+   "shortName": "Battle",
+   "kind": "bullet",
+   "desc": "A short-barrelled tank gun: heavy shells that smash plates and shove robots back.",
+   "ric": 0.85,
+   "weight": 4.6,
+   "damage": 61.5,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.7,
+   "speed": 140,
+   "spread": 0.6,
+   "pen": 34,
+   "heat": 7.5,
+   "range": 70,
+   "impulse": 9,
+   "drop": 0.3,
+   "hp": 70,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffb35a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "autocannon",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "twinCannon": {
+   "name": "Twin-feed autocannon",
+   "shortName": "Twin AC",
+   "kind": "bullet",
+   "desc": "Two belts, one breech: a faster autocannon with heavier shells.",
+   "ric": 0.85,
+   "weight": 4.2,
+   "damage": 35.0,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 2.7,
+   "speed": 120,
+   "spread": 0.7,
+   "pen": 27,
+   "heat": 5.5,
+   "range": 65,
+   "impulse": 5,
+   "drop": 0.3,
+   "hp": 66,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffc870",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "autocannon",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "heavyMortar": {
+   "name": "Heavy mortar",
+   "shortName": "H-Mortar",
+   "kind": "shell",
+   "desc": "A 160 mm siege mortar. Huge shells, a crater-sized blast, ground-shaking hits.",
+   "ric": 0.2,
+   "weight": 6.2,
+   "damage": 159.2,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.26,
+   "speed": 36,
+   "spread": 1.2,
+   "pen": 24,
+   "heat": 26,
+   "range": 85,
+   "impulse": 90,
+   "drop": 1,
+   "hp": 72,
+   "splash": 7,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": true,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffb35a",
+   "tracer": "",
+   "blast": "heavy",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "mortar",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "cluster": {
+   "name": "Cluster launcher",
+   "shortName": "Cluster",
+   "kind": "shell",
+   "desc": "Each grenade bursts and scatters five bomblets round the target.",
+   "ric": 0.25,
+   "weight": 4.2,
+   "damage": 59.9,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.8,
+   "speed": 42,
+   "spread": 1.4,
+   "pen": 12,
+   "heat": 8,
+   "range": 55,
+   "impulse": 25,
+   "drop": 0.75,
+   "hp": 58,
+   "splash": 3,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": true,
+   "cluster": {
+    "n": 5,
+    "damage": 20,
+    "splash": 2.2
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffe08a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "grenade",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "firebomb": {
+   "name": "Firebomb launcher",
+   "shortName": "Firebomb",
+   "kind": "shell",
+   "desc": "Grenades full of jellied fuel: a big fireball, and a direct hit always leaves the part burning.",
+   "ric": 0.25,
+   "weight": 4,
+   "damage": 77.8,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.85,
+   "speed": 42,
+   "spread": 1.4,
+   "pen": 12,
+   "heat": 9,
+   "range": 50,
+   "impulse": 25,
+   "drop": 0.75,
+   "hp": 56,
+   "splash": 4.5,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 1,
+    "dps": 8,
+    "time": 4
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff6a1a",
+   "tracer": "",
+   "blast": "fire",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "grenade",
+   "fuseLook": "tank",
+   "fx": ""
+  },
+  "rocketStorm": {
+   "name": "Rocket storm",
+   "shortName": "R-Storm",
+   "kind": "rocket",
+   "desc": "Eight rockets per salvo from a doubled pod.",
+   "ric": 0.35,
+   "weight": 5.2,
+   "damage": 30,
+   "pellets": 1,
+   "salvo": 8,
+   "salvoGap": 0.08,
+   "fireRate": 0.4,
+   "speed": 46,
+   "spread": 2.2,
+   "pen": 12,
+   "heat": 26,
+   "range": 70,
+   "impulse": 55,
+   "drop": 0.04,
+   "hp": 64,
+   "splash": 4.2,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffb35a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "rockets",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "swarm": {
+   "name": "Swarm missiles",
+   "shortName": "Swarm",
+   "kind": "rocket",
+   "desc": "Four small guided missiles per salvo, each steering onto the target.",
+   "ric": 0.35,
+   "weight": 5,
+   "damage": 42,
+   "pellets": 1,
+   "salvo": 4,
+   "salvoGap": 0.15,
+   "fireRate": 0.4,
+   "speed": 44,
+   "spread": 2.2,
+   "pen": 22,
+   "heat": 22,
+   "range": 85,
+   "impulse": 55,
+   "drop": 0.04,
+   "hp": 62,
+   "splash": 4.2,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": true,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#9fe3ff",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "rockets",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "gauss": {
+   "name": "Gauss cannon",
+   "shortName": "Gauss",
+   "kind": "rail",
+   "desc": "Two rail stages in line: the heaviest single hit in the game.",
+   "ric": 0,
+   "weight": 8,
+   "damage": 165,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.33,
+   "speed": 0,
+   "spread": 0.08,
+   "pen": 95,
+   "heat": 42,
+   "range": 140,
+   "impulse": 60,
+   "drop": 0,
+   "hp": 80,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": true,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#8fd8ff",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "railgun",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "breacher": {
+   "name": "Breacher shotgun",
+   "shortName": "Breacher",
+   "kind": "bullet",
+   "desc": "A drum-fed combat shotgun: more and heavier pellets.",
+   "ric": 1.1,
+   "weight": 3.6,
+   "damage": 10.5,
+   "pellets": 10,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.1,
+   "speed": 105,
+   "spread": 5,
+   "pen": 10,
+   "heat": 9,
+   "range": 26,
+   "impulse": 2,
+   "drop": 0.25,
+   "hp": 62,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffcf7a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "scatter",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "twinHmg": {
+   "name": "Twin HMG",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "Two heavy barrels on one cradle, fired in turn: a steady double stream that reaches a little further.",
+   "ric": 0.9,
+   "weight": 4.4,
+   "damage": 9.6,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 12,
+   "speed": 175,
+   "spread": 1.3,
+   "pen": 12,
+   "heat": 1.49,
+   "range": 58,
+   "impulse": 1.1,
+   "drop": 0.15,
+   "hp": 55,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#e0c070",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "hmg",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "tandem": {
+   "name": "Tandem missile",
+   "shortName": "",
+   "kind": "rocket",
+   "desc": "Fires two guided missiles a beat apart: the first strips the plate, the second goes through.",
+   "ric": 0.3,
+   "weight": 6.2,
+   "damage": 48.6,
+   "pellets": 1,
+   "salvo": 2,
+   "salvoGap": 0.3,
+   "fireRate": 0.45,
+   "speed": 38,
+   "spread": 0.8,
+   "pen": 55,
+   "heat": 21.12,
+   "range": 90,
+   "impulse": 50,
+   "drop": 0.02,
+   "hp": 61,
+   "splash": 2.2,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": true,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffb0b0",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "atgm",
+   "fuseLook": "coil",
+   "fx": ""
+  },
+  "twinCutter": {
+   "name": "Twin cutter",
+   "shortName": "Cutter",
+   "kind": "beam",
+   "desc": "Two cutting beams crossed on one spot. Hardly heats up, and burns through plate twice as fast.",
+   "ric": 0,
+   "weight": 4.7,
+   "damage": 4.3,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 15,
+   "speed": 0,
+   "spread": 0,
+   "pen": 24,
+   "heat": 1.2,
+   "range": 50,
+   "impulse": 0,
+   "drop": 0,
+   "hp": 55,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0.045,
+   "boltW": 0,
+   "col": "#ff7ad0",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 1,
+   "fuseBase": "cwLaser",
+   "fuseLook": "coil",
+   "fx": "",
+   "localHeatCapacity": 46,
+   "localCoolingRate": 5,
+   "shotRecovery": 0,
+   "beamFocusRangeM": 28,
+   "bHold": true,
+   "holdMax": 3,
+   "holdTime": 1.8
+  },
+  "hellfire": {
+   "name": "Hellfire rotary",
+   "shortName": "Vulcan",
+   "kind": "bullet",
+   "desc": "A rotary cannon on thermite belts. A wall of tracer, and every fifth round sets the spot on fire.",
+   "ric": 1,
+   "weight": 4.8,
+   "damage": 6.8,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 24,
+   "speed": 165,
+   "spread": 2,
+   "pen": 10,
+   "heat": 0.88,
+   "range": 50,
+   "impulse": 0.4,
+   "drop": 0.15,
+   "hp": 68,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.2,
+    "dps": 8,
+    "time": 3
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff7a2a",
+   "tracer": "#ffb070",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "minigun",
+   "fuseLook": "tank",
+   "fx": "thermite"
+  },
+  "dragonMaw": {
+   "name": "Dragon's maw",
+   "shortName": "Dragon",
+   "kind": "bullet",
+   "desc": "A drum-fed fire shotgun. Twelve burning slugs per shot: at close range nothing survives the second blast.",
+   "ric": 1.1,
+   "weight": 4.8,
+   "damage": 10.7,
+   "pellets": 12,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.1,
+   "speed": 105,
+   "spread": 6,
+   "pen": 9,
+   "heat": 12.8,
+   "range": 28,
+   "impulse": 1,
+   "drop": 0.25,
+   "hp": 68,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.5,
+    "dps": 9,
+    "time": 3
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff5a1a",
+   "tracer": "#ffa060",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "scatter",
+   "fuseLook": "tank",
+   "fx": "dragon"
+  },
+  "inferno": {
+   "name": "Inferno projector",
+   "shortName": "Napalm",
+   "kind": "flame",
+   "desc": "Gel fuel under extreme pressure: the longest flame in the game, and the fire it leaves burns twice as long.",
+   "ric": 0,
+   "weight": 4.4,
+   "damage": 4.1,
+   "pellets": 3,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 9,
+   "speed": 34,
+   "spread": 6,
+   "pen": 0,
+   "heat": 1.8,
+   "range": 27,
+   "impulse": 0,
+   "drop": -0.08,
+   "hp": 62,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": true,
+   "burn": {
+    "dps": 18,
+    "time": 5
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff3a0a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "flamer",
+   "fuseLook": "tank",
+   "fx": "inferno"
+  },
+  "typhoon": {
+   "name": "Typhoon HMG",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "A long-barrel heavy MG on a stabilised mount: accurate at range and still punches through medium plate.",
+   "ric": 0.9,
+   "weight": 3.7,
+   "damage": 10.8,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 14,
+   "speed": 185,
+   "spread": 1.0,
+   "pen": 16,
+   "heat": 1.38,
+   "range": 68,
+   "impulse": 1.1,
+   "drop": 0.15,
+   "hp": 66,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffd27a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "hmg",
+   "fuseLook": "coil",
+   "fx": "precision"
+  },
+  "shredder": {
+   "name": "Shredder",
+   "shortName": "Vulcan",
+   "kind": "bullet",
+   "desc": "Three rotary cannons on one drive. The highest raw damage of any hand gun, but it sprays and needs to be close.",
+   "ric": 1,
+   "weight": 4.7,
+   "damage": 5.8,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 32,
+   "speed": 165,
+   "spread": 2.6,
+   "pen": 9,
+   "heat": 0.6,
+   "range": 44,
+   "impulse": 0.4,
+   "drop": 0.15,
+   "hp": 68,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffe060",
+   "tracer": "#ffe08a",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "minigun",
+   "fuseLook": "coil",
+   "fx": "rotary"
+  },
+  "siege": {
+   "name": "Siege cannon",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "Autocannon with high-explosive shells: punches deep, and each shell bursts on the plate it hits.",
+   "ric": 0.85,
+   "weight": 5.5,
+   "damage": 64.5,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 2.2,
+   "speed": 120,
+   "spread": 0.7,
+   "pen": 40,
+   "heat": 7.96,
+   "range": 72,
+   "impulse": 5,
+   "drop": 0.3,
+   "hp": 77,
+   "splash": 1.4,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffb060",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "autocannon",
+   "fuseLook": "coil",
+   "fx": "he"
+  },
+  "railCarbine": {
+   "name": "Rail carbine",
+   "shortName": "Coil",
+   "kind": "rail",
+   "desc": "A rapid-fire coil rifle: hitscan slugs more than twice a second that pierce nearly any armour at range.",
+   "ric": 0,
+   "weight": 3.6,
+   "damage": 42.3,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 2.6,
+   "speed": 0,
+   "spread": 0.12,
+   "pen": 48,
+   "heat": 4.06,
+   "range": 100,
+   "impulse": 12,
+   "drop": 0.05,
+   "hp": 64,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#9ae0ff",
+   "tracer": "",
+   "blast": "",
+   "sfx": "railgun",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "needler",
+   "fuseLook": "coil",
+   "fx": "rail"
+  },
+  "massDriver": {
+   "name": "Mass driver",
+   "shortName": "Gauss",
+   "kind": "rail",
+   "desc": "Three rail stages. One slug every three seconds that goes through anything, at any range.",
+   "ric": 0,
+   "weight": 8.4,
+   "damage": 225.3,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.32,
+   "speed": 0,
+   "spread": 0.08,
+   "pen": 130,
+   "heat": 65.5,
+   "range": 160,
+   "impulse": 60,
+   "drop": 0,
+   "hp": 88,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": true,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#b0e8ff",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "railgun",
+   "fuseLook": "coil",
+   "fx": "rail"
+  },
+  "plasmaRep": {
+   "name": "Plasma repeater",
+   "shortName": "Plasma",
+   "kind": "plasma",
+   "desc": "Fires plasma bolts in bursts of three. Each splashes, melts armour and can set the spot on fire.",
+   "ric": 0,
+   "weight": 4.4,
+   "damage": 38.2,
+   "pellets": 1,
+   "salvo": 3,
+   "salvoGap": 0.12,
+   "fireRate": 0.9,
+   "speed": 85,
+   "spread": 0.45,
+   "pen": 36,
+   "heat": 22.4,
+   "range": 62,
+   "impulse": 6,
+   "drop": 0,
+   "hp": 64,
+   "splash": 1.8,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.35,
+    "dps": 6,
+    "time": 3
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0.3,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#7ff0ff",
+   "tracer": "",
+   "blast": "plasma",
+   "sfx": "plasma",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "laser",
+   "fuseLook": "plasma",
+   "fx": "plasma"
+  },
+  "fusionLance": {
+   "name": "Fusion lance",
+   "shortName": "Lance",
+   "kind": "beam",
+   "desc": "A beam fed by a small fusion cell: long reach and armour piercing that rivals a railgun.",
+   "ric": 0,
+   "weight": 4.6,
+   "damage": 50.0,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.8,
+   "speed": 0,
+   "spread": 0,
+   "pen": 62,
+   "heat": 13.0,
+   "range": 88,
+   "impulse": 0,
+   "drop": 0,
+   "hp": 77,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0.26,
+   "boltW": 0,
+   "col": "#ff2a8a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "laser",
+   "fuseLook": "coil",
+   "fx": "fusion"
+  },
+  "stormCoil": {
+   "name": "Storm coil",
+   "shortName": "Tesla",
+   "kind": "arc",
+   "desc": "Lightning that jumps five times between parts and drones. Wrecks swarms and clustered modules.",
+   "ric": 0,
+   "weight": 6.3,
+   "damage": 42.6,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.5,
+   "speed": 0,
+   "spread": 0.3,
+   "pen": 60,
+   "heat": 12.77,
+   "range": 40,
+   "impulse": 2,
+   "drop": 0,
+   "hp": 77,
+   "splash": 0,
+   "chain": 0.85,
+   "chains": 5,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0.12,
+   "col": "#c0a8ff",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "arc",
+   "fuseLook": "coil",
+   "fx": "storm"
+  },
+  "hydra": {
+   "name": "Hydra pod",
+   "shortName": "R-Storm",
+   "kind": "rocket",
+   "desc": "A deep rocket pod that empties in one long salvo and saturates the area round the target.",
+   "ric": 0.35,
+   "weight": 7.4,
+   "damage": 36.6,
+   "pellets": 1,
+   "salvo": 8,
+   "salvoGap": 0.08,
+   "fireRate": 0.4,
+   "speed": 46,
+   "spread": 2.2,
+   "pen": 12,
+   "heat": 31.04,
+   "range": 70,
+   "impulse": 55,
+   "drop": 0.04,
+   "hp": 70,
+   "splash": 4.2,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffa070",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "rockets",
+   "fuseLook": "coil",
+   "fx": "missile"
+  },
+  "hunter": {
+   "name": "Hunter-killer",
+   "shortName": "Swarm",
+   "kind": "rocket",
+   "desc": "Three heavy guided missiles with tandem warheads. Long range, high armour piercing, they find the target.",
+   "ric": 0.35,
+   "weight": 7.0,
+   "damage": 59.0,
+   "pellets": 1,
+   "salvo": 3,
+   "salvoGap": 0.25,
+   "fireRate": 0.42,
+   "speed": 44,
+   "spread": 2.2,
+   "pen": 60,
+   "heat": 28.08,
+   "range": 100,
+   "impulse": 55,
+   "drop": 0.04,
+   "hp": 68,
+   "splash": 3,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": true,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff9090",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "rockets",
+   "fuseLook": "coil",
+   "fx": "missile"
+  },
+  "thunder": {
+   "name": "Thunder mortar",
+   "shortName": "H-Mortar",
+   "kind": "shell",
+   "desc": "A heavy mortar whose shells break into four bomblets on impact. Owns the open ground.",
+   "ric": 0.2,
+   "weight": 7.2,
+   "damage": 212.1,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.26,
+   "speed": 36,
+   "spread": 1.2,
+   "pen": 24,
+   "heat": 40.0,
+   "range": 90,
+   "impulse": 90,
+   "drop": 1,
+   "hp": 79,
+   "splash": 7,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": true,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": true,
+   "cluster": {
+    "n": 4,
+    "damage": 22,
+    "splash": 2.4
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffd070",
+   "tracer": "",
+   "blast": "heavy",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "mortar",
+   "fuseLook": "coil",
+   "fx": "artillery"
+  },
+  "carpet": {
+   "name": "Carpet launcher",
+   "shortName": "Cluster",
+   "kind": "shell",
+   "desc": "Seven burning bomblets per grenade. The area round the target keeps burning.",
+   "ric": 0.25,
+   "weight": 5.9,
+   "damage": 89.2,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.9,
+   "speed": 42,
+   "spread": 1.4,
+   "pen": 12,
+   "heat": 11.29,
+   "range": 55,
+   "impulse": 25,
+   "drop": 0.75,
+   "hp": 64,
+   "splash": 3,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.4,
+    "dps": 6,
+    "time": 3
+   },
+   "bHasCluster": true,
+   "cluster": {
+    "n": 7,
+    "damage": 18,
+    "splash": 2.2
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffb040",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 2,
+   "fuseBase": "grenade",
+   "fuseLook": "tank",
+   "fx": "artillery"
+  },
+  "phoenix": {
+   "name": "Phoenix projector",
+   "shortName": "Napalm",
+   "kind": "flame",
+   "desc": "The top of the fire line: white-hot plasma gel. Reaches 32 m, and the fire it leaves is the deadliest in the game.",
+   "ric": 0,
+   "weight": 5.4,
+   "damage": 6.6,
+   "pellets": 3,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 9,
+   "speed": 34,
+   "spread": 6,
+   "pen": 0,
+   "heat": 2.37,
+   "range": 32,
+   "impulse": 0,
+   "drop": -0.08,
+   "hp": 75,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": true,
+   "burn": {
+    "dps": 26,
+    "time": 6
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.25,
+    "dps": 10,
+    "time": 3
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffcf3a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 3,
+   "fuseBase": "flamer",
+   "fuseLook": "tank",
+   "fx": "phoenix"
+  },
+  "reaper": {
+   "name": "Reaper rotary",
+   "shortName": "Vulcan",
+   "kind": "bullet",
+   "desc": "The top of the rotary line: four barrels, tungsten-tipped thermite rounds. Nothing stays standing in front of it.",
+   "ric": 1,
+   "weight": 6.0,
+   "damage": 6.4,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 34,
+   "speed": 165,
+   "spread": 2.2,
+   "pen": 14,
+   "heat": 0.77,
+   "range": 50,
+   "impulse": 0.4,
+   "drop": 0.15,
+   "hp": 75,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.1,
+    "dps": 8,
+    "time": 2
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#fff080",
+   "tracer": "#ffe08a",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 3,
+   "fuseBase": "minigun",
+   "fuseLook": "coil",
+   "fx": "thermite"
+  },
+  "warhammer": {
+   "name": "Warhammer cannon",
+   "shortName": "",
+   "kind": "bullet",
+   "desc": "The top of the cannon line: a short howitzer in your hand. Huge armour piercing shells that burst wide.",
+   "ric": 0.85,
+   "weight": 5.6,
+   "damage": 107.0,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.6,
+   "speed": 120,
+   "spread": 0.7,
+   "pen": 70,
+   "heat": 13.04,
+   "range": 78,
+   "impulse": 14,
+   "drop": 0.3,
+   "hp": 85,
+   "splash": 2.4,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": true,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff9040",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 3,
+   "fuseBase": "autocannon",
+   "fuseLook": "coil",
+   "fx": "he"
+  },
+  "starfall": {
+   "name": "Starfall rail",
+   "shortName": "Gauss",
+   "kind": "rail",
+   "desc": "The top of the rail line: four stages and a capacitor bank. The longest reach and the hardest hit there is.",
+   "ric": 0,
+   "weight": 8.3,
+   "damage": 302.4,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.4,
+   "speed": 0,
+   "spread": 0.08,
+   "pen": 170,
+   "heat": 48.31,
+   "range": 180,
+   "impulse": 60,
+   "drop": 0,
+   "hp": 97,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": true,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#e0f6ff",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 3,
+   "fuseBase": "railgun",
+   "fuseLook": "coil",
+   "fx": "rail"
+  },
+  "sunLance": {
+   "name": "Sun lance",
+   "shortName": "Lance",
+   "kind": "beam",
+   "desc": "The top of the beam line: a plasma-sheathed beam. Long reach, extreme piercing, and it sets the target alight.",
+   "ric": 0,
+   "weight": 5.4,
+   "damage": 59.3,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 2,
+   "speed": 0,
+   "spread": 0,
+   "pen": 80,
+   "heat": 16.38,
+   "range": 95,
+   "impulse": 0,
+   "drop": 0,
+   "hp": 85,
+   "splash": 0,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.3,
+    "dps": 8,
+    "time": 3
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0.32,
+   "boltW": 0,
+   "col": "#ffd0f0",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 3,
+   "fuseBase": "laser",
+   "fuseLook": "plasma",
+   "fx": "fusion"
+  },
+  "tempest": {
+   "name": "Tempest coil",
+   "shortName": "Tesla",
+   "kind": "arc",
+   "desc": "The top of the lightning line: each bolt jumps seven times. A whole robot lit up at once.",
+   "ric": 0,
+   "weight": 7.6,
+   "damage": 49.0,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 1.5,
+   "speed": 0,
+   "spread": 0.3,
+   "pen": 70,
+   "heat": 16.19,
+   "range": 46,
+   "impulse": 2,
+   "drop": 0,
+   "hp": 85,
+   "splash": 0,
+   "chain": 0.9,
+   "chains": 7,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": false,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0.12,
+   "col": "#e8d8ff",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 3,
+   "fuseBase": "arc",
+   "fuseLook": "coil",
+   "fx": "storm"
+  },
+  "doomsday": {
+   "name": "Doomsday battery",
+   "shortName": "Swarm",
+   "kind": "rocket",
+   "desc": "The top of the missile line: six guided heavy missiles per salvo. Each one finds the target.",
+   "ric": 0.35,
+   "weight": 8.9,
+   "damage": 71.6,
+   "pellets": 1,
+   "salvo": 6,
+   "salvoGap": 0.18,
+   "fireRate": 0.3,
+   "speed": 44,
+   "spread": 2.2,
+   "pen": 60,
+   "heat": 48.95,
+   "range": 110,
+   "impulse": 55,
+   "drop": 0.04,
+   "hp": 77,
+   "splash": 4.5,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": true,
+   "bWarOnly": false,
+   "bHeavy": true,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": false,
+   "incend": {
+    "chance": 0,
+    "dps": 0,
+    "time": 0
+   },
+   "bHasCluster": false,
+   "cluster": {
+    "n": 0,
+    "damage": 0,
+    "splash": 0
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ff6a6a",
+   "tracer": "",
+   "blast": "",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 3,
+   "fuseBase": "rockets",
+   "fuseLook": "coil",
+   "fx": "missile"
+  },
+  "earthshaker": {
+   "name": "Earthshaker",
+   "shortName": "H-Mortar",
+   "kind": "shell",
+   "desc": "The top of the artillery line: a siege mortar. Each shell bursts into six burning bomblets.",
+   "ric": 0.2,
+   "weight": 8.5,
+   "damage": 339.6,
+   "pellets": 1,
+   "salvo": 1,
+   "salvoGap": 0,
+   "fireRate": 0.26,
+   "speed": 36,
+   "spread": 1.2,
+   "pen": 24,
+   "heat": 51.57,
+   "range": 100,
+   "impulse": 90,
+   "drop": 1,
+   "hp": 87,
+   "splash": 9,
+   "chain": 0,
+   "chains": 1,
+   "bGuided": false,
+   "bWarOnly": false,
+   "bHeavy": true,
+   "bHasBurn": false,
+   "burn": {
+    "dps": 0,
+    "time": 0
+   },
+   "bHasIncend": true,
+   "incend": {
+    "chance": 0.3,
+    "dps": 6,
+    "time": 3
+   },
+   "bHasCluster": true,
+   "cluster": {
+    "n": 6,
+    "damage": 26,
+    "splash": 2.8
+   },
+   "size": 0,
+   "beamW": 0,
+   "boltW": 0,
+   "col": "#ffe090",
+   "tracer": "",
+   "blast": "heavy",
+   "sfx": "",
+   "bFused": true,
+   "fuseTier": 3,
+   "fuseBase": "mortar",
+   "fuseLook": "coil",
+   "fx": "artillery"
+  }
+ },
+ "supers": {
+  "hunter": {
+   "name": "Hunter missile",
+   "desc": "A small launcher unfolds on the back. After 1 s it fires one armour-piercing missile that hunts the enemy, punches through plates and blows up inside.",
+   "cooldown": 28,
+   "deploy": 1,
+   "damage": 120,
+   "inner": 70,
+   "pen": 70,
+   "speed0": 16,
+   "speed1": 78,
+   "turn": 210,
+   "splash": 2.2
+  },
+  "overdrive": {
+   "name": "Overdrive",
+   "desc": "For 6 s the reactor runs past its limit: guns fire 60% faster and make no heat, legs go 25% faster.",
+   "cooldown": 32,
+   "time": 6,
+   "fire": 1.6,
+   "speed": 1.25
+  },
+  "barrage": {
+   "name": "Siege barrage",
+   "desc": "Marks where the enemy stands. 1.5 s later six heavy shells rain down round that spot.",
+   "cooldown": 35,
+   "delay": 1.5,
+   "shells": 6,
+   "gap": 0.22,
+   "damage": 60,
+   "splash": 4.5,
+   "pen": 18,
+   "spread": 4.5
+  },
+  "dash": {
+   "name": "Afterburner dash",
+   "desc": "Hip boosters fire for 1.2 s: a sudden burst of speed the way the robot is moving. Close in, break away, or slip out of the line of fire.",
+   "cooldown": 18,
+   "time": 1.2,
+   "speed": 24
+  },
+  "fortress": {
+   "name": "Fortress mode",
+   "desc": "Stabilisers dig in for 7 s: the robot barely moves, but takes 50% less damage, its guns cool 50% faster and aim tighter.",
+   "cooldown": 34,
+   "time": 7,
+   "taken": 0.5,
+   "speed": 0.25,
+   "cooling": 1.5,
+   "spread": 0.6
+  },
+  "pounce": {
+   "name": "Pounce",
+   "desc": "Crouches and springs: a 1 s leap of up to 18 m, over low cover, at the target. The landing throws dust, shoves robots within 6 m aside and knocks their aim off.",
+   "cooldown": 16,
+   "vy": 7,
+   "range": 18,
+   "shove": 9,
+   "radius": 6
+  },
+  "cloak": {
+   "name": "Adaptive camo",
+   "desc": "Skin panels copy the background for 6 s: the robot all but disappears. Guided weapons lose their lock, enemy aim drifts badly and AI gunners lose sight of it beyond 22 m. Firing gives away a shimmer.",
+   "cooldown": 30,
+   "time": 6,
+   "seen": 22
+  },
+  "emp": {
+   "name": "EMP pulse",
+   "desc": "Dumps the reactor into one electromagnetic pulse 26 m round the robot: enemy drones in range are fried, enemy guns are jammed for 3 s and guided missiles lose their lock.",
+   "cooldown": 32,
+   "radius": 26,
+   "jam": 3
+  },
+  "repair": {
+   "name": "Field repair",
+   "desc": "Repair arms weld for 4 s: every working part gets back 35% of its HP, plates are patched by 40%, fires go out and the pilot is patched up.",
+   "cooldown": 36,
+   "time": 4,
+   "part": 0.35,
+   "tile": 0.4,
+   "pilot": 14
+  }
+ },
+ "droneGun": {
+  "name": "Drone gun",
+  "shortName": "",
+  "kind": "bullet",
+  "desc": "",
+  "ric": 1,
+  "weight": 0,
+  "damage": 4,
+  "pellets": 1,
+  "salvo": 1,
+  "salvoGap": 0,
+  "fireRate": 1,
+  "speed": 150,
+  "spread": 0,
+  "pen": 6,
+  "heat": 0,
+  "range": 40,
+  "impulse": 0.2,
+  "drop": 0.1,
+  "hp": 0,
+  "splash": 0,
+  "chain": 0,
+  "chains": 1,
+  "bGuided": false,
+  "bWarOnly": false,
+  "bHeavy": false,
+  "bHasBurn": false,
+  "burn": {
+   "dps": 0,
+   "time": 0
+  },
+  "bHasIncend": false,
+  "incend": {
+   "chance": 0,
+   "dps": 0,
+   "time": 0
+  },
+  "bHasCluster": false,
+  "cluster": {
+   "n": 0,
+   "damage": 0,
+   "splash": 0
+  },
+  "size": 0,
+  "beamW": 0,
+  "boltW": 0,
+  "col": "",
+  "tracer": "",
+  "blast": "",
+  "sfx": "",
+  "bFused": false,
+  "fuseBase": "",
+  "fuseLook": ""
+ },
+ "modules": {
+  "incendiary": {
+   "name": "Incendiary rounds",
+   "type": "passive",
+   "weight": 1.5,
+   "desc": "Bullets can set the hit part on fire. A rocket hit always leaves its thermal charge burning on the part.",
+   "mk": [
+    {
+     "chance": 0.16,
+     "dps": 5,
+     "time": 4,
+     "rocketMult": 2.2
+    },
+    {
+     "chance": 0.22,
+     "dps": 6.5,
+     "time": 4.5,
+     "rocketMult": 2.4
+    },
+    {
+     "chance": 0.28,
+     "dps": 8,
+     "time": 5,
+     "rocketMult": 2.6
+    }
+   ]
+  },
+  "guidance": {
+   "name": "Guidance computer",
+   "type": "passive",
+   "weight": 1.5,
+   "desc": "Bends bullets and rockets in flight toward the part you are aiming at.",
+   "mk": [
+    {
+     "turn": 10,
+     "rocketTurn": 40,
+     "cone": 50
+    },
+    {
+     "turn": 16,
+     "rocketTurn": 65,
+     "cone": 60
+    },
+    {
+     "turn": 24,
+     "rocketTurn": 95,
+     "cone": 70
+    }
+   ]
+  },
+  "apRounds": {
+   "name": "AP rounds",
+   "type": "passive",
+   "weight": 1,
+   "desc": "Hardened tips: bullets and rockets pierce more armour.",
+   "mk": [
+    {
+     "pen": 6
+    },
+    {
+     "pen": 10
+    },
+    {
+     "pen": 15
+    }
+   ]
+  },
+  "coolant": {
+   "name": "Coolant pump",
+   "type": "passive",
+   "weight": 2,
+   "desc": "Pumps coolant through the reactor and guns: faster cooling.",
+   "mk": [
+    {
+     "cooling": 1.2
+    },
+    {
+     "cooling": 1.3
+    },
+    {
+     "cooling": 1.42
+    }
+   ]
+  },
+  "repairDrone": {
+   "name": "Repair drone",
+   "type": "drone",
+   "weight": 2,
+   "desc": "Flies beside you and repairs the most damaged part or plate with a laser.",
+   "mk": [
+    {
+     "hp": 55,
+     "rate": 6,
+     "pool": 160,
+     "range": 6
+    },
+    {
+     "hp": 70,
+     "rate": 8,
+     "pool": 220,
+     "range": 7
+    },
+    {
+     "hp": 90,
+     "rate": 10.5,
+     "pool": 300,
+     "range": 8
+    }
+   ]
+  },
+  "patchDrone": {
+   "name": "Patch drone",
+   "type": "drone",
+   "weight": 2,
+   "desc": "Lands on a damaged part and welds it back. Fast, but exposed while it works.",
+   "mk": [
+    {
+     "hp": 40,
+     "rate": 12,
+     "pool": 180
+    },
+    {
+     "hp": 50,
+     "rate": 15,
+     "pool": 240
+    },
+    {
+     "hp": 62,
+     "rate": 19,
+     "pool": 320
+    }
+   ]
+  },
+  "attackDrone": {
+   "name": "Gun drones",
+   "type": "drone",
+   "weight": 3,
+   "desc": "Small drones that circle the enemy and shoot at it.",
+   "mk": [
+    {
+     "count": 2,
+     "hp": 32,
+     "damage": 4,
+     "rate": 3,
+     "pen": 6,
+     "range": 42,
+     "speed": 11
+    },
+    {
+     "count": 2,
+     "hp": 42,
+     "damage": 5,
+     "rate": 3.5,
+     "pen": 8,
+     "range": 46,
+     "speed": 12
+    },
+    {
+     "count": 3,
+     "hp": 48,
+     "damage": 5.5,
+     "rate": 4,
+     "pen": 10,
+     "range": 50,
+     "speed": 13
+    }
+   ]
+  },
+  "laserDrone": {
+   "name": "Laser drones",
+   "type": "drone",
+   "weight": 3,
+   "desc": "Drones with a small laser. They hang back and burn the enemy from range: instant hits, good against armour.",
+   "mk": [
+    {
+     "count": 2,
+     "hp": 28,
+     "damage": 9,
+     "rate": 1.4,
+     "pen": 24,
+     "range": 54,
+     "speed": 12
+    },
+    {
+     "count": 2,
+     "hp": 36,
+     "damage": 11,
+     "rate": 1.6,
+     "pen": 28,
+     "range": 58,
+     "speed": 13
+    },
+    {
+     "count": 3,
+     "hp": 42,
+     "damage": 12,
+     "rate": 1.8,
+     "pen": 32,
+     "range": 62,
+     "speed": 14
+    }
+   ]
+  },
+  "rocketDrone": {
+   "name": "Rocket drones",
+   "type": "drone",
+   "weight": 3.5,
+   "desc": "Heavier drones that fire small rocket salvos from long range. The blast hits several parts at once.",
+   "mk": [
+    {
+     "count": 1,
+     "hp": 45,
+     "damage": 20,
+     "splash": 2.8,
+     "salvo": 2,
+     "rate": 0.38,
+     "pen": 10,
+     "range": 66,
+     "speed": 10
+    },
+    {
+     "count": 2,
+     "hp": 50,
+     "damage": 22,
+     "splash": 3,
+     "salvo": 2,
+     "rate": 0.42,
+     "pen": 12,
+     "range": 70,
+     "speed": 11
+    },
+    {
+     "count": 2,
+     "hp": 60,
+     "damage": 26,
+     "splash": 3.3,
+     "salvo": 3,
+     "rate": 0.45,
+     "pen": 14,
+     "range": 74,
+     "speed": 12
+    }
+   ]
+  },
+  "kamikaze": {
+   "name": "Kamikaze drones",
+   "type": "drone",
+   "weight": 3,
+   "desc": "Every few seconds launches a flying bomb at the enemy. It can be shot down on the way.",
+   "mk": [
+    {
+     "stock": 2,
+     "hp": 18,
+     "damage": 90,
+     "splash": 3.6,
+     "speed": 15,
+     "reload": 9,
+     "pen": 18
+    },
+    {
+     "stock": 3,
+     "hp": 22,
+     "damage": 105,
+     "splash": 3.9,
+     "speed": 16.5,
+     "reload": 8,
+     "pen": 22
+    },
+    {
+     "stock": 4,
+     "hp": 26,
+     "damage": 120,
+     "splash": 4.2,
+     "speed": 18,
+     "reload": 7,
+     "pen": 26
+    }
+   ]
+  },
+  "smokeLauncher": {
+   "name": "Smoke launcher",
+   "type": "active",
+   "weight": 1.5,
+   "desc": "Under heavy fire it throws smoke grenades round the robot. Shots into or out of the cloud scatter badly.",
+   "mk": [
+    {
+     "time": 6,
+     "radius": 6,
+     "cooldown": 24
+    },
+    {
+     "time": 7,
+     "radius": 7,
+     "cooldown": 20
+    },
+    {
+     "time": 8,
+     "radius": 8,
+     "cooldown": 16
+    }
+   ]
+  },
+  "reactiveArmor": {
+   "name": "Reactive armour",
+   "type": "passive",
+   "weight": 2.5,
+   "desc": "Explosive tiles on every plate. The first heavy hit on a plate is blown away before it bites.",
+   "mk": [
+    {
+     "cut": 0.45
+    },
+    {
+     "cut": 0.55
+    },
+    {
+     "cut": 0.65
+    }
+   ]
+  },
+  "shield": {
+   "name": "Energy shield",
+   "type": "active",
+   "weight": 4,
+   "desc": "Projects a force field round the whole robot. It stops bullets, rockets and blasts before they touch the armour, then recharges. Lasers and railguns partly burn through, flames are too slow to be stopped, and soaking hits heats the reactor.",
+   "mk": [
+    {
+     "hp": 160,
+     "regen": 18,
+     "delay": 2.8,
+     "reboot": 7,
+     "heat": 0.1
+    },
+    {
+     "hp": 220,
+     "regen": 24,
+     "delay": 2.4,
+     "reboot": 6,
+     "heat": 0.085
+    },
+    {
+     "hp": 300,
+     "regen": 32,
+     "delay": 2,
+     "reboot": 5,
+     "heat": 0.07
+    }
+   ]
+  },
+  "deflector": {
+   "name": "Deflector coating",
+   "type": "passive",
+   "weight": 1,
+   "desc": "A slick hardened coat on every plate and part: more shots glance off.",
+   "mk": [
+    {
+     "ric": 0.1
+    },
+    {
+     "ric": 0.15
+    },
+    {
+     "ric": 0.2
+    }
+   ]
+  },
+  "pointDefense": {
+   "name": "Point defence",
+   "type": "active",
+   "weight": 2.5,
+   "desc": "Small turret that shoots down incoming rockets and enemy drones.",
+   "mk": [
+    {
+     "range": 14,
+     "rate": 3,
+     "damage": 9,
+     "rocketChance": 0.3
+    },
+    {
+     "range": 16,
+     "rate": 3.6,
+     "damage": 11,
+     "rocketChance": 0.38
+    },
+    {
+     "range": 18,
+     "rate": 4.2,
+     "damage": 13,
+     "rocketChance": 0.46
+    }
+   ]
+  }
+ },
+ "pilot": {
+  "hp": 100,
+  "cockpitBleed": 0.12,
+  "exposedBleed": 0.6,
+  "exposedTorsoBleed": 0.1
+ },
+ "rules": {
+  "armorK": 100,
+  "slopeMinCos": 0.4,
+  "ricochet": {
+   "minAngle": 15,
+   "curve": 1.3,
+   "maxChance": 0.92,
+   "scrape": 0.12,
+   "speed": 0.6,
+   "dmgLeft": 0.5,
+   "maxBounces": 2
+  },
+  "plateSoak": 0.8,
+  "shield": {
+   "pass": {
+    "bullet": 0,
+    "rocket": 0,
+    "shell": 0,
+    "beam": 0.35,
+    "rail": 0.55,
+    "arc": 0,
+    "flame": 1
+   },
+   "drain": {
+    "bullet": 0.75,
+    "arc": 1.5
+   },
+   "splash": 0.8
+  },
+  "weaponArmorShare": 0.6,
+  "limbOverflowToTorso": 0.5,
+  "frontPlate": {
+   "hp": 2.2,
+   "armor": 1.25
+  },
+  "tileBleed": 0.08,
+  "tileOverflow": 0.6,
+  "tileCrack": [
+   0.66,
+   0.33
+  ],
+  "burnArmorFactor": 0.25,
+  "maxBurns": 6,
+  "legDamagedMin": 0.7,
+  "legDestroyed": 0.55,
+  "legsBothDestroyed": 0.22,
+  "loadPenalty": {
+   "speed": 0.35,
+   "accel": 0.4,
+   "turn": 0.3
+  },
+  "splashShare": 0.35,
+  "explosionPilotJolt": 0.06,
+  "droneEngage": {
+   "gun": 20,
+   "gunLeave": 27,
+   "kamikaze": 24
+  },
+  "ram": {
+   "minSpeed": 6.5,
+   "damagePerMs": 7,
+   "pilotPerMs": 0.9,
+   "cooldown": 0.6
+  },
+  "critChance": 0.08,
+  "critBelowCore": 0.6,
+  "crits": [
+   {
+    "cooling": 0.7,
+    "turn": 1,
+    "coreDamage": 0,
+    "pilotDamage": 0,
+    "id": "reactor",
+    "name": "Reactor breach",
+    "text": "cooling down 30%"
+   },
+   {
+    "cooling": 1,
+    "turn": 0.7,
+    "coreDamage": 0,
+    "pilotDamage": 0,
+    "id": "gyro",
+    "name": "Gyro damaged",
+    "text": "turning down 30%"
+   },
+   {
+    "cooling": 1,
+    "turn": 1,
+    "coreDamage": 35,
+    "pilotDamage": 0,
+    "id": "ammo",
+    "name": "Ammo cook-off",
+    "text": "35 extra core damage"
+   },
+   {
+    "cooling": 1,
+    "turn": 1,
+    "coreDamage": 0,
+    "pilotDamage": 5,
+    "id": "jolt",
+    "name": "Cockpit jolt",
+    "text": "pilot takes 5"
+   }
+  ],
+  "overheatResume": 0.35,
+  "rewards": {
+   "win": 350,
+   "loss": 120,
+   "perDamage": 0.4,
+   "perPartDestroyed": 30
+  },
+  "perk": {
+   "choices": 3,
+   "time": 5,
+   "mk": 2,
+   "skipPilotBonus": 0.3
+  }
+ },
+ "ai": {
+  "easy": {
+   "name": "Rookie",
+   "aimError": 2.6,
+   "lead": 0,
+   "reaction": 0.7,
+   "heatLimit": 1,
+   "zoneSmart": 0,
+   "orbit": 0.5,
+   "shootDrones": 0.25,
+   "tactics": 0.3
+  },
+  "normal": {
+   "name": "Veteran",
+   "aimError": 1.3,
+   "lead": 0.6,
+   "reaction": 0.35,
+   "heatLimit": 0.85,
+   "zoneSmart": 0.5,
+   "orbit": 0.8,
+   "shootDrones": 0.6,
+   "tactics": 0.75
+  },
+  "hard": {
+   "name": "Ace",
+   "aimError": 0.55,
+   "lead": 1,
+   "reaction": 0.15,
+   "heatLimit": 0.8,
+   "zoneSmart": 1,
+   "orbit": 1,
+   "shootDrones": 1,
+   "tactics": 1
+  }
+ },
+ "presets": [
+  {
+   "name": "Skirmisher",
+   "loadout": {
+    "chassis": "scout",
+    "legs": "hover",
+    "reactor": "standard",
+    "armor": "light",
+    "weapons": {
+     "armL": "mg",
+     "armR": "scatter"
+    },
+    "modules": [
+     "incendiary",
+     "guidance"
+    ]
+   }
+  },
+  {
+   "name": "Line holder",
+   "loadout": {
+    "chassis": "brawler",
+    "legs": "walker",
+    "reactor": "standard",
+    "armor": "composite",
+    "weapons": {
+     "armL": "autocannon",
+     "armR": "mg",
+     "shoulderR": "rockets"
+    },
+    "modules": [
+     "repairDrone",
+     "guidance",
+     "apRounds"
+    ]
+   }
+  },
+  {
+   "name": "Siege tank",
+   "loadout": {
+    "chassis": "juggernaut",
+    "legs": "tracks",
+    "reactor": "heavy",
+    "armor": "heavy",
+    "weapons": {
+     "armL": "autocannon",
+     "armR": "autocannon",
+     "shoulderL": "rockets",
+     "shoulderR": "railgun"
+    },
+    "modules": [
+     "patchDrone",
+     "pointDefense",
+     "kamikaze",
+     "coolant"
+    ]
+   }
+  },
+  {
+   "name": "Duelist",
+   "loadout": {
+    "chassis": "brawler",
+    "legs": "hover",
+    "reactor": "heavy",
+    "armor": "light",
+    "weapons": {
+     "armL": "laser",
+     "armR": "laser",
+     "shoulderR": "railgun"
+    },
+    "modules": [
+     "coolant",
+     "attackDrone"
+    ]
+   }
+  },
+  {
+   "name": "Sniper",
+   "loadout": {
+    "chassis": "scout",
+    "legs": "walker",
+    "reactor": "heavy",
+    "armor": "none",
+    "weapons": {
+     "armL": "railgun",
+     "armR": "mg"
+    },
+    "modules": [
+     "apRounds",
+     "repairDrone"
+    ]
+   }
+  },
+  {
+   "name": "Firestarter",
+   "loadout": {
+    "chassis": "brawler",
+    "legs": "walker",
+    "reactor": "standard",
+    "armor": "light",
+    "weapons": {
+     "armL": "scatter",
+     "armR": "mg",
+     "shoulderR": "rockets"
+    },
+    "modules": [
+     "incendiary",
+     "kamikaze",
+     "attackDrone"
+    ]
+   }
+  },
+  {
+   "name": "Inferno",
+   "loadout": {
+    "chassis": "brawler",
+    "legs": "walker",
+    "reactor": "standard",
+    "armor": "composite",
+    "weapons": {
+     "armL": "flamer",
+     "armR": "minigun",
+     "shoulderR": "mortar"
+    },
+    "modules": [
+     "incendiary",
+     "patchDrone",
+     "pointDefense"
+    ]
+   }
+  },
+  {
+   "name": "Bastion",
+   "loadout": {
+    "chassis": "juggernaut",
+    "legs": "walker",
+    "reactor": "heavy",
+    "armor": "sloped",
+    "weapons": {
+     "armL": "minigun",
+     "armR": "laser",
+     "shoulderL": "mortar",
+     "shoulderR": "arc"
+    },
+    "modules": [
+     "shield",
+     "deflector",
+     "coolant",
+     "repairDrone"
+    ]
+   }
+  },
+  {
+   "name": "Panther",
+   "loadout": {
+    "chassis": "panther",
+    "legs": "paws",
+    "reactor": "standard",
+    "armor": "sloped",
+    "weapons": {
+     "armL": "laser",
+     "armR": "needler"
+    },
+    "modules": [
+     "smokeLauncher",
+     "deflector"
+    ]
+   }
+  },
+  {
+   "name": "Stalker",
+   "loadout": {
+    "chassis": "raider",
+    "legs": "strider",
+    "reactor": "standard",
+    "armor": "light",
+    "weapons": {
+     "armL": "hmg",
+     "armR": "needler",
+     "shoulderL": "atgm"
+    },
+    "modules": [
+     "smokeLauncher",
+     "laserDrone"
+    ]
+   }
+  },
+  {
+   "name": "Fortress",
+   "loadout": {
+    "chassis": "titan",
+    "legs": "tracks",
+    "reactor": "heavy",
+    "armor": "heavy",
+    "weapons": {
+     "armL": "hmg",
+     "armR": "autocannon",
+     "shoulderL": "atgm",
+     "shoulderR": "mortar"
+    },
+    "modules": [
+     "reactiveArmor",
+     "pointDefense",
+     "repairDrone",
+     "smokeLauncher"
+    ]
+   }
+  },
+  {
+   "name": "Storm",
+   "loadout": {
+    "chassis": "scout",
+    "legs": "walker",
+    "reactor": "heavy",
+    "armor": "light",
+    "weapons": {
+     "armL": "arc",
+     "armR": "minigun"
+    },
+    "modules": [
+     "guidance",
+     "repairDrone"
+    ]
+   }
+  },
+  {
+   "name": "Cutter",
+   "loadout": {
+    "chassis": "brawler",
+    "legs": "walker",
+    "reactor": "heavy",
+    "armor": "composite",
+    "weapons": {
+     "armL": "cwLaser",
+     "armR": "autocannon"
+    },
+    "modules": [
+     "coolant",
+     "repairDrone"
+    ]
+   }
+  },
+  {
+   "name": "Corvid",
+   "loadout": {
+    "chassis": "corvid",
+    "legs": "strider",
+    "reactor": "standard",
+    "armor": "light",
+    "weapons": {
+     "armL": "needler",
+     "armR": "scatter",
+     "shoulderR": "rockets"
+    },
+    "modules": [
+     "smokeLauncher",
+     "guidance"
+    ]
+   }
+  },
+  {
+   "name": "Anvil",
+   "loadout": {
+    "chassis": "anvil",
+    "legs": "walker",
+    "reactor": "heavy",
+    "armor": "heavy",
+    "weapons": {
+     "armL": "minigun",
+     "armR": "autocannon",
+     "shoulderL": "atgm",
+     "shoulderR": "mortar"
+    },
+    "modules": [
+     "shield",
+     "pointDefense",
+     "repairDrone",
+     "coolant"
+    ]
+   }
+  },
+  {
+   "name": "Heron",
+   "loadout": {
+    "chassis": "heron",
+    "legs": "walker",
+    "reactor": "standard",
+    "armor": "composite",
+    "weapons": {
+     "armL": "railgun",
+     "armR": "laser",
+     "shoulderL": "atgm"
+    },
+    "modules": [
+     "apRounds",
+     "laserDrone"
+    ]
+   }
+  },
+  {
+   "name": "Aegis",
+   "loadout": {
+    "chassis": "aegis",
+    "legs": "walker",
+    "reactor": "heavy",
+    "armor": "composite",
+    "weapons": {
+     "armL": "autocannon",
+     "armR": "autocannon",
+     "shoulderL": "rockets",
+     "shoulderR": "rockets"
+    },
+    "modules": [
+     "shield",
+     "reactiveArmor",
+     "coolant"
+    ]
+   }
+  }
+ ],
+ "arena": {
+  "radius": 34,
+  "wallHeight": 3.4,
+  "spawnDistance": 24,
+  "pillars": [
+   {
+    "x": 11,
+    "y": 11
+   },
+   {
+    "x": -11,
+    "y": 11
+   },
+   {
+    "x": 11,
+    "y": -11
+   },
+   {
+    "x": -11,
+    "y": -11
+   }
+  ],
+  "lowWalls": [
+   {
+    "x": 0,
+    "z": 8,
+    "length": 6,
+    "rot": 0
+   },
+   {
+    "x": 0,
+    "z": -8,
+    "length": 6,
+    "rot": 0
+   },
+   {
+    "x": 20,
+    "z": 0,
+    "length": 6,
+    "rot": 90
+   },
+   {
+    "x": -20,
+    "z": 0,
+    "length": 6,
+    "rot": 90
+   }
+  ],
+  "crates": [
+   {
+    "x": 13.8,
+    "z": 8.4,
+    "stack": 0
+   },
+   {
+    "x": 14.6,
+    "z": 9.9,
+    "stack": 0
+   },
+   {
+    "x": 14.2,
+    "z": 9.1,
+    "stack": 1
+   },
+   {
+    "x": -8.4,
+    "z": 13.8,
+    "stack": 0
+   },
+   {
+    "x": -13.6,
+    "z": -8.8,
+    "stack": 0
+   },
+   {
+    "x": -12.6,
+    "z": -7.6,
+    "stack": 0
+   },
+   {
+    "x": 8.4,
+    "z": -13.8,
+    "stack": 0
+   },
+   {
+    "x": 3,
+    "z": 17,
+    "stack": 0
+   },
+   {
+    "x": -3,
+    "z": -17,
+    "stack": 0
+   }
+  ],
+  "barrels": [
+   {
+    "x": 6,
+    "y": 15
+   },
+   {
+    "x": -6,
+    "y": -15
+   },
+   {
+    "x": 17,
+    "y": -6
+   },
+   {
+    "x": -17,
+    "y": 6
+   }
+  ],
+  "containers": [],
+  "shops": [],
+  "barrel": {
+   "hp": 25,
+   "radius": 5.5,
+   "damage": 45,
+   "impulse": 70
+  }
+ },
+ "warMap": {
+  "radius": 105,
+  "wallHeight": 4.2,
+  "spawnDistance": 88,
+  "pillars": [
+   {
+    "x": 11.5,
+    "y": 19.9
+   },
+   {
+    "x": 23,
+    "y": 0
+   },
+   {
+    "x": 11.5,
+    "y": -19.9
+   },
+   {
+    "x": -11.5,
+    "y": -19.9
+   },
+   {
+    "x": -23,
+    "y": 0
+   },
+   {
+    "x": -11.5,
+    "y": 19.9
+   },
+   {
+    "x": 34.8,
+    "y": 27.1
+   },
+   {
+    "x": -34.8,
+    "y": -27.1
+   },
+   {
+    "x": 56.6,
+    "y": -57.4
+   },
+   {
+    "x": -56.6,
+    "y": 57.4
+   },
+   {
+    "x": 60.7,
+    "y": -39.8
+   },
+   {
+    "x": -60.7,
+    "y": 39.8
+   },
+   {
+    "x": 38,
+    "y": 39.9
+   },
+   {
+    "x": -38,
+    "y": -39.9
+   },
+   {
+    "x": 27.3,
+    "y": -19.6
+   },
+   {
+    "x": -27.3,
+    "y": 19.6
+   },
+   {
+    "x": 91.3,
+    "y": 9.2
+   },
+   {
+    "x": -91.3,
+    "y": -9.2
+   },
+   {
+    "x": 24.2,
+    "y": 59.6
+   },
+   {
+    "x": -24.2,
+    "y": -59.6
+   },
+   {
+    "x": 88.4,
+    "y": -21.9
+   },
+   {
+    "x": -88.4,
+    "y": 21.9
+   },
+   {
+    "x": 48.3,
+    "y": 20.5
+   },
+   {
+    "x": -48.3,
+    "y": -20.5
+   }
+  ],
+  "lowWalls": [
+   {
+    "x": 79.1,
+    "z": -44.9,
+    "length": 6,
+    "rot": 90
+   },
+   {
+    "x": -79.1,
+    "z": 44.9,
+    "length": 6,
+    "rot": 90
+   },
+   {
+    "x": 24.6,
+    "z": 42.9,
+    "length": 6,
+    "rot": 45
+   },
+   {
+    "x": -24.6,
+    "z": -42.9,
+    "length": 6,
+    "rot": 45
+   },
+   {
+    "x": 33.4,
+    "z": -12.5,
+    "length": 6,
+    "rot": 165
+   },
+   {
+    "x": -33.4,
+    "z": 12.5,
+    "length": 6,
+    "rot": 165
+   },
+   {
+    "x": 61.7,
+    "z": -27.9,
+    "length": 6,
+    "rot": 90
+   },
+   {
+    "x": -61.7,
+    "z": 27.9,
+    "length": 6,
+    "rot": 90
+   },
+   {
+    "x": 9.2,
+    "z": -47.9,
+    "length": 6,
+    "rot": 120
+   },
+   {
+    "x": -9.2,
+    "z": 47.9,
+    "length": 6,
+    "rot": 120
+   },
+   {
+    "x": 45.4,
+    "z": 45.1,
+    "length": 6,
+    "rot": 60
+   },
+   {
+    "x": -45.4,
+    "z": -45.1,
+    "length": 6,
+    "rot": 60
+   },
+   {
+    "x": 52.4,
+    "z": -69.7,
+    "length": 6,
+    "rot": 15
+   },
+   {
+    "x": -52.4,
+    "z": 69.7,
+    "length": 6,
+    "rot": 15
+   },
+   {
+    "x": 28,
+    "z": 8.5,
+    "length": 6,
+    "rot": 15
+   },
+   {
+    "x": -28,
+    "z": -8.5,
+    "length": 6,
+    "rot": 15
+   },
+   {
+    "x": 0.4,
+    "z": -34.6,
+    "length": 6,
+    "rot": 120
+   },
+   {
+    "x": -0.4,
+    "z": 34.6,
+    "length": 6,
+    "rot": 120
+   },
+   {
+    "x": 21.3,
+    "z": -85.1,
+    "length": 6,
+    "rot": 165
+   },
+   {
+    "x": -21.3,
+    "z": 85.1,
+    "length": 6,
+    "rot": 165
+   },
+   {
+    "x": 31.6,
+    "z": -83.9,
+    "length": 6,
+    "rot": 135
+   },
+   {
+    "x": -31.6,
+    "z": 83.9,
+    "length": 6,
+    "rot": 135
+   },
+   {
+    "x": 13.6,
+    "z": 11.6,
+    "length": 6,
+    "rot": 45
+   },
+   {
+    "x": -13.6,
+    "z": -11.6,
+    "length": 6,
+    "rot": 45
+   }
+  ],
+  "crates": [
+   {
+    "x": 3.3,
+    "z": 13.7,
+    "stack": 0
+   },
+   {
+    "x": 4.65,
+    "z": 13.9,
+    "stack": 0
+   },
+   {
+    "x": 3.9,
+    "z": 13.8,
+    "stack": 1
+   },
+   {
+    "x": -3.3,
+    "z": -13.7,
+    "stack": 0
+   },
+   {
+    "x": -4.65,
+    "z": -13.9,
+    "stack": 0
+   },
+   {
+    "x": -3.9,
+    "z": -13.8,
+    "stack": 1
+   },
+   {
+    "x": 50.2,
+    "z": 56.4,
+    "stack": 0
+   },
+   {
+    "x": 51.55,
+    "z": 56.6,
+    "stack": 0
+   },
+   {
+    "x": 50.8,
+    "z": 56.5,
+    "stack": 1
+   },
+   {
+    "x": -50.2,
+    "z": -56.4,
+    "stack": 0
+   },
+   {
+    "x": -51.55,
+    "z": -56.6,
+    "stack": 0
+   },
+   {
+    "x": -50.8,
+    "z": -56.5,
+    "stack": 1
+   },
+   {
+    "x": 81.4,
+    "z": 34,
+    "stack": 0
+   },
+   {
+    "x": 82.75,
+    "z": 34.2,
+    "stack": 0
+   },
+   {
+    "x": 82,
+    "z": 34.1,
+    "stack": 1
+   },
+   {
+    "x": -81.4,
+    "z": -34,
+    "stack": 0
+   },
+   {
+    "x": -82.75,
+    "z": -34.2,
+    "stack": 0
+   },
+   {
+    "x": -82,
+    "z": -34.1,
+    "stack": 1
+   },
+   {
+    "x": 14.2,
+    "z": 0.5,
+    "stack": 0
+   },
+   {
+    "x": 15.55,
+    "z": 0.7,
+    "stack": 0
+   },
+   {
+    "x": 14.8,
+    "z": 0.6,
+    "stack": 1
+   },
+   {
+    "x": -14.2,
+    "z": -0.5,
+    "stack": 0
+   },
+   {
+    "x": -15.55,
+    "z": -0.7,
+    "stack": 0
+   },
+   {
+    "x": -14.8,
+    "z": -0.6,
+    "stack": 1
+   },
+   {
+    "x": 82.3,
+    "z": -37.8,
+    "stack": 0
+   },
+   {
+    "x": 83.65,
+    "z": -37.6,
+    "stack": 0
+   },
+   {
+    "x": 82.9,
+    "z": -37.7,
+    "stack": 1
+   },
+   {
+    "x": -82.3,
+    "z": 37.8,
+    "stack": 0
+   },
+   {
+    "x": -83.65,
+    "z": 37.6,
+    "stack": 0
+   },
+   {
+    "x": -82.9,
+    "z": 37.7,
+    "stack": 1
+   },
+   {
+    "x": 20.2,
+    "z": 24,
+    "stack": 0
+   },
+   {
+    "x": 21.55,
+    "z": 24.2,
+    "stack": 0
+   },
+   {
+    "x": 20.8,
+    "z": 24.1,
+    "stack": 1
+   },
+   {
+    "x": -20.2,
+    "z": -24,
+    "stack": 0
+   },
+   {
+    "x": -21.55,
+    "z": -24.2,
+    "stack": 0
+   },
+   {
+    "x": -20.8,
+    "z": -24.1,
+    "stack": 1
+   },
+   {
+    "x": 12.7,
+    "z": 76.8,
+    "stack": 0
+   },
+   {
+    "x": 14.05,
+    "z": 77,
+    "stack": 0
+   },
+   {
+    "x": 13.3,
+    "z": 76.9,
+    "stack": 1
+   },
+   {
+    "x": -12.7,
+    "z": -76.8,
+    "stack": 0
+   },
+   {
+    "x": -14.05,
+    "z": -77,
+    "stack": 0
+   },
+   {
+    "x": -13.3,
+    "z": -76.9,
+    "stack": 1
+   },
+   {
+    "x": 43.3,
+    "z": -34.5,
+    "stack": 0
+   },
+   {
+    "x": 44.65,
+    "z": -34.3,
+    "stack": 0
+   },
+   {
+    "x": 43.9,
+    "z": -34.4,
+    "stack": 1
+   },
+   {
+    "x": -43.3,
+    "z": 34.5,
+    "stack": 0
+   },
+   {
+    "x": -44.65,
+    "z": 34.3,
+    "stack": 0
+   },
+   {
+    "x": -43.9,
+    "z": 34.4,
+    "stack": 1
+   },
+   {
+    "x": 30.7,
+    "z": 84.9,
+    "stack": 0
+   },
+   {
+    "x": 32.05,
+    "z": 85.1,
+    "stack": 0
+   },
+   {
+    "x": 31.3,
+    "z": 85,
+    "stack": 1
+   },
+   {
+    "x": -30.7,
+    "z": -84.9,
+    "stack": 0
+   },
+   {
+    "x": -32.05,
+    "z": -85.1,
+    "stack": 0
+   },
+   {
+    "x": -31.3,
+    "z": -85,
+    "stack": 1
+   }
+  ],
+  "barrels": [
+   {
+    "x": 73.2,
+    "y": -49
+   },
+   {
+    "x": -73.2,
+    "y": 49
+   },
+   {
+    "x": 32.9,
+    "y": -36.1
+   },
+   {
+    "x": -32.9,
+    "y": 36.1
+   },
+   {
+    "x": 65.8,
+    "y": -57.2
+   },
+   {
+    "x": -65.8,
+    "y": 57.2
+   },
+   {
+    "x": 32,
+    "y": 35.2
+   },
+   {
+    "x": -32,
+    "y": -35.2
+   },
+   {
+    "x": 42.4,
+    "y": -7.9
+   },
+   {
+    "x": -42.4,
+    "y": 7.9
+   },
+   {
+    "x": 30.9,
+    "y": -28.1
+   },
+   {
+    "x": -30.9,
+    "y": 28.1
+   },
+   {
+    "x": 79.5,
+    "y": 53.4
+   },
+   {
+    "x": -79.5,
+    "y": -53.4
+   }
+  ],
+  "containers": [
+   {
+    "x": 45.5,
+    "z": 33.6,
+    "rot": 60,
+    "height": 1,
+    "colorIdx": 3
+   },
+   {
+    "x": -45.5,
+    "z": -33.6,
+    "rot": 60,
+    "height": 1,
+    "colorIdx": 3
+   },
+   {
+    "x": 12.6,
+    "z": -63.3,
+    "rot": 135,
+    "height": 2,
+    "colorIdx": 1
+   },
+   {
+    "x": -12.6,
+    "z": 63.3,
+    "rot": 135,
+    "height": 2,
+    "colorIdx": 1
+   },
+   {
+    "x": 12.6,
+    "z": -31.2,
+    "rot": 45,
+    "height": 1,
+    "colorIdx": 2
+   },
+   {
+    "x": -12.6,
+    "z": 31.2,
+    "rot": 45,
+    "height": 1,
+    "colorIdx": 2
+   },
+   {
+    "x": 40.7,
+    "z": 10.3,
+    "rot": 165,
+    "height": 2,
+    "colorIdx": 0
+   },
+   {
+    "x": -40.7,
+    "z": -10.3,
+    "rot": 165,
+    "height": 2,
+    "colorIdx": 0
+   },
+   {
+    "x": 9,
+    "z": 51.9,
+    "rot": 60,
+    "height": 1,
+    "colorIdx": 1
+   },
+   {
+    "x": -9,
+    "z": -51.9,
+    "rot": 60,
+    "height": 1,
+    "colorIdx": 1
+   }
+  ],
+  "shops": [
+   {
+    "x": -62,
+    "y": 0
+   },
+   {
+    "x": 62,
+    "y": 0
+   }
+  ],
+  "barrel": {
+   "hp": 25,
+   "radius": 5.5,
+   "damage": 45,
+   "impulse": 70
+  }
+ },
+ "war": {
+  "killTarget": 8,
+  "timeLimit": 900,
+  "respawn": 6,
+  "startCredits": 150,
+  "zones": [
+   {
+    "r": 16,
+    "rate": 16,
+    "name": "Core",
+    "color": "#ffc53d"
+   },
+   {
+    "r": 36,
+    "rate": 9,
+    "name": "Inner ring",
+    "color": "#e0a23a"
+   },
+   {
+    "r": 60,
+    "rate": 5,
+    "name": "Outer ring",
+    "color": "#9a7b45"
+   }
+  ],
+  "baseRate": 2,
+  "perDamage": 0.5,
+  "perDrone": 40,
+  "killBonus": 300,
+  "bountyShare": 0.25,
+  "killSteal": 0,
+  "sellBack": 0.35,
+  "perkEvery": 120,
+  "perkTime": 10,
+  "perkSkipCredits": 150,
+  "drop": {
+   "first": 30,
+   "every": 40,
+   "credits": 300,
+   "radius": 26,
+   "pickup": 4.5,
+   "fall": 3,
+   "max": 2
+  },
+  "baseRepair": {
+   "part": 0.05,
+   "tile": 0.04,
+   "pilot": 4
+  },
+  "salvage": {
+   "need": 3,
+   "maxMk": 6,
+   "life": 60,
+   "pickup": 3.6,
+   "partHp": 0.15,
+   "partArmor": 3,
+   "field": {
+    "count": 10,
+    "rMin": 38,
+    "rMax": 58,
+    "every": 20,
+    "match": 0.6
+   }
+  },
+  "shopRadius": 8,
+  "repairPerHp": 0.35,
+  "repairMin": 40,
+  "pilotRepair": 1.5,
+  "hangar": {
+   "opensAt": 150,
+   "maxAlive": 2,
+   "offers": 10,
+   "radius": 10,
+   "priceGrowth": 0.3,
+   "bounty": 150,
+   "gearShare": 0.5,
+   "frame": {
+    "scout": 450,
+    "panther": 470,
+    "specter": 500,
+    "raider": 520,
+    "hornet": 540,
+    "brawler": 600,
+    "warden": 760,
+    "juggernaut": 900,
+    "titan": 1250,
+    "corvid": 510,
+    "heron": 680,
+    "anvil": 980,
+    "aegis": 850
+   },
+   "armor": {
+    "none": 0,
+    "light": 80,
+    "composite": 150,
+    "sloped": 150,
+    "heavy": 250
+   },
+   "names": [
+    "Scrapper",
+    "Runner",
+    "Raider",
+    "Lancer",
+    "Hound",
+    "Brute",
+    "Warden",
+    "Breaker",
+    "Bulwark",
+    "Reaper",
+    "Stalker",
+    "Hammer"
+   ]
+  },
+  "prices": {
+   "weapons": {
+    "mg": 250,
+    "flamer": 400,
+    "scatter": 450,
+    "autocannon": 600,
+    "minigun": 650,
+    "laser": 700,
+    "cwLaser": 850,
+    "arc": 700,
+    "rockets": 750,
+    "mortar": 800,
+    "railgun": 1100,
+    "needler": 550,
+    "grenade": 600,
+    "hmg": 500,
+    "atgm": 900
+   },
+   "modules": {
+    "coolant": 300,
+    "incendiary": 350,
+    "apRounds": 350,
+    "deflector": 350,
+    "guidance": 400,
+    "pointDefense": 500,
+    "patchDrone": 550,
+    "repairDrone": 600,
+    "attackDrone": 650,
+    "kamikaze": 700,
+    "shield": 900,
+    "laserDrone": 750,
+    "rocketDrone": 800,
+    "smokeLauncher": 450,
+    "reactiveArmor": 500
+   },
+   "mk": [
+    0,
+    450,
+    900
+   ]
+  }
+ },
+ "fusions": [
+  {
+   "a": "mg",
+   "b": "flamer",
+   "result": "incMg"
+  },
+  {
+   "a": "hmg",
+   "b": "flamer",
+   "result": "incHmg"
+  },
+  {
+   "a": "scatter",
+   "b": "flamer",
+   "result": "dragon"
+  },
+  {
+   "a": "flamer",
+   "b": "flamer",
+   "result": "napalm"
+  },
+  {
+   "a": "laser",
+   "b": "flamer",
+   "result": "plasmaL"
+  },
+  {
+   "a": "laser",
+   "b": "arc",
+   "result": "plasmaH"
+  },
+  {
+   "a": "laser",
+   "b": "railgun",
+   "result": "plasmaH"
+  },
+  {
+   "a": "laser",
+   "b": "laser",
+   "result": "lance"
+  },
+  {
+   "a": "cwLaser",
+   "b": "laser",
+   "result": "lance"
+  },
+  {
+   "a": "arc",
+   "b": "arc",
+   "result": "tesla"
+  },
+  {
+   "a": "needler",
+   "b": "arc",
+   "result": "coil"
+  },
+  {
+   "a": "needler",
+   "b": "needler",
+   "result": "flechette"
+  },
+  {
+   "a": "minigun",
+   "b": "minigun",
+   "result": "vulcan"
+  },
+  {
+   "a": "minigun",
+   "b": "mg",
+   "result": "vulcan"
+  },
+  {
+   "a": "mg",
+   "b": "mg",
+   "result": "stormMg"
+  },
+  {
+   "a": "autocannon",
+   "b": "hmg",
+   "result": "battle"
+  },
+  {
+   "a": "autocannon",
+   "b": "autocannon",
+   "result": "twinCannon"
+  },
+  {
+   "a": "mortar",
+   "b": "grenade",
+   "result": "heavyMortar"
+  },
+  {
+   "a": "mortar",
+   "b": "mortar",
+   "result": "heavyMortar"
+  },
+  {
+   "a": "grenade",
+   "b": "grenade",
+   "result": "cluster"
+  },
+  {
+   "a": "grenade",
+   "b": "flamer",
+   "result": "firebomb"
+  },
+  {
+   "a": "rockets",
+   "b": "rockets",
+   "result": "rocketStorm"
+  },
+  {
+   "a": "rockets",
+   "b": "atgm",
+   "result": "swarm"
+  },
+  {
+   "a": "railgun",
+   "b": "railgun",
+   "result": "gauss"
+  },
+  {
+   "a": "scatter",
+   "b": "scatter",
+   "result": "breacher"
+  },
+  {
+   "a": "hmg",
+   "b": "hmg",
+   "result": "twinHmg"
+  },
+  {
+   "a": "atgm",
+   "b": "atgm",
+   "result": "tandem"
+  },
+  {
+   "a": "cwLaser",
+   "b": "cwLaser",
+   "result": "twinCutter"
+  },
+  {
+   "a": "vulcan",
+   "b": "flamer",
+   "result": "hellfire"
+  },
+  {
+   "a": "incMg",
+   "b": "minigun",
+   "result": "hellfire"
+  },
+  {
+   "a": "incHmg",
+   "b": "minigun",
+   "result": "hellfire"
+  },
+  {
+   "a": "dragon",
+   "b": "scatter",
+   "result": "dragonMaw"
+  },
+  {
+   "a": "breacher",
+   "b": "flamer",
+   "result": "dragonMaw"
+  },
+  {
+   "a": "napalm",
+   "b": "flamer",
+   "result": "inferno"
+  },
+  {
+   "a": "firebomb",
+   "b": "flamer",
+   "result": "inferno"
+  },
+  {
+   "a": "stormMg",
+   "b": "hmg",
+   "result": "typhoon"
+  },
+  {
+   "a": "twinHmg",
+   "b": "mg",
+   "result": "typhoon"
+  },
+  {
+   "a": "twinHmg",
+   "b": "hmg",
+   "result": "typhoon"
+  },
+  {
+   "a": "incMg",
+   "b": "hmg",
+   "result": "typhoon"
+  },
+  {
+   "a": "incHmg",
+   "b": "hmg",
+   "result": "typhoon"
+  },
+  {
+   "a": "vulcan",
+   "b": "minigun",
+   "result": "shredder"
+  },
+  {
+   "a": "stormMg",
+   "b": "minigun",
+   "result": "shredder"
+  },
+  {
+   "a": "battle",
+   "b": "autocannon",
+   "result": "siege"
+  },
+  {
+   "a": "twinCannon",
+   "b": "autocannon",
+   "result": "siege"
+  },
+  {
+   "a": "breacher",
+   "b": "autocannon",
+   "result": "siege"
+  },
+  {
+   "a": "flechette",
+   "b": "needler",
+   "result": "railCarbine"
+  },
+  {
+   "a": "coil",
+   "b": "needler",
+   "result": "railCarbine"
+  },
+  {
+   "a": "gauss",
+   "b": "railgun",
+   "result": "massDriver"
+  },
+  {
+   "a": "coil",
+   "b": "railgun",
+   "result": "massDriver"
+  },
+  {
+   "a": "plasmaL",
+   "b": "laser",
+   "result": "plasmaRep"
+  },
+  {
+   "a": "plasmaL",
+   "b": "flamer",
+   "result": "plasmaRep"
+  },
+  {
+   "a": "lance",
+   "b": "flamer",
+   "result": "plasmaRep"
+  },
+  {
+   "a": "lance",
+   "b": "laser",
+   "result": "fusionLance"
+  },
+  {
+   "a": "plasmaH",
+   "b": "laser",
+   "result": "fusionLance"
+  },
+  {
+   "a": "twinCutter",
+   "b": "laser",
+   "result": "fusionLance"
+  },
+  {
+   "a": "twinCutter",
+   "b": "cwLaser",
+   "result": "fusionLance"
+  },
+  {
+   "a": "tesla",
+   "b": "arc",
+   "result": "stormCoil"
+  },
+  {
+   "a": "plasmaH",
+   "b": "arc",
+   "result": "stormCoil"
+  },
+  {
+   "a": "rocketStorm",
+   "b": "rockets",
+   "result": "hydra"
+  },
+  {
+   "a": "swarm",
+   "b": "rockets",
+   "result": "hydra"
+  },
+  {
+   "a": "swarm",
+   "b": "atgm",
+   "result": "hunter"
+  },
+  {
+   "a": "tandem",
+   "b": "atgm",
+   "result": "hunter"
+  },
+  {
+   "a": "tandem",
+   "b": "rockets",
+   "result": "hunter"
+  },
+  {
+   "a": "heavyMortar",
+   "b": "mortar",
+   "result": "thunder"
+  },
+  {
+   "a": "cluster",
+   "b": "mortar",
+   "result": "thunder"
+  },
+  {
+   "a": "cluster",
+   "b": "grenade",
+   "result": "carpet"
+  },
+  {
+   "a": "firebomb",
+   "b": "grenade",
+   "result": "carpet"
+  },
+  {
+   "a": "inferno",
+   "b": "flamer",
+   "result": "phoenix"
+  },
+  {
+   "a": "dragonMaw",
+   "b": "flamer",
+   "result": "phoenix"
+  },
+  {
+   "a": "hellfire",
+   "b": "flamer",
+   "result": "phoenix"
+  },
+  {
+   "a": "shredder",
+   "b": "minigun",
+   "result": "reaper"
+  },
+  {
+   "a": "hellfire",
+   "b": "minigun",
+   "result": "reaper"
+  },
+  {
+   "a": "typhoon",
+   "b": "minigun",
+   "result": "reaper"
+  },
+  {
+   "a": "siege",
+   "b": "autocannon",
+   "result": "warhammer"
+  },
+  {
+   "a": "typhoon",
+   "b": "autocannon",
+   "result": "warhammer"
+  },
+  {
+   "a": "dragonMaw",
+   "b": "autocannon",
+   "result": "warhammer"
+  },
+  {
+   "a": "massDriver",
+   "b": "railgun",
+   "result": "starfall"
+  },
+  {
+   "a": "railCarbine",
+   "b": "railgun",
+   "result": "starfall"
+  },
+  {
+   "a": "fusionLance",
+   "b": "laser",
+   "result": "sunLance"
+  },
+  {
+   "a": "plasmaRep",
+   "b": "laser",
+   "result": "sunLance"
+  },
+  {
+   "a": "stormCoil",
+   "b": "arc",
+   "result": "tempest"
+  },
+  {
+   "a": "hydra",
+   "b": "atgm",
+   "result": "doomsday"
+  },
+  {
+   "a": "hunter",
+   "b": "rockets",
+   "result": "doomsday"
+  },
+  {
+   "a": "thunder",
+   "b": "mortar",
+   "result": "earthshaker"
+  },
+  {
+   "a": "carpet",
+   "b": "mortar",
+   "result": "earthshaker"
+  }
+ ],
+ "fusionRules": {
+  "costRate": [
+   0.4,
+   0.3,
+   0.25
+  ],
+  "mkDrop": 1,
+  "dpsShare": 0.82
+ }
+}

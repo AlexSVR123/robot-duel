@@ -1,0 +1,647 @@
+#include "RobotAIController.h"
+#include "RobotNav.h"
+#include "RobotPerception.h"
+#include "RobotVillageScenery.h"
+#include "RobotWeather.h"
+
+#include "RobotPawn.h"
+#include "RobotArena.h"
+#include "RobotCombat.h"
+#include "RobotDuelData.h"
+#include "RobotModules.h"
+#include "RobotDuelGameMode.h"
+#include "RobotWar.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/World.h"
+
+namespace
+{
+	constexpr float DEG = PI / 180.f;
+	float WrapAng(float A) { return FMath::UnwindRadians(A); }
+	float Gauss()
+	{
+		float U = 0.f, V = 0.f;
+		while (U <= 0.f) U = FMath::FRand();
+		while (V <= 0.f) V = FMath::FRand();
+		return FMath::Sqrt(-2.f * FMath::Loge(U)) * FMath::Cos(2.f * PI * V);
+	}
+	FVector2D V2(const FVector& V) { return FVector2D(V.X, V.Y); }
+	bool VisiblePoint(const ARobotPawn* R,const ARobotPawn* T,const FVector& O,const FVector& P)
+	{return RobotPerception::VisiblePoint(R,T,O,P);}
+
+}
+
+ARobotAIController::ARobotAIController()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	bAttachToPawn = true;
+}
+
+ARobotPawn* ARobotAIController::Robot() const { return Cast<ARobotPawn>(GetPawn()); }
+
+void ARobotAIController::Setup(ARobotPawn* InTarget, const FString& Level)
+{
+	Target = InTarget;
+	bMemoryFire=Level.Equals(TEXT("hard"),ESearchCase::IgnoreCase) || Level.StartsWith(TEXT("ace"),ESearchCase::IgnoreCase);MemoryTarget.Reset();LastSeenAt=-1.e9;
+	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
+	if (const FAIDef* A = D.Ai.Find(Level)) L = *A;
+	else if (const FAIDef* N = D.Ai.Find(TEXT("normal"))) L = *N;
+	bMemoryFire|=L.Name.Contains(TEXT("Ace"),ESearchCase::IgnoreCase);
+	OrbitDir = FMath::RandBool() ? 1.f : -1.f;
+	OrbitT = FMath::FRandRange(2.f, 5.f);
+	ARobotPawn* R = Robot();
+	if (!R) return;
+	R->Enemy = InTarget;
+	float MinRange = 1e9f;
+	for (const FRobotWeapon& W : R->Weapons)
+	{
+		MinRange = FMath::Min(MinRange, W.Fit.Def.Range);
+	}
+	RangeM = R->Weapons.Num() ? MinRange * 0.4f + R->Stats.Range * 0.35f : 25.f;
+	Zone = TEXT("torso"); ZoneT = Seen = ErrT = 0.f;
+	DroneTarget.Reset();DroneRetargetT=DroneSeen=0.f;
+	Err = ErrWant = FVector::ZeroVector;
+}
+
+FVector ARobotAIController::TargetPoint(FName Key) const
+{
+	ARobotPawn* T = Target.Get();
+	if (!T) return FVector::ZeroVector;
+	const FRobotPart* P = T->Part(Key);
+	if (!P || !P->IsAlive()) return T->PartPos(TEXT("torso"));
+	if (P->Kind != ERobotPartKind::Leg) return T->PartPos(Key);
+	// A leg's Aim component is its gait pivot at the foot, not an armour target.
+	FBox Bounds(ForceInit);
+	for (const UStaticMeshComponent* M : P->Meshes)
+		if (M && M->IsVisible() && M->GetCollisionEnabled() != ECollisionEnabled::NoCollision) Bounds += M->Bounds.GetBox();
+	return Bounds.IsValid ? Bounds.GetCenter() : T->PartPos(TEXT("torso"));
+}
+
+FName ARobotAIController::PickZone() const
+{
+	ARobotPawn* R = Robot();
+	ARobotPawn* T = Target.Get();
+	if (!R || !T || FMath::FRand() > L.ZoneSmart) return TEXT("torso");
+	const float D = FVector::Dist(R->GetActorLocation(), T->GetActorLocation()) / RD_M;
+	FName Best = TEXT("torso"); float Bs = -1.f;
+	for (const TPair<FName, FRobotPart>& P : T->Parts)
+	{
+		const FRobotPart& Pt = P.Value;
+		if (!Pt.IsAlive() || Pt.Kind == ERobotPartKind::Weapon) continue;
+		const float HpFrac = FMath::Clamp(Pt.Hp / FMath::Max(1.f, Pt.MaxHp), 0.f, 1.f);
+		float S = 0.f;
+		if (Pt.Kind == ERobotPartKind::Torso) S = 1.4f + 0.6f * (1.f - HpFrac);
+		else if (Pt.Kind == ERobotPartKind::Cockpit) S = Pt.bDestroyed ? 2.1f : (D < 20.f ? 1.05f : 0.65f);
+		else if (Pt.Kind == ERobotPartKind::Arm)
+		{
+			// Disarm a badly damaged, still armed shoulder only at a useful precision range.
+			bool bArmed = false;
+			for (const FRobotWeapon& W : T->Weapons)
+				if (W.Fit.Slot == P.Key.ToString()) { const FRobotPart* Gun = T->Part(W.PartKey); bArmed |= Gun && Gun->IsAlive(); }
+			if (bArmed && HpFrac < 0.45f && D < 24.f) S = 1.25f + (1.f - HpFrac) * 0.75f;
+		}
+		else if (Pt.Kind == ERobotPartKind::Leg && HpFrac < 0.25f && D < 18.f && T->Vel.Size2D() > 3.f)
+			S = 1.6f + (1.f - HpFrac) * 0.4f; // finish a joint to stop a fast opponent, not merely because it has a scratch
+		if (S <= 0.f || !VisiblePoint(R, T, R->TorsoPos(), TargetPoint(P.Key))) continue;
+		if (S > Bs) { Bs = S; Best = P.Key; }
+	}
+	return Best;
+}
+
+#include "RobotBallistics.h"
+
+bool ARobotAIController::SolveIntercept(const FVector& Origin, const FVector& Point, const FVector& Velocity,
+	const FWeaponDef& W, float Lead, FVector& OutAim, float& OutTime)
+{
+	OutAim = Point; OutTime = 0.f;
+	if (W.IsHitscan() || W.Speed <= 0.f) return true;
+	const FVector R = (Point - Origin) / RD_M;
+	const FVector V = Velocity * FMath::Clamp(Lead, 0.f, 1.f);
+	// Find the first feasible crossing: the low trajectory. Unreachable targets must not waste salvos.
+	const float MaxT=W.Kind==TEXT("flame")?W.Range/W.Speed:FMath::Max(2.f,4.f*float(R.Size())/FMath::Max(1.f,W.Speed)+2.f+2.f*FMath::Sqrt(float(R.Size())/FMath::Max(1.f,9.8f*W.Drop)));
+	auto Error=[&](float T){float S=0,Drop=0;FRobotBallistics::Trajectory(W,T,S,Drop);return (R+V*T+FVector(0,0,Drop)).SizeSquared()-S*S;};
+	float Lo = 0.f, Hi = 0.f;
+	for (int32 I = 1; I <= 96; ++I)
+	{
+		Hi = MaxT * I / 96.f;
+		if (Error(Hi) <= 0.f) break;
+		Lo = Hi;
+	}
+	if (Hi <= Lo || Error(Hi) > 0.f) return false;
+	for (int32 I = 0; I < 24; ++I) { const float Mid = (Lo + Hi) * 0.5f; if (Error(Mid) > 0.f) Lo = Mid; else Hi = Mid; }
+	OutTime = (Lo + Hi) * 0.5f;
+	float Travel=0,Drop=0;FRobotBallistics::Trajectory(W,OutTime,Travel,Drop);
+	OutAim=Point+(V*OutTime+FVector(0,0,Drop))*RD_M;
+	return !OutAim.ContainsNaN();
+}
+
+bool ARobotAIController::ClearShot(const FRobotWeapon& W, const FVector& Aim, float FlightTime,const AActor* Expected) const
+{
+	ARobotPawn* R = Robot();const AActor* T=Expected?Expected:Target.Get();
+	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
+	if (!R || !T || !C || !W.Muzzle) return false;
+	const FWeaponDef& D = W.Fit.Def;
+	const FVector O = W.Muzzle->GetComponentLocation();
+	FVector Dir = (Aim - O).GetSafeNormal();
+	if (const FRobotPart* Arm = R->Part(FName(*W.Fit.Slot)))
+		if (Arm->Kind == ERobotPartKind::Arm) Dir = FRotator(Arm->JointAngle.Y, Arm->JointAngle.Z, 0.f).RotateVector(Dir).GetSafeNormal();
+	const int32 Segments = D.IsHitscan() ? 1 : FMath::Clamp(FMath::CeilToInt(FlightTime / 0.07f), 1, 64);
+	FVector Prev = O;
+	for (int32 I = 1; I <= Segments; ++I)
+	{
+		const float Time = FlightTime * I / Segments;
+		float Distance=0,Drop=0;FRobotBallistics::Trajectory(D,Time,Distance,Drop);
+		const FVector Next=D.IsHitscan()?Aim:O+Dir*Distance*RD_M-FVector(0,0,Drop*RD_M);
+		const FVector Ray = Next - Prev;
+		FHitResult H;
+		if (C->FirstHit(Prev, Ray.GetSafeNormal(), Ray.Size() / RD_M, R, H))
+		{
+			if (H.GetActor() == T) return true;
+			// A shell deliberately striking ground beside the target is valid. A wall along the way is not.
+			const FVector Impact=O+Dir*Distance*RD_M-FVector(0,0,Drop*RD_M);
+			return Cast<ARobotPawn>(T) && D.IsSplashy() && D.Splash >= 2.f && H.ImpactNormal.Z > 0.65f
+				&& FVector::Dist2D(H.ImpactPoint, Impact) < D.Splash * RD_M * 0.25f && I == Segments;
+		}
+		Prev = Next;
+	}
+	return true;
+}
+
+bool ARobotAIController::GetWeaponAim(const FRobotWeapon& W, FVector& OutAim, FName& OutZone, bool bCheckFire) const
+{
+	ARobotPawn* R = Robot(); ARobotPawn* T = Target.Get();
+	if (!R || !W.Muzzle) return false;
+	if(const auto* Drone=DroneTarget.Get())
+	{
+		float Time=0.f;OutZone=NAME_None; // Fire clears robot-only homing for this direct anti-drone trajectory.
+		if(!DroneAim(W,Drone,OutAim,Time))return false;
+		return !bCheckFire || (!R->bSafe && WeaponReady(W,OutAim,Time,Drone));
+	}
+	if(!T || T->IsOut())return false;
+	if(!HasCurrentVisual())
+	{
+		if(!CanSuppressTarget())return false;
+		OutZone=NAME_None;float Flight=0;
+		if(!SolveIntercept(W.Muzzle->GetComponentLocation(),RememberedAim(),FVector::ZeroVector,W.Fit.Def,0,OutAim,Flight))return false;
+		return !bCheckFire || WeaponReady(W,OutAim,Flight,T);
+	}
+	const FWeaponDef& D = W.Fit.Def;
+	const FVector O = W.Muzzle->GetComponentLocation();
+	OutZone = Zone;
+	const FRobotPart* P = T->Part(OutZone);
+	if (!P || !P->IsAlive()) OutZone = TEXT("torso");
+	// Guided rounds track real part centres; never give their homing computer a foot pivot.
+	if (P && P->Kind == ERobotPartKind::Leg && (D.bGuided || R->Stats.Mod(TEXT("guidance")))) OutZone = TEXT("torso");
+	FVector Point = TargetPoint(OutZone);
+	bool PointVisible=VisiblePoint(R,T,O,Point);
+	if (!PointVisible)
+		for (FName Alternative : {FName(TEXT("torso")), FName(TEXT("cockpit")), FName(TEXT("armL")), FName(TEXT("armR"))})
+		{
+			const FRobotPart* A = T->Part(Alternative);
+			if (A && A->IsAlive() && VisiblePoint(R, T, O, TargetPoint(Alternative))) { OutZone = Alternative; Point = TargetPoint(Alternative); PointVisible=true; break; }
+		}
+	if(!PointVisible)return false;
+	const float Range = FVector::Dist(O, Point) / RD_M;
+	const bool bGroundSplash = (D.Kind == TEXT("shell") || (D.Kind == TEXT("rocket") && T->Vel.Size2D() > 2.f))
+		&& D.Splash >= 3.f && !D.bGuided && !R->Stats.Mod(TEXT("guidance"))
+		&& Range > D.Splash * 1.6f + 3.f && FMath::Abs(T->Vel.Z) < 0.5f;
+	if (bGroundSplash)
+	{
+		Point = T->GetActorLocation() - FVector(0.f, 0.f, T->HalfHeightM * RD_M - 6.f);
+		FHitResult Ground;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(RobotSplashGround), false, T);
+		if (!GetWorld()->LineTraceSingleByObjectType(Ground, Point + FVector(0.f, 0.f, 80.f), Point - FVector(0.f, 0.f, 600.f),
+			FCollisionObjectQueryParams(ECC_WorldStatic), Q) || Ground.ImpactNormal.Z < 0.6f) return false;
+		Point.Z = Ground.ImpactPoint.Z + 3.f;
+		OutZone = NAME_None;
+	}
+	Point += Err * RD_M;
+	if (bGroundSplash) Point.Z -= Err.Z * RD_M; // lateral error cannot move the ground vertically
+	float Time = 0.f;
+	if (!SolveIntercept(O, Point, T->Vel, D, L.Lead, OutAim, Time)) return false;
+	if (!bCheckFire) return true;
+	if ((!FRobotBallistics::Unlimited(D) && Range>D.Range) || T->bSafe)return false;
+	return WeaponReady(W,OutAim,Time,T);
+}
+
+bool ARobotAIController::WeaponReady(const FRobotWeapon& W,const FVector& OutAim,float Time,const AActor* Expected) const
+{
+	const auto* R=Robot();if(!R || !W.Muzzle)return false;const auto& D=W.Fit.Def;const FVector O=W.Muzzle->GetComponentLocation();
+	const FVector Dir = (OutAim - O).GetSafeNormal();
+	const float Yaw = WrapAng(FMath::Atan2(Dir.Y, Dir.X) - R->TorsoYaw);
+	const float Pitch = FMath::Atan2(Dir.Z, Dir.Size2D());
+	const USceneComponent* Mount = W.Muzzle->GetAttachParent();
+	if (!Mount || FMath::Abs(Yaw) > 15.f * DEG || Pitch < -0.6f || Pitch > 0.5f) return false;
+	const FRotator Pose = Mount->GetRelativeRotation();
+	// Compare the same solved direction that Fire uses with the articulated gun, before shoulder damage.
+	if (FMath::Abs(WrapAng(Yaw - Pose.Yaw * DEG)) > 1.5f * DEG || FMath::Abs(Pitch - Pose.Pitch * DEG) > 2.f * DEG) return false;
+	if (D.IsSplashy() && D.Splash > 0.f)
+	{
+		float Travel=0,Drop=0;FRobotBallistics::Trajectory(D,Time,Travel,Drop);
+		const FVector Impact=OutAim-FVector(0,0,Drop*RD_M);
+		if (FVector::Dist2D(R->GetActorLocation(), Impact) < (D.Splash * 1.15f + 1.5f) * RD_M) return false;
+	}
+	return ClearShot(W,OutAim,Time,Expected);
+}
+
+bool ARobotAIController::DroneAim(const FRobotWeapon& W,const ARobotDrone* Drone,FVector& Aim,float& Time) const
+{
+	const auto* R=Robot();const auto* DroneOwner=IsValid(Drone)?Drone->Robot.Get():nullptr;
+	if(!R || !W.Muzzle || !DroneOwner || DroneOwner->Team==R->Team || DroneOwner->IsOut() || !Drone->bAlive || Drone->IsActorBeingDestroyed())return false;
+	if(const auto* War=ARobotWar::Find(this))for(const auto& Shop:War->Shops)
+		if(FVector2D::Distance(FVector2D(Drone->GetActorLocation()),Shop)<URobotDuelDataSubsystem::D(this).War.ShopRadius*RD_M)return false;
+	const FVector O=W.Muzzle->GetComponentLocation(),Point=Drone->GetActorLocation()+Err*(.25f*RD_M);
+	if(const auto* Sc=ARobotVillageScenery::Get();Sc && Sc->GetWorld()==GetWorld() && Sc->FoliageTransmission(O,Point)<.25f)return false;
+	if(!FRobotBallistics::Unlimited(W.Fit.Def) && FVector::Dist(O,Point)>W.Fit.Def.Range*RD_M)return false;
+	if(!SolveIntercept(O,Point,Drone->Vel,W.Fit.Def,L.Lead,Aim,Time))return false;
+	const FVector Dir=(Aim-O).GetSafeNormal();const float Pitch=FMath::Atan2(Dir.Z,Dir.Size2D());
+	return Pitch>=-.6f && Pitch<=.5f;
+}
+
+void ARobotAIController::RefreshDroneTarget()
+{
+	const auto* R=Robot();auto* C=URobotCombatSubsystem::Get(this);const auto* Drones=URobotModulesSubsystem::Get(this);
+	const auto Previous=DroneTarget;DroneTarget.Reset();if(!R || !C || !Drones)return;
+	const auto* T=Target.Get();const auto* Cloak=URobotDuelDataSubsystem::D(this).Supers.Find(TEXT("cloak"));
+	const bool Hidden=T && T->CloakT>0.f && FVector::Dist2D(R->GetActorLocation(),T->GetActorLocation())>(Cloak?Cloak->Seen:22.f)*RD_M;
+	if(T && !T->IsOut() && !T->bSafe && !Hidden && HasCurrentVisual())
+		for(const auto& Gun:R->Weapons)
+		{
+			const auto* Part=R->Part(Gun.PartKey);FVector Aim;FName Key;
+			if(Part && Part->IsAlive() && GetWeaponAim(Gun,Aim,Key,false))
+			{
+				float Time=0.f;FVector Solved;
+				if(SolveIntercept(Gun.Muzzle->GetComponentLocation(),TargetPoint(Key),T->Vel,Gun.Fit.Def,L.Lead,Solved,Time) && ClearShot(Gun,Aim,Time,T)){DroneSeen=0.f;return;}
+			}
+		}
+	struct FCandidate{ARobotDrone* Drone;float Value;};TArray<FCandidate> Candidates;
+	for(auto* Drone:Drones->HostileDrones(R->Team))
+	{
+		const FVector Ray=Drone->GetActorLocation()-R->TorsoPos();FHitResult Hit;
+		if(C->FirstHit(R->TorsoPos(),Ray.GetSafeNormal(),Ray.Size()/RD_M+.1f,R,Hit) && Hit.GetActor()!=Drone)continue;
+		const float Threat=Drone->Kind==ERobotDroneKind::Kamikaze?2.5f:Drone->IsArmed()?1.3f:1.f;
+		const float Distance=Ray.Size()/RD_M;
+		Candidates.Add({Drone,Threat*(Previous.Get()==Drone?1.25f:1.f)/(Distance+8.f)});
+	}
+	Candidates.Sort([](const FCandidate& A,const FCandidate& B){return A.Value>B.Value;});
+	for(const auto& Candidate:Candidates)
+	{
+		for(const auto& Gun:R->Weapons)
+		{
+			const auto* Part=R->Part(Gun.PartKey);FVector Aim;float Time=0.f;
+			if(Part && Part->IsAlive() && DroneAim(Gun,Candidate.Drone,Aim,Time) && ClearShot(Gun,Aim,Time,Candidate.Drone)){DroneTarget=Candidate.Drone;break;}
+		}
+		if(DroneTarget.IsValid())break;
+	}
+	if(Previous!=DroneTarget)DroneSeen=0.f;
+}
+
+/* Tactics, re-thought twice a second:
+   heal  - hurt, and has a way to patch up: back off behind a pillar
+   kite  - faster and out-ranges the enemy: stay just outside its guns
+   flank - nimble against a slow-turning enemy: circle round to its back
+   rush  - short-range guns: close in fast, weaving
+   hold  - otherwise: hold the best range and circle */
+FString ARobotAIController::Decide()
+{
+	ARobotPawn* R = Robot();
+	ARobotPawn* T = Target.Get();
+	if (!R || !T) return TEXT("hold");
+	const bool Visible=HasCurrentVisual();
+	const FVector Known=Visible?T->GetActorLocation():MemoryTarget.Get()==T?LastSeenPoint:R->GetActorLocation()+R->GetActorForwardVector()*1200;
+	const float Dist = FVector::Dist(R->GetActorLocation(),Known) / RD_M;
+	if (FMath::FRand() > L.Tactics) return TEXT("hold");
+	const float Me = R->Health01(), Them = Visible?T->Health01():1.f;
+	const float Core = R->Torso().Hp / R->Torso().MaxHp;
+	const URobotModuleComponent* MC = URobotModuleComponent::Of(R);
+	const bool bFixer = (R->SuperId == TEXT("repair") && R->SuperCd <= 2.f) || (MC && MC->HasFixer()); // repair super or a working repair / patch drone
+	const bool bShieldDown = MC && MC->HasShield() && !MC->ShieldUp() && MC->ShieldReboot > 2.f;
+	const bool bHurt = Core < 0.5f || Me < 0.55f;
+	HealCd = FMath::Max(0.f, HealCd - 0.5f);
+	if (Tactic == TEXT("heal")) { HealT += 0.5f; if (HealT > 14.f) { HealCd = 10.f; HealT = 0.f; } }
+	else HealT = 0.f;
+	const bool bCanHeal = HealCd <= 0.f;
+	if (bCanHeal && Tactic == TEXT("heal") && (bFixer || bShieldDown) && (Core < 0.8f || Me < 0.75f) && Dist > 9.f) return TEXT("heal"); // stay until patched up
+	if (bCanHeal && ((bHurt && bFixer && Me < Them + 0.15f && Dist > 9.f) || (bShieldDown && Me < Them && Dist > 12.f))) return TEXT("heal");
+	if(!Visible)return TEXT("hold");
+	const float MyReach = R->Reach(), TheirReach = T->Reach();
+	const bool bFaster = R->Stats.Speed > T->Stats.Speed * 1.12f;
+	if (MyReach <= 24.f) return TEXT("rush");
+	if (bFaster && MyReach > TheirReach + 6.f) return TEXT("kite");
+	if (R->Stats.Turn > T->Stats.Turn * 1.25f && bFaster) return TEXT("flank");
+	return TEXT("hold");
+}
+
+TOptional<FVector2D> ARobotAIController::CoverFrom(const FVector2D& Tp) const
+{
+	ARobotArena* A = ARobotArena::Find(this);
+	ARobotPawn* R = Robot();
+	if (!A || !R) return TOptional<FVector2D>();
+	const FVector2D P = V2(R->GetActorLocation());
+	TOptional<FVector2D> Best; float Bd = 1e12f;
+	for (const FVector2D& Pl : A->Pillars)
+	{
+		const FVector2D D = Pl - Tp;
+		const float Dl = FMath::Max(1.f, D.Size());
+		const FVector2D C = Pl + D / Dl * 420.f;
+		const float Score = FVector2D::Distance(C, P) + (FVector2D::Distance(C, Tp) < 1200.f ? 3000.f : 0.f);
+		if (Score < Bd) { Bd = Score; Best = C; }
+	}
+	return Best;
+}
+
+void ARobotAIController::MakeDetour(const FVector2D& P)
+{
+	ARobotPawn* R = Robot();
+	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
+	if (!R || !C) return;
+	const float Fx = FMath::Cos(R->HullYaw), Fy = FMath::Sin(R->HullYaw);
+	const float Side = SlideSide != 0.f ? SlideSide : (FMath::RandBool() ? 1.f : -1.f);
+	SlideSide = -Side; SlideT = C->Time; // try the other way round next time
+	FRobotDetour D;
+	D.P = FVector2D(P.X - Fx * 200.f - Fy * Side * 700.f, P.Y - Fy * 200.f + Fx * Side * 700.f);
+	D.Until = C->Time + 3.5f;
+	Detour = D;
+}
+
+void ARobotAIController::RefreshTeamTarget()
+{
+	ARobotPawn* R=Robot();auto* C=URobotCombatSubsystem::Get(this);if(!R || !C)return;
+	ARobotPawn* Previous=Target.Get();ARobotPawn* Best=nullptr;float Score=-1.f;
+	for(ARobotPawn* Candidate:C->AllRobots())
+	{
+		if(!IsValid(Candidate) || Candidate==R || Candidate->Team==R->Team || Candidate->IsOut() || Candidate->bSafe || Candidate->IsActorBeingDestroyed())continue;
+		const float Distance=FVector::Dist2D(R->GetActorLocation(),Candidate->GetActorLocation())/RD_M;
+		if(!RobotPerception::VisibleTarget(R,Candidate))continue;
+		float Value=1.f/(Distance+12.f);
+		Value*=VisiblePoint(R,Candidate,R->TorsoPos(),Candidate->TorsoPos())?1.5f:1.f;
+		if(Candidate==Previous)Value*=1.25f;
+		if(Candidate->CloakT>0.f && Distance>22.f)Value*=.25f;
+		if(Value>Score){Score=Value;Best=Candidate;}
+	}
+	if(!Best && IsValid(Previous) && !Previous->IsOut())Best=Previous;
+	// Keep navigation/objective steering alive when no enemy is visible. This
+	// handle supplies no location: unseen movement and aim still use memory only.
+	if(!Best)for(ARobotPawn* Candidate:C->AllRobots())
+		if(IsValid(Candidate) && Candidate->Team!=R->Team && !Candidate->IsOut() && !Candidate->IsActorBeingDestroyed()){Best=Candidate;break;}
+	Target=Best;R->Enemy=Best;
+	if(Best!=Previous){MemoryTarget.Reset();LastSeenAt=-1.e9;Seen=Hid=0.f;Zone=TEXT("torso");ZoneT=0.f;R->AimTarget=FRobotAimTarget();}
+}
+
+void ARobotAIController::Tick(float Dt)
+{
+	Super::Tick(Dt);
+	ARobotPawn* R = Robot();
+	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
+	if (!R || !C || R->Parts.Num() == 0) return;
+	FRobotInput& I = R->Input;
+	const FRobotDuelData& DD = URobotDuelDataSubsystem::D(this);
+	if(const auto* G=GetWorld()->GetAuthGameMode<ARobotDuelGameMode>())if(G->IsTeamBattle())
+	{
+		if(R->IsOut() || G->State!=ERobotMatchState::Fight){I=FRobotInput();return;}
+		RetargetT-=Dt;
+		if(RetargetT<=0.f || !Target.IsValid() || Target->IsOut() || Target->Team==R->Team){RefreshTeamTarget();RetargetT=.5f;}
+	}
+
+	TacT -= Dt;
+	if (TacT <= 0.f)
+	{
+		TacT = 0.5f;
+		Tactic = Decide();
+		if (InWave > 0.f && (Tactic == TEXT("heal") || Tactic == TEXT("kite")) && R->Health01() > 0.3f) Tactic = TEXT("hold"); // in a group attack: stay in the fight
+	}
+	if (R->IsOut()) { I = FRobotInput(); return; }
+	ARobotPawn* T = Target.Get();
+	if (!T) { I.Throttle = I.Turn = I.Strafe = 0.f; I.bFireL = I.bFireR = I.bFireS = false; return; }
+	DroneRetargetT-=Dt;
+	if(DroneRetargetT<=0.f || (DroneTarget.IsValid() && !DroneTarget->bAlive)){RefreshDroneTarget();DroneRetargetT=.25f;}
+
+	ObserveTarget();
+	const bool CurrentVisual=HasCurrentVisual();
+	const FVector P=R->GetActorLocation(),Tp=CurrentVisual?T->GetActorLocation():MemoryTarget.Get()==T?LastSeenPoint:P+R->GetActorForwardVector()*1200;
+	FVector2D To = V2(Tp) - V2(P);
+	const float Dist = To.Size() / RD_M;
+	To.Normalize();
+
+	// Choose a useful visible target, then let each gun solve its own interception.
+	ZoneT -= Dt;
+	if (ZoneT <= 0.f && CurrentVisual) { Zone = PickZone(); ZoneT = FMath::FRandRange(0.8f, 1.6f); }
+	const FVector Zp=CurrentVisual?TargetPoint(Zone):MemoryTarget.Get()==T?RememberedAim():R->TorsoPos()+R->GetActorForwardVector()*2000;
+	ErrT -= Dt;
+	if (ErrT <= 0.f)
+	{
+		ErrT = FMath::FRandRange(0.3f, 0.6f);
+		const URobotModulesSubsystem* Screens = URobotModulesSubsystem::Get(this);
+		const auto* Drone=DroneTarget.Get();const FVector AimPosition=Drone?Drone->GetActorLocation():Zp;
+		const bool bSmoke=Screens && Screens->InSmoke(AimPosition);
+		const float AimDistance=Drone?float(FVector::Dist(R->TorsoPos(),AimPosition)/RD_M):Dist;
+		const float S=L.AimError*FMath::Max(.5f,AimDistance/30.f)*(!Drone && CurrentVisual && T->CloakT>0.f?3.f:1.f)*(bSmoke?3.f:1.f);
+		ErrWant = FVector(Gauss() * S, Gauss() * S, Gauss() * S * 0.25f);
+	}
+	Err = FMath::Lerp(Err, ErrWant, 1.f - FMath::Exp(-Dt * 5.f));
+	AimPt = Zp + Err * RD_M;
+	int32 BestPriority = -1;
+	for (const FRobotWeapon& W : R->Weapons)
+	{
+		const FRobotPart* Gun = R->Part(W.PartKey);
+		if (!Gun || !Gun->IsAlive()) continue;
+		const int32 Priority = W.Fit.Def.IsHitscan() ? 3 : W.Fit.Def.Kind == TEXT("bullet") ? 2 : 1;
+		FVector GunAim; FName GunZone;
+		if (Priority > BestPriority && GetWeaponAim(W, GunAim, GunZone, false)) { AimPt = GunAim; BestPriority = Priority; }
+	}
+	if(DroneTarget.IsValid() || !CurrentVisual)R->AimTarget=FRobotAimTarget();else {R->AimTarget.Robot=T;R->AimTarget.Key=Zone;}
+	I.bHasAim = true;
+	I.Aim = AimPt;
+
+	// line of sight vs cover
+	const FVector Eye = R->TorsoPos();
+	const bool bLos=CurrentVisual;
+	// Perception already combines physical cover, actual foliage, cloak and weather.
+	Seen = bLos ? Seen + Dt : 0.f;
+	bool DroneVisible=false;
+	if(const auto* Drone=DroneTarget.Get())
+	{
+		const FVector Ray=Drone->GetActorLocation()-Eye;FHitResult Hit;
+		DroneVisible=!C->FirstHit(Eye,Ray.GetSafeNormal(),Ray.Size()/RD_M+.1f,R,Hit) || Hit.GetActor()==Drone;
+		if(const auto* Sc=ARobotVillageScenery::Get();Sc && Sc->GetWorld()==GetWorld())DroneVisible&=Sc->FoliageTransmission(Eye,Drone->GetActorLocation())>=.25f;
+	}
+	DroneSeen=DroneVisible?DroneSeen+Dt:0.f;
+
+	// movement: hold preferred range, orbit, avoid cover and the wall
+	OrbitT -= Dt;
+	if (OrbitT <= 0.f) { OrbitDir *= -1.f; OrbitT = FMath::FRandRange(3.f, 6.f); }
+	Hid = bLos ? 0.f : Hid + Dt;
+	float WantR = InWave > 0.f ? FMath::Min(RangeM, InWave) : RangeM, OrbitK = 1.f;
+	if (Tactic == TEXT("kite") && CurrentVisual) { WantR = FMath::Min(R->Reach() * 0.9f, T->Reach() + 5.f); OrbitK = 1.5f; }
+	else if (Tactic == TEXT("rush")) { WantR = FMath::Min(RangeM, 7.f); OrbitK = 0.6f; }
+	else if (Tactic == TEXT("flank") && CurrentVisual)
+	{
+		// circle the way that gets behind the enemy's torso
+		WantR = RangeM * 0.8f; OrbitK = 1.8f;
+		const FVector2D Ef(FMath::Cos(T->TorsoYaw), FMath::Sin(T->TorsoYaw));
+		const float Side = Ef.X * -To.Y - Ef.Y * -To.X;
+		OrbitDir = Side > 0.f ? -1.f : 1.f;
+		OrbitT = FMath::Max(OrbitT, 1.f);
+	}
+	if (Hid > 2.5f && Tactic != TEXT("heal")) { WantR = 7.f; OrbitK = 1.6f; } // the enemy is hiding: go round the cover after it
+	const float Radial = FMath::Clamp((Dist - WantR) / FMath::Max(4.f, WantR), -1.f, 1.f);
+	const FVector2D Tang = FVector2D(-To.Y, To.X) * (OrbitDir * L.Orbit * OrbitK * (bLos ? 0.8f : 1.4f));
+	FVector2D Mv = To * (Radial * 1.2f) + Tang;
+	if (Tactic == TEXT("rush")) Mv += FVector2D(-To.Y, To.X) * (FMath::Sin(C->Time * 2.3f + R->Team) * 0.7f); // weave on the way in
+
+	if (Goal.IsSet())
+	{
+		// Maps cut up by mountains hand out a route (FRobotNav); elsewhere this leaves the goal as it is.
+		FVector2D Via = Goal.GetValue();
+		FRobotNav::Steer(this, V2(P), Goal.GetValue(), Via);
+		const FVector2D G = Via - V2(P);
+		Mv = FVector2D::Distance(Goal.GetValue(), V2(P)) < 250.f ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
+	}
+	else if (Tactic == TEXT("heal"))
+	{
+		const TOptional<FVector2D> Cv = CoverFrom(V2(Tp));
+		const FVector2D G = Cv.IsSet() ? Cv.GetValue() - V2(P) : -To;
+		Mv = (Cv.IsSet() && G.Size() < 150.f) ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
+	}
+	// keep clear of teammates: steer away from any inside 7 m
+	for (ARobotPawn* X : C->AllRobots())
+	{
+		if (X == R || X->Team != R->Team || X->IsOut()) continue;
+		const FVector2D D = V2(P) - V2(X->GetActorLocation());
+		const float Dd = D.Size() / RD_M;
+		if (Dd < 7.f && Dd > 0.01f) Mv += D.GetSafeNormal() * ((7.f - Dd) / 7.f * 1.6f);
+	}
+	// no progress toward the goal for 3 s: take a detour to one side
+	if (Goal.IsSet())
+	{
+		ProgT -= Dt;
+		const float Gd = FVector2D::Distance(Goal.GetValue(), V2(P)) / RD_M;
+		if (ProgT <= 0.f) { if (ProgD >= 0.f && Gd > 4.f && ProgD - Gd < 1.5f && !Detour.IsSet()) MakeDetour(V2(P)); ProgD = Gd; ProgT = 3.f; }
+	}
+	if (Detour.IsSet())
+	{
+		const FVector2D D = Detour->P - V2(P);
+		if (C->Time > Detour->Until || D.Size() < 150.f) Detour.Reset();
+		else Mv = D.GetSafeNormal() * 1.3f;
+	}
+	// obstacles: measure to the nearest point of each block; heading into one, slide along its face instead
+	if (ARobotArena* A = ARobotArena::Find(this))
+	{
+		for (const FArenaBlock& S : A->Blocks)
+		{
+			if (S.bRingWall) continue;
+			const float Dx = (P.X - S.C.X) / RD_M, Dy = (P.Y - S.C.Y) / RD_M;
+			// Large houses and long fences must also steer travellers. Test their
+			// bounding radius before measuring the actual nearest point of the face.
+			const float NearRadius = S.Half.Size() / RD_M + 14.f;
+			if (Dx * Dx + Dy * Dy > NearRadius * NearRadius) continue;
+			const float Co = FMath::Cos(S.Yaw), Sn = FMath::Sin(S.Yaw);
+			const float Lx = Dx * Co + Dy * Sn, Ly = -Dx * Sn + Dy * Co;
+			const float Qx = FMath::Clamp(Lx, -S.Half.X / RD_M, S.Half.X / RD_M), Qy = FMath::Clamp(Ly, -S.Half.Y / RD_M, S.Half.Y / RD_M);
+			const float Cx = Qx * Co - Qy * Sn, Cy = Qx * Sn + Qy * Co;
+			float Ex = Dx - Cx, Ey = Dy - Cy, Dd = FMath::Sqrt(Ex * Ex + Ey * Ey);
+			if (Dd < 1e-3f) { Ex = Dx; Ey = Dy; Dd = FMath::Max(0.001f, FMath::Sqrt(Dx * Dx + Dy * Dy)); }
+			const float Nx = Ex / Dd, Ny = Ey / Dd, Clear = Dd - 1.9f;
+			if (Clear > 3.5f) continue;
+			const float Into = Mv.X * Nx + Mv.Y * Ny;
+			if (Into < 0.f)
+			{
+				Mv.X -= Nx * Into; Mv.Y -= Ny * Into;
+				const float Tx = -Ny, Ty = Nx, Along = Mv.X * Tx + Mv.Y * Ty;
+				if (SlideSide == 0.f || C->Time - SlideT > 2.f) SlideSide = FMath::Abs(Along) > 0.15f ? FMath::Sign(Along) : (FMath::RandBool() ? 1.f : -1.f);
+				SlideT = C->Time;
+				const float K = FMath::Max(0.9f, FMath::Abs(Along)) * SlideSide;
+				Mv.X = Mv.X - Tx * Along + Tx * K; Mv.Y = Mv.Y - Ty * Along + Ty * K;
+			}
+			if (Clear < 1.2f) { Mv.X += Nx * (1.2f - Clear) * 1.2f; Mv.Y += Ny * (1.2f - Clear) * 1.2f; }
+		}
+		const float Rc = V2(P).Size() / RD_M, Ar = A->RadiusCm / RD_M;
+		if (Rc > Ar - 7.f) { const FVector2D In = -V2(P).GetSafeNormal(); Mv += In * ((Rc - Ar + 7.f) / 3.f); }
+	}
+
+	// Steering. The legs stay facing the enemy closely enough for the torso to reach it:
+	// the way to go is driven forward or in reverse, and the hull is kept within ~70% of the twist limit of the enemy.
+	const float Ml = Mv.Size();
+	const FVector AimTo=DroneTarget.IsValid()?DroneTarget->GetActorLocation()-P:FVector(To.X,To.Y,0);
+	const float EnemyYaw = FMath::Atan2(AimTo.Y,AimTo.X), MoveYaw = FMath::Atan2(Mv.Y, Mv.X), Lim = R->Stats.TwistLimit * DEG * 0.7f;
+	float Face = FMath::Abs(WrapAng(MoveYaw - EnemyYaw)) <= PI / 2.f ? MoveYaw : MoveYaw + PI;
+	if (Goal.IsSet() && !DroneTarget.IsValid() && (bFlee || !(bLos && Dist < 40.f))) Face = Ml < 0.25f ? R->HullYaw : MoveYaw; // travelling: face the way we go
+	else Face = EnemyYaw + FMath::Clamp(WrapAng(Face - EnemyYaw), -Lim, Lim);
+	const float Diff = WrapAng(Face - R->HullYaw), MRel = WrapAng(MoveYaw - R->HullYaw), Fwd = FMath::Cos(MRel);
+	const FLegsDef* Lg = DD.Legs.Find(R->Loadout.Legs);
+	if (Unstick > 0.f) { Unstick -= Dt; I.Throttle = -LastThr; I.Turn = 0.f; I.Strafe = 0.f; }
+	else
+	{
+		I.Turn = FMath::Clamp(Diff * 2.2f, -1.f, 1.f);
+		I.Throttle = Ml < 0.25f ? 0.f : Fwd > 0.35f ? 1.f : Fwd < -0.35f ? -1.f : 0.f;
+		I.Strafe = (Lg && Lg->Strafe > 0.f && Ml >= 0.25f) ? FMath::Clamp(FMath::Sin(MRel), -1.f, 1.f) * 0.8f : 0.f;
+		if (I.Throttle != 0.f) LastThr = I.Throttle;
+		if (FMath::Abs(I.Throttle) > 0.5f && R->Vel.Size2D() < 0.6f)
+		{
+			Stuck += Dt;
+			if (Stuck > 1.2f) { Unstick = FMath::FRandRange(0.6f, 1.0f); Stuck = 0.f; MakeDetour(V2(P)); }
+		}
+		else Stuck = 0.f;
+	}
+	// lost a leg: it cannot go anywhere, so it stops trying and turns to bring its guns to bear instead
+	if (R->IsImmobile())
+	{
+		I.Throttle = 0.f; I.Strafe = 0.f; Stuck = 0.f; Unstick = 0.f;
+		I.Turn = FMath::Clamp(WrapAng(EnemyYaw - R->HullYaw) * 2.2f, -1.f, 1.f);
+	}
+
+	// fire control
+	const bool bHeatOk = R->Heat < R->Stats.HeatCap * L.HeatLimit || L.HeatLimit >= 1.f;
+	const bool bReady=bHeatOk && (DroneTarget.IsValid()?DroneVisible && DroneSeen>L.Reaction:((bLos && Seen>L.Reaction) || CanSuppressTarget()) && !T->bSafe && !T->IsOut());
+	auto Grp = [&](TCHAR G)
+	{
+		for (const FRobotWeapon& W : R->Weapons)
+		{
+			if (W.Group != G) continue;
+			const FRobotPart* Pt = R->Part(W.PartKey);
+			FVector GunAim; FName GunZone;
+			if (Pt && Pt->IsAlive() && GetWeaponAim(W, GunAim, GunZone)) return true;
+		}
+		return false;
+	};
+	I.bFireL = bReady && Grp('L');
+	I.bFireR = bReady && Grp('R');
+	I.bFireS = bReady && Grp('S');
+
+	// superpower
+	if (R->SuperReady() && CurrentVisual && !T->bSafe && !T->IsOut() && FMath::FRand() < Dt * 1.2f)
+	{
+		const FString& Id = R->SuperId;
+		const float Reach = R->Reach(), H = R->Health01();
+		const FVector To3(To.X, To.Y, 0.f);
+		if ((Id == TEXT("hunter") && bLos && Dist < 80.f) || (Id == TEXT("overdrive") && bLos && Dist < Reach * 0.9f) || (Id == TEXT("barrage") && Dist > 14.f && Dist < 90.f)) I.bSuper = true;
+		else if (Id == TEXT("dash") && (bFlee || (Dist > Reach * 0.6f && Dist < Reach + 25.f && H > 0.5f) || (bLos && H < 0.6f && FMath::FRand() < 0.35f)))
+		{
+			// close in, run away, or jink out of the line of fire
+			if (bFlee) R->DashWant = -To3;
+			else if (Dist > Reach * 0.6f && H > 0.5f) R->DashWant = To3;
+			else R->DashWant = FVector(-To.Y, To.X, 0.f) * (FMath::RandBool() ? 1.f : -1.f);
+			I.bSuper = true;
+		}
+		else if (Id == TEXT("fortress") && (bLos || Dist < 35.f) && Dist < Reach * 1.1f && !bFlee && (H < 0.8f || Dist < 30.f)) I.bSuper = true;
+		else if (Id == TEXT("pounce") && !bFlee && bLos && Dist > 12.f && Dist < 36.f && H > 0.35f)
+		{
+			const FSuperDef* Pd = DD.Supers.Find(TEXT("pounce"));
+			R->PounceWant = TPair<FVector, float>(To3, FMath::Clamp(Dist - 7.f, 6.f, Pd ? Pd->Range : 18.f));
+			I.bSuper = true;
+		}
+		else if (Id == TEXT("pounce") && bFlee)
+		{
+			const FSuperDef* Pd = DD.Supers.Find(TEXT("pounce"));
+			R->PounceWant = TPair<FVector, float>(-To3, Pd ? Pd->Range : 18.f);
+			I.bSuper = true;
+		}
+		else if (Id == TEXT("cloak") && ((bLos && Dist < Reach * 1.05f && H < 0.9f) || bFlee || H < 0.5f)) I.bSuper = true;
+		else if (Id == TEXT("repair") && (H < 0.6f || R->Torso().Hp < R->Torso().MaxHp * 0.55f || R->Burns.Num() >= 2)) I.bSuper = true;
+		else if (Id == TEXT("emp"))
+		{
+			const FSuperDef* E = DD.Supers.Find(TEXT("emp"));
+			if (Dist < (E ? E->Radius : 26.f) * 0.85f) I.bSuper = true;
+		}
+	}
+}

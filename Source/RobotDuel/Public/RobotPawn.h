@@ -1,0 +1,436 @@
+// The robot: a modular mech built from a loadout. Port of the prototype's Robot class.
+// Modular Bastion art retains separate meshes for every damageable part and armor tile.
+// Engine primitives remain available as a fallback if an art asset is unavailable.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "RobotDuelTypes.h"
+#include "RobotDuelData.h"
+#include "RobotNet.h"
+#include "RobotPawn.generated.h"
+
+class UBoxComponent;
+class USpringArmComponent;
+class UCameraComponent;
+class UStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UPrimitiveComponent;
+class UStaticMesh;
+class UDecalComponent;
+class URobotCoreArmor;
+
+UENUM(BlueprintType)
+enum class ERobotPartKind : uint8 { Cockpit, Torso, Arm, Leg, Weapon };
+
+USTRUCT(BlueprintType)
+struct FRobotPart
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) FName Key;
+	UPROPERTY(BlueprintReadOnly) ERobotPartKind Kind = ERobotPartKind::Torso;
+	UPROPERTY(BlueprintReadOnly) FString Label;
+	UPROPERTY(BlueprintReadOnly) float Hp = 0.f;
+	UPROPERTY(BlueprintReadOnly) float MaxHp = 1.f;
+	UPROPERTY(BlueprintReadOnly) float Armor = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Ric = 0.f;
+	UPROPERTY(BlueprintReadOnly) bool bDestroyed = false;
+	UPROPERTY(BlueprintReadOnly) bool bDetached = false;
+	/** Weapon parts: the slot they sit in. */
+	UPROPERTY(BlueprintReadOnly) FString Slot;
+	/** Meshes that belong to this hit zone (for tinting and detaching). */
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Meshes;
+	/** Component whose world position is "where the part is". */
+	UPROPERTY() TObjectPtr<USceneComponent> Aim;
+
+	/** Damped shoulder reaction in degrees. Damage affects the actual firing direction. */
+	FVector JointAngle = FVector::ZeroVector, JointVelocity = FVector::ZeroVector;
+	float ImpactImpulse = 0.f;
+	FVector ImpactPoint = FVector::ZeroVector, ImpactDir = FVector::ForwardVector;
+	float ImpactTime = -100.f;
+	bool bShellOpen = false;
+
+	/** Alive for damage purposes: cockpit and core keep taking hits after they break. */
+	bool IsAlive() const { return !bDetached && (!bDestroyed || Kind == ERobotPartKind::Cockpit || Kind == ERobotPartKind::Torso); }
+};
+
+USTRUCT(BlueprintType)
+struct FArmorTile
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) FName Zone;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Mesh;
+	/** Lazily allocated experimental Core panel. Its live material field is ballistic authority. */
+	UPROPERTY() TObjectPtr<URobotCoreArmor> CoreArmor;
+	UPROPERTY(BlueprintReadOnly) bool bFront = false;
+	UPROPERTY(BlueprintReadOnly) float Hp = 0.f;
+	UPROPERTY(BlueprintReadOnly) float MaxHp = 1.f;
+	UPROPERTY(BlueprintReadOnly) float Armor = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Ric = 0.f;
+	UPROPERTY(BlueprintReadOnly) int32 Stage = 0;
+	UPROPERTY(BlueprintReadOnly) bool bAlive = true;
+	/** Reactive armour already blown on this plate. */
+	UPROPERTY(BlueprintReadOnly) bool bEra = false;
+	UPROPERTY() FLinearColor Base = FLinearColor::Gray;
+	FVector LastHitLocal = FVector::ZeroVector;
+	FTransform RestTransform;
+	bool bHasRestTransform = false;
+	float CoreObservedHp = 0.f;
+};
+
+struct FRobotThermalProfile
+{
+	float Capacity = 1.f, Cooling = 1.f, PulseHeat = 0.f, Recovery = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct FRobotWeapon
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) FFittedWeapon Fit;
+	UPROPERTY(BlueprintReadOnly) FName PartKey;
+	UPROPERTY(BlueprintReadOnly) float Cd = 0.3f;
+	UPROPERTY(BlueprintReadOnly) int32 SalvoLeft = 0;
+	UPROPERTY(BlueprintReadOnly) float SalvoT = 0.f;
+	UPROPERTY(BlueprintReadOnly) float LastShot = -9.f;
+	UPROPERTY(BlueprintReadOnly) float LocalHeat = 0.f;
+	UPROPERTY(BlueprintReadOnly) float RecoveryLeft = 0.f;
+	UPROPERTY(BlueprintReadOnly) bool bThermalLocked = false;
+	UPROPERTY(BlueprintReadOnly) float LastBeamEfficiency = 1.f;
+	UPROPERTY(BlueprintReadOnly) float LastDustTransmission = 1.f;
+	float HeatFxTime = 0.f;
+	/** Continuous beam dwell: the spot it is held on (in the struck component's own space, so tracking a moving
+	 *  robot still counts), how long it has stayed there, and the damage shown so far. */
+	TWeakObjectPtr<UPrimitiveComponent> DwellComp;
+	FVector DwellLocal = FVector::ZeroVector;
+	float DwellT = 0.f, DwellLast = -9.f, DwellShown = 0.f, DwellShowT = 0.f, HoldFxT = 0.f;
+	/** Self-heating feedback: the overheat warning was given / the gun was locked last frame / emitter glow timer. */
+	bool bHeatWarned = false, bWasLocked = false;
+	float GlowFxT = 0.f;
+	/** 0..1: how hot the held spot is (HUD and effects). */
+	float DwellHeat() const;
+	FRobotThermalProfile ThermalProfile() const;
+	float HeatFraction() const;
+	bool HasShotHeatRoom(float Tolerance = KINDA_SMALL_NUMBER) const;
+	float HeatWaitSeconds() const;
+	void CoolWeapon(float Dt, float CoolingScale = 1.f);
+	void AddShotHeat();
+	UPROPERTY() TObjectPtr<USceneComponent> Muzzle;
+	/** 'L', 'R' or 'S' (shoulders): which trigger fires it. */
+	TCHAR Group = 'L';
+};
+
+/** What the pilot (player or AI) asks the robot to do this frame. */
+USTRUCT(BlueprintType)
+struct FRobotInput
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadWrite) float Throttle = 0.f;
+	UPROPERTY(BlueprintReadWrite) float Turn = 0.f;
+	UPROPERTY(BlueprintReadWrite) float Strafe = 0.f;
+	UPROPERTY(BlueprintReadWrite) bool bHasAim = false;
+	/** World-space aim point (cm). */
+	UPROPERTY(BlueprintReadWrite) FVector Aim = FVector::ZeroVector;
+	UPROPERTY(BlueprintReadWrite) bool bFireL = false;
+	UPROPERTY(BlueprintReadWrite) bool bFireR = false;
+	UPROPERTY(BlueprintReadWrite) bool bFireS = false;
+	UPROPERTY(BlueprintReadWrite) bool bSuper = false;
+};
+
+USTRUCT(BlueprintType)
+struct FRobotTally
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) float Dmg = 0.f;
+	/** Match totals, retained through war refits and respawns. */
+	UPROPERTY(BlueprintReadOnly) int32 Kills = 0;
+	UPROPERTY(BlueprintReadOnly) int32 Deaths = 0;
+	UPROPERTY(BlueprintReadOnly) int32 Shots = 0;
+	UPROPERTY(BlueprintReadOnly) int32 Hits = 0;
+	UPROPERTY(BlueprintReadOnly) int32 Parts = 0;
+	UPROPERTY(BlueprintReadOnly) int32 Plates = 0;
+	UPROPERTY(BlueprintReadOnly) int32 Rics = 0;
+	/** Enemy drones shot down. */
+	UPROPERTY(BlueprintReadOnly) int32 Drones = 0;
+};
+
+struct FRobotBurn
+{
+	FName Key;
+	int32 Tile = INDEX_NONE;
+	float Dps = 0.f;
+	float T = 0.f;
+	TWeakObjectPtr<class ARobotPawn> Src;
+	float Acc = 0.f;
+	float Ft = 0.7f;
+};
+
+/** What the guidance computer / AI is pointing at. */
+struct FRobotAimTarget
+{
+	TWeakObjectPtr<class ARobotPawn> Robot;
+	FName Key;
+	bool IsSet() const { return Robot.IsValid(); }
+};
+
+struct FRobotPalette
+{
+	FLinearColor Primary, Dark, Accent, Glow, Tile;
+};
+
+/** Which part / plate a mesh belongs to. */
+/** A glowing part of a fusion gun (coil rings, heat bands, pilot lights): brightens with heat and as it fires. */
+struct FRobotGunGlow
+{
+	TWeakObjectPtr<UStaticMeshComponent> Comp;
+	FLinearColor Color = FLinearColor::White;
+	float Bright = 1.f;
+};
+
+struct FHitZoneRef
+{
+	FName Zone;
+	int32 Tile = INDEX_NONE;
+};
+
+class URobotModuleComponent;
+
+UCLASS()
+class ROBOTDUEL_API ARobotPawn : public APawn
+{
+	GENERATED_BODY()
+public:
+	ARobotPawn();
+
+	/** Build the robot. Call right after spawning. GetState gives grade/level/MK per item (nullptr = all Common, MK1). */
+	void InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const FItemStateFn& GetState, const FString& InName);
+	/** Put the robot on the ground at (x, y) in cm, facing Yaw (radians, Unreal yaw). */
+	void Place(const FVector2D& XY, float Yaw);
+	/** Convert an eligible front Core panel when rd.CoreDynamicArmor is enabled. Force is for controlled tests. */
+	URobotCoreArmor* EnsureCoreArmor(int32 TileIndex, bool bForce = false);
+
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+	// ---- identity ----
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") int32 Team = 0;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") FString RobotName;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") FRobotLoadout Loadout;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") FRobotStats Stats;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") FLinearColor TeamColor = FLinearColor::Blue;
+
+	// ---- state ----
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") TMap<FName, FRobotPart> Parts;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") TArray<FArmorTile> Tiles;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") TArray<FRobotWeapon> Weapons;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") float PilotHp = 100.f;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") float PilotMax = 100.f;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") float Heat = 0.f;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") bool bOverheated = false;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") bool bDead = false;
+	/** Pilot knocked out. */
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") bool bKO = false;
+	/** Inside a shop (salvage war): cannot be hurt and cannot shoot. */
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") bool bSafe = false;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") FRobotTally Tally;
+	UPROPERTY(BlueprintReadWrite, Category = "Robot") FRobotInput Input;
+
+	/** Crit effects: multipliers on cooling and turning. */
+	float FxCooling = 1.f, FxTurn = 1.f;
+	/** Radians. Hull = legs heading, torso = upper body (twists toward the aim). */
+	float HullYaw = 0.f, TorsoYaw = 0.f, Pitch = 0.f, PitchWant = 0.f, AimYawErr = 0.f;
+	/** m/s, world space. */
+	FVector Vel = FVector::ZeroVector;
+	float RamCd = 0.f;
+	TArray<FRobotBurn> Burns;
+	TWeakObjectPtr<ARobotPawn> Enemy;
+	FRobotAimTarget AimTarget;
+
+	// ---- superpower ----
+	UPROPERTY(BlueprintReadOnly, Category = "Robot|Super") FString SuperId;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot|Super") FSuperDef SuperDef;
+	UPROPERTY(BlueprintReadOnly, Category = "Robot|Super") float SuperCd = 0.f;
+	float SuperBusy = 0.f;
+	float OdT = 0.f, DashT = 0.f, FortT = 0.f, CloakT = 0.f, JamT = 0.f, PounceT = 0.f, RepT = 0.f;
+	FVector DashDir = FVector::ForwardVector, PounceV = FVector::ZeroVector;
+	/** AI hints for dash / pounce direction. */
+	TOptional<FVector> DashWant;
+	TOptional<TPair<FVector, float>> PounceWant;
+	UFUNCTION(BlueprintPure, Category = "Robot|Super") bool SuperReady() const;
+
+	// ---- active modules (drones, shield, smoke, point defence) and perks ----
+	UPROPERTY(BlueprintReadOnly, Category = "Robot") TObjectPtr<URobotModuleComponent> ModuleComp;
+	/** A perk: one more module at this MK, on top of the sockets (battle-start pick or a war perk round). */
+	void AddPerk(const FString& Id, int32 Mk);
+	/** Modules taken as perks, in order. */
+	TArray<FString> PerkIds;
+
+	// ---- queries ----
+	UFUNCTION(BlueprintPure, Category = "Robot") bool IsOut() const { return bDead || bKO; }
+	/** Centre of the upper body, world cm. */
+	UFUNCTION(BlueprintPure, Category = "Robot") FVector TorsoPos() const;
+	FVector PartPos(FName Key) const;
+	FRobotPart* Part(FName Key) { return Parts.Find(Key); }
+	const FRobotPart* Part(FName Key) const { return Parts.Find(Key); }
+	FRobotPart& Torso() { return Parts.FindChecked(TEXT("torso")); }
+	const FRobotPart& Torso() const { return Parts.FindChecked(TEXT("torso")); }
+	const FHitZoneRef* ZoneOf(const UPrimitiveComponent* C) const { return HitZones.Find(C); }
+	int32 NearestTile(FName Key, const FVector& Pos, float RadiusCm) const;
+	/** Leg damage: speed and turn multipliers. */
+	void Mobility(float& OutSpeed, float& OutTurn) const;
+	/** A leg, track or lift pod is destroyed: the robot cannot move, only pivot slowly, twist and shoot. */
+	UFUNCTION(BlueprintPure, Category = "Robot") bool IsImmobile() const;
+	/** Weighted health 0..1 used by the AI (core, pilot, plates). */
+	float Health01() const;
+	/** Range (m) of the gun that does the most damage. */
+	float Reach() const;
+	const FRulesDef& Rules() const;
+
+	// ---- reactions (called by URobotCombatSubsystem) ----
+	/** Called before armor resolution so lethal hits also provide momentum to debris. */
+	void RecordImpact(const FHitResult& Hit, const FVector& Direction, float Impulse, float Damage, float Penetration, bool bRicochet);
+	void AddImpactMark(const FHitResult& Hit, const FVector& Direction, float Damage, bool bPenetrated, bool bRicochet);
+	void UpdateDamageJoints(float Dt);
+	float ArmAimError(const FRobotWeapon& W) const;
+	bool SpawnBrokenArm(FName Key, float Power);
+	int32 DamageMarkCount() const;
+	void TintPart(FName Key);
+	void SetTileStage(int32 TileIdx);
+	void BreakTile(int32 TileIdx);
+	void DetachPart(FName Key, float Power = 1.f);
+	void OnDestroyed();
+	void OnCockpitBroken();
+	void AddImpulseMs(const FVector& DeltaV) { Vel.X += DeltaV.X; Vel.Y += DeltaV.Y; }
+
+	// ---- components ----
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UBoxComponent> Body;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USceneComponent> Visual;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USceneComponent> TorsoPivot;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<USpringArmComponent> CameraArm;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UCameraComponent> Camera;
+
+	/** Half height of the collision box (m). */
+	float HalfHeightM = 2.f;
+	/** Hip height of the legs (m). */
+	float HipM = 2.4f;
+
+	// ---- online (RobotNetPawn.cpp; see RobotNet.h for the design) ----
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	/** What the clients build the robot from (filled by InitRobot / AddPerk on the server). */
+	UPROPERTY(ReplicatedUsing = OnRep_NetSpawn) FRobotNetSpawn NetSpawn;
+	/** Where it is, server time and the last input of its pilot applied. */
+	UPROPERTY(ReplicatedUsing = OnRep_NetMove) FRobotNetMove NetMove;
+	/** Packed damage state. */
+	UPROPERTY(ReplicatedUsing = OnRep_NetHealth) FRobotNetHealth NetHealth;
+	UFUNCTION() void OnRep_NetSpawn();
+	UFUNCTION() void OnRep_NetMove();
+	UFUNCTION() void OnRep_NetHealth(const FRobotNetHealth& Old);
+	/** A friend's inputs (the last few repeat, so a lost packet costs nothing). */
+	UFUNCTION(Server, Unreliable) void ServerMoves(const TArray<FRobotNetInput>& Moves);
+	/** Server: piloted by a friend over the network (moves come from ServerMoves). */
+	bool IsNetRemoteHuman() const;
+	/** Client: built from the server's record. */
+	bool bNetBuilt = false;
+	/** Part keys in a fixed order shared by server and clients. */
+	TArray<FName> NetPartKeys;
+	/** Server: the server time the friend flying this robot was looking at (lag compensation). */
+	float NetViewTime = 0.f;
+	/** Server: the friend's name on the robot. */
+	void SetNetPilot(const FString& PilotName) { NetSpawn.Pilot = PilotName; }
+	void RefreshNetLoadout() { NetWriteSpawn(); ForceNetUpdate(); }
+
+protected:
+#if !UE_BUILD_SHIPPING
+	friend struct FRobotSectorReview;
+#endif
+	void BuildModel();
+	void UpdateMovement(float Dt);
+	void UpdateWeapons(float Dt);
+	void TickSuper(float Dt);
+	void TickBurns(float Dt);
+	void TickPassiveModules(float Dt);
+	void UseSuper();
+	void PounceLand();
+	void RepairTick(float Dt);
+	void Fire(FRobotWeapon& W);
+	bool CanFire(const FRobotWeapon& W, bool bSalvo) const;
+	FRobotAimTarget LockTarget() const;
+	void SyncVisual(float Dt);
+	void SetCloakLook(bool bOn);
+	void HandleRam(class ARobotPawn* Other, float ImpactSpeedMs);
+
+	UStaticMeshComponent* AddShape(UStaticMesh* Mesh, USceneComponent* Parent, const FVector& LocM, const FVector& SizeM,
+		const FLinearColor& Color, FName Zone, int32 Tile = INDEX_NONE, const FRotator& Rot = FRotator::ZeroRotator, bool bTintArmor = true);
+	UStaticMeshComponent* AddRobotMesh(const TCHAR* AssetName, USceneComponent* Parent, const FVector& LocM, const FVector& SizeM,
+		const FLinearColor& Color, FName Zone, int32 Tile = INDEX_NONE, const FRotator& Rot = FRotator::ZeroRotator, bool bTintArmor = false);
+	UStaticMeshComponent* AddBox(USceneComponent* Parent, const FVector& LocM, const FVector& SizeM, const FLinearColor& Color, FName Zone, int32 Tile = INDEX_NONE, const FRotator& Rot = FRotator::ZeroRotator);
+	UStaticMeshComponent* AddCyl(USceneComponent* Parent, const FVector& LocM, float RadiusM, float LengthM, const FLinearColor& Color, FName Zone, bool bAlongX = true);
+	USceneComponent* AddPivot(USceneComponent* Parent, const FVector& LocM, FName Name);
+	void AddPlate(USceneComponent* Parent, FName Zone, const FVector& LocM, const FVector& SizeM, bool bFront);
+	void BuildWeapon(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Scale);
+	/** Tier II/III fusion guns (RobotWeaponLook.cpp): rotary barrel clusters, muzzle brakes, coil rings, tesla stacks,
+	 *  fuel tanks, missile tubes... on top of the gun body, Front = the muzzle (m, before scale). */
+	void BuildFusedLook(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc, float Front);
+	/** A glowing (additive, unlit) part that TickFusedLook drives. Shape 0 box, 1 cylinder along X, 2 sphere. */
+	UStaticMeshComponent* AddGlowPart(USceneComponent* Parent, int32 Shape, const FVector& LocM, const FVector& SizeM, const FLinearColor& Color, FName Zone, float Bright);
+	/** Spins rotary barrels while the gun fires and pulses its glowing parts with heat and each shot. */
+	void TickFusedLook(const FRobotWeapon& W, float Dt);
+	TMap<FName, TArray<FRobotGunGlow>> GunGlows;
+	TMap<FName, TWeakObjectPtr<USceneComponent>> GunSpinners;
+	TMap<FName, float> GunSpin;
+	/** Sculpted frames (Corvid, Anvil, Heron; RobotCoreArt.cpp): builds torso, cockpit, arms, plates and gun mounts. False for other frames. */
+	bool BuildSculptedCore();
+	static bool IsSculptedCore(const FString& ChassisId);
+	void SetMeshColor(UStaticMeshComponent* M, const FLinearColor& C);
+
+	TMap<const UPrimitiveComponent*, FHitZoneRef> HitZones;
+	TMap<FName, TObjectPtr<USceneComponent>> Mounts;
+	TMap<const UStaticMeshComponent*, FLinearColor> BaseColors;
+
+	/** Attached marks are capped per robot and move with the struck mesh. */
+	UPROPERTY() TArray<TObjectPtr<UDecalComponent>> DamageMarks;
+	float TrailDustTime = 0.f;
+	FRobotPalette Pal;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> CockpitGlass;
+	bool bCloakLook = false;
+	float TimeAlive = 0.f;
+	/** Walk cycle: phase (0..1), blend in / out, last hull yaw for the turn rate, rest spots of the two leg pivots (cm). */
+	float GaitPhase = 0.f, GaitWeight = 0.f, GaitPrevYaw = 0.f;
+	bool bGaitInit = false;
+	FVector GaitBase[2];
+	float GaitPrevU[2] = { 0.f, 0.f };
+	/** Plants the feet so they move back at exactly ground speed while in contact, then swing forward. */
+	void UpdateGait(float Dt);
+
+	FItemStateFn StateFn;
+
+	// ---- online internals ----
+	void NetWriteSpawn();
+	void NetBuildFromSpawn();
+	void NetServerTick(float Dt);
+	void NetClientTick(float Dt);
+	void NetApplyHealth(const FRobotNetHealth& Old);
+	void NetApplyInput(const FRobotNetInput& In, bool bServer);
+	FRobotNetInput NetMakeInput(float Dt);
+	void NetPredict(float Dt);
+	void NetReconcile();
+	void NetInterpolate(float Dt);
+	void NetFollowServer(float Dt);
+	void NetCosmetics(float Dt);
+	void NetPredictFire(float Dt);
+	void NetFireLook(FRobotWeapon& W);
+	void NetPredictHitscan(const FWeaponDef& D, const FVector& O, const FVector& Dir);
+	/** Muzzle flash, fusion-gun muzzle and the fire sound of one shot (server Fire and the owner's prediction). */
+	void PlayShotLook(const FRobotWeapon& W, const FVector& O, const FVector& Base);
+	struct FNetSavedMove { FRobotNetInput In; double SentAt = 0.; FVector Loc = FVector::ZeroVector; float HullYaw = 0.f; };
+	TArray<FNetSavedMove> NetSaved;
+	int32 NetUnsent = 0;
+	uint16 NetSeq = 0, NetLastAck = 0;
+	float NetSendT = 0.f, NetBudget = 0.f, NetBudgetT = -1.f, NetMoveT = 0.f;
+	TArray<FRobotNetMove> NetBuffer;
+	FVector NetSmooth = FVector::ZeroVector, NetSmoothApplied = FVector::ZeroVector;
+	TArray<float> NetGunCd, NetGunSalvoT;
+	TArray<int32> NetGunSalvo;
+	int32 NetPerksApplied = 0;
+	float NetDustT = 0.f;
+};

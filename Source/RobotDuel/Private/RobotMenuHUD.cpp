@@ -1,0 +1,822 @@
+// Main menu, drawn with the Canvas like the rest of the HUD.
+//
+//   Home       Play, Play with friends, Workshop, Settings, Quit.
+//   Play       match setup in three fixed blocks (mode, map, rules) on the left, the robots on the right and the
+//              robot being edited on show between them. Nothing here changes size when a choice changes.
+//   Friends    host on Steam / by IP, or join by address. A hosted lobby lives in the Play page's Lobby tab.
+//   Workshop   the weapon lab and the experimental switches.
+//
+// Everything is laid out in design units: a 1920 x 1080 sheet fitted inside the screen (MU pixels per unit), wider or
+// taller screens simply get more room (MDW x MDH). Text is sized in the same units, wraps instead of being cut, and
+// only shrinks as a last resort. Buttons reuse the existing actions (mode, map, step, start, net*...) so the player
+// controller and the review commands keep working; page changes use "menu_*" actions handled in MenuAction.
+#include "RobotDuelHUD.h"
+#include "RobotDuelGameMode.h"
+#include "RobotDuelData.h"
+#include "RobotPlayerController.h"
+#include "RobotPawn.h"
+#include "RobotOnline.h"
+#include "RobotVideoSettings.h"
+#include "RobotWeaponRange.h"
+#include "Engine/Canvas.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
+#include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
+#include "TimerManager.h"
+#include "UnrealClient.h"
+
+namespace
+{
+	const FLinearColor MFill(0.03f, 0.04f, 0.05f, 0.86f);
+	const FLinearColor MFillHi(0.1f, 0.13f, 0.17f, 0.94f);
+	const FLinearColor MEdge(0.4f, 0.47f, 0.53f, 0.38f);
+	const FLinearColor MMute(0.66f, 0.71f, 0.75f);
+	const FLinearColor MDim(0.42f, 0.46f, 0.5f);
+	const FLinearColor MInk(0.93f, 0.95f, 0.96f);
+	const FLinearColor MDark(0.05f, 0.05f, 0.05f);
+	const FLinearColor MWarn(0.95f, 0.76f, 0.19f);
+	const FLinearColor MAccent(0.9f, 0.68f, 0.14f);
+	const FLinearColor MBlue(0.33f, 0.62f, 0.9f);
+	const FLinearColor MRed(0.9f, 0.4f, 0.3f);
+	const FLinearColor MTeal(0.16f, 0.3f, 0.4f, 0.95f);
+
+	enum { PageHome, PagePlay, PageFriends, PageWorkshop };
+	enum { TabLoadout, TabGear, TabLobby };
+	/** Keyboard focus on the Play page, in reading order. */
+	enum { FSize, FPilot, FMap, FObjective, FRounds, FEnemyAI, FAllyAI, FBlue, FRed, FBlueGear, FRedGear, FBlueFusion, FRedFusion, FStart };
+
+	const TCHAR* MapNames[] = { TEXT("Arena"), TEXT("Salvage Yard"), TEXT("Sunshine City"), TEXT("Village"), TEXT("Frostpeak Pass"), TEXT("Cinderwake"), TEXT("Coral Cove"), TEXT("MARS 2230") };
+	const TCHAR* MapTexts[] = {
+		TEXT("A small ring for a straight fight. No shops, no respawns."),
+		TEXT("An industrial yard with cover everywhere. Earn credits, buy upgrades in the shops, respawn."),
+		TEXT("Sunny streets round a park. Holding the main road pays the most."),
+		TEXT("A real village. Houses fall down when they are hit hard enough."),
+		TEXT("A snowy mountain pass. The weather turns and hides the high ground."),
+		TEXT("Desert round the wreck of an alien ship. Sandstorms roll through."),
+		TEXT("A tropical lagoon with beaches and a temple. Squalls pass over."),
+		TEXT("A crater mine under a mass driver. Dust fronts cross the largest map.") };
+	/** Fallback picture for a map without a thumbnail file: sky and ground colour. */
+	const FLinearColor MapSky[] = { FLinearColor(0.2f, 0.23f, 0.27f), FLinearColor(0.3f, 0.32f, 0.36f), FLinearColor(0.36f, 0.55f, 0.8f), FLinearColor(0.45f, 0.6f, 0.75f), FLinearColor(0.62f, 0.7f, 0.78f), FLinearColor(0.75f, 0.6f, 0.4f), FLinearColor(0.3f, 0.65f, 0.85f), FLinearColor(0.6f, 0.36f, 0.25f) };
+	const FLinearColor MapGround[] = { FLinearColor(0.34f, 0.32f, 0.28f), FLinearColor(0.25f, 0.23f, 0.2f), FLinearColor(0.3f, 0.45f, 0.22f), FLinearColor(0.35f, 0.42f, 0.2f), FLinearColor(0.85f, 0.88f, 0.92f), FLinearColor(0.7f, 0.52f, 0.3f), FLinearColor(0.85f, 0.78f, 0.55f), FLinearColor(0.45f, 0.2f, 0.12f) };
+
+	const FMapDef& MapDefOf(const FRobotDuelData& D, int32 M)
+	{
+		switch (M)
+		{
+		case 1: return D.WarMap; case 2: return D.CityMap; case 3: return D.VillageMap; case 4: return D.WinterMap;
+		case 5: return D.DesertMap; case 6: return D.TropicalMap; case 7: return D.MarsMap; default: return D.Arena;
+		}
+	}
+
+	int32 SizeOf(ERobotMatchMode M) { return M == ERobotMatchMode::Team5v5 || M == ERobotMatchMode::Team5v5Watch ? 2 : M == ERobotMatchMode::Team3v3 || M == ERobotMatchMode::Team3v3Watch ? 1 : 0; }
+	ERobotMatchMode ModeOf(int32 Size, bool bWatch)
+	{
+		if (Size == 2) return bWatch ? ERobotMatchMode::Team5v5Watch : ERobotMatchMode::Team5v5;
+		if (Size == 1) return bWatch ? ERobotMatchMode::Team3v3Watch : ERobotMatchMode::Team3v3;
+		return bWatch ? ERobotMatchMode::Watch : ERobotMatchMode::VsAI;
+	}
+
+	FString SetupSummary(const ARobotDuelGameMode* G)
+	{
+		const int32 N = G->TeamSize();
+		return FString::Printf(TEXT("%d vs %d%s   |   %s   |   %s"), N, N, G->IsWatchMode() ? TEXT(" AI") : TEXT(""), MapNames[FMath::Clamp(G->MapChoice(), 0, 7)], G->IsSectorControl() ? TEXT("Sector Control") : TEXT("Elimination"));
+	}
+
+	/** The Play page rows that can take the keyboard right now. */
+	TArray<int32> PlayItems(const ARobotDuelGameMode* G, int32 Tab)
+	{
+		TArray<int32> Out = { FSize, FPilot, FMap };
+		if (G->bLargeMap) { Out.Add(FObjective); if (!G->IsSectorControl()) Out.Add(FRounds); }
+		Out.Add(FEnemyAI);
+		if (G->IsWatchMode() || G->IsTeamBattle()) Out.Add(FAllyAI);
+		if (Tab != TabLobby) Out.Append({ FBlue, FRed });
+		if (Tab == TabGear && !G->bLargeMap) Out.Append({ FBlueGear, FRedGear, FBlueFusion, FRedFusion });
+		Out.Add(FStart);
+		return Out;
+	}
+
+	bool CoreArmorOn()
+	{
+		const auto* V = IConsoleManager::Get().FindConsoleVariable(TEXT("rd.CoreDynamicArmor"));
+		return V && V->GetInt() != 0;
+	}
+}
+
+namespace {
+float MenuFont(float Px) { return Px * (Px >= 32.f ? 1.f : FMath::Clamp(FRobotVideo::Get().HudTextScale, .8f, 1.4f)); }
+float MenuLine(float Px,float Base) {return FMath::Max(Base, MenuFont(Px)*1.25f);}
+}
+// ------------------------------------------------------------------ drawing helpers (design units)
+
+void ARobotDuelHUD::MenuRect(const FLinearColor& Col, float X, float Y, float W, float H)
+{
+	DrawRect(Col, X * MU, Y * MU, W * MU, H * MU);
+}
+
+void ARobotDuelHUD::MenuPanel(float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Edge)
+{
+	MenuRect(Fill, X, Y, W, H);
+	const float T = FMath::Max(1.f, FMath::RoundToFloat(MU)) / MU;
+	MenuRect(Edge, X, Y, W, T); MenuRect(Edge, X, Y + H - T, W, T); MenuRect(Edge, X, Y, T, H); MenuRect(Edge, X + W - T, Y, T, H);
+}
+
+bool ARobotDuelHUD::MenuHot(float X, float Y, float W, float H) const
+{
+	return Hovered(X * MU, Y * MU, W * MU, H * MU);
+}
+
+FHudButton& ARobotDuelHUD::MenuHit(float X, float Y, float W, float H, FName Action, int32 Arg, bool bEnabled)
+{
+	return AddButton(X * MU, Y * MU, W * MU, H * MU, Action, Arg, bEnabled);
+}
+
+float ARobotDuelHUD::MenuText(const FString& Str, float X, float Y, const FLinearColor& Col, float Px, int32 Align, float MaxW, bool bLarge)
+{
+	UFont* F = GEngine->GetMediumFont(); // the large engine font is a bitmap and blurs when scaled up
+	float Bw = 0.f, Bh = 0.f;
+	GetTextSize(TEXT("Ag"), Bw, Bh, F, 1.f);
+	float Sc = MenuFont(Px) * MU / FMath::Max(Bh, 1.f);
+	float Tw = 0.f, Th = 0.f;
+	GetTextSize(Str, Tw, Th, F, Sc);
+	if (MaxW > 0.f && Tw > MaxW * MU) { Sc *= MaxW * MU / Tw; GetTextSize(Str, Tw, Th, F, Sc); } // last resort: smaller, never cut
+	float Sx = X * MU;
+	if (Align == 1) Sx -= Tw * 0.5f; else if (Align == 2) Sx -= Tw;
+	const float Sy = Y * MU, Off = FMath::Max(1.f, 1.5f * MU);
+	DrawText(Str, FLinearColor(0.f, 0.f, 0.f, 0.7f * Col.A), Sx + Off, Sy + Off, F, Sc);
+	DrawText(Str, Col, Sx, Sy, F, Sc);
+	return Tw / MU;
+}
+
+TArray<FString> ARobotDuelHUD::MenuWrapLines(const FString& Str, float Px, float MaxW)
+{
+	UFont* F = GEngine->GetMediumFont();
+	float Bw = 0.f, Bh = 0.f;
+	GetTextSize(TEXT("Ag"), Bw, Bh, F, 1.f);
+	const float Sc = MenuFont(Px) * MU / FMath::Max(Bh, 1.f);
+	TArray<FString> Words, Lines;
+	Str.ParseIntoArray(Words, TEXT(" "), true);
+	FString Line;
+	for (const FString& Word : Words)
+	{
+		const FString Try = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word;
+		float Tw = 0.f, Th = 0.f;
+		GetTextSize(Try, Tw, Th, F, Sc);
+		if (Tw > MaxW * MU && !Line.IsEmpty()) { Lines.Add(Line); Line = Word; }
+		else Line = Try;
+	}
+	if (!Line.IsEmpty()) Lines.Add(Line);
+	return Lines;
+}
+
+float ARobotDuelHUD::MenuWrap(const FString& Str, float X, float Y, float W, const FLinearColor& Col, float Px, float LineH)
+{
+	LineH = MenuLine(Px, LineH > 0.f ? LineH : Px * 1.25f);
+	for (const FString& Line : MenuWrapLines(Str, Px, W)) { MenuText(Line, X, Y, Col, Px, 0, W); Y += LineH; }
+	return Y;
+}
+
+void ARobotDuelHUD::MenuButton(float X, float Y, float W, float H, const FString& Label, FName Action, int32 Arg, int32 Style, bool bFocus, bool bEnabled, float Px)
+{
+	const bool bHot = bEnabled && MenuHot(X, Y, W, H);
+	FLinearColor Fill = Style == 1 ? FLinearColor(MAccent.R, MAccent.G, MAccent.B, 0.96f) : Style == 2 ? FLinearColor(0.1f, 0.12f, 0.14f, 0.8f) : FLinearColor(0.13f, 0.16f, 0.19f, 0.94f);
+	if (!bEnabled) Fill = FLinearColor(0.09f, 0.1f, 0.11f, 0.7f);
+	else if (bHot) { Fill = FMath::Lerp(Fill, FLinearColor::White, Style == 1 ? 0.22f : 0.14f); Fill.A = 0.97f; }
+	MenuPanel(X, Y, W, H, Fill, bHot ? FLinearColor(1.f, 1.f, 1.f, 0.6f) : MEdge);
+	if (bFocus) { const float O = 3.f; MenuPanel(X - O, Y - O, W + O * 2.f, H + O * 2.f, FLinearColor(0.f, 0.f, 0.f, 0.f), FLinearColor(1.f, 1.f, 1.f, 0.8f)); }
+	MenuText(Label, X + W * 0.5f, Y + (H - MenuFont(Px) * 1.12f) * 0.5f, !bEnabled ? MDim : Style == 1 ? MDark : MInk, Px, 1, W - 16.f);
+	MenuHit(X, Y, W, H, Action, Arg, bEnabled);
+}
+
+void ARobotDuelHUD::MenuCard(float X, float Y, float W, float H, const FString& Title, const FString& Sub, bool bSelected, bool bFocus, FName Action, int32 Arg, bool bEnabled)
+{
+	const bool bHot = bEnabled && MenuHot(X, Y, W, H);
+	FLinearColor Fill = bSelected ? MFillHi : MFill;
+	if (bHot) Fill = FMath::Lerp(Fill, FLinearColor(0.3f, 0.35f, 0.4f, 0.95f), 0.35f);
+	MenuPanel(X, Y, W, H, Fill, bSelected ? FLinearColor(MAccent.R, MAccent.G, MAccent.B, 0.9f) : MEdge);
+	if (bSelected) MenuRect(MAccent, X, Y, 5.f, H);
+	if (bSelected && bFocus) MenuPanel(X - 3.f, Y - 3.f, W + 6.f, H + 6.f, FLinearColor(0.f, 0.f, 0.f, 0.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+	MenuText(Title, X + 16.f, Y + 11.f, !bEnabled ? MDim : bSelected ? MInk : FLinearColor(0.8f, 0.84f, 0.87f), 23.f, 0, W - 28.f);
+	MenuWrap(Sub, X + 16.f, Y + 14.f + MenuFont(23.f), W - 28.f, bEnabled ? MMute : MDim, 15.f, 18.f);
+	MenuHit(X, Y, W, H, Action, Arg, bEnabled);
+}
+
+void ARobotDuelHUD::MenuStepper(float X, float Y, float W, float H, const FString& Label, const FLinearColor& LabelCol, const FString& Value, const FString& Note, ERobotMenuRow Row, bool bFocus, bool bEnabled, float LabelW)
+{
+	const float RowH = 42.f, Arrow = 42.f;
+	const bool bBoxed = !Label.IsEmpty();
+	if (bBoxed)
+	{
+		MenuPanel(X, Y, W, H, bFocus ? MFillHi : MFill, bFocus ? FLinearColor(MAccent.R, MAccent.G, MAccent.B, 0.85f) : MEdge);
+		MenuRect(bEnabled ? LabelCol : MDim, X, Y, 4.f, H);
+	}
+	const float Ry = Note.IsEmpty() ? Y + (H - RowH) * 0.5f : Y + 8.f;
+	if (bBoxed) MenuText(Label, X + 16.f, Ry + 10.f, bEnabled ? LabelCol : MDim, 19.f, 0, LabelW - 22.f);
+	const float Vx = bBoxed ? X + LabelW : X, Vw = (bBoxed ? X + W - 10.f : X + W) - Vx;
+	for (int32 k = 0; k < 2; ++k)
+	{
+		const float Ax = k == 0 ? Vx : Vx + Vw - Arrow;
+		const bool bHot = bEnabled && MenuHot(Ax, Ry, Arrow, RowH);
+		MenuRect(!bEnabled ? FLinearColor(0.1f, 0.11f, 0.12f, 0.6f) : bHot ? FLinearColor(0.34f, 0.4f, 0.46f, 0.97f) : FLinearColor(0.17f, 0.2f, 0.24f, 0.94f), Ax, Ry, Arrow, RowH);
+		MenuText(k == 0 ? TEXT("<") : TEXT(">"), Ax + Arrow * 0.5f, Ry + 9.f, bEnabled ? MInk : MDim, 21.f, 1);
+		FHudButton& B = MenuHit(Ax, Ry, Arrow, RowH, TEXT("step"), k == 0 ? -1 : 1, bEnabled);
+		B.Row = Row;
+	}
+	if (!bBoxed && bFocus) MenuPanel(Vx + Arrow + 4.f, Ry, Vw - Arrow * 2.f - 8.f, RowH, FLinearColor(0.f, 0.f, 0.f, 0.f), FLinearColor(MAccent.R, MAccent.G, MAccent.B, 0.85f));
+	MenuText(Value, Vx + Vw * 0.5f, Ry + 9.f, bEnabled ? MInk : MDim, 21.f, 1, Vw - Arrow * 2.f - 14.f);
+	if (!Note.IsEmpty()) MenuWrap(Note, X + 16.f, Ry + RowH + 7.f, W - 30.f, MMute, 15.f, 18.f);
+}
+
+void ARobotDuelHUD::MenuBackdrop(float Strength)
+{
+	// darken the left of the scene so the columns read over any map
+	const int32 Strips = 160;
+	const float Span = MDW * 0.6f;
+	for (int32 i = 0; i < Strips; ++i)
+	{
+		const float K = 1.f - float(i) / Strips;
+		{ const float X0 = FMath::FloorToFloat(i * Span * MU / Strips), X1 = FMath::FloorToFloat((i + 1) * Span * MU / Strips); DrawRect(FLinearColor(0.01f, 0.015f, 0.02f, 0.8f * Strength * K * K), X0, 0.f, X1 - X0, Canvas->ClipY); } // whole pixels: no seams
+	}
+}
+
+void ARobotDuelHUD::MenuHeader(const FString& Title, const FString& Sub)
+{
+	MenuButton(64.f, 30.f, 130.f, 46.f, TEXT("<  Back"), TEXT("menu_page"), PageHome, 2, false, true, 19.f);
+	MenuText(Title, 218.f, 24.f, MInk, 52.f, 0, 0.f, true);
+	if (!Sub.IsEmpty()) MenuText(Sub, 220.f, 76.f, MWarn, 16.f);
+}
+
+void ARobotDuelHUD::MenuLoadThumbs()
+{
+	if (bMenuThumbsLoaded) return;
+	bMenuThumbsLoaded = true;
+	MenuThumbs.SetNum(ARobotDuelGameMode::MapChoices);
+	for (int32 m = 0; m < ARobotDuelGameMode::MapChoices; ++m)
+	{
+		const FString File = FPaths::ProjectContentDir() / FString::Printf(TEXT("Data/MenuMaps/map%d.png"), m);
+		if (IFileManager::Get().FileExists(*File)) MenuThumbs[m] = FImageUtils::ImportFileAsTexture2D(File);
+	}
+}
+
+void ARobotDuelHUD::DrawMenuRobotTag(ARobotDuelGameMode* G, float CenterX, float Bottom)
+{
+	const ARobotPawn* Show = nullptr;
+	for (const ARobotPawn* R : G->Robots) if (R && R->Team == G->MenuShowTeam) { Show = R; break; }
+	if (!Show) return;
+	const bool bWatch = G->IsWatchMode();
+	const FString Who = Show->Team == 0 ? (bWatch ? TEXT("BLUE ROBOT") : G->IsTeamBattle() ? TEXT("YOUR TEAM'S ROBOT") : TEXT("YOUR ROBOT")) : (bWatch ? TEXT("RED ROBOT") : G->IsTeamBattle() ? TEXT("ENEMY TEAM'S ROBOT") : TEXT("ENEMY ROBOT"));
+	const float W = 340.f, H = 110.f, X = CenterX - W * 0.5f, Y = Bottom - H;
+	const FLinearColor Col = Show->Team == 0 ? MBlue : MRed;
+	MenuPanel(X, Y, W, H, FLinearColor(0.02f, 0.03f, 0.04f, 0.78f), FLinearColor(Col.R, Col.G, Col.B, 0.8f));
+	MenuRect(Col, X, Y, W, 4.f);
+	MenuText(Who, CenterX, Y + 10.f, Col, 15.f, 1, W - 20.f);
+	MenuText(Show->RobotName, CenterX, Y + 12.f + MenuFont(15.f), MInk, 26.f, 1, W - 20.f);
+	MenuText(FString::Printf(TEXT("%.0f t   |   %.1f m/s"), Show->Stats.Mass, Show->Stats.Speed), CenterX, Y + 16.f + MenuFont(15.f) + MenuFont(26.f), MMute, 15.f, 1, W - 20.f);
+}
+
+// ------------------------------------------------------------------ pages
+
+void ARobotDuelHUD::DrawMenu(ARobotDuelGameMode* G)
+{
+	if (bMenuHidden) return;
+	MU = FMath::Max(0.1f, FMath::Min(Canvas->ClipX / 1920.f, Canvas->ClipY / 1080.f));
+	MDW = Canvas->ClipX / MU;
+	MDH = Canvas->ClipY / MU;
+	if (G->MenuEntries != MenuSeenEntries)
+	{
+		// the game opens on the home screen; coming back from a match returns to the setup that was played
+		MenuSeenEntries = G->MenuEntries;
+		if (G->IsOnlineHost()) { MenuPage = PagePlay; MenuTab = TabLobby; }
+		else MenuPage = G->MenuEntries <= 1 ? PageHome : PagePlay;
+		MenuFocusItem = FStart;
+	}
+	if (G->IsOnlineHost() && MenuPage == PageFriends) { MenuPage = PagePlay; MenuTab = TabLobby; }
+	if (MenuTab == TabLobby && !G->IsOnlineHost()) MenuTab = TabLoadout;
+	MenuLoadThumbs();
+	// MenuFont applies the saved text scale; panel/hit geometry stays in design units.
+	switch (MenuPage)
+	{
+	case PagePlay: DrawMenuPlay(G); break;
+	case PageFriends: DrawMenuFriends(G); break;
+	case PageWorkshop: DrawMenuWorkshop(G); break;
+	default: DrawMenuHome(G); break;
+	}
+}
+
+void ARobotDuelHUD::DrawMenuHome(ARobotDuelGameMode* G)
+{
+	MenuBackdrop(1.f);
+	const float X = 96.f;
+	MenuText(TEXT("ROBOT DUEL"), X, 96.f, MInk, 104.f, 0, 0.f, true);
+	MenuRect(MAccent, X + 4.f, 214.f, 210.f, 6.f);
+	MenuText(TEXT("Modular mech combat"), X + 4.f, 236.f, MMute, 26.f);
+
+	const bool bHost = G->IsOnlineHost();
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	const bool bAsk = Now - MenuQuitAsk < 6.;
+	const TCHAR* Labels[] = { TEXT("PLAY"), bHost ? TEXT("ONLINE LOBBY") : TEXT("PLAY WITH FRIENDS"), TEXT("WORKSHOP"), TEXT("SETTINGS"), TEXT("QUIT") };
+	const TCHAR* Subs[] = { TEXT("Duels and team battles against the AI"), bHost ? TEXT("You are hosting: seats, invites, start") : TEXT("Host or join over Steam or by IP address"), TEXT("Weapon lab and experiments"), TEXT("Picture, display, controls and sound"), TEXT("") };
+	const float Bw = 480.f, Bh = 84.f, Gap = 12.f;
+	float Y = 326.f;
+	for (int32 i = 0; i < 5; ++i)
+	{
+		const float H = i == 4 ? 56.f : Bh;
+		if (i == 4 && bAsk)
+		{
+			MenuPanel(X, Y, Bw, H, MFillHi, FLinearColor(MWarn.R, MWarn.G, MWarn.B, 0.8f));
+			MenuText(TEXT("Quit the game?"), X + 24.f, Y + 16.f, MInk, 22.f);
+			MenuButton(X + Bw - 232.f, Y + 8.f, 108.f, H - 16.f, TEXT("Quit"), TEXT("quit"), 0, 1, false, true, 19.f);
+			MenuButton(X + Bw - 116.f, Y + 8.f, 108.f, H - 16.f, TEXT("Stay"), TEXT("menu_quit"), 0, 0, false, true, 19.f);
+			Y += H + Gap;
+			break;
+		}
+		const bool bHot = MenuHot(X, Y, Bw, H), bPrimary = i == 0, bSel = MenuHomeSel == i;
+		FLinearColor Fill = bPrimary ? FLinearColor(MAccent.R, MAccent.G, MAccent.B, 0.96f) : MFill;
+		if (bHot) { Fill = FMath::Lerp(Fill, bPrimary ? FLinearColor::White : FLinearColor(0.3f, 0.35f, 0.4f, 0.95f), bPrimary ? 0.2f : 0.4f); Fill.A = 0.96f; }
+		MenuPanel(X, Y, Bw, H, Fill, bHot ? FLinearColor(1.f, 1.f, 1.f, 0.6f) : MEdge);
+		if (bSel) MenuPanel(X - 3.f, Y - 3.f, Bw + 6.f, H + 6.f, FLinearColor(0.f, 0.f, 0.f, 0.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+		if (!bPrimary) MenuRect(bSel || bHot ? MAccent : FLinearColor(0.4f, 0.47f, 0.53f, 0.6f), X, Y, 5.f, H);
+		if (i == 4) MenuText(Labels[i], X + 26.f, Y + 15.f, MMute, 23.f);
+		else
+		{
+			MenuText(Labels[i], X + 26.f, Y + 11.f, bPrimary ? MDark : MInk, 31.f);
+			MenuText(Subs[i], X + 27.f, Y + 14.f + MenuFont(31.f), bPrimary ? FLinearColor(0.16f, 0.13f, 0.05f) : MMute, 16.f, 0, Bw - 44.f);
+		}
+		MenuHit(X, Y, Bw, H, TEXT("menu_home"), i);
+		Y += H + Gap;
+	}
+	MenuText(FString::Printf(TEXT("Last setup:   %s"), *SetupSummary(G)), X + 4.f, Y + 14.f, MDim, 16.f, 0, 700.f);
+
+	// controls, matching the steering chosen in Settings
+	const bool bArcade = FRobotVideo::Get().bArcadeControls;
+	const TCHAR* Keys[] = { bArcade ? TEXT("W A S D") : TEXT("W S  /  A D"), bArcade ? TEXT("") : TEXT("Q E"), TEXT("Mouse"), TEXT("Shift"), TEXT("LMB / RMB"), TEXT("Space"), TEXT("F"), TEXT("Tab"), TEXT("Esc / O") };
+	const TCHAR* Does[] = { bArcade ? TEXT("move") : TEXT("drive / turn"), bArcade ? TEXT("") : TEXT("sidestep"), TEXT("aim"), TEXT("zoom"), TEXT("arm guns"), TEXT("shoulder guns"), TEXT("superpower"), TEXT("back to this menu"), TEXT("settings") };
+	int32 Rows = 0;
+	for (const TCHAR* K : Keys) if (K[0]) ++Rows;
+	const float Kw = 400.f, Kh = 52.f + Rows * MenuLine(17.f,25.f), Kx = MDW - 64.f - Kw, Ky = MDH - 56.f - Kh;
+	MenuPanel(Kx, Ky, Kw, Kh, MFill, MEdge);
+	MenuText(bArcade ? TEXT("CONTROLS  (arcade)") : TEXT("CONTROLS  (classic tank)"), Kx + 18.f, Ky + 14.f, MMute, 15.f);
+	float Ly = Ky + 42.f;
+	for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Keys)); ++i)
+	{
+		if (!Keys[i][0]) continue;
+		MenuText(Keys[i], Kx + 18.f, Ly, MAccent, 17.f);
+		MenuText(Does[i], Kx + 150.f, Ly, MInk, 17.f);
+		Ly += MenuLine(17.f,25.f);
+	}
+
+	G->MenuCamShift = 0.08f;
+	DrawMenuRobotTag(G, MDW * 0.58f, MDH - 56.f);
+}
+
+void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
+{
+	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
+	const bool bHost = G->IsOnlineHost(), bWatch = G->IsWatchMode(), bTeam = G->IsTeamBattle(), bWar = G->bLargeMap;
+	const float L = 64.f, CW = 820.f, RW = 460.f, RX = MDW - 64.f - RW, Gap = 10.f;
+	const int32 Focus = MenuFocusItem;
+	MenuBackdrop(0.9f);
+	// a soft plate behind the right column too
+	for (int32 i = 0; i < 96; ++i) { const float K = float(i + 1) / 96.f, X0 = FMath::FloorToFloat((RX - 120.f + i * (RW + 184.f) / 96.f) * MU), X1 = FMath::FloorToFloat((RX - 120.f + (i + 1) * (RW + 184.f) / 96.f) * MU); DrawRect(FLinearColor(0.01f, 0.015f, 0.02f, 0.55f * K * K), X0, 0.f, X1 - X0, Canvas->ClipY); }
+	MenuHeader(TEXT("MATCH SETUP"), bHost ? TEXT("You are hosting online. Friends take the AI seats in the Lobby tab.") : TEXT(""));
+
+	// ---- mode
+	float Y = 108.f;
+	MenuText(TEXT("MODE"), L, Y, MMute, 16.f);
+	Y += 26.f;
+	{
+		const int32 Size = SizeOf(G->Mode);
+		const TCHAR* Titles[] = { TEXT("1 vs 1"), TEXT("3 vs 3"), TEXT("5 vs 5") };
+		const TCHAR* Subs[] = { TEXT("Duel"), TEXT("Squads"), TEXT("Full teams") };
+		const float Cw = 132.f, Ch = 84.f;
+		for (int32 i = 0; i < 3; ++i)
+		{
+			const bool bOk = !(i == 2 && bHost); // online lobbies seat six
+			MenuCard(L + i * (Cw + Gap), Y, Cw, Ch, Titles[i], bOk ? Subs[i] : TEXT("Solo only"), Size == i, Focus == FSize, TEXT("mode"), int32(ModeOf(i, bWatch)), bOk);
+			Buttons.Last().Row = ERobotMenuRow::Mode;
+		}
+		const float Tx = L + 3.f * (Cw + Gap) + 14.f, Tw = (L + CW - Tx - Gap) * 0.5f;
+		MenuCard(Tx, Y, Tw, Ch, TEXT("Pilot"), Size == 0 ? TEXT("You pilot Blue") : FString::Printf(TEXT("You and %d AI allies"), G->TeamSize() - 1), !bWatch, Focus == FPilot, TEXT("mode"), int32(ModeOf(Size, false)));
+		MenuCard(Tx + Tw + Gap, Y, Tw, Ch, TEXT("Spectate"), TEXT("All pilots are AI"), bWatch, Focus == FPilot, TEXT("mode"), int32(ModeOf(Size, true)));
+		Y += Ch + 16.f;
+	}
+
+	// ---- map: a picture and one fixed name per card, the chosen map described in full underneath
+	MenuText(TEXT("MAP"), L, Y, MMute, 16.f);
+	Y += 26.f;
+	{
+		const int32 PerRow = 4, Sel = G->MapChoice();
+		const float Cw = (CW - Gap * (PerRow - 1)) / PerRow, Th = 92.f, Ch = Th + 40.f;
+		for (int32 m = 0; m < ARobotDuelGameMode::MapChoices; ++m)
+		{
+			const float Cx = L + (m % PerRow) * (Cw + Gap), Cy = Y + (m / PerRow) * (Ch + Gap);
+			const bool bSel = Sel == m, bHot = MenuHot(Cx, Cy, Cw, Ch);
+			UTexture2D* Tex = MenuThumbs.IsValidIndex(m) ? MenuThumbs[m].Get() : nullptr;
+			if (Tex) DrawTexture(Tex, Cx * MU, Cy * MU, Cw * MU, Th * MU, 0.f, 0.f, 1.f, 1.f, bSel || bHot ? FLinearColor::White : FLinearColor(0.72f, 0.72f, 0.72f), BLEND_Opaque);
+			else
+			{
+				const float Dim = bSel || bHot ? 1.f : 0.7f;
+				FLinearColor Sky = MapSky[m] * Dim, Ground = MapGround[m] * Dim;
+				Sky.A = Ground.A = 1.f;
+				MenuRect(Sky, Cx, Cy, Cw, Th * 0.58f);
+				MenuRect(Ground, Cx, Cy + Th * 0.58f, Cw, Th * 0.42f);
+			}
+			MenuRect(bSel ? MFillHi : bHot ? FLinearColor(0.14f, 0.17f, 0.2f, 0.96f) : FLinearColor(0.04f, 0.05f, 0.06f, 0.94f), Cx, Cy + Th, Cw, Ch - Th);
+			MenuText(MapNames[m], Cx + Cw * 0.5f, Cy + Th + 9.f, bSel ? MInk : FLinearColor(0.8f, 0.84f, 0.87f), 19.f, 1, Cw - 14.f);
+			MenuPanel(Cx, Cy, Cw, Ch, FLinearColor(0.f, 0.f, 0.f, 0.f), bSel ? MAccent : bHot ? FLinearColor(1.f, 1.f, 1.f, 0.55f) : MEdge);
+			if (bSel)
+			{
+				MenuPanel(Cx + 1.f, Cy + 1.f, Cw - 2.f, Ch - 2.f, FLinearColor(0.f, 0.f, 0.f, 0.f), MAccent);
+				MenuRect(MAccent, Cx, Cy + Ch - 4.f, Cw, 4.f);
+				if (Focus == FMap) MenuPanel(Cx - 3.f, Cy - 3.f, Cw + 6.f, Ch + 6.f, FLinearColor(0.f, 0.f, 0.f, 0.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
+			}
+			FHudButton& B = MenuHit(Cx, Cy, Cw, Ch, TEXT("map"), m);
+			B.Row = ERobotMenuRow::Map;
+		}
+		Y += 2.f * Ch + Gap + 10.f;
+		const float Dh = 118.f;
+		MenuPanel(L, Y, CW, Dh, MFill, MEdge);
+		MenuRect(MAccent, L, Y, 4.f, Dh);
+		MenuText(MapNames[Sel], L + 18.f, Y + 10.f, MInk, 24.f);
+		MenuText(FString::Printf(TEXT("%.0f m across%s"), MapDefOf(D, Sel).Radius * 2.f, Sel == 0 ? TEXT("") : TEXT("   |   shops and respawns")), L + CW - 16.f, Y + 15.f, MMute, 16.f, 2);
+		MenuWrap(MapTexts[Sel], L + 18.f, Y + 44.f, CW - 36.f, MMute, 17.f, 20.f);
+		Y += Dh + 16.f;
+	}
+
+	// ---- rules: always the same four cells, the ones that do not apply are greyed
+	MenuText(TEXT("RULES"), L, Y, MMute, 16.f);
+	Y += 26.f;
+	{
+		const float Cw = (CW - Gap) * 0.5f, Ch = 60.f;
+		const bool bSector = G->IsSectorControl();
+		MenuStepper(L, Y, Cw, Ch, TEXT("Objective"), MAccent, bSector ? TEXT("Sector Control") : TEXT("Elimination"), FString(), ERobotMenuRow::Objective, Focus == FObjective, bWar, 132.f);
+		const bool bRounds = bWar && !bSector;
+		MenuStepper(L + Cw + Gap, Y, Cw, Ch, TEXT("Kills to win"), MAccent, bRounds ? FString::Printf(TEXT("%d"), G->WarKillTarget()) : FString(TEXT("-")), FString(), ERobotMenuRow::Rounds, Focus == FRounds, bRounds, 150.f);
+		Y += Ch + Gap;
+		MenuStepper(L, Y, Cw, Ch, bWatch ? TEXT("Red AI") : TEXT("Enemy AI"), MRed, G->SkillName(G->Difficulty), FString(), ERobotMenuRow::RedSkill, Focus == FEnemyAI, true, 132.f);
+		const bool bAlly = bWatch || bTeam;
+		MenuStepper(L + Cw + Gap, Y, Cw, Ch, bWatch ? TEXT("Blue AI") : TEXT("Allied AI"), MBlue, bAlly ? G->SkillName(G->BlueDifficulty) : FString(TEXT("-")), FString(), ERobotMenuRow::BlueSkill, Focus == FAllyAI, bAlly, 150.f);
+		Y += Ch + 12.f;
+		FString Rule;
+		if (bSector) Rule = FString::Printf(TEXT("Sector Control: hold most of the %d beacons to drain the enemy's reserves. 12 minute limit."), G->SectorPointCount());
+		else if (bWar) Rule = FString::Printf(TEXT("Elimination: the first side to %d kills wins. Robots respawn. %d minute limit."), G->WarKillTarget(), FMath::RoundToInt(G->WarTimeLimit() / 60.f));
+		else Rule = bTeam ? TEXT("Elimination: no respawns. The last team standing wins.") : TEXT("Elimination: no respawns. The last robot standing wins.");
+		MenuWrap(Rule, L + 4.f, Y, CW - 8.f, MMute, 16.f, 20.f);
+	}
+	MenuText(TEXT("Arrows / WASD: select   |   Enter: confirm   |   Esc: back"), L, MDH - 44.f, MDim, 14.f, 0, CW);
+
+	// ---- robots
+	{
+		const int32 Tabs = bHost ? 3 : 2;
+		const TCHAR* TabNames[] = { TEXT("Loadouts"), TEXT("Gear and fusion"), TEXT("Lobby") };
+		const float Tw = (RW - Gap * (Tabs - 1)) / Tabs, Ty = 104.f, Th = 40.f;
+		for (int32 t = 0; t < Tabs; ++t)
+		{
+			const float Tx = RX + t * (Tw + Gap);
+			const bool bSel = MenuTab == t, bHot = MenuHot(Tx, Ty, Tw, Th);
+			MenuPanel(Tx, Ty, Tw, Th, bSel ? MFillHi : bHot ? FLinearColor(0.14f, 0.17f, 0.2f, 0.95f) : MFill, bSel ? FLinearColor(MAccent.R, MAccent.G, MAccent.B, 0.9f) : MEdge);
+			if (bSel) MenuRect(MAccent, Tx, Ty + Th - 4.f, Tw, 4.f);
+			MenuText(TabNames[t], Tx + Tw * 0.5f, Ty + 9.f, bSel ? MInk : MMute, 18.f, 1, Tw - 12.f);
+			MenuHit(Tx, Ty, Tw, Th, TEXT("menu_tab"), t);
+		}
+	}
+	auto Value = [&](int32 Preset, int32 Shown) { return Preset < 0 ? FString::Printf(TEXT("Random (%s)"), *G->PresetName(Shown)) : G->PresetName(Shown); };
+	auto RobotCard = [&](float Cy, int32 Team, bool bCompact) -> float
+	{
+		const float H = bCompact ? 92.f : FMath::Lerp(250.f,340.f,FMath::Clamp((FRobotVideo::Get().HudTextScale-1.f)/.4f,0.f,1.f));
+		const FLinearColor Col = Team == 0 ? MBlue : MRed;
+		const bool bShown = G->MenuShowTeam == Team, bHot = MenuHot(RX, Cy, RW, H);
+		MenuPanel(RX, Cy, RW, H, bShown ? FLinearColor(0.06f, 0.08f, 0.1f, 0.92f) : MFill, bShown ? FLinearColor(Col.R, Col.G, Col.B, 0.9f) : bHot ? FLinearColor(1.f, 1.f, 1.f, 0.45f) : MEdge);
+		MenuRect(Col, RX, Cy, 5.f, H);
+		MenuHit(RX, Cy, RW, H, TEXT("menu_show"), Team); // the steppers added after it win where they overlap
+		const TCHAR* Who = Team == 0 ? (bWatch ? TEXT("BLUE TEAM") : bTeam ? TEXT("YOUR TEAM") : TEXT("YOU")) : (bWatch ? TEXT("RED TEAM") : bTeam ? TEXT("ENEMY TEAM") : TEXT("ENEMY"));
+		MenuText(Who, RX + 20.f, Cy + 11.f, Col, 16.f);
+		MenuText(bShown ? TEXT("on camera") : TEXT("click to view"), RX + RW - 16.f, Cy + 12.f, bShown ? Col : MDim, 14.f, 2);
+		const int32 Shown = Team == 0 ? G->ShownA : G->ShownB;
+		MenuStepper(RX + 16.f, Cy + 38.f, RW - 32.f, 42.f, FString(), Col, Value(Team == 0 ? G->PlayerPreset : G->EnemyPreset, Shown), FString(), Team == 0 ? ERobotMenuRow::BlueRobot : ERobotMenuRow::RedRobot, Focus == (Team == 0 ? FBlue : FRed));
+		if (bCompact || !D.Presets.IsValidIndex(Shown)) return Cy + H;
+		const FRobotLoadout Lo = G->Fused(D.Presets[Shown].Loadout, Team); // with the side's weapon fusion
+		const FChassisDef* Ch = D.Chassis.Find(Lo.Chassis);
+		const FLegsDef* Lg = D.Legs.Find(Lo.Legs);
+		const FSuperDef* Sd = Ch ? D.Supers.Find(Ch->SuperId) : nullptr;
+		FString Guns;
+		for (const TPair<FString, FString>& Wp : Lo.Weapons)
+			if (const FWeaponDef* Wd = D.Weapons.Find(Wp.Value)) { if (!Guns.IsEmpty()) Guns += TEXT(", "); Guns += Wd->Name; }
+		float Ly = Cy + 96.f;
+		auto Line = [&](const TCHAR* Key, const FString& Str)
+		{
+			MenuText(Key, RX + 20.f, Ly + 1.f, MDim, 15.f);
+			Ly = MenuWrap(Str, RX + 104.f, Ly, RW - 122.f, MInk, 17.f, 22.f) + 3.f;
+		};
+		Line(TEXT("Frame"), Ch ? Ch->Name : FString(TEXT("?")));
+		Line(TEXT("Legs"), Lg ? Lg->Name : FString(TEXT("?")));
+		if (Sd) Line(TEXT("Super"), Sd->Name);
+		Line(TEXT("Guns"), Guns.IsEmpty() ? FString(TEXT("none")) : Guns);
+		return Cy + H;
+	};
+	float Ry = 156.f;
+	if (MenuTab == TabLoadout)
+	{
+		Ry = RobotCard(Ry, 0, false) + 12.f;
+		Ry = RobotCard(Ry, 1, false);
+	}
+	else if (MenuTab == TabGear)
+	{
+		Ry = RobotCard(Ry, 0, true) + Gap;
+		Ry = RobotCard(Ry, 1, true) + 14.f;
+		if (bWar)
+		{
+			MenuPanel(RX, Ry, RW, 174.f, MFill, MEdge);
+			MenuWrap(TEXT("On the large maps every robot starts on basic gear. You earn credits in the match and buy upgrades and weapon fusions in the shops, so there is nothing to set here."), RX + 18.f, Ry + 14.f, RW - 36.f, MMute, 17.f, 21.f);
+		}
+		else
+		{
+			const float Sh = 116.f;
+			MenuStepper(RX, Ry, RW, Sh, bWatch ? TEXT("Blue gear") : TEXT("Your gear"), G->GearColor(G->BlueGear), G->GearName(G->BlueGear), G->GearInfo(G->BlueGear), ERobotMenuRow::BlueGear, Focus == FBlueGear, true, 138.f); Ry += Sh + 8.f;
+			MenuStepper(RX, Ry, RW, Sh, bWatch ? TEXT("Red gear") : TEXT("Enemy gear"), G->GearColor(G->RedGear), G->GearName(G->RedGear), G->GearInfo(G->RedGear), ERobotMenuRow::RedGear, Focus == FRedGear, true, 138.f); Ry += Sh + 8.f;
+			const float Fh = 138.f;
+			MenuStepper(RX, Ry, RW, Fh, bWatch ? TEXT("Blue fusion") : TEXT("Your fusion"), G->FusionColor(0), G->FusionName(0), G->FusionInfo(0), ERobotMenuRow::BlueFusion, Focus == FBlueFusion, true, 138.f); Ry += Fh + 8.f;
+			MenuStepper(RX, Ry, RW, Fh, bWatch ? TEXT("Red fusion") : TEXT("Enemy fusion"), G->FusionColor(1), G->FusionName(1), G->FusionInfo(1), ERobotMenuRow::RedFusion, Focus == FRedFusion, true, 138.f); Ry += Fh;
+		}
+	}
+	else if (ARobotNetGameState* GS = ARobotNetGameState::Get(this))
+	{
+		URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this);
+		const FString Addr = On ? On->LocalAddresses() : FString();
+		Ry = MenuWrap(On && On->HasSteam() ? FString(TEXT("Hosting on Steam. Friends join from your invite.")) : FString::Printf(TEXT("Friends join by IP: %s  (UDP port 7777)"), Addr.IsEmpty() ? TEXT("your public IP") : *Addr), RX + 2.f, Ry, RW - 4.f, MInk, 17.f, 21.f) + 8.f;
+		{
+			TGuardValue<float> SlotScale(S, MU);
+			Ry = DrawNetSlots(GS, G, RX * MU, Ry * MU, RW * MU) / MU;
+		}
+		const float Hw = (RW - Gap) * 0.5f;
+		MenuButton(RX, Ry, Hw, 44.f, TEXT("Invite Steam friend"), TEXT("netinvite"), 0, 0, false, On && On->HasSteam(), 18.f);
+		MenuButton(RX + Hw + Gap, Ry, Hw, 44.f, TEXT("Stop hosting"), TEXT("netleave"), 0, 0, false, true, 18.f);
+		Ry += 54.f;
+		Ry = MenuWrap(TEXT("Empty seats are flown by the AI, using the robots from the Loadouts tab. Press Start when everyone is in."), RX + 2.f, Ry, RW - 4.f, MMute, 15.f, 19.f);
+		if (On && !On->Status.IsEmpty()) MenuWrap(On->Status, RX + 2.f, Ry + 4.f, RW - 4.f, MWarn, 15.f, 19.f);
+	}
+
+	// ---- start
+	const float Sy = MDH - 124.f;
+	MenuText(SetupSummary(G), RX + RW * 0.5f, Sy - 30.f, MMute, 16.f, 1, RW);
+	MenuButton(RX, Sy, RW, 84.f, bWatch ? TEXT("WATCH MATCH") : TEXT("START MATCH"), TEXT("start"), 0, 1, Focus == FStart, true, 34.f);
+
+	// the robot on show stands in the gap between the columns
+	const float Mid = (L + CW + RX) * 0.5f;
+	G->MenuCamShift = Mid / MDW - 0.5f;
+	DrawMenuRobotTag(G, Mid, MDH - 40.f);
+}
+
+void ARobotDuelHUD::DrawMenuFriends(ARobotDuelGameMode* G)
+{
+	MenuBackdrop(1.f);
+	MenuHeader(TEXT("PLAY WITH FRIENDS"), FString());
+	URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this);
+	const ARobotPlayerController* PC = Cast<ARobotPlayerController>(GetOwningPlayerController());
+	const float L = 64.f, W = 720.f;
+	float Y = 118.f;
+	if (!On) { MenuText(TEXT("Online play is not available in this session."), L, Y, MWarn, 20.f); return; }
+
+	// Draw the fixed panel behind its measured contents.
+	const bool bFive=G->IsBigTeams(),bSteam=On->HasSteam();
+	const FString HostInfo=TEXT("Friends take AI seats on either team. Set the map and rules in the lobby before starting.");
+	const float DescH=MenuWrapLines(HostInfo,17.f,W-48.f).Num()*MenuLine(17.f,22.f);
+	const float WarningH=bFive?MenuWrapLines(TEXT("Online supports 1 vs 1 and 3 vs 3. Keep 5 vs 5 for offline play, or select 3 vs 3 below."),17.f,W-48.f).Num()*MenuLine(17.f,22.f)+58.f:0.f;
+	const float HostH=54.f+DescH+MenuLine(17.f,24.f)+24.f+WarningH+78.f;
+	MenuPanel(L,Y,W,HostH,MFill,MEdge);MenuRect(MAccent,L,Y,5.f,HostH);
+	MenuText(TEXT("HOST A MATCH"),L+24.f,Y+16.f,MInk,24.f);
+	float Ty=MenuWrap(HostInfo,L+24.f,Y+54.f,W-48.f,MMute,17.f,22.f);
+	MenuText(FString::Printf(TEXT("Current setup: %s"),*SetupSummary(G)),L+24.f,Ty+8.f,MInk,17.f,0,W-48.f);
+	Ty+=MenuLine(17.f,24.f)+24.f;
+	if(bFive) {
+	 Ty=MenuWrap(TEXT("Online supports 1 vs 1 and 3 vs 3. Keep 5 vs 5 for offline play, or select 3 vs 3 below."),L+24.f,Ty,W-48.f,MWarn,17.f,22.f);
+	 MenuButton(L+24.f,Ty+8.f,300.f,44.f,TEXT("Select 3 vs 3"),TEXT("menu_online3"),0,0,false,true,20.f);
+	}
+	const float Bw=(W-62.f)*.5f,By=Y+HostH-78.f;
+	MenuButton(L+24.f,By,Bw,56.f,bSteam?TEXT("Host on Steam"):TEXT("Steam is not running"),TEXT("nethoststeam"),0,bSteam?1:0,false,bSteam&&!bFive,20.f);
+	MenuButton(L+24.f+Bw+14.f,By,Bw,56.f,TEXT("Host by IP address"),TEXT("nethostip"),0,bSteam?0:1,false,!bFive,22.f);
+	Y+=HostH+18.f;
+
+	// join
+	MenuPanel(L, Y, W, 238.f, MFill, MEdge);
+	MenuRect(MBlue, L, Y, 5.f, 238.f);
+	MenuText(TEXT("JOIN A FRIEND"), L + 24.f, Y + 16.f, MInk, 24.f);
+	const bool bTyping = PC && PC->bTypingAddress;
+	const float Fw = W - 48.f - 174.f, Fy = Y + 58.f, Fh = 56.f;
+	MenuPanel(L + 24.f, Fy, Fw, Fh, bTyping ? FLinearColor(0.08f, 0.1f, 0.12f, 0.96f) : FLinearColor(0.06f, 0.07f, 0.08f, 0.9f), bTyping ? MAccent : MenuHot(L + 24.f, Fy, Fw, Fh) ? FLinearColor(1.f, 1.f, 1.f, 0.55f) : MEdge);
+	const bool bBlink = bTyping && FMath::Frac(GetWorld()->GetRealTimeSeconds() * 1.6f) < 0.5f;
+	const bool bEmpty = On->JoinAddress.IsEmpty() && !bTyping;
+	MenuText(bEmpty ? FString(TEXT("Host IP:port, e.g. 203.0.113.10:7777")) : On->JoinAddress + (bBlink ? TEXT("|") : TEXT("")), L + 40.f, Fy + 16.f, bEmpty ? MDim : MInk, 21.f, 0, Fw - 32.f);
+	MenuHit(L + 24.f, Fy, Fw, Fh, TEXT("netaddress"));
+	MenuButton(L + 24.f + Fw + 14.f, Fy, 160.f, Fh, TEXT("Join"), TEXT("netjoin"), 0, 1, false, !On->JoinAddress.IsEmpty(), 22.f);
+	MenuWrap(TEXT("Ctrl+V pastes an address, Enter joins. Steam friends can also join straight from the host's invite."), L + 24.f, Fy + Fh + 14.f, W - 48.f, MMute, 16.f, 20.f);
+	Y += 238.f + 16.f;
+	if (!On->Status.IsEmpty()) MenuWrap(On->Status, L + 4.f, Y, W - 8.f, MWarn, 18.f, 22.f);
+
+	G->MenuCamShift = 0.17f;
+	DrawMenuRobotTag(G, MDW * 0.67f, MDH - 56.f);
+}
+
+void ARobotDuelHUD::DrawMenuWorkshop(ARobotDuelGameMode* G)
+{
+	MenuBackdrop(1.f);
+	MenuHeader(TEXT("WORKSHOP"), FString());
+	const float L = 64.f, W = 720.f;
+	float Y = 118.f;
+	const bool bLocal=GetWorld()->GetNetMode()==NM_Standalone;
+
+	MenuPanel(L, Y, W, 220.f, MFill, MEdge);
+	MenuRect(MAccent, L, Y, 5.f, 220.f);
+	MenuText(TEXT("WEAPON LAB"), L + 24.f, Y + 16.f, MInk, 24.f);
+	MenuWrap(TEXT("An inspection bench that fires the real weapons at armour plates, so you can see how each gun behaves before a match."), L + 24.f, Y + 54.f, W - 48.f, MMute, 17.f, 22.f);
+	MenuButton(L + 24.f, Y + 220.f - 68.f, 300.f, 50.f, TEXT("Open the weapon lab"), TEXT("weaponlab"), 0, 1, false, bLocal, 20.f);
+	Y += 220.f + 18.f;
+
+	const bool bOn = CoreArmorOn();
+	MenuPanel(L, Y, W, 250.f, MFill, MEdge);
+	MenuRect(bOn ? FLinearColor(0.45f, 0.8f, 0.4f) : MDim, L, Y, 5.f, 250.f);
+	MenuText(TEXT("DYNAMIC CORE ARMOUR"), L + 24.f, Y + 16.f, MInk, 24.f);
+	MenuText(TEXT("EXPERIMENTAL"), L + W - 24.f, Y + 22.f, MWarn, 15.f, 2);
+	MenuWrap(TEXT("Experimental plates on the front of the Core for kinetic hits. Switching it keeps the damage a robot already has."), L + 24.f, Y + 54.f, W - 48.f, MMute, 17.f, 22.f);
+	MenuButton(L + 24.f, Y + 250.f - 68.f, 300.f, 50.f, bOn ? TEXT("Dynamic Core:  ON") : TEXT("Dynamic Core:  OFF"), TEXT("corearmor"), 0, 0, false, true, 20.f);
+	if (bOn) MenuRect(FLinearColor(0.45f, 0.8f, 0.4f), L + 24.f, Y + 250.f - 22.f, 300.f, 4.f);
+	MenuButton(L + 24.f + 314.f, Y + 250.f - 68.f, 220.f, 50.f, TEXT("Run the Core demo"), TEXT("corearmordemo"), 0, 0, false, bLocal, 20.f);
+
+	if(!bLocal)MenuWrap(TEXT("Training fixtures are available offline. Leave the online session to open them."),L+4.f,Y+266.f,W-8.f,MWarn,17.f,22.f);
+	G->MenuCamShift = 0.17f;
+	DrawMenuRobotTag(G, MDW * 0.67f, MDH - 56.f);
+}
+
+// ------------------------------------------------------------------ input
+
+void ARobotDuelHUD::MenuAction(FName Action, int32 Arg)
+{
+	ARobotDuelGameMode* G = ARobotDuelGameMode::View(this);
+	if (Action == TEXT("menu_page")) { MenuPage = FMath::Clamp(Arg, 0, 3); MenuQuitAsk = -100.; if (MenuPage == PagePlay) MenuFocusItem = FStart; }
+	else if (Action == TEXT("menu_online3")) { if(G)G->SetMode(G->IsWatchMode()?ERobotMatchMode::Team3v3Watch:ERobotMatchMode::Team3v3); }
+	else if (Action == TEXT("menu_tab")) MenuTab = FMath::Clamp(Arg, 0, 2);
+	else if (Action == TEXT("menu_show")) { if (G) G->MenuShowTeam = Arg ? 1 : 0; }
+	else if (Action == TEXT("menu_quit")) MenuQuitAsk = Arg ? GetWorld()->GetRealTimeSeconds() : -100.;
+	else if (Action == TEXT("menu_home"))
+	{
+		MenuHomeSel = FMath::Clamp(Arg, 0, 4);
+		ARobotPlayerController* PC = Cast<ARobotPlayerController>(GetOwningPlayerController());
+		switch (MenuHomeSel)
+		{
+		case 0: MenuPage = PagePlay; MenuFocusItem = FStart; break;
+		case 1: if (G && G->IsOnlineHost()) { MenuPage = PagePlay; MenuTab = TabLobby; } else MenuPage = PageFriends; break;
+		case 2: MenuPage = PageWorkshop; break;
+		case 3: if (PC) PC->RdSettings(); break;
+		default: MenuQuitAsk = GetWorld()->GetRealTimeSeconds(); break;
+		}
+	}
+}
+
+void ARobotDuelHUD::MenuKeys(ARobotPlayerController* PC, ARobotDuelGameMode* G)
+{
+	if (!PC || !G) return;
+	auto Hit = [&](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
+	const bool bUp = Hit(EKeys::Up) || Hit(EKeys::W), bDown = Hit(EKeys::Down) || Hit(EKeys::S);
+	const int32 Dir = (Hit(EKeys::Right) || Hit(EKeys::D) ? 1 : 0) - (Hit(EKeys::Left) || Hit(EKeys::A) ? 1 : 0);
+	const bool bGo = Hit(EKeys::Enter) || Hit(EKeys::SpaceBar), bBack = Hit(EKeys::Escape) || Hit(EKeys::BackSpace);
+	if (MenuPage == PageHome)
+	{
+		const bool bAsk = GetWorld()->GetRealTimeSeconds() - MenuQuitAsk < 6.;
+		if (bBack) { MenuQuitAsk = -100.; return; }
+		if (bUp) MenuHomeSel = (MenuHomeSel + 4) % 5;
+		if (bDown) MenuHomeSel = (MenuHomeSel + 1) % 5;
+		if (bUp || bDown) MenuQuitAsk = -100.;
+		if (bGo)
+		{
+			if (MenuHomeSel == 4 && bAsk) PC->ConsoleCommand(TEXT("quit"));
+			else MenuAction(TEXT("menu_home"), MenuHomeSel);
+		}
+		return;
+	}
+	if (bBack) { MenuPage = PageHome; return; }
+	if (MenuPage != PagePlay) return;
+
+	const TArray<int32> Items = PlayItems(G, MenuTab);
+	int32 I = Items.IndexOfByKey(MenuFocusItem);
+	if (I == INDEX_NONE) I = Items.Num() - 1;
+	// the map grid has two rows: up / down move inside it before leaving it
+	const int32 Map = G->MapChoice(), PerRow = 4;
+	if (Items[I] == FMap && bDown && Map + PerRow < ARobotDuelGameMode::MapChoices) G->SetMapChoice(Map + PerRow);
+	else if (Items[I] == FMap && bUp && Map - PerRow >= 0) G->SetMapChoice(Map - PerRow);
+	else if (bUp) I = (I + Items.Num() - 1) % Items.Num();
+	else if (bDown) I = (I + 1) % Items.Num();
+	MenuFocusItem = Items[I];
+	if (Dir != 0)
+	{
+		const int32 Size = SizeOf(G->Mode);
+		const int32 Sizes = G->IsOnlineHost() ? 2 : 3;
+		switch (MenuFocusItem)
+		{
+		case FSize: G->SetMode(ModeOf(FMath::Clamp(Size + Dir, 0, Sizes - 1), G->IsWatchMode())); break;
+		case FPilot: G->SetMode(ModeOf(Size, !G->IsWatchMode())); break;
+		case FMap: G->MenuStep(ERobotMenuRow::Map, Dir); break;
+		case FObjective: G->MenuStep(ERobotMenuRow::Objective, Dir); break;
+		case FRounds: G->MenuStep(ERobotMenuRow::Rounds, Dir); break;
+		case FEnemyAI: G->MenuStep(ERobotMenuRow::RedSkill, Dir); break;
+		case FAllyAI: G->MenuStep(ERobotMenuRow::BlueSkill, Dir); break;
+		case FBlue: G->MenuStep(ERobotMenuRow::BlueRobot, Dir); break;
+		case FRed: G->MenuStep(ERobotMenuRow::RedRobot, Dir); break;
+		case FBlueGear: G->MenuStep(ERobotMenuRow::BlueGear, Dir); break;
+		case FRedGear: G->MenuStep(ERobotMenuRow::RedGear, Dir); break;
+		case FBlueFusion: G->MenuStep(ERobotMenuRow::BlueFusion, Dir); break;
+		case FRedFusion: G->MenuStep(ERobotMenuRow::RedFusion, Dir); break;
+		default: break;
+		}
+	}
+	if (bGo && MenuFocusItem == FStart) G->StartMatch();
+	else if (Hit(EKeys::Enter)) MenuFocusItem = FStart; // Enter anywhere else jumps to Start instead of launching by surprise
+}
+
+// ------------------------------------------------------------------ review commands
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+	ARobotDuelHUD* MenuHud(UWorld* W)
+	{
+		APlayerController* PC = W ? W->GetFirstPlayerController() : nullptr;
+		return PC ? Cast<ARobotDuelHUD>(PC->GetHUD()) : nullptr;
+	}
+
+	/** rd.MenuPage <0 home|1 play|2 friends|3 workshop> [tab] [team on camera]: open a menu page (screenshots, reviews). */
+	void MenuPageCmd(const TArray<FString>& Args, UWorld* W)
+	{
+		ARobotDuelHUD* H = MenuHud(W);
+		ARobotDuelGameMode* G = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr;
+		if (!H || !G) return;
+		H->MenuSeenEntries = G->MenuEntries;
+		H->MenuPage = Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 3) : 1;
+		if (Args.Num() > 1) H->MenuTab = FMath::Clamp(FCString::Atoi(*Args[1]), 0, 2);
+		if (Args.Num() > 2) G->MenuShowTeam = FCString::Atoi(*Args[2]) ? 1 : 0;
+		if (Args.Num() > 3) G->SetMode(ERobotMatchMode(FMath::Clamp(FCString::Atoi(*Args[3]), 0, 5)));
+		if (Args.Num() > 4) G->SetMapChoice(FCString::Atoi(*Args[4]));
+	}
+	FAutoConsoleCommandWithWorldAndArgs MenuPageCommand(TEXT("rd.MenuPage"), TEXT("Open a main menu page: 0 home, 1 play, 2 friends, 3 workshop. [tab 0-2] [team on camera 0/1] [mode 0-5] [map 0-7]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuPageCmd));
+
+	/** rd.MenuShot <name> [seconds] [quit]: save Saved/MenuReview/<name>.png after a delay (works with -RenderOffscreen). */
+	void MenuShotCmd(const TArray<FString>& Args, UWorld* W)
+	{
+		if (!W || Args.Num() == 0) return;
+		const FString File = FPaths::ProjectSavedDir() / TEXT("MenuReview") / (Args[0] + TEXT(".png"));
+		const float Delay = Args.Num() > 1 ? FMath::Max(0.1f, FCString::Atof(*Args[1])) : 20.f;
+		const bool bQuit = Args.Contains(TEXT("quit"));
+		FTimerHandle Shot, Quit;
+		W->GetTimerManager().SetTimer(Shot, [File] { FScreenshotRequest::RequestScreenshot(File, false, false); }, Delay, false);
+		if (bQuit) W->GetTimerManager().SetTimer(Quit, [] { FPlatformMisc::RequestExit(false); }, Delay + 2.f, false);
+	}
+	FAutoConsoleCommandWithWorldAndArgs MenuShotCommand(TEXT("rd.MenuShot"), TEXT("Save a screenshot of the current screen to Saved/MenuReview/<name>.png after [seconds], then [quit]."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuShotCmd));
+
+	/** rd.MenuThumbs [quit]: photograph every map from above into Saved/MenuThumbs (the source of Content/Data/MenuMaps). */
+	struct FMenuThumbs
+	{
+		TWeakObjectPtr<UWorld> World; FTimerHandle Timer; int32 Map = -1; double Ready = 0.; bool bShot = false, bQuit = false; FString Dir;
+		void Step()
+		{
+			UWorld* W = World.Get();
+			if (!W || W->GetRealTimeSeconds() < Ready) return;
+			ARobotDuelGameMode* G = W->GetAuthGameMode<ARobotDuelGameMode>();
+			ARobotDuelHUD* H = MenuHud(W);
+			if (!G || !H) return;
+			if (Map >= 0 && !bShot)
+			{
+				FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("map%d.png"), Map), false, false);
+				bShot = true; Ready = W->GetRealTimeSeconds() + 1.5; return;
+			}
+			if (++Map >= ARobotDuelGameMode::MapChoices)
+			{
+				W->GetTimerManager().ClearTimer(Timer);
+				G->bMenuMapOverview = false; H->bMenuHidden = false; G->SetMapChoice(0);
+				UE_LOG(LogTemp, Display, TEXT("MENU_THUMBS_COMPLETE dir=%s"), *Dir);
+				if (bQuit) FPlatformMisc::RequestExit(false);
+				return;
+			}
+			H->bMenuHidden = true; G->bMenuMapOverview = true;
+			G->SetMode(ERobotMatchMode::VsAI);
+			G->SetMapChoice(Map);
+			for (ARobotPawn* R : G->Robots) if (R) R->SetActorHiddenInGame(true);
+			bShot = false; Ready = W->GetRealTimeSeconds() + 9.;
+		}
+	};
+	TSharedPtr<FMenuThumbs> ActiveThumbs;
+	void MenuThumbsCmd(const TArray<FString>& Args, UWorld* W)
+	{
+		if (!W) return;
+		auto T = MakeShared<FMenuThumbs>();
+		T->World = W; T->bQuit = Args.Contains(TEXT("quit")); T->Dir = FPaths::ProjectSavedDir() / TEXT("MenuThumbs");
+		IFileManager::Get().MakeDirectory(*T->Dir, true);
+		T->Ready = W->GetRealTimeSeconds() + 1.;
+		ActiveThumbs = T;
+		W->GetTimerManager().SetTimer(T->Timer, [T] { T->Step(); }, 0.05f, true);
+	}
+	FAutoConsoleCommandWithWorldAndArgs MenuThumbsCommand(TEXT("rd.MenuThumbs"), TEXT("Photograph every map from above for the menu's map cards. [quit]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuThumbsCmd));
+}
+#endif

@@ -1,0 +1,200 @@
+// HUD drawn with the Canvas (no widget assets needed):
+//  - main menu: mode cards, robot pickers for both sides with a summary of each, AI skill, start / quit,
+//    and name tags over the two robots on show;
+//  - battle: a damage panel per robot in the top corners: a front-view robot profile with every part and gun
+//    painted by its health (plate rim, fire outline, cross when destroyed), plus plates, pilot, heat, guns, superpower,
+//    crosshair with the part under it, combat log, floating damage numbers, countdown;
+//  - results: winner, stats table, credits, rematch / menu buttons.
+// Every clickable thing is registered as an FHudButton while drawing; the player controller hit-tests them.
+// Replace with UMG widgets when the art direction is set; all the data is on ARobotPawn and the game mode.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "RobotDuelGameMode.h"
+#include "RobotCanvasInput.h"
+#include "RobotTeamTable.h"
+#include "RobotDuelHUD.generated.h"
+
+class ARobotPawn;
+class UFont;
+struct FRobotWeapon;
+struct FRobotFusionShopCache;
+
+struct FRobotPartDamageFlash
+{
+	float PreviousHp=0.f,PreviousMax=0.f,Strength=0.f;
+	double AtReal=-100.;
+};
+
+/** A clickable area of the HUD (rebuilt every frame). */
+struct FHudButton
+{
+	FBox2D Box = FBox2D(ForceInit);
+	/** mode, step, start, rematch, menu, quit */
+	FName Action;
+	ERobotMenuRow Row = ERobotMenuRow::Start;
+	int32 Arg = 0;
+	bool bEnabled = true;
+};
+
+#if !UE_BUILD_SHIPPING
+struct FRobotWeaponHudRegion
+{
+	FBox2D Box;
+	TWeakObjectPtr<const ARobotPawn> Robot;
+	FString Weapon;
+};
+#endif
+
+UCLASS()
+class ROBOTDUEL_API ARobotDuelHUD : public AHUD
+{
+	GENERATED_BODY()
+public:
+	virtual void DrawHUD() override;
+	/** Overall size of the menu and HUD (text and panels) on top of the resolution scaling. RdUiScale changes it. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Robot Duel") float UiScale = 1.35f;
+	/** Status text size independent of panel width; saved through Settings. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Robot Duel") float HudTextScale = 1.f;
+	/** The enabled button under a screen point, or null. */
+	const FHudButton* ButtonAt(const FVector2D& P) const;
+	/** Read the pointer in the coordinate space of the last rendered buttons. */
+	bool CanvasMousePosition(FVector2D& P) const;
+	/** Catalog navigation and ingredient purchases; all transactions use War::Quote/Buy. */
+	void ShopAction(FName Action,int32 Arg);
+	// ---- main menu (RobotMenuHUD.cpp): home screen, match setup, friends, workshop ----
+	/** A "menu_*" button was clicked (page changes, tabs, quit confirmation). */
+	void MenuAction(FName Action,int32 Arg);
+	/** Keyboard navigation of the current menu page; called by the player controller every menu frame. */
+	void MenuKeys(class ARobotPlayerController* PC,ARobotDuelGameMode* G);
+	/** 0 home, 1 match setup, 2 play with friends, 3 workshop. */
+	int32 MenuPage=0;
+	/** Right panel of the match setup: 0 loadouts, 1 gear and fusion, 2 online lobby. */
+	int32 MenuTab=0;
+	int32 MenuSeenEntries=0;
+	/** Draw nothing in the menu (map thumbnail capture). */
+	bool bMenuHidden=false;
+#if !UE_BUILD_SHIPPING
+	const TArray<FHudButton>& ReviewButtons()const{return Buttons;}
+	const FRobotCanvasInput& ReviewCanvasInput()const{return CanvasInput;}
+	TArray<const ARobotPawn*> ReviewPinnedRobots() const;
+	ARobotPawn* ReviewEnemyPanel(ARobotDuelGameMode* G) const{return EnemyPanelRobot(G);}
+	FString ReviewWeaponInfo(const ARobotPawn& R,const FRobotWeapon& Gun) const{return WeaponInfo(R,Gun);}
+	const TArray<FRobotWeaponHudRegion>& ReviewWeaponRegions() const{return WeaponRegions;}
+	const TArray<FRobotTeamHudRegion>& ReviewTeamRegions() const{return TeamRegions;}
+	const FString& ReviewTooltip() const{return ItemTooltip;}
+	const TArray<FString>& ReviewFeedMessages() const{return CombatFeedMessages;}
+	TOptional<FVector2D> ReviewMouse;
+#endif
+
+private:
+	// ---- online (bottom of RobotDuelHUD.cpp) ----
+	void DrawMenuHome(ARobotDuelGameMode* G);
+	void DrawMenuPlay(ARobotDuelGameMode* G);
+	void DrawMenuFriends(ARobotDuelGameMode* G);
+	void DrawMenuWorkshop(ARobotDuelGameMode* G);
+	void DrawMenuRobotTag(ARobotDuelGameMode* G,float CenterX,float Bottom);
+	/** Menu drawing works in design units (1920 x 1080 fitted inside the screen, MU pixels each) so no state can resize it. */
+	float MenuText(const FString& Str,float X,float Y,const FLinearColor& Col,float Px,int32 Align=0,float MaxW=0.f,bool bLarge=false);
+	TArray<FString> MenuWrapLines(const FString& Str,float Px,float MaxW);
+	/** Word-wrapped text; returns the Y under the last line. */
+	float MenuWrap(const FString& Str,float X,float Y,float W,const FLinearColor& Col,float Px,float LineH=0.f);
+	void MenuRect(const FLinearColor& Col,float X,float Y,float W,float H);
+	void MenuPanel(float X,float Y,float W,float H,const FLinearColor& Fill,const FLinearColor& Edge);
+	bool MenuHot(float X,float Y,float W,float H) const;
+	FHudButton& MenuHit(float X,float Y,float W,float H,FName Action,int32 Arg=0,bool bEnabled=true);
+	/** Style: 0 normal, 1 primary (accent), 2 quiet. */
+	void MenuButton(float X,float Y,float W,float H,const FString& Label,FName Action,int32 Arg=0,int32 Style=0,bool bFocus=false,bool bEnabled=true,float Px=20.f);
+	void MenuCard(float X,float Y,float W,float H,const FString& Title,const FString& Sub,bool bSelected,bool bFocus,FName Action,int32 Arg,bool bEnabled=true);
+	/** "Label  < value >" with an optional wrapped note underneath. */
+	void MenuStepper(float X,float Y,float W,float H,const FString& Label,const FLinearColor& LabelCol,const FString& Value,const FString& Note,ERobotMenuRow Row,bool bFocus,bool bEnabled=true,float LabelW=150.f);
+	void MenuHeader(const FString& Title,const FString& Sub);
+	void MenuBackdrop(float Strength);
+	void MenuLoadThumbs();
+	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> MenuThumbs;
+	bool bMenuThumbsLoaded=false;
+	float MU=1.f,MDW=1920.f,MDH=1080.f;
+	int32 MenuHomeSel=0,MenuFocusItem=0;
+	double MenuQuitAsk=-100.;
+	/** Online client: lobby, battle and results from the replicated match state (there is no game mode here). */
+	void DrawNetClient(class ARobotNetGameState* GS);
+	float DrawNetSlots(class ARobotNetGameState* GS, ARobotDuelGameMode* G, float X, float Y, float W);
+	void DrawNetBattle(class ARobotNetGameState* GS);
+	void DrawNetResults(class ARobotNetGameState* GS);
+	void DrawMenu(ARobotDuelGameMode* G);
+	void DrawBattle(ARobotDuelGameMode* G);
+	void DrawInspectionControls(ARobotDuelGameMode* G);
+	void DrawResults(ARobotDuelGameMode* G);
+	/** Video / sound settings screen over everything else (main menu button, Esc or O in a match). */
+	void DrawSettings(ARobotDuelGameMode* G, class ARobotPlayerController* PC);
+	float DrawRobotPanel(ARobotPawn* R, float X, float Y, float W);
+	void DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& Gun, float X, float Y, float W, float Height);
+	FString WeaponInfo(const ARobotPawn& R,const FRobotWeapon& Gun) const;
+	ARobotPawn* EnemyPanelRobot(ARobotDuelGameMode* G) const;
+	float ModuleIconsHeight(const ARobotPawn& R, float Width) const;
+	void DrawModuleIcons(const ARobotPawn& R, float X, float Y, float Width);
+	void DrawTeamMates(ARobotDuelGameMode* G);
+	float DrawTeamTable(ARobotDuelGameMode* G, float LeftTop, float RightTop, int32 LeftTeam);
+	void DrawCombatFeed(ARobotDuelGameMode* G, int32 LocalTeam);
+	void UpdatePartDamageFeedback(ARobotDuelGameMode* G);
+	void DrawPartDamageFlash(const ARobotPawn& R,FName Part,float X,float Y,float W,float H,float SizeScale=1.f);
+	TMap<TWeakObjectPtr<const ARobotPawn>,TMap<FName,FRobotPartDamageFlash>> PartDamageFlashes;
+	TArray<FString> CombatFeedMessages;
+	void DrawLoadoutIcon(const FString& Id, bool bModule, float X, float Y, float Size, const FLinearColor& Color);
+	bool DrawIconGallery();
+	void DrawObserverMarkers(ARobotDuelGameMode* G);
+	/** Depth-tested overhead pins: colored head/stem and a camera-facing health halo. */
+	UPROPERTY() TArray<TObjectPtr<class UInstancedStaticMeshComponent>> RobotPinMeshes;
+	TArray<TWeakObjectPtr<const ARobotPawn>> PinRobots;
+	TArray<int32> PinHealth;
+	TArray<uint64> PinFrame;
+	void TidyRobotPins();
+	static FLinearColor MkColor(int32 Mk);
+	/** Perk cards: battle start (centre of the screen) or a war perk round (bottom right, the fight goes on). */
+	void DrawPerks(ARobotDuelGameMode* G);
+	/** Word-wrap to lines no wider than MaxW at this text scale. */
+	TArray<FString> Wrap(const FString& Str, float Scale, float MaxW);
+	// Salvage war: score / clock / credits bar, hint line, minimap, shop and hangar screens
+	void DrawWar(ARobotDuelGameMode* G, class ARobotWar* War);
+	void DrawObjectives(ARobotDuelGameMode* G,class ARobotWar* War);
+	void DrawControlBadge(class ARobotWar* War,int32 Point,float X,float Y,float Radius,bool bSmall=false);
+	void DrawMinimap(ARobotDuelGameMode* G, class ARobotWar* War, float Cx, float Cy, float Rpx);
+	void DrawShop(class ARobotWar* War);
+	void DrawFusionTree(class ARobotWar* War,float X0,float Y0,float CX,float CW,float RX,float RW);
+	TSharedPtr<FRobotFusionShopCache> FusionCache;
+	int32 ShopTab=0,ShopGroup=0,ShopPage=0,ShopSlot=-1;
+	bool bShopSlotExplicit=false;
+	FString ShopLoadoutSignature;
+	uint64 LastShopFrame=MAX_uint64;
+	FString ShopSelection;
+	TArray<FString> ShopCardIds;
+	TArray<FString> ShopRecipeHistory;
+	bool bShopFocusSelection=false;
+	void DrawHangar(class ARobotWar* War);
+	void Circle(float Cx, float Cy, float R, const FLinearColor& Col, float Thick = 1.f, int32 Segs = 48);
+
+	// drawing helpers (sizes in pixels at 1080p, scaled by S)
+	void Panel(float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Edge);
+	void Bar(float X, float Y, float W, float H, float Frac, const FLinearColor& Col);
+	void Outline(float X, float Y, float W, float H, const FLinearColor& Col, float T = 1.f);
+	/** Align: 0 left, 1 centre, 2 right. Normal text elides at MaxW instead of becoming tiny. */
+	float Text(const FString& S, float X, float Y, const FLinearColor& Col, float Scale = 1.f, int32 Align = 0, bool bBig = false, float MaxW = 0.f);
+	float TextFontScale(float RequestedScale, bool bBig = false);
+	bool Hovered(float X, float Y, float W, float H) const;
+	FHudButton& AddButton(float X, float Y, float W, float H, FName Action, int32 Arg = 0, bool bEnabled = true);
+	/** Text button with a hover state. */
+	void TextButton(float X, float Y, float W, float H, const FString& Label, FName Action, int32 Arg, const FLinearColor& Fill, const FLinearColor& Ink, float TextScale = 1.f);
+	static FLinearColor HpColor(float F);
+
+	TArray<FHudButton> Buttons;
+#if !UE_BUILD_SHIPPING
+	TArray<FRobotWeaponHudRegion> WeaponRegions;
+	TArray<FRobotTeamHudRegion> TeamRegions;
+#endif
+	FRobotCanvasInput CanvasInput;
+	FVector2D Mouse = FVector2D(-1.f, -1.f);
+	float S = 1.f;
+	bool bStatusText = false;
+	FString ItemTooltip;
+};

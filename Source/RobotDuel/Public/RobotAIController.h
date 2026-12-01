@@ -1,0 +1,84 @@
+// AI pilot. Port of the prototype's AIController: picks a target zone, aims with error and lead,
+// re-thinks its tactic twice a second (heal / kite / flank / rush / hold), keeps line of sight,
+// steers round cover, gets unstuck, manages heat and uses its frame's superpower.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "AIController.h"
+#include "RobotDuelTypes.h"
+#include "RobotAIController.generated.h"
+
+class ARobotPawn;
+struct FRobotWeapon;
+
+struct FRobotDetour
+{
+	FVector2D P = FVector2D::ZeroVector;
+	float Until = 0.f;
+};
+
+UCLASS()
+class ROBOTDUEL_API ARobotAIController : public AAIController
+{
+	GENERATED_BODY()
+public:
+	ARobotAIController();
+	/** Level: easy, normal, hard (keys into DATA.ai). */
+	void Setup(ARobotPawn* InTarget, const FString& Level);
+	virtual void Tick(float DeltaSeconds) override;
+	/** Team combat: choose a living enemy, retaining useful targets to avoid thrashing. */
+	void RefreshTeamTarget();
+
+	ARobotPawn* Robot() const;
+	/** A current, weapon-specific aim point including interception and drop. CheckFire also checks the
+	 *  gun's servo alignment, its actual muzzle path, range and explosive clearance. */
+	bool GetWeaponAim(const FRobotWeapon& Weapon, FVector& OutAim, FName& OutZone, bool bCheckFire = true) const;
+	/** Constant-speed low-arc intercept. Positions are cm, target velocity m/s; hitscan has no lead. */
+	static bool SolveIntercept(const FVector& Origin, const FVector& TargetPoint, const FVector& TargetVelocity,
+		const FWeaponDef& Weapon, float Lead, FVector& OutAim, float& OutTime);
+	TWeakObjectPtr<ARobotPawn> Target;
+	/** Tactical firing target; the robot target remains the movement/squad objective. */
+	TWeakObjectPtr<class ARobotDrone> DroneTarget;
+	FAIDef L;
+	void ObserveTarget();
+	bool HasCurrentVisual() const;
+	bool CanSuppressTarget() const;
+	FVector RememberedAim() const;
+#if !UE_BUILD_SHIPPING
+	friend struct FRobotPerceptionReview;
+#endif
+
+	// Salvage war hooks (set by the war mode): travel to a point instead of fighting, run when fleeing, stay in a group attack.
+	TOptional<FVector2D> Goal;
+	bool bFlee = false;
+	float InWave = 0.f;
+	FString Tactic = TEXT("hold");
+
+protected:
+	FName PickZone() const;
+	FString Decide();
+	TOptional<FVector2D> CoverFrom(const FVector2D& Tp) const;
+	void MakeDetour(const FVector2D& P);
+	FVector TargetPoint(FName Key) const;
+	bool ClearShot(const FRobotWeapon& Weapon, const FVector& Aim, float FlightTime, const AActor* Expected=nullptr) const;
+	bool WeaponReady(const FRobotWeapon& Weapon,const FVector& Aim,float FlightTime,const AActor* Expected) const;
+	bool DroneAim(const FRobotWeapon& Weapon,const class ARobotDrone* Drone,FVector& Aim,float& FlightTime) const;
+	void RefreshDroneTarget();
+	float DroneRetargetT=0.f,DroneSeen=0.f;
+
+	FVector AimPt = FVector::ZeroVector;
+	FVector Err = FVector::ZeroVector, ErrWant = FVector::ZeroVector; // m
+	float ErrT = 0.f;
+	float OrbitDir = 1.f, OrbitT = 3.f;
+	FName Zone = TEXT("torso");
+	float ZoneT = 0.f, Seen = 0.f, Stuck = 0.f, Unstick = 0.f, Hid = 0.f;
+	float RangeM = 25.f;
+	float TacT = 0.f, HealCd = 0.f, HealT = 0.f;
+	float RetargetT = 0.f;
+	bool bMemoryFire=false;
+	TWeakObjectPtr<ARobotPawn> MemoryTarget;
+	FVector LastSeenPoint=FVector::ZeroVector,LastSeenVelocity=FVector::ZeroVector;
+	double LastSeenAt=-1.e9;
+	float SlideSide = 0.f, SlideT = -9.f, ProgT = 0.f, ProgD = -1.f, LastThr = 1.f;
+	TOptional<FRobotDetour> Detour;
+};

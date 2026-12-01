@@ -1,0 +1,834 @@
+// Robot Duel: game data types.
+// Every struct here mirrors one block of DATA in the browser prototype (robot-duel/index.html).
+// The data itself lives in Content/Data/RobotDuelData.json and is loaded by URobotDuelDataSubsystem.
+// Units in the data: metres, seconds, tonnes, degrees. Gameplay code converts metres to Unreal centimetres (x100).
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RobotDuelTypes.generated.h"
+
+/** Metres to Unreal units. */
+static constexpr float RD_M = 100.f;
+
+// ---------------------------------------------------------------- grades & upgrades
+
+USTRUCT(BlueprintType)
+struct FGradeDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Color;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float StatMult = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WeightMult = 1.f;
+};
+
+USTRUCT(BlueprintType)
+struct FUpgradeRules
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxLevel = 5;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float StatPerLevel = 0.04f;
+	/** Low-damage guns (base DPS at or under LowDps) gain LowDpsPerLevel damage per MK level instead of StatPerLevel. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LowDps = 45.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LowDpsPerLevel = 0.10f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LevelCost = 120.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LevelCostGrowth = 1.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PromoteCost = 700.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GradeCostGrowth = 1.9f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxMk = 3;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<int32> ModuleMkCost;
+};
+
+/** Grade / upgrade level / MK of one owned item. */
+USTRUCT(BlueprintType)
+struct FItemState
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Grade = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Level = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Mk = 1;
+};
+
+// ---------------------------------------------------------------- frame parts
+
+USTRUCT(BlueprintType)
+struct FPartValues
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cockpit = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Torso = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Arm = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Leg = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct FChassisSize
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float W = 2.f; // width (Unreal Y)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float H = 2.f; // height (Unreal Z)
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float D = 2.f; // depth (Unreal X)
+};
+
+USTRUCT(BlueprintType)
+struct FChassisDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Weight = 10.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Payload = 20.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SpeedMult = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Maneuver = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TwistRate = 160.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TwistLimit = 130.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FPartValues Hp;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FPartValues Armor;
+	/** Weapon slots: armL, armR, shoulderL, shoulderR. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> Slots;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Sockets = 2;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PlateCols = 2;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PlateRows = 2;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FChassisSize Size;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Hip = 2.4f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ArmScale = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString CockpitStyle;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Ricochet = 0.3f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cham = 0.1f;
+	/** Superpower id (key into Supers). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString SuperId;
+};
+
+USTRUCT(BlueprintType)
+struct FLegsDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Weight = 5.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Speed = 9.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Accel = 14.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Turn = 105.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Strafe = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Grip = 7.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PayloadBonus = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HpMult = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ArmorBonus = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HipMult = 1.f;
+};
+
+USTRUCT(BlueprintType)
+struct FReactorDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Weight = 4.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Power = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HeatCap = 140.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cooling = 28.f;
+};
+
+USTRUCT(BlueprintType)
+struct FTileDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Hp = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Armor = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Ricochet = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Slope = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct FArmorKitDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Weight = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Armor = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHasTile = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FTileDef Tile;
+};
+
+// ---------------------------------------------------------------- weapons
+
+USTRUCT(BlueprintType)
+struct FDotDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Chance = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Dps = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Time = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct FClusterDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 N = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Damage = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Splash = 0.f;
+};
+
+/** One gun. Kind: bullet, rocket, shell, rail, beam, flame, arc, plasma. Fused guns carry FuseBase/FuseLook. */
+USTRUCT(BlueprintType)
+struct FWeaponDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString ShortName;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Kind;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	/** How readily this round glances off (0 = never). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Ric = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Weight = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Damage = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Pellets = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Salvo = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SalvoGap = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float FireRate = 1.f;
+	/** m/s. 0 = hitscan. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Speed = 0.f;
+	/** degrees */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Spread = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Pen = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Heat = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Range = 40.f;
+	/** Zero uses the weapon-kind thermal defaults. Heat values are game load units. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LocalHeatCapacity = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LocalCoolingRate = 0.f;
+	/** Negative uses the kind's pulse recovery time; independent of normal fire rate. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ShotRecovery = -1.f;
+	/** Optical focus length in metres; zero uses the gun's nominal range. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float BeamFocusRangeM = 0.f;
+	/** Continuous beam (kind beam): the trigger holds it on instead of firing pulses. Keeping it on one spot heats
+	 *  that spot, ramping damage up to HoldMax times (and armour penetration with it) over HoldTime seconds. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHold = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HoldMax = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HoldTime = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Impulse = 0.f;
+	/** Share of gravity applied to the shot. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Drop = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Hp = 40.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Splash = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Chain = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Chains = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bGuided = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bWarOnly = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHeavy = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHasBurn = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FDotDef Burn;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHasIncend = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FDotDef Incend;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bHasCluster = false;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FClusterDef Cluster;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Size = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float BeamW = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float BoltW = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Col;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Tracer;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Blast;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Sfx;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bFused = false;
+	/** Fusion tier: 0 = shop gun, 1 = two shop guns merged, 2 = a tier 1 gun merged with a shop gun, 3 = the top of its line. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 FuseTier = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString FuseBase;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString FuseLook;
+	/** Signature effects of a tier II/III fusion gun (RobotWeaponFx.h): thermite, precision, rotary, dragon, inferno,
+	 *  phoenix, he, rail, plasma, fusion, storm, missile, artillery. Empty = the generic effects of its kind. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Fx;
+
+	/** Set at runtime for the hunter missile super. */
+	UPROPERTY() bool bHunter = false;
+
+	bool IsSplashy() const { return Kind == TEXT("rocket") || Kind == TEXT("shell") || Kind == TEXT("plasma"); }
+	bool IsHitscan() const { return Kind == TEXT("rail") || Kind == TEXT("beam") || Kind == TEXT("arc"); }
+	bool IsEnergy() const { return Kind == TEXT("beam") || Kind == TEXT("plasma") || Kind == TEXT("arc"); }
+};
+
+USTRUCT(BlueprintType)
+struct FFusionRecipe
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString A;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString B;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Result;
+};
+
+// ---------------------------------------------------------------- superpowers & modules
+
+/** One superpower. Not every field is used by every super (see the prototype's DATA.supers comments). */
+USTRUCT(BlueprintType)
+struct FSuperDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cooldown = 30.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Deploy = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Damage = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Inner = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Pen = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Speed0 = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Speed1 = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Turn = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Splash = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Time = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Fire = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Speed = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Delay = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Shells = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Gap = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Spread = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Taken = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cooling = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Vy = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Range = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Shove = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Radius = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Seen = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Jam = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Part = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Tile = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Pilot = 0.f;
+};
+
+/** Stats of one module at one MK level (union of every module's fields). */
+USTRUCT(BlueprintType)
+struct FModuleMk
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Chance = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Dps = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Time = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RocketMult = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Turn = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RocketTurn = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cone = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Pen = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cooling = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Hp = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Rate = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Pool = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Range = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Count = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Damage = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Speed = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Splash = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Salvo = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Stock = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Reload = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Radius = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cooldown = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cut = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Regen = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Delay = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Reboot = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Heat = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Ric = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RocketChance = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct FModuleDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	/** passive, drone or active */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Type;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Weight = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	/** MK1, MK2, MK3 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FModuleMk> Mk;
+};
+
+// ---------------------------------------------------------------- rules
+
+USTRUCT(BlueprintType)
+struct FPilotDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Hp = 100.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CockpitBleed = 0.12f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ExposedBleed = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ExposedTorsoBleed = 0.1f;
+};
+
+USTRUCT(BlueprintType)
+struct FRicochetRules
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MinAngle = 15.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Curve = 1.3f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxChance = 0.92f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Scrape = 0.12f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Speed = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DmgLeft = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxBounces = 2;
+};
+
+USTRUCT(BlueprintType)
+struct FShieldRules
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, float> Pass;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, float> Drain;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Splash = 0.8f;
+};
+
+USTRUCT(BlueprintType)
+struct FFrontPlateRules
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Hp = 2.2f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Armor = 1.25f;
+};
+
+USTRUCT(BlueprintType)
+struct FLoadPenalty
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Speed = 0.35f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Accel = 0.4f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Turn = 0.3f;
+};
+
+USTRUCT(BlueprintType)
+struct FDroneEngage
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Gun = 20.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GunLeave = 27.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Kamikaze = 24.f;
+};
+
+USTRUCT(BlueprintType)
+struct FRamRules
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MinSpeed = 6.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DamagePerMs = 7.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PilotPerMs = 0.9f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cooldown = 0.6f;
+};
+
+USTRUCT(BlueprintType)
+struct FCritDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Text;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cooling = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Turn = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoreDamage = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PilotDamage = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct FRewardRules
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Win = 350.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Loss = 120.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerDamage = 0.4f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerPartDestroyed = 30.f;
+};
+
+USTRUCT(BlueprintType)
+struct FPerkRules
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Choices = 3;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Time = 5.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Mk = 2;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SkipPilotBonus = 0.3f;
+};
+
+USTRUCT(BlueprintType)
+struct FRulesDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ArmorK = 100.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SlopeMinCos = 0.4f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRicochetRules Ricochet;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PlateSoak = 0.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FShieldRules Shield;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WeaponArmorShare = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LimbOverflowToTorso = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FFrontPlateRules FrontPlate;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TileBleed = 0.08f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TileOverflow = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<float> TileCrack;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float BurnArmorFactor = 0.25f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxBurns = 6;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LegDamagedMin = 0.7f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LegDestroyed = 0.55f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LegsBothDestroyed = 0.22f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FLoadPenalty LoadPenalty;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SplashShare = 0.35f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ExplosionPilotJolt = 0.06f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FDroneEngage DroneEngage;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRamRules Ram;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CritChance = 0.08f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CritBelowCore = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCritDef> Crits;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OverheatResume = 0.35f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRewardRules Rewards;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FPerkRules Perk;
+};
+
+USTRUCT(BlueprintType)
+struct FAIDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float AimError = 1.3f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Lead = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Reaction = 0.35f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HeatLimit = 0.85f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ZoneSmart = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Orbit = 0.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ShootDrones = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Tactics = 0.75f;
+};
+
+// ---------------------------------------------------------------- loadouts
+
+/** A robot build: frame, legs, reactor, armour kit, guns per slot, modules per socket. */
+USTRUCT(BlueprintType)
+struct FRobotLoadout
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Chassis = TEXT("brawler");
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Legs = TEXT("walker");
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Reactor = TEXT("standard");
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Armor = TEXT("composite");
+	/** slot -> weapon id */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FString> Weapons;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> Modules;
+};
+
+USTRUCT(BlueprintType)
+struct FPresetDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRobotLoadout Loadout;
+};
+
+// ---------------------------------------------------------------- maps
+
+USTRUCT(BlueprintType)
+struct FMapWall
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float X = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Z = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Length = 6.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Rot = 0.f;
+};
+
+USTRUCT(BlueprintType)
+struct FMapCrate
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float X = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Z = 0.f;
+	/** 1 = stacked on top of another crate */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Stack = 0;
+};
+
+USTRUCT(BlueprintType)
+struct FMapContainer
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float X = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Z = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Rot = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Height = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ColorIdx = 0;
+};
+
+USTRUCT(BlueprintType)
+struct FBarrelDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Hp = 25.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Radius = 5.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Damage = 45.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Impulse = 70.f;
+};
+
+USTRUCT(BlueprintType)
+struct FWarZone
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float R = 16.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Rate = 16.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Color;
+	/** Rectangle zone instead of a ring when HalfX > 0: |x| < HalfX and |z| < HalfZ (prototype metres, centred on the map). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HalfX = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HalfZ = 0.f;
+	/** Centre of the zone (prototype metres, x / z); 0, 0 = the map centre. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CX = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CZ = 0.f;
+	/** A control point: a team takes it by standing in it alone; while held, every robot of that team earns ARobotWar::PointBonus. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bCapture = false;
+};
+
+/** A circular arena. Points are (x, z) in the prototype = (Y, X) in Unreal. See ARobotArena. */
+USTRUCT(BlueprintType)
+struct FMapDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Radius = 34.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WallHeight = 3.4f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SpawnDistance = 24.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FVector2D> Pillars;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FMapWall> LowWalls;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FMapCrate> Crates;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FVector2D> Barrels;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FMapContainer> Containers;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FVector2D> Shops;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FBarrelDef Barrel;
+	/** "" = the floodlit arena look; "city" = the sunny city park (built by ARobotArena::BuildCity). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Theme;
+	/** Earning zones of this map; empty = the war's rings (FWarDef::Zones). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FWarZone> Zones;
+	/** Sector Control beacons on this map; 0 = the default (3, or 5 for 5v5). See ARobotDuelGameMode::SectorPointCount. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 SectorPoints = 0;
+};
+
+// ---------------------------------------------------------------- salvage war
+
+USTRUCT(BlueprintType)
+struct FWarDrop
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float First = 30.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Every = 40.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Credits = 300.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Radius = 26.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Pickup = 4.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Fall = 3.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Max = 2;
+};
+
+USTRUCT(BlueprintType)
+struct FWarBaseRepair
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Part = 0.05f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Tile = 0.04f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Pilot = 4.f;
+};
+
+USTRUCT(BlueprintType)
+struct FSalvageField
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Count = 10;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RMin = 38.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RMax = 58.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Every = 20.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Match = 0.6f;
+};
+
+USTRUCT(BlueprintType)
+struct FSalvageRules
+{
+	GENERATED_BODY()
+	/** Matching parts needed for one MK step (the "1/3" progress). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Need = 3;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxMk = 6;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Life = 60.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Pickup = 3.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PartHp = 0.15f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PartArmor = 3.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FSalvageField Field;
+};
+
+USTRUCT(BlueprintType)
+struct FWarHangar
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OpensAt = 150.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxAlive = 2;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Offers = 10;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Radius = 10.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PriceGrowth = 0.3f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Bounty = 150.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GearShare = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, int32> Frame;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, int32> Armor;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> Names;
+};
+
+USTRUCT(BlueprintType)
+struct FWarPrices
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, int32> Weapons;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, int32> Modules;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<int32> Mk;
+};
+
+USTRUCT(BlueprintType)
+struct FWarDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 KillTarget = 8;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TimeLimit = 900.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Respawn = 6.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float StartCredits = 150.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FWarZone> Zones;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float BaseRate = 2.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerDamage = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerDrone = 40.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float KillBonus = 300.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float BountyShare = 0.25f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float KillSteal = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SellBack = 0.35f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerkEvery = 120.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerkTime = 10.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerkSkipCredits = 150.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWarDrop Drop;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWarBaseRepair BaseRepair;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FSalvageRules Salvage;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ShopRadius = 8.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RepairPerHp = 0.35f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RepairMin = 40.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PilotRepair = 1.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWarHangar Hangar;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWarPrices Prices;
+};
+
+// ---------------------------------------------------------------- root
+
+/** Everything in Content/Data/RobotDuelData.json. */
+/** How merging two hand guns is priced and how much MK it costs. */
+USTRUCT(BlueprintType)
+struct FFusionRules
+{
+	GENERATED_BODY()
+	/** Fusion price as a share of the two inputs' worth, by the result's tier (I, II, III). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<float> CostRate; // data: [0.4, 0.3, 0.25]; empty = 0.4
+	/** MK levels lost: the result is the inputs' average MK (rounded down) minus this, never below MK1. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MkDrop = 1;
+	/** Design floor for the data (not used at runtime): a merged gun keeps at least this share of the pair's raw DPS. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DpsShare = 0.82f;
+};
+
+USTRUCT(BlueprintType)
+struct FRobotDuelData
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Version = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FGradeDef> Grades;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FUpgradeRules Upgrades;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FChassisDef> Chassis;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FLegsDef> Legs;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FReactorDef> Reactors;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FArmorKitDef> Armor;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FWeaponDef> Weapons;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FSuperDef> Supers;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWeaponDef DroneGun;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FModuleDef> Modules;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FPilotDef Pilot;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRulesDef Rules;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FAIDef> Ai;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FPresetDef> Presets;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef Arena;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef WarMap;
+	/** The sunny city park war map: generated in code after the data loads (URobotDuelDataSubsystem::MakeCityMap), not read from the JSON. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef CityMap;
+	/** The village war map, laid out from a satellite picture: generated in code (URobotDuelDataSubsystem::MakeVillageMap). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef VillageMap;
+	/** The winter mountain map for big team fights (RobotWinter.cpp): generated in code (URobotDuelDataSubsystem::MakeWinterMap). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef WinterMap;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef DesertMap;
+	/** Coral Cove, the tropical beach map (RobotTropical.cpp): generated in code (URobotDuelDataSubsystem::MakeTropicalMap). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef TropicalMap;
+	/** MARS 2230, the crater mining station (RobotMars.cpp): generated in code (URobotDuelDataSubsystem::MakeMarsMap). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef MarsMap;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWarDef War;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FFusionRecipe> Fusions;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FFusionRules FusionRules;
+};
+
+// ---------------------------------------------------------------- computed stats
+
+/** One module fitted to a robot, at its MK level. */
+USTRUCT(BlueprintType)
+struct FFittedModule
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) FString Id;
+	UPROPERTY(BlueprintReadOnly) int32 Mk = 1;
+	UPROPERTY(BlueprintReadOnly) float Weight = 0.f;
+	UPROPERTY(BlueprintReadOnly) FModuleMk S;
+};
+
+/** One gun fitted to a slot, with its grade multipliers applied. */
+USTRUCT(BlueprintType)
+struct FFittedWeapon
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) FString Slot;
+	UPROPERTY(BlueprintReadOnly) FString Id;
+	UPROPERTY(BlueprintReadOnly) FWeaponDef Def;
+	UPROPERTY(BlueprintReadOnly) float Mult = 1.f;
+	UPROPERTY(BlueprintReadOnly) float Weight = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Damage = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Hp = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Pen = 0.f;
+	UPROPERTY(BlueprintReadOnly) int32 Grade = 0;
+	UPROPERTY(BlueprintReadOnly) int32 Level = 0;
+};
+
+/** Port of computeStats(): loadout + item grades -> final numbers. */
+USTRUCT(BlueprintType)
+struct FRobotStats
+{
+	GENERATED_BODY()
+	UPROPERTY(BlueprintReadOnly) float Mass = 0.f;
+	UPROPERTY(BlueprintReadOnly) float PayloadUsed = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Capacity = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Load = 0.f;
+	UPROPERTY(BlueprintReadOnly) bool bOverloaded = false;
+	/** m/s */
+	UPROPERTY(BlueprintReadOnly) float Speed = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Accel = 0.f;
+	/** deg/s */
+	UPROPERTY(BlueprintReadOnly) float Turn = 0.f;
+	UPROPERTY(BlueprintReadOnly) float TwistRate = 0.f;
+	UPROPERTY(BlueprintReadOnly) float TwistLimit = 0.f;
+	UPROPERTY(BlueprintReadOnly) FPartValues Hp;
+	UPROPERTY(BlueprintReadOnly) FPartValues Armor;
+	UPROPERTY(BlueprintReadOnly) float WeaponArmor = 0.f;
+	UPROPERTY(BlueprintReadOnly) float HeatCap = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Cooling = 0.f;
+	UPROPERTY(BlueprintReadOnly) TArray<FFittedWeapon> Weapons;
+	UPROPERTY(BlueprintReadOnly) TArray<FFittedModule> Modules;
+	UPROPERTY(BlueprintReadOnly) float PilotHp = 100.f;
+	UPROPERTY(BlueprintReadOnly) bool bHasTile = false;
+	UPROPERTY(BlueprintReadOnly) float TileHp = 0.f;
+	UPROPERTY(BlueprintReadOnly) float TileArmor = 0.f;
+	UPROPERTY(BlueprintReadOnly) float TileRic = 0.f;
+	UPROPERTY(BlueprintReadOnly) int32 Tiles = 0;
+	UPROPERTY(BlueprintReadOnly) float TileHpTotal = 0.f;
+	UPROPERTY(BlueprintReadOnly) float RicPart = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Dps = 0.f;
+	UPROPERTY(BlueprintReadOnly) float HeatRate = 0.f;
+	UPROPERTY(BlueprintReadOnly) float Range = 30.f;
+
+	const FFittedModule* Mod(const TCHAR* Id) const
+	{
+		for (const FFittedModule& M : Modules) { if (M.Id == Id) return &M; }
+		return nullptr;
+	}
+};

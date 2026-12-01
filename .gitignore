@@ -1,0 +1,47 @@
+# Unreal build products, caches and personal settings
+/Binaries/
+/Intermediate/
+/Saved/
+/DerivedDataCache/
+/Build/*/FileOpenOrder/
+/Content/Developers/
+/Content/Collections/
+/.vs/
+/.idea/
+/.vscode/
+*.sln
+*.suo
+*.VC.db
+*.VC.opendb
+*.sdf
+*.opensdf
+*.pdb
+*.dmp
+*.log
+*.tmp
+*.bak
+*.orig
+*.user
+*.sln.DotSettings.user
+__pycache__/
+*.py[cod]
+/.venv/
+/venv/
+/node_modules/
+/work/
+/outputs/
+/Releases/
+/.env
+/.env.*
+*.pem
+*.key
+steam_appid.txt
+# User-supplied Google Maps reference: not a redistributable game asset
+/ContentSource/Alesino/reference-alesino-satellite.png
+# Rebuild these from your own installed Epic Niagara templates (Tools/PrepareAssets.ps1)
+/Content/Alesino/FX/NS_AL_Leaves.uasset
+/Content/RobotDuel/NiagaraFire/NS_RD_FireBurstV1.uasset
+/Content/RobotDuel/NiagaraFire/NS_RD_FuelJetV1.uasset
+/Content/RobotDuel/NiagaraFire/NS_RD_SurfaceFireV1.uasset
+/Content/Winter/FX/NS_FP_Snow.uasset
+/Content/Winter/FX/NS_FP_Veil.uasset

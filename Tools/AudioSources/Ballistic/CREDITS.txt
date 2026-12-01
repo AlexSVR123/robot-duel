@@ -1,0 +1,6 @@
+Gunfire recordings by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney.
+The Free Firearm Sound Library, CC0 1.0.
+https://opengameart.org/content/the-free-firearm-sound-library
+Mirror: https://github.com/buddingmonkey/FreeFirearmsSFXLibrary
+
+RobotDuel edits: close-microphone mono takes, onset isolation, rate conversion, short gated tails, per-family pressure/bolt layers and MK processing. Exact sources, offsets and hashes are in sources.json.

@@ -1,0 +1,625 @@
+#include "RobotPlayerController.h"
+#include "RobotMenuSession.h"
+#include "RobotBallistics.h"
+#include "RobotAimZoom.h"
+#include "RobotModules.h"
+
+#include "RobotPawn.h"
+#include "RobotCombat.h"
+#include "RobotDuelGameMode.h"
+#include "RobotDuelHUD.h"
+#include "RobotDuelData.h"
+#include "RobotWar.h"
+#include "RobotVideoSettings.h"
+#include "RobotWeaponRange.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Camera/CameraActor.h"
+#include "Misc/App.h"
+#include "Misc/ScopeExit.h"
+#include "InputKeyEventArgs.h"
+#include "GameFramework/InputSettings.h"
+#include "Engine/World.h"
+#include "InputCoreTypes.h"
+#include "HAL/IConsoleManager.h"
+#include "RobotNet.h"
+#include "RobotOnline.h"
+#include "GameFramework/PlayerState.h"
+#include "HAL/PlatformApplicationMisc.h"
+
+ARobotPlayerController::ARobotPlayerController()
+{
+	bShowMouseCursor = false;
+	PrimaryActorTick.bTickEvenWhenPaused = true;
+	bShouldPerformFullTickWhenPaused = true;
+}
+
+void ARobotPlayerController::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!IsLocalController()) return; // a friend's controller on the host: their own game sets up their screen
+	GetWorld()->bIsCameraMoveableWhenPaused = true;
+	SetUIMode(true);
+	FRobotVideo::LoadAndApply(GetWorld()); // saved brightness, gamma, quality, UI size, volume
+}
+
+bool ARobotPlayerController::IsPilotKeyDown(const FKey& Key) const
+{
+	return !PilotKeysNeedPress.Contains(Key) && IsInputKeyDown(Key);
+}
+
+bool ARobotPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	if(Params.Event==IE_Pressed || Params.Event==IE_DoubleClick || Params.Event==IE_Released)
+		PilotKeysNeedPress.Remove(Params.Key);
+	else if(Params.Event==IE_Repeat && PilotKeysNeedPress.Contains(Params.Key))
+		return true; // An OS repeat is not a new press after respawn/focus/UI handover.
+	return Super::InputKey(Params);
+}
+
+void ARobotPlayerController::ResetPilotInput(bool bResetViewControls)
+{
+	if(!IsLocalController())return;
+	const FKey Controls[]={EKeys::W,EKeys::S,EKeys::A,EKeys::D,EKeys::Q,EKeys::E,
+		EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::SpaceBar,EKeys::F};
+	for(const FKey& Key:Controls)PilotKeysNeedPress.Add(Key);
+	if(bResetViewControls)
+	{
+		const FKey ViewKeys[]={EKeys::LeftShift,EKeys::RightShift,EKeys::LeftControl,EKeys::RightControl,EKeys::LeftAlt,EKeys::RightAlt};
+		for(const FKey& Key:ViewKeys)PilotKeysNeedPress.Add(Key);
+		TArray<FInputActionKeyMapping> Zoom;
+		GetDefault<UInputSettings>()->GetActionMappingByName(TEXT("RobotZoom"),Zoom);
+		for(const auto& Binding:Zoom)PilotKeysNeedPress.Add(Binding.Key);
+		FRobotAimZoom::Reset(*this);
+	}
+	if(auto* P=Cast<ARobotPawn>(GetPawn())){P->Input=FRobotInput();P->AimTarget=FRobotAimTarget();}
+	RotationInput=FRotator::ZeroRotator;
+	CrosshairRobot.Reset();AimLabel.Reset();bAimOnEnemy=false;
+}
+
+void ARobotPlayerController::RefreshPilotInputContext()
+{
+	if(!IsLocalController())return;
+	const auto* G=GM();const auto* P=Cast<ARobotPawn>(GetPawn());const auto* Local=G?G->LocalRobot():nullptr;
+	constexpr uint16 Paused=8;
+	uint16 Context=bSettingsOpen?2:0;
+	if(G && (G->State==ERobotMatchState::Menu || G->State==ERobotMatchState::Over))Context|=1;
+	if(G && G->War && G->War->bShopOpen)Context|=4;
+	if(G && G->IsSimulationPaused())Context|=Paused;
+	if(IsInputKeyDown(EKeys::LeftAlt))Context|=16;
+	if((P && P->IsOut()) || (Local && Local->IsOut()))Context|=32;
+	if(G && G->IsWatchMode())Context|=64;
+	if(G && G->Perk.bOpen && !G->Perk.bWar)Context|=128;
+	if(ARobotWeaponRange::Find(this))Context|=256;
+	// Do not use pawn identity or a brief null pawn here: online equipment refits
+	// replace the actor too, but must preserve genuine held movement/zoom.
+	if(!bPilotInputContextSet){bPilotInputContextSet=true;PilotInputContext=Context;if(Context)ResetPilotInput();return;}
+	const uint16 Changed=PilotInputContext^Context;
+	if(Changed){PilotInputContext=Context;ResetPilotInput((Changed & ~Paused)!=0);}
+}
+
+void ARobotPlayerController::FlushPressedKeys()
+{
+	Super::FlushPressedKeys();
+	// Unreal calls this when the viewport loses focus. Ignore repeats until a
+	// real key-down, even if a release was swallowed outside the game.
+	ResetPilotInput();
+}
+
+void ARobotPlayerController::ClientResetPilotInput_Implementation()
+{
+	FlushPressedKeys();
+	RefreshPilotInputContext();
+}
+
+void ARobotPlayerController::OpenSettings()
+{
+	if (bSettingsOpen) return;
+	bSettingsOpen = true;
+	FRobotAimZoom::Reset(*this);
+	ARobotDuelGameMode* G = GM();
+	// freeze your own fight while you change things (AI vs AI keeps running so you can see the effect)
+	bPausedForSettings = false;
+	if (G && !FRobotNet::IsOnline(this) && G->State != ERobotMatchState::Menu && G->State != ERobotMatchState::Over && !G->IsWatchMode() && !G->IsSimulationPaused())
+	{
+		G->ToggleSimulationPause();
+		bPausedForSettings = true;
+	}
+	if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn())) P->Input = FRobotInput();
+	RefreshPilotInputContext();
+}
+
+void ARobotPlayerController::CloseSettings()
+{
+	if (!bSettingsOpen) return;
+	bSettingsOpen = false;
+	if (ARobotDuelGameMode* G = GM()) if (bPausedForSettings && G->IsSimulationPaused()) G->ToggleSimulationPause();
+	bPausedForSettings = false;
+	RefreshPilotInputContext(); // every fire channel must be re-pressed after closing the screen
+}
+
+void ARobotPlayerController::TickSettings(ARobotDuelGameMode* G)
+{
+	SetUIMode(true);
+	if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn())) P->Input = FRobotInput();
+	if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(G, Copy); return; }
+	const int32 N = int32(ERobotVideoRow::Count);
+	if (WasInputKeyJustPressed(EKeys::Up) || WasInputKeyJustPressed(EKeys::W)) SettingsRow = (SettingsRow + N - 1) % N;
+	if (WasInputKeyJustPressed(EKeys::Down) || WasInputKeyJustPressed(EKeys::S)) SettingsRow = (SettingsRow + 1) % N;
+	const int32 Dir = (WasInputKeyJustPressed(EKeys::Right) || WasInputKeyJustPressed(EKeys::D) ? 1 : 0) - (WasInputKeyJustPressed(EKeys::Left) || WasInputKeyJustPressed(EKeys::A) ? 1 : 0);
+	if (Dir != 0) FRobotVideo::Step(GetWorld(), ERobotVideoRow(SettingsRow), Dir);
+	if (WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::O) || WasInputKeyJustPressed(EKeys::Enter)) CloseSettings();
+}
+
+void ARobotPlayerController::RdSettings() { OpenSettings(); }
+
+ARobotDuelGameMode* ARobotPlayerController::GM() const
+{
+	return ARobotDuelGameMode::View(this);
+}
+
+ARobotPawn* ARobotPlayerController::TargetedEnemy() const
+{
+	const auto* Pilot=Cast<ARobotPawn>(GetPawn());
+	auto* Target=CrosshairRobot.Get();
+	return Pilot && !Pilot->IsOut() && IsValid(Target) && !Target->IsActorBeingDestroyed() && !Target->IsOut() && Target->Team!=Pilot->Team ? Target : nullptr;
+}
+
+void ARobotPlayerController::SetUIMode(bool bUI)
+{
+	if (bUIModeSet && bUI == bUIMode) return;
+	bUIModeSet = true;
+	bUIMode = bUI;
+	if (bUI)
+	{
+		FInputModeGameAndUI M;
+		M.SetHideCursorDuringCapture(false);
+		M.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		SetInputMode(M);
+		bShowMouseCursor = true;
+	}
+	else
+	{
+		SetInputMode(FInputModeGameOnly());
+		bShowMouseCursor = false;
+	}
+}
+
+const FHudButton* ARobotPlayerController::ClickedButton()
+{
+	ARobotDuelHUD* Hud = Cast<ARobotDuelHUD>(GetHUD());
+	MousePos=FVector2D(-1.,-1.);
+	if (!Hud || !Hud->CanvasMousePosition(MousePos) || !WasInputKeyJustPressed(EKeys::LeftMouseButton)) return nullptr;
+	return Hud->ButtonAt(MousePos);
+}
+
+void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B)
+{
+	if (!B.bEnabled) return;
+	if (DoNetButton(B)) return;
+	if (!G && B.Action != TEXT("settings") && !B.Action.ToString().StartsWith(TEXT("v"))) return; // online client: the host runs the match
+	if (B.Action.ToString().StartsWith(TEXT("menu_"))) { if (ARobotDuelHUD* H = Cast<ARobotDuelHUD>(GetHUD())) H->MenuAction(B.Action, B.Arg); return; }
+	if (B.Action == TEXT("weaponlab")) { ARobotWeaponRange::Open(GetWorld()); return; }
+	if (B.Action == TEXT("corearmordemo"))
+	{
+		RobotCoreDemo::Open(GetWorld(),{TEXT("gauss"),TEXT("dynamic")});
+		return;
+	}
+	if (B.Action == TEXT("corearmor"))
+	{
+		if (auto* Variable=IConsoleManager::Get().FindConsoleVariable(TEXT("rd.CoreDynamicArmor")))
+		{
+			Variable->Set(Variable->GetInt()==0?1:0,ECVF_SetByConsole);
+			UE_LOG(LogTemp,Display,TEXT("CORE_ARMOR_UI enabled=%d; existing panel damage retained"),Variable->GetInt());
+		}
+		return;
+	}
+	if (B.Action == TEXT("settings")) { OpenSettings(); return; }
+	if (B.Action == TEXT("vset")) { SettingsRow = B.Arg / 2; FRobotVideo::Step(GetWorld(), ERobotVideoRow(B.Arg / 2), (B.Arg % 2) ? 1 : -1); return; }
+	if (B.Action == TEXT("vclose")) { CloseSettings(); return; }
+	if (B.Action == TEXT("vdefaults")) { FRobotVideo::ResetDefaults(GetWorld()); return; }
+	if (B.Action == TEXT("vmenu")) { CloseSettings(); if (G) G->EnterMenu(); return; }
+	if (B.Action == TEXT("perk")) { if (G) G->PickPerk(B.Arg); return; }
+	if (B.Action == TEXT("pause")) { G->ToggleSimulationPause(); return; }
+	if (B.Action == TEXT("speed")) { if (ARobotDuelGameMode::SimulationSpeeds().IsValidIndex(B.Arg)) G->SetSimulationSpeed(ARobotDuelGameMode::SimulationSpeeds()[B.Arg]); return; }
+	if (B.Action == TEXT("camera")) { G->SetWatchCam(ERobotWatchCam(B.Arg)); return; }
+	if (B.Action == TEXT("robotcamera")) { G->CycleInspectionRobot(B.Arg); return; }
+	if (B.Action == TEXT("inspect")) { bInspectResults = !bInspectResults; return; }
+	if (B.Action == TEXT("controls")) { RdControls(); return; }
+	if (B.Action == TEXT("mode")) { G->MenuFocus = ERobotMenuRow::Mode; G->SetMode(ERobotMatchMode(B.Arg)); }
+	else if (B.Action == TEXT("map")) { G->MenuFocus = ERobotMenuRow::Map; G->SetMapChoice(B.Arg); }
+	else if (B.Action == TEXT("step")) { G->MenuFocus = B.Row; G->MenuStep(B.Row, B.Arg); }
+	else if (B.Action == TEXT("start") || B.Action == TEXT("rematch")) G->StartMatch();
+	else if (B.Action == TEXT("menu")) G->EnterMenu();
+	else if (B.Action == TEXT("quit")) ConsoleCommand(TEXT("quit"));
+	else if (B.Action == TEXT("closeshop")) { if (G->War) G->War->CloseShop(); }
+	else if(B.Action.ToString().StartsWith(TEXT("shop_"))){if(auto* H=Cast<ARobotDuelHUD>(GetHUD()))H->ShopAction(B.Action,B.Arg);}
+	else if (B.Action == TEXT("buy") && G->War && G->War->ShopItems.IsValidIndex(B.Arg))
+	{
+		ARobotWar* W = G->War;
+		const FWarItem It = W->ShopItems[B.Arg];
+		const FString Name = W->ItemName(It, W->LocalEconomyIndex());
+		const FWarQuote Q = W->Buy(W->LocalEconomyIndex(), It);
+		if (Q.bOk)
+			if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
+				C->Log(FString::Printf(TEXT("Bought: %s (%d credits)"), *Name, Q.Cost), FLinearColor(1.f, 0.88f, 0.54f));
+	}
+	else if (B.Action == TEXT("hire") && G->War) ServerHire(B.Arg);
+}
+
+void ARobotPlayerController::TickMenu(ARobotDuelGameMode* G)
+{
+	SetUIMode(true);
+	if (const FHudButton* B = ClickedButton()) { bTypingAddress = false; const FHudButton Copy = *B; DoButton(G, Copy); return; }
+	if (bTypingAddress) { TickAddressBox(); return; }
+
+	// keyboard: each menu page has its own navigation (RobotMenuHUD.cpp)
+	if (ARobotDuelHUD* H = Cast<ARobotDuelHUD>(GetHUD())) H->MenuKeys(this, G);
+}
+
+void ARobotPlayerController::TickResults(ARobotDuelGameMode* G)
+{
+	SetUIMode(true);
+	if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(G, Copy); return; }
+	if (WasInputKeyJustPressed(EKeys::Enter)) { G->StartMatch(); return; }
+	if (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M) || WasInputKeyJustPressed(EKeys::Escape)) G->EnterMenu();
+}
+
+void ARobotPlayerController::TickWatch(ARobotDuelGameMode* G, float Dt)
+{
+	if (WasInputKeyJustPressed(EKeys::One)) G->SetWatchCam(ERobotWatchCam::FollowBlue);
+	if (WasInputKeyJustPressed(EKeys::Two)) G->SetWatchCam(ERobotWatchCam::FollowRed);
+	if (WasInputKeyJustPressed(EKeys::Three)) G->SetWatchCam(ERobotWatchCam::Overview);
+	if (WasInputKeyJustPressed(EKeys::Four)) G->SetWatchCam(ERobotWatchCam::Free);
+	if (WasInputKeyJustPressed(EKeys::C)) G->SetWatchCam(ERobotWatchCam((int32(G->WatchCam) + 1) % 4));
+	if (WasInputKeyJustPressed(EKeys::N)) G->CycleInspectionRobot(1);
+	if (WasInputKeyJustPressed(EKeys::V)) G->CycleInspectionRobot(-1);
+	float Mx = 0.f, My = 0.f;
+	GetInputMouseDelta(Mx, My);
+	const float ZoomLook=FRobotAimZoom::MouseScale(*this);
+	if (G->WatchCam == ERobotWatchCam::Free)
+	{
+		if (ACameraActor* Camera = G->FreeInspectionCamera())
+		{
+			FRotator Rotation = Camera->GetActorRotation();
+			if (IsPilotKeyDown(EKeys::RightMouseButton))
+			{
+				Rotation.Yaw += Mx * MouseSensitivity * 6.f * ZoomLook;
+				Rotation.Pitch = FMath::Clamp(Rotation.Pitch + My * MouseSensitivity * 6.f * ZoomLook, -89.f, 89.f);
+				Camera->SetActorRotation(Rotation);
+			}
+			if (!FRobotAimZoom::Active(*this) && WasInputKeyJustPressed(EKeys::MouseScrollUp)) FreeCameraSpeed = FMath::Min(10000.f, FreeCameraSpeed * 1.25f);
+			if (!FRobotAimZoom::Active(*this) && WasInputKeyJustPressed(EKeys::MouseScrollDown)) FreeCameraSpeed = FMath::Max(100.f, FreeCameraSpeed / 1.25f);
+			auto K = [this](const FKey& Key) { return IsPilotKeyDown(Key) ? 1.f : 0.f; };
+			const FVector Move = Camera->GetActorForwardVector() * (K(EKeys::W) - K(EKeys::S)) + Camera->GetActorRightVector() * (K(EKeys::D) - K(EKeys::A)) + FVector::UpVector * (K(EKeys::E) - K(EKeys::Q));
+			Camera->AddActorWorldOffset(Move.GetClampedToMaxSize(1.f) * FreeCameraSpeed * ((IsPilotKeyDown(EKeys::LeftControl) || IsPilotKeyDown(EKeys::RightControl)) ? 3.f : 1.f) * Dt);
+		}
+		return;
+	}
+	if (IsPilotKeyDown(EKeys::RightMouseButton)) G->WatchYaw += Mx * MouseSensitivity * 6.f * ZoomLook;
+	if (!FRobotAimZoom::Active(*this) && WasInputKeyJustPressed(EKeys::MouseScrollUp)) G->WatchZoom = FMath::Max(0.5f, G->WatchZoom * 0.9f);
+	if (!FRobotAimZoom::Active(*this) && WasInputKeyJustPressed(EKeys::MouseScrollDown)) G->WatchZoom = FMath::Min(2.2f, G->WatchZoom * 1.1f);
+}
+
+void ARobotPlayerController::PlayerTick(float Dt)
+{
+	Super::PlayerTick(Dt);
+	RefreshPilotInputContext();
+	ON_SCOPE_EXIT { RefreshPilotInputContext(); }; // actions can change context during this frame
+	FRobotAimZoom::Update(*this,float(FApp::GetDeltaTime()));
+	if (auto* Lab = ARobotWeaponRange::Find(this)) { SetUIMode(true); Lab->HandleInput(this, float(FApp::GetDeltaTime())); return; }
+	ARobotDuelGameMode* G = GM();
+	if (bSettingsOpen) { TickSettings(G); return; }
+	if (FRobotNet::IsClient(this) && (!G || G->State==ERobotMatchState::Menu || G->State==ERobotMatchState::Over) && TickClient(Dt)) return;
+	// O anywhere, or Esc during a match (Esc still closes the shop first), opens the settings
+	const bool bShopUp = G && G->War && G->War->bShopOpen;
+	if (WasInputKeyJustPressed(EKeys::O) || (G && !bShopUp && WasInputKeyJustPressed(EKeys::Escape) && (G->State == ERobotMatchState::Countdown || G->State == ERobotMatchState::Fight)))
+	{
+		OpenSettings();
+		return;
+	}
+	if (G && G->State == ERobotMatchState::Menu) { TickMenu(G); return; }
+	if (G)
+	{
+		if (WasInputKeyJustPressed(EKeys::H)) RdControls();
+		if (WasInputKeyJustPressed(EKeys::P)) G->ToggleSimulationPause();
+		if (WasInputKeyJustPressed(EKeys::LeftBracket)) G->StepSimulationSpeed(-1);
+		if (WasInputKeyJustPressed(EKeys::RightBracket)) G->StepSimulationSpeed(1);
+		if (WasInputKeyJustPressed(EKeys::Backslash)) G->SetSimulationSpeed(1.f);
+		if (G->State == ERobotMatchState::Over)
+		{
+			if (WasInputKeyJustPressed(EKeys::I)) bInspectResults = !bInspectResults;
+			TickWatch(G, FMath::Clamp(float(FApp::GetDeltaTime()), 0.f, 0.1f));
+			TickResults(G); return;
+		}
+	}
+	// perk cards: 1 / 2 / 3 or a click. The battle-start pick holds the countdown and shows the cursor;
+	// a war perk round keeps the fight going (keys, or Alt + click)
+	if (G && G->Perk.bOpen && !G->IsSimulationPaused())
+	{
+		const FKey Keys[3] = { EKeys::One, EKeys::Two, EKeys::Three };
+		for (int32 j = 0; j < 3; ++j) if (WasInputKeyJustPressed(Keys[j])) G->PickPerk(j);
+		if (!G->Perk.bWar)
+		{
+			SetUIMode(true);
+			if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn())) P->Input = FRobotInput();
+			if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(G, Copy); }
+			return;
+		}
+	}
+	// Salvage war: B opens the shop (inside a blue dome) or the hangar (at your base, or while you wait to respawn)
+	ARobotWar* War = G ? G->War.Get() : nullptr;
+	if (War && !War->bWatch && WasInputKeyJustPressed(EKeys::B))
+	{
+		const FString Hint = War->ToggleShop();
+		if (!Hint.IsEmpty())
+			if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn()))
+				if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Float(P->TorsoPos() + FVector(0, 0, 260.f), Hint, FLinearColor(0.75f, 0.94f, 1.f), 1.f);
+	}
+	if (War && War->bShopOpen)
+	{
+		SetUIMode(true);
+		if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn())) P->Input = FRobotInput(); // the robot stands still while you shop
+		if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(G, Copy); }
+		if (WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::Tab)) War->CloseShop();
+		return;
+	}
+	const bool bInspection = G && (G->IsWatchMode() || G->IsPlayerSpectating() || G->IsSimulationPaused());
+	const bool bCursor = bInspection || IsInputKeyDown(EKeys::LeftAlt);
+	SetUIMode(bCursor);
+	if (bCursor)
+		if (const FHudButton* B = ClickedButton())
+		{
+			const FHudButton Copy = *B; DoButton(G, Copy);
+			PilotKeysNeedPress.Add(EKeys::LeftMouseButton);
+			if (ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn())) Pilot->Input = FRobotInput();
+			return;
+		}
+	if (G && (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M))) { G->EnterMenu(); return; } // Esc opens the settings now
+	if (bInspection)
+	{
+		if (ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn())) Pilot->Input = FRobotInput();
+		TickWatch(G, FMath::Clamp(float(FApp::GetDeltaTime()), 0.f, 0.1f)); return;
+	}
+	if (bCursor) { if (ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn())) Pilot->Input = FRobotInput(); return; }
+
+	// mouse look: turns the camera; the torso follows the camera's aim point
+	float Mx = 0.f, My = 0.f;
+	GetInputMouseDelta(Mx, My);
+	const float ZoomLook=FRobotAimZoom::MouseScale(*this);
+	FRotator R = GetControlRotation();
+	const float Look = MouseSensitivity * 10.f * FRobotVideo::Get().MouseSens * ZoomLook;
+	R.Yaw += Mx * Look;
+	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch + My * Look), -55.f, 30.f);
+	R.Roll = 0.f;
+	// camera shake from big hits and blasts
+	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
+	{
+		if (C->Shake > 0.01f)
+		{
+			R.Yaw += FMath::FRandRange(-1.f, 1.f) * C->Shake * 0.5f * ZoomLook;
+			R.Pitch += FMath::FRandRange(-1.f, 1.f) * C->Shake * 0.5f * ZoomLook;
+		}
+		C->Shake = FMath::Max(0.f, C->Shake - Dt * 2.5f);
+	}
+	SetControlRotation(R);
+
+	ARobotPawn* P = Cast<ARobotPawn>(GetPawn());
+	if (!P || !PlayerCameraManager) return;
+
+	// aim: trace from the camera through the crosshair
+	const FVector CamLoc = PlayerCameraManager->GetCameraLocation();
+	const FVector CamDir = PlayerCameraManager->GetCameraRotation().Vector();
+	FHitResult Hit;
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(RobotAim), false);
+	Q.AddIgnoredActor(P);
+	if (const URobotModuleComponent* MC = URobotModuleComponent::Of(P)) for (const ARobotDrone* D : MC->Drones) if (IsValid(D)) Q.AddIgnoredActor(D); // your own drones do not catch the crosshair
+	const FVector Far=CamLoc+CamDir*FRobotBallistics::SceneReachM(this,CamLoc)*RD_M;
+	AimPoint = GetWorld()->LineTraceSingleByChannel(Hit, CamLoc + CamDir * 300.f, Far, ECC_Visibility, Q) ? FVector(Hit.ImpactPoint) : Far;
+	bAimOnEnemy = false;
+	CrosshairRobot.Reset(); // Hold Alt keeps this target available while inspecting its panel.
+	AimLabel.Reset();
+	P->AimTarget = FRobotAimTarget();
+	if(auto* Drone=Cast<ARobotDrone>(Hit.GetActor()))if(Drone->bAlive)
+	{
+		auto* OwnerRobot=Drone->Robot.Get();bAimOnEnemy=OwnerRobot && !OwnerRobot->IsOut() && OwnerRobot->Team!=P->Team;
+		if(bAimOnEnemy)CrosshairRobot=OwnerRobot;
+		AimLabel=FString::Printf(TEXT("%s  /  %.0f / %.0f HP"),*ARobotDrone::Label(Drone->Kind),Drone->Hp,Drone->MaxHp);
+	}
+	if (ARobotPawn* T = Cast<ARobotPawn>(Hit.GetActor()); T && !T->IsOut())
+	{
+		if(T->Team!=P->Team && !T->IsOut()){CrosshairRobot=T;bAimOnEnemy=true;}
+		if (const FHitZoneRef* Z = T->ZoneOf(Hit.GetComponent()))
+		{
+			if (T->Team != P->Team) { P->AimTarget.Robot = T; P->AimTarget.Key = Z->Zone; bAimOnEnemy = true; }
+			if (const FRobotPart* Part = T->Part(Z->Zone))
+				AimLabel = Z->Tile != INDEX_NONE ? FString::Printf(TEXT("%s plate"), *Part->Label) : Part->Label;
+		}
+	}
+
+	FRobotInput& I = P->Input;
+	auto K = [this](const FKey& Key) { return IsPilotKeyDown(Key) ? 1.f : 0.f; };
+	if (FRobotVideo::Get().bArcadeControls) ArcadeSteer(P, K(EKeys::W) - K(EKeys::S), K(EKeys::D) - K(EKeys::A), R.Yaw);
+	else
+	{
+		I.Throttle = K(EKeys::W) - K(EKeys::S);
+		I.Turn = K(EKeys::D) - K(EKeys::A);
+		I.Strafe = K(EKeys::E) - K(EKeys::Q);
+	}
+	I.bHasAim = true;
+	I.Aim = AimPoint;
+	I.bFireL = IsPilotKeyDown(EKeys::LeftMouseButton);
+	I.bFireR = IsPilotKeyDown(EKeys::RightMouseButton);
+	I.bFireS = IsPilotKeyDown(EKeys::SpaceBar);
+	if (IsPilotKeyDown(EKeys::F) && WasInputKeyJustPressed(EKeys::F)) I.bSuper = true;
+}
+
+void ARobotPlayerController::ArcadeSteer(ARobotPawn* P, float Fwd, float Side, float CamYawDeg)
+{
+	// Arcade steering: W/A/S/D give a direction on the ground relative to the camera; the legs turn
+	// toward it by themselves and walk that way. S alone backs up (the legs keep facing the camera).
+	// Standing still, the legs only turn when the camera swings past the torso's twist range.
+	// The robot's own turn rate, top speed and lost-leg rules still apply (UpdateMovement).
+	FRobotInput& I = P->Input;
+	const float Cam = FMath::DegreesToRadians(CamYawDeg);
+	auto Wrap = [](float A) { return FMath::UnwindRadians(A); };
+	float MobSpeed = 1.f, MobTurn = 1.f;
+	P->Mobility(MobSpeed, MobTurn);
+	const float Rate = FMath::Max(0.05f, P->Stats.Turn * MobTurn * P->FxTurn) * PI / 180.f; // rad/s at full Turn
+	auto TurnToward = [&](float Want) { return FMath::Clamp(Wrap(Want - P->HullYaw) / (Rate * 0.12f), -1.f, 1.f); };
+	const FVector2D Dir(Fwd, Side);
+	I.Strafe = 0.f;
+	if (Dir.IsNearlyZero())
+	{
+		I.Throttle = 0.f;
+		const float Lim = FMath::Max(10.f, P->Stats.TwistLimit) * PI / 180.f;
+		const float Off = Wrap(Cam - P->HullYaw);
+		I.Turn = FMath::Abs(Off) > Lim * 0.8f ? TurnToward(Cam - FMath::Sign(Off) * Lim * 0.5f) : 0.f;
+		return;
+	}
+	const FVector2D N = Dir.GetSafeNormal();
+	const float MoveYaw = Wrap(Cam + FMath::Atan2(N.Y, N.X)); // UE yaw: +Y is to the right of +X
+	const bool bReverse = Fwd < 0.f; // S, S+A, S+D: back up while facing the camera's side of things
+	const float Want = bReverse ? Wrap(MoveYaw + PI) : MoveYaw;
+	const float Err = Wrap(Want - P->HullYaw);
+	I.Turn = TurnToward(Want);
+	// drive once roughly lined up; turn on the spot when the target is far off to the side
+	const float Along = FMath::Max(0.f, FMath::Cos(Err));
+	I.Throttle = (bReverse ? -1.f : 1.f) * FMath::Clamp(Along * 1.25f - 0.1f, 0.f, 1.f);
+	// legs that can sidestep slide toward the wanted direction while they turn (no effect on tracks)
+	I.Strafe = (bReverse ? -1.f : 1.f) * FMath::Clamp(FMath::Sin(Err) * 1.5f, -1.f, 1.f);
+}
+
+namespace
+{
+	int32 PickPreset(const UObject* W, int32 Preset)
+	{
+		const int32 N = URobotDuelDataSubsystem::D(W).Presets.Num();
+		return Preset >= 0 && Preset < N ? Preset : (N ? FMath::RandRange(0, N - 1) : 0);
+	}
+}
+
+void ARobotPlayerController::RdPlayer(int32 Preset) { if (ARobotDuelGameMode* G = GM()) { G->PlayerPreset = Preset; G->ShownA = PickPreset(this, Preset); G->bUseCustomLoadouts = false; G->StartMatch(); } }
+void ARobotPlayerController::RdEnemy(int32 Preset) { if (ARobotDuelGameMode* G = GM()) { G->EnemyPreset = Preset; G->ShownB = PickPreset(this, Preset); G->bUseCustomLoadouts = false; G->StartMatch(); } }
+void ARobotPlayerController::RdDifficulty(const FString& Level) { if (ARobotDuelGameMode* G = GM()) { G->Difficulty = Level.ToLower(); G->StartMatch(); } }
+void ARobotPlayerController::RdWatch() { if (ARobotDuelGameMode* G = GM()) { G->Mode = ERobotMatchMode::Watch; G->StartMatch(); } }
+void ARobotPlayerController::RdDuel() { if (ARobotDuelGameMode* G = GM()) { G->Mode = ERobotMatchMode::VsAI; G->StartMatch(); } }
+void ARobotPlayerController::RdTeam3v3() { if(ARobotDuelGameMode* G=GM()){if(auto* Lab=ARobotWeaponRange::Find(this))Lab->Destroy();G->SetMode(ERobotMatchMode::Team3v3);G->StartMatch();} }
+void ARobotPlayerController::RdWar() { if (ARobotDuelGameMode* G = GM()) { G->bLargeMap = true; G->bCityMap = false; G->bVillageMap = false; G->bWinterMap = false; G->bDesertMap = false; G->bTropicalMap = false; G->bMarsMap = false; G->StartMatch(); } }
+void ARobotPlayerController::RdCity() { if (ARobotDuelGameMode* G = GM()) { G->bLargeMap = true; G->bCityMap = true; G->bVillageMap = false; G->bWinterMap = false; G->bDesertMap = false; G->bTropicalMap = false; G->bMarsMap = false; G->StartMatch(); } }
+void ARobotPlayerController::RdVillage() { if (ARobotDuelGameMode* G = GM()) { G->bLargeMap = true; G->bCityMap = false; G->bVillageMap = true; G->bWinterMap = false; G->bDesertMap = false; G->bTropicalMap = false; G->bMarsMap = false; G->StartMatch(); } }
+void ARobotPlayerController::RdWinter() { if (ARobotDuelGameMode* G = GM()) { if (!G->IsOnlineHost()) G->SetMode(ERobotMatchMode::Team5v5); G->SetMapChoice(4); G->StartMatch(); } }
+void ARobotPlayerController::RdArena() { if (ARobotDuelGameMode* G = GM()) { G->bLargeMap = false; G->StartMatch(); } }
+void ARobotPlayerController::RdUiScale(float Scale) { if (ARobotDuelHUD* H = Cast<ARobotDuelHUD>(GetHUD())) H->UiScale = FMath::Clamp(Scale, 0.6f, 2.5f); }
+void ARobotPlayerController::RdSpeed(float Multiplier) { if (auto* G = GM()) G->SetSimulationSpeed(Multiplier); }
+void ARobotPlayerController::RdPause() { if (auto* G = GM()) G->ToggleSimulationPause(); }
+void ARobotPlayerController::RdControls() { bInspectionControlsVisible = !bInspectionControlsVisible; }
+void ARobotPlayerController::RdCamera(const FString& Mode)
+{
+	if (auto* G = GM())
+	{
+		if (Mode.Equals(TEXT("free"), ESearchCase::IgnoreCase)) G->SetWatchCam(ERobotWatchCam::Free);
+		else if (Mode.Equals(TEXT("blue"), ESearchCase::IgnoreCase)) G->SetWatchCam(ERobotWatchCam::FollowBlue);
+		else if (Mode.Equals(TEXT("red"), ESearchCase::IgnoreCase)) G->SetWatchCam(ERobotWatchCam::FollowRed);
+		else if (Mode.Equals(TEXT("next"), ESearchCase::IgnoreCase)) G->CycleInspectionRobot(1);
+		else if (Mode.Equals(TEXT("previous"), ESearchCase::IgnoreCase)) G->CycleInspectionRobot(-1);
+		else G->SetWatchCam(ERobotWatchCam::Overview);
+	}
+}
+void ARobotPlayerController::RdRestart() { if (ARobotDuelGameMode* G = GM()) G->StartMatch(); }
+void ARobotPlayerController::RdMenu() { if (ARobotDuelGameMode* G = GM()) G->EnterMenu(); }
+void ARobotPlayerController::RdPresets()
+{
+	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
+	for (int32 i = 0; i < D.Presets.Num(); ++i)
+	{
+		const FPresetDef& P = D.Presets[i];
+		ClientMessage(FString::Printf(TEXT("%d: %s (%s, %s)"), i, *P.Name, *D.Chassis.FindRef(P.Loadout.Chassis).Name, *D.Legs.FindRef(P.Loadout.Legs).Name));
+	}
+}
+
+// ------------------------------------------------------------------ online
+
+void ARobotPlayerController::ClientNetEvents_Implementation(const TArray<FRobotNetEvent>& Events)
+{
+	if (URobotNetSubsystem* Net = URobotNetSubsystem::Get(this)) Net->Replay(Events);
+}
+
+void ARobotPlayerController::ClientNetEventsReliable_Implementation(const TArray<FRobotNetEvent>& Events)
+{
+	if (URobotNetSubsystem* Net = URobotNetSubsystem::Get(this)) Net->Replay(Events);
+}
+
+void ARobotPlayerController::ClientNetProps_Implementation(const TArray<FRobotNetProp>& Props)
+{
+	if (URobotNetSubsystem* Net = URobotNetSubsystem::Get(this)) Net->ApplyProps(Props);
+}
+
+void ARobotPlayerController::ServerTakeSlot_Implementation(int32 Index)
+{
+	if (ARobotDuelGameMode* G = GM()) G->NetTakeSlot(PlayerState, Index);
+}
+
+void ARobotPlayerController::ServerStepPreset_Implementation(int32 Dir)
+{
+	if (ARobotDuelGameMode* G = GM()) G->NetStepPreset(PlayerState, FMath::Clamp(Dir, -1, 1));
+}
+
+bool ARobotPlayerController::DoNetButton(const FHudButton& B)
+{
+	const FString A = B.Action.ToString();
+	if (!A.StartsWith(TEXT("net"))) return false;
+	URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this);
+	ARobotDuelGameMode* G = GM();
+	if (A == TEXT("nethoststeam")) { if (On) On->Host(G, true); }
+	else if (A == TEXT("nethostip")) { if (On) On->Host(G, false); }
+	else if (A == TEXT("netaddress")) bTypingAddress = true;
+	else if (A == TEXT("netjoin")) { if (On) On->JoinIP(this, On->JoinAddress); }
+	else if (A == TEXT("netinvite")) { if (On) On->ShowInvite(); }
+	else if (A == TEXT("netleave")) { if (On) On->Leave(this); }
+	else if (A == TEXT("netslot")) { if (G && !FRobotNet::IsClient(this)) G->NetTakeSlot(PlayerState, B.Arg); else ServerTakeSlot(B.Arg); }
+	else if (A == TEXT("netspectate")) { ServerSpectate(); } else if (A == TEXT("netpreset")) { if (G && !FRobotNet::IsClient(this)) G->NetStepPreset(PlayerState, B.Arg); else ServerStepPreset(B.Arg); }
+	return true;
+}
+
+void ARobotPlayerController::TickAddressBox()
+{
+	URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this);
+	if (!On) { bTypingAddress = false; return; }
+	FString& T = On->JoinAddress;
+	static const FKey Digits[10] = { EKeys::Zero, EKeys::One, EKeys::Two, EKeys::Three, EKeys::Four, EKeys::Five, EKeys::Six, EKeys::Seven, EKeys::Eight, EKeys::Nine };
+	static const FKey Pad[10] = { EKeys::NumPadZero, EKeys::NumPadOne, EKeys::NumPadTwo, EKeys::NumPadThree, EKeys::NumPadFour, EKeys::NumPadFive, EKeys::NumPadSix, EKeys::NumPadSeven, EKeys::NumPadEight, EKeys::NumPadNine };
+	const bool bShift = IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift);
+	const bool bCtrl = IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl);
+	for (int32 i = 0; i < 10; ++i) if (WasInputKeyJustPressed(Digits[i]) || WasInputKeyJustPressed(Pad[i])) T.AppendChar(TCHAR('0' + i));
+	if (WasInputKeyJustPressed(EKeys::Period) || WasInputKeyJustPressed(EKeys::Decimal)) T.AppendChar(TEXT('.'));
+	if (bShift && WasInputKeyJustPressed(EKeys::Semicolon)) T.AppendChar(TEXT(':'));
+	if (WasInputKeyJustPressed(EKeys::BackSpace) && T.Len()) T.LeftChopInline(1);
+	if (bCtrl && WasInputKeyJustPressed(EKeys::V))
+	{
+		FString Clip;
+		FPlatformApplicationMisc::ClipboardPaste(Clip);
+		for (const TCHAR C : Clip.TrimStartAndEnd()) if (FChar::IsAlnum(C) || C == TEXT('.') || C == TEXT(':') || C == TEXT('-')) T.AppendChar(C);
+	}
+	T = T.Left(64);
+	if (WasInputKeyJustPressed(EKeys::Enter)) { bTypingAddress = false; On->JoinIP(this, T); }
+	if (WasInputKeyJustPressed(EKeys::Escape)) bTypingAddress = false;
+}
+
+bool ARobotPlayerController::TickClient(float Dt)
+{
+	const ARobotNetGameState* GS = ARobotNetGameState::Get(this);
+	if (WasInputKeyJustPressed(EKeys::O) || (WasInputKeyJustPressed(EKeys::Escape) && GS && GS->MatchState != ERobotMatchState::Menu)) { OpenSettings(); return true; }
+	const ARobotPawn* Mine = Cast<ARobotPawn>(GetPawn());
+	const bool bFlying = GS && Mine && !Mine->IsOut() && (GS->MatchState == ERobotMatchState::Fight || (GS->MatchState == ERobotMatchState::Countdown && !GS->bWaitingForPerk));
+	if (bFlying && !IsInputKeyDown(EKeys::LeftAlt)) return false; // pilot your robot (the normal controls)
+	// lobby, waiting, out of the fight or results: the cursor and the buttons
+	SetUIMode(true);
+	if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn())) P->Input = FRobotInput();
+	if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(nullptr, Copy); }
+	if (GS && GS->MatchState == ERobotMatchState::Menu)
+	{
+		const int32 Dir = (WasInputKeyJustPressed(EKeys::Right) || WasInputKeyJustPressed(EKeys::D) ? 1 : 0) - (WasInputKeyJustPressed(EKeys::Left) || WasInputKeyJustPressed(EKeys::A) ? 1 : 0);
+		if (Dir) ServerStepPreset(Dir);
+	}
+	return true;
+}

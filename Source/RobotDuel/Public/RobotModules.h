@@ -1,0 +1,199 @@
+// Active modules, ported from the prototype:
+//   - drones: repair (heals with a beam from a pool), patch (lands on the part and welds it), gun, laser and
+//     rocket drones (orbit the enemy and shoot when it is in reach) and kamikaze drones (flying bombs launched
+//     every few seconds). Drones can be shot down; blasts and arc bolts hurt them too.
+//   - energy shield: a force field round the robot that soaks hits before the armour, recharges after a delay,
+//     collapses when drained and reboots at half strength. Lasers and railguns partly burn through, flames
+//     pass, soaking heats the reactor (DATA.rules.shield).
+//   - smoke launcher: pops a smoke screen when the core is dropping fast or the robot is badly hurt with the
+//     enemy close. Shots fired into or out of a screen scatter 3.5x wider and the AI aims worse at a robot in it.
+//   - point defence: a small turret that shoots at incoming rockets / shells and enemy drones.
+// URobotModuleComponent sits on every robot and runs its modules; ARobotDrone is one drone;
+// URobotModulesSubsystem keeps the world's drones and smoke screens.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "Components/ActorComponent.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "RobotDuelTypes.h"
+#include "RobotModules.generated.h"
+
+class ARobotPawn;
+class USphereComponent;
+class UStaticMeshComponent;
+class UPointLightComponent;
+
+UENUM()
+enum class ERobotDroneKind : uint8 { Repair, Patch, Gun, Laser, Rocket, Kamikaze };
+
+UCLASS()
+class ROBOTDUEL_API ARobotDrone : public AActor
+{
+	GENERATED_BODY()
+public:
+	ARobotDrone();
+	void Init(ARobotPawn* InRobot, ERobotDroneKind InKind, const FModuleMk& InM, int32 InIdx);
+	virtual void Tick(float Dt) override;
+
+	void Hurt(float Dmg, ARobotPawn* Src);
+	/** Shot down (a kamikaze drone still goes off, weaker). */
+	void Kill(ARobotPawn* Src, bool bQuiet = false);
+	void Detonate(const FVector& P, float Power = 1.f);
+
+	static FString Label(ERobotDroneKind K);
+	static FLinearColor KindColor(ERobotDroneKind K);
+	bool IsArmed() const { return Kind == ERobotDroneKind::Gun || Kind == ERobotDroneKind::Laser || Kind == ERobotDroneKind::Rocket; }
+	bool IsFixer() const { return Kind == ERobotDroneKind::Repair || Kind == ERobotDroneKind::Patch; }
+
+	bool bAlive = true;
+	TWeakObjectPtr<ARobotPawn> Robot;
+	ERobotDroneKind Kind = ERobotDroneKind::Repair;
+	FModuleMk M;
+	int32 Idx = 0;
+	float Hp = 1.f, MaxHp = 1.f, Pool = 0.f, Life = 1e9f;
+	/** m/s */
+	FVector Vel = FVector::ZeroVector;
+	/** What a repair / patch drone is working on. */
+	bool bHasTarget = false;
+	FName TPart;
+	int32 TTile = INDEX_NONE;
+
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USphereComponent> Collision;
+
+	// ---- online: the server flies the drone, clients draw it from these ----
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	UPROPERTY(ReplicatedUsing = OnRep_DroneInfo) uint8 RepKind = 0;
+	UPROPERTY(ReplicatedUsing = OnRep_DroneInfo) TObjectPtr<ARobotPawn> RepRobot;
+	UPROPERTY(Replicated) FVector_NetQuantize RepLoc;
+	/** yaw in 1/256 turns, health 0..255 */
+	UPROPERTY(Replicated) uint8 RepYaw = 0;
+	UPROPERTY(Replicated) uint8 RepHp = 255;
+	UFUNCTION() void OnRep_DroneInfo();
+
+private:
+	void NetClientTick(float Dt);
+	bool bNetLook = false, bNetJoined = false;
+	void BuildLook();
+	void FireAt(const FVector& Dir, float SpreadDeg);
+	void Heal(const FVector& TargetPos, float Dt, bool bBeam);
+	FVector Home() const;
+	void Steer(const FVector& Goal, float Speed, float Acc, float Dt);
+	void Sync(float Dt);
+	float Phase = 0.f, Cd = 1.f, Yaw = 0.f, Retarget = 0.f, BeamT = 0.f, HealAcc = 0.f, HealT = 0.9f, ZapT = 0.f;
+	bool bEngaged = false;
+	bool bDocked = false, bHasDock = false;
+	TWeakObjectPtr<USceneComponent> DockComp;
+	FVector DockLocal = FVector::ZeroVector;
+	TOptional<FVector> Face;
+	UPROPERTY() TObjectPtr<USceneComponent> Look;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Rotors;
+	UPROPERTY() TObjectPtr<UPointLightComponent> Light;
+};
+
+UCLASS()
+class ROBOTDUEL_API URobotModuleComponent : public UActorComponent
+{
+	GENERATED_BODY()
+public:
+	URobotModuleComponent();
+	static URobotModuleComponent* Of(const AActor* A);
+	/** Spawn the robot's active modules from its stats. */
+	void Setup(ARobotPawn* InRobot);
+	/** One more module (a perk). */
+	void AddModule(const FFittedModule& Mod);
+	virtual void TickComponent(float Dt, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+
+	// ---- energy shield ----
+	bool HasShield() const { return bShield; }
+	bool ShieldUp() const { return bShield && bShieldUp && !bBroken; }
+	float ShieldHp = 0.f, ShieldMax = 0.f, ShieldReboot = 0.f;
+	FModuleMk ShieldM;
+	/** Centre (cm) and radii (cm: horizontal, vertical) of the field. */
+	FVector ShieldCentre() const;
+	FVector2D ShieldRadii() const;
+	/** Where the segment A..B first enters the field from outside (0..1 along it). */
+	bool ShieldSegment(const FVector& A, const FVector& B, float& OutT) const;
+	/** A hit on the field at Pt. Returns the damage that gets through (the kind's pass share plus overflow). */
+	float ShieldHit(ARobotPawn* Src, const FString& Kind, const FVector& Pt, float Dmg);
+	void CollapseShield();
+	/** Online client: the field state from the server. */
+	void NetShield(float Hp, bool bUp, bool bBrokenNow);
+	bool IsShieldBroken() const { return bBroken; }
+	/** A blast at Pos: share of its damage that reaches the robot (1 = no field in the way). */
+	float BlastThrough(const FVector& Pos, float RadiusM, float Dmg, ARobotPawn* Src);
+
+	// ---- drones ----
+	UPROPERTY() TArray<TObjectPtr<ARobotDrone>> Drones;
+	int32 LiveDrones() const;
+	/** Sequential drone servicing. Progress is simulation time, retained through refits. */
+	int32 MissingDrones()const;
+	float DroneRebuildFraction()const{return DroneBuildProgress;}
+	float DroneRebuildSeconds()const;
+	bool AtDroneServiceBase()const;
+	void CopyDroneStateFrom(URobotModuleComponent* Previous);
+	/** A repair or patch drone with repair left: the AI backs off to get patched up. */
+	bool HasFixer() const;
+	bool bKz = false;
+	int32 KzLeft = 0;
+	float KzT = 0.f;
+	FModuleMk KzM;
+	bool bPd = false;
+	float PdCd = 0.5f;
+	FModuleMk PdM;
+	bool bSmk = false;
+	float SmkCd = 4.f, SmkT = 0.f, SmkCore = -1.f, SmkDrop = 0.f;
+	FModuleMk SmkM;
+
+	// ---- repairs for repair and patch drones ----
+	bool RepairTarget(const ARobotDrone* Self, FName& OutPart, int32& OutTile) const;
+	bool StillNeeds(FName Part, int32 Tile) const;
+	FVector TargetPos(FName Part, int32 Tile) const;
+	USceneComponent* TargetComp(FName Part, int32 Tile) const;
+	float Repair(FName Part, int32 Tile, float Amt);
+
+	/** One-line module status for the HUD (empty when the robot has no active modules). */
+	FString StatusLine() const;
+
+private:
+	struct FRestoreSlot{ERobotDroneKind Kind;FModuleMk Mk;int32 Index=0;TWeakObjectPtr<ARobotDrone> Drone;};
+	TArray<FRestoreSlot> RestoreSlots;
+	float DroneBuildProgress=0.f;
+	bool bRebuildingDrone=false;
+	void TickDroneRebuild(float Dt);
+	void TickFight(float Dt);
+	void TickShield(float Dt);
+	void ShieldLook(float Dt);
+	void PointDefence(float Dt);
+	ARobotDrone* SpawnDrone(ERobotDroneKind K, const FModuleMk& Mk, int32 I);
+	TWeakObjectPtr<ARobotPawn> Robot;
+	bool bShield = false, bShieldUp = true, bBroken = false;
+	float ShieldIdle = 9.f, ShieldGlow = 0.f, ShieldClock = 0.f, ShieldBoot = 1.f;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> ShieldMesh;
+};
+
+UCLASS()
+class ROBOTDUEL_API URobotModulesSubsystem : public UTickableWorldSubsystem
+{
+	GENERATED_BODY()
+public:
+	static URobotModulesSubsystem* Get(const UObject* WorldContext);
+	virtual void Tick(float Dt) override;
+	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(URobotModulesSubsystem, STATGROUP_Tickables); }
+
+	void AddDrone(ARobotDrone* D) { Drones.AddUnique(D); }
+	TArray<ARobotDrone*> AllDrones() const;
+	/** Live drones that do not belong to Team. */
+	TArray<ARobotDrone*> HostileDrones(int32 Team) const;
+
+	struct FSmokeScreen { FVector Pos = FVector::ZeroVector; float RadiusCm = 600.f; float T = 6.f; float Fx = 0.f; float Delay = 0.5f; };
+	TArray<FSmokeScreen> Smokes;
+	/** Inside a smoke screen (2D, like the prototype). */
+	bool InSmoke(const FVector& P) const;
+	void DeploySmoke(ARobotPawn* R, const FModuleMk& Mk);
+	void Clear() { Smokes.Reset(); }
+
+private:
+	TArray<TWeakObjectPtr<ARobotDrone>> Drones;
+};

@@ -1,0 +1,432 @@
+> Historical development notes. Some early instructions describe older builds. Start with the repository README for current setup.
+
+# Robot Duel: Unreal Engine 5.8 port
+
+This is the browser prototype (`robot-duel/index.html`) moved to an Unreal Engine 5.8 C++ project.
+All game data and rules come from the prototype. Robots are still built at runtime from engine cubes and cylinders.
+The arena, lighting, effects and UI use generated materials and textures (see *Graphics* below).
+
+## First-time setup (Windows)
+
+1. Install **Unreal Engine 5.8** from the Epic Games Launcher.
+2. Install **Visual Studio 2022** with the workloads **Game development with C++** and **Desktop development with C++**.
+   In the installer, under *Individual components*, also tick the Windows 10/11 SDK and *.NET Framework 4.8 SDK* if they are not ticked.
+3. Right-click `RobotDuel.uproject` and pick **Generate Visual Studio project files**.
+   (If that option is missing, open the Epic Games Launcher once, then try again.)
+4. Double-click `RobotDuel.uproject`. Unreal asks to build the `RobotDuel` module: click **Yes**. The first build takes a few minutes.
+   If it fails, open `RobotDuel.sln` in Visual Studio, build *Development Editor / Win64*, and send me the first errors from the Output window.
+5. In the editor: **File > New Level > Empty Level**, then **File > Save Current Level As** and save it as `Content/Maps/Arena`.
+   (The project is set to open this map. The game mode builds the arena, the lights and the robots itself, so the level can stay empty.)
+6. Press **Play**. The main menu comes up over the arena: pick a mode (Fight the AI or Watch AI vs AI), a map (Arena or Large war map), both robots and the AI skill, then **Start**.
+
+## Updating to a new version of these files
+
+Close the editor, copy the new files over the old ones, then double-click `RobotDuel.uproject` and click **Yes** to rebuild.
+The first start after this update also does two one-off jobs, so give it a few minutes:
+
+* it builds the generated art into `Content/RobotDuel/Generated/V1` (the Output Log says "Robot Duel: generating arena and effect art");
+* the new lighting settings (Lumen, virtual shadow maps) make Unreal compile its shaders again ("Compiling shaders" in the bottom right).
+
+If the arena still looks plain grey, open the console (backtick key) in the editor and run `rd.GenerateArt`, then press Play again.
+
+## Controls
+
+| Key | Action |
+| --- | --- |
+| W / A / S / D | Arcade (default): move where the camera looks. W forward, A / D left / right, S back up; the legs turn toward that direction by themselves |
+| Mouse | Turn the camera and aim; the torso twists toward the crosshair, and the legs follow when you look past the torso's twist range |
+| Left / right mouse | Left / right arm guns |
+| Space | Shoulder guns |
+| F | Superpower |
+| B | Salvage war: open the shop at your base or a shop dome, or the hangar at base (Esc or Tab closes it) |
+| Tab or M | Back to the main menu |
+| Esc (in a match) or O (anywhere) | Settings: brightness, gamma, contrast, glow, motion blur, quality, resolution, display mode, render scale, VSync, frame cap, HUD size, volume, controls scheme, mouse sensitivity |
+| Enter | Rematch after the results |
+
+Settings > Controls switches to **Classic (tank)** steering: W / S drive forward / reverse, A / D turn the legs, Q / E sidestep (legs that can strafe). The same screen has **Mouse sensitivity**. In both schemes the robot keeps its own turn rate and top speed: tracks turn slowly, hover pods quickly, and legs that can sidestep slide toward the new direction while they turn. A robot that has lost a leg still cannot move, only turn on the spot.
+
+Main menu: mouse, or arrow keys to pick a row and left / right to change it, Enter to start.
+
+Watching AI vs AI: **1** follows blue, **2** follows red, **3** (or **C** to cycle) goes back to the overview camera that frames both robots. The mouse turns the overview, the wheel zooms.
+
+Console (press the backtick key, the one left of 1):
+
+* `RdPresets` lists the 12 builds. `RdPlayer 8` gives you the Panther, `RdEnemy 2` sets the opponent (`-1` = random).
+* `RdDifficulty easy|normal|hard`, `RdWatch` (AI vs AI), `RdDuel`, `RdWar` (play on the large war map), `RdArena` (back to the small arena), `RdRestart`, `RdMenu`, `RdUiScale 1.35` (menu and HUD size; 1 = the old small text).
+* `rd.GenerateArt` (editor) builds the generated materials and textures if they are missing.
+
+You can also set the presets, difficulty, mode or full custom loadouts on the game mode (World Settings, or a Blueprint child of `RobotDuelGameMode`).
+
+## What is ported
+
+| Prototype system | Unreal |
+| --- | --- |
+| All data: 9 frames, 5 leg types, reactors, armour kits, 36 guns incl. all 24 fusion recipes, 15 modules, 9 superpowers, grades, upgrade and MK rules, AI levels, presets, both maps, every Salvage war rule and price | `Content/Data/RobotDuelData.json`, loaded into typed structs (`RobotDuelTypes.h`) by `URobotDuelDataSubsystem` |
+| `computeStats` (payload, load penalty, speed/accel/turn, grade multipliers, AP rounds, coolant, deflector) | `URobotDuelDataSubsystem::ComputeStats` |
+| Fusion recipes, fusion cost, shop prices | `RecipeFor`, `FusionCost`, `WeaponPrice` |
+| Damage model: armour vs pen with slope, ricochet chance and bounces, armour plates (front grid, cracks, break off, bleed, overflow, pierce-through), penetration, limb overflow to the core, cockpit and pilot bleed, crits, fires, reactive armour, splash with plates shielding parts, blast push and pilot jolt, rams, explosive barrels | `URobotCombatSubsystem` (`RobotCombat.cpp`) |
+| Robot: parts, plates, legs damage slowing it, hull and torso twist, pitch, heat and overheat lock, salvos, spread by grade, ballistic drop compensation, recoil, guidance computer and guided missiles | `ARobotPawn` |
+| Gun kinds: bullet, rocket, shell, rail, beam, flame, arc (chains), plasma, cluster bomblets, incendiary fused guns | `ARobotProjectile` and `URobotCombatSubsystem::Hitscan` |
+| Superpowers: Hunter missile, Overdrive, Siege barrage, Afterburner dash, Fortress mode, Pounce, Adaptive camo, EMP pulse, Field repair | `ARobotPawn::UseSuper` |
+| Tactical AI: target-zone choice, aim error and lead, heal / kite / flank / rush / hold, line of sight, hiding behind pillars, sliding round cover, unsticking, heat discipline, super use, plus hooks for war goals and group attacks | `ARobotAIController` |
+| Arena and war map layout, crates, barrels, shops, earning rings, bases | `ARobotArena` |
+| Main menu (mode, both robots, AI skill for each side), battle HUD, results and credits | `ARobotDuelHUD`, `ARobotDuelGameMode`, `ARobotPlayerController` |
+| AI vs AI spectator camera | `ARobotDuelGameMode::UpdateSpectator` |
+| Salvage war: income rings and centre control, damage income, two shops (guns for any slot with sell-back, passive modules, MK upgrades, fusing, full repair), safe shop domes, supply drops, salvage from fallen guns and limbs plus scrap piles (3 pieces = +1 MK, up to MK6), free base repair, base hangar with 10 hireable AI robots, kills with bounties, respawns, kill target and timer (the menu's Rounds row picks 3 to 1,000 kills to win with progressively larger steps: 3, 5, 8, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 500, 750, 1,000; the time limit scales with it) | `ARobotWar` (`RobotWar.h/.cpp`) |
+| Active modules: repair, patch, gun, laser, rocket and kamikaze drones (they can be shot down; blasts, arc bolts and point defence hurt them), energy shield (soaks hits before the armour, lasers and rails partly burn through, flames pass, heats the reactor, collapses and reboots), smoke launcher (shots into or out of the screen scatter 3.5x, the AI aims worse at a robot inside it, lasers lose power in it), point defence (shoots down rockets, shells and drones) | `URobotModuleComponent`, `ARobotDrone`, `URobotModulesSubsystem` (`RobotModules.h/.cpp`) |
+| Perks: battle-start pick of 1 of 3 modules at MK2 (or +30% pilot health), a war perk round every 2 minutes (MK1, MK2, MK3, kept through respawns, skip = credits) | `RobotPerks.cpp` (game mode), `ARobotWar::BeginWarPerk`, `ARobotPawn::AddPerk` |
+| War AI: farm the centre, shopping plan aiming for a fusion pair, retreat to repair, grab drops and salvage, save up and hire when behind; hired robots fight as a squad (rush, gather, push, focus fire, escort the player) | `ARobotWarAI` (`RobotWarAI.h/.cpp`) plus `ARobotWar::SquadTick` |
+
+## Not ported yet (next steps)
+
+1. **Garage**: building a robot, item grades and upgrades, saving credits (a `USaveGame`). For now pick presets or set loadouts on the game mode.
+2. **Flying a drone yourself** (the prototype's T key) and the AI deliberately shooting at enemy drones (point defence, splash and arc bolts already hit them).
+3. Robot models: drones, the shield bubble and the point-defence tracer are drawn on their own; the robot meshes have no drone docks or turret yet.
+
+## Craters, scorch and breaking concrete
+
+- **Blast marks** are decals, so they work on any surface: the floor, concrete blocks, walls and houses. A ground hit leaves a crater: a dark pit with a raised, broken lip, lit by a normal map. Lumps of earth lie around it. A hit on a wall leaves a chipped hollow, and lumps of concrete fall at the foot of the wall.
+- **The soot follows the shot.** A round coming straight down leaves a round soot mark with ragged rays. A shallow hit stretches the soot along the flight and pushes it forward, and a skimming round adds a long smear past the blast. The crater gets longer too.
+- **Lingering fires.** Incendiary blasts always leave fires; big blasts on the ground often do, and walls sometimes. The flames die down over several seconds and flicker light onto the ground. Then the spot smoulders, with glowing embers and a thinning column of smoke. Marks fade after about two minutes, and the oldest are recycled.
+- **Chipped concrete.** Bullets and shells chip the walls and blocks they hit. Each hit leaves a small chipped hollow and throws off grey chips, and heavier rounds drop a lump at the foot of the wall.
+- **Breaking blocks.** Concrete pillars, low walls, advertising columns and the fountain have hit points. Every quarter of damage knocks the top off: the block gets lower, and the broken slab tumbles away as physics chunks, with dust and a crack. A block is never knocked lower than a stump. Blasts damage nearby blocks too. Everything is restored when a new match starts.
+- The decal material and textures (M_RD_Scar, T_ScarCrater, T_ScarCraterN, T_ScarBurn, T_ScarStreak) are generated by the editor the first time it opens the project, next to the other generated art. If they are missing, the old flat burn marks are used.
+
+## Cutting laser (continuous beam)
+
+`cwLaser` ("Cutting laser", data flag `bHold`) holds its beam on while the trigger is down instead of firing pulses. It
+is redrawn 15 times a second and each tick deals a small share of damage. Keeping it on one spot (within about 35 cm,
+measured in the struck part's own space so tracking a moving robot still counts) heats the spot: damage ramps up to
+`holdMax` (3x) over `holdTime` (1.8 s), and armour penetration rises up to 2.2x. Moving off the spot drains most of the
+heat. The gun has its own heat store (`localHeatCapacity` 46, `localCoolingRate` 5), good for about 7 s of continuous fire.
+Damage numbers are shown as one running total every 0.4 s instead of per tick. The gun heats itself as it fires (the
+HUD's gun heat bar): every energy gun's emitter glows dull red, orange, then white-hot with its heat; a hot cutter loses
+up to 35% power and its beam spreads (thermal lensing); at 85% it warns "Overheating"; at 100% it shuts down, vents
+hot gas and stays locked until it has cooled to 35% (about 6 s).
+
+At the spot (RobotLaser.cpp, `HeldSpotFx`): a white-hot point and a glowing pool; droplets of melt blown out of the pool
+that arc down under gravity; melt running down walls; a light local smoke plume that leaves along the surface normal,
+tipped a little back toward the gun, then rises; flickers of flame from burning coatings once the spot is hot; a small
+orange light. The plume also dims the beam slightly through the atmosphere model, like real plume shielding.
+
+Scars (ARobotScars::AddMelt, decal M_RD_Melt from RobotScarArt.cpp, generated on first editor run):
+- On armour, the decal is attached to the struck part and rides with it. It shows a pool of bare rippled metal, a raised
+  beaded rim and heat-tint rings (straw, bronze, purple, blue, oxide).
+- It glows orange while hot (`Glow` parameter) and cools over about 3 s. Holding on it again widens it and reheats it.
+- A slanted beam stretches it into an oval along the beam's line.
+- On concrete it is a dark glassy fused patch with soot above it, and it slowly wears down breakable blocks.
+
+Where to find it: the "Cutter" duel preset (cutting laser + autocannon), the war shop (850), and the war hangar offers.
+
+## City park map
+
+The third map card, *City park war*, is a Salvage war in a sunny city park (console: `RdCity`). It works for both modes, *Fight the AI* and *Watch AI vs AI*.
+- **Main road** across the middle, between the bases: the best income in the game (20 credits/s, the yard's core ring pays 16). It is wide open and swept by fire from both sides. The only cover is the parked cars along the curbs and two cars dumped across the lanes. A thin gold glow marks where the paying strip ends. The shops stand on small squares at both ends of the road.
+- **Pavements** (9/s): trees, street lamps, benches, a bus stop and advertising columns that give full cover.
+- **Courtyards** behind the houses (4/s): a playground, a fountain square with a car park, bins with gas bottles (explosive barrels), and a fenced sports court. Hedges and low fences give cover too.
+- A row of houses on each side, with alleys and zebra crossings out to the road, and a home square round each base. The two halves are the same map turned round the centre.
+- The AI farms along the road instead of the centre ring. The minimap shows the strips and the house footprints.
+- Everything is built in code from engine shapes (Source/RobotDuel/Private/RobotCity.cpp), like the other maps, and can be replaced with a hand-made level later.
+
+## Gear and MK levels
+
+Every gun has a grade (Common, Uncommon, Rare, Epic, Legendary: more damage and HP, less weight) and an upgrade level shown as MK1-MK6. Modules have MK1-MK3. The robot panel shows each gun's grade colour and MK, and a line with every module's MK.
+- **Duels**: the menu rows *Your gear* and *Enemy gear* set the grade and level of everything on each robot (Common +0 up to Legendary +5, modules MK1-MK3). They stand in for the prototype's garage, where you bought upgrades with credits, until the garage is ported.
+- Each MK level adds +4% damage and HP. Low-damage guns (base DPS 45 or less: salvage MG, mortar, cluster launcher, arc projector, guided missile, heavy mortar, grenade launcher, railgun, cutting laser, firebomb launcher, pulse laser) gain +10% damage per MK instead (`upgrades.lowDps` / `lowDpsPerLevel` in the data).
+- **Salvage war**: guns and limbs go up one MK for every 3 matching salvage pieces, and modules are upgraded in the shop (MK2, MK3 buttons).
+
+## Weapon fusion
+
+Two hand guns that match a recipe are rebuilt into a matched pair of a stronger gun. For example, Machine gun + Flamethrower gives an Incendiary MG. A fused gun shows FUSION next to its name in the robot panel.
+- **Duels**: the *Your fusion* and *Enemy fusion* menu rows set each side. *Auto* (the default) uses the hand guns' own recipe. If there is none, it keeps one hand gun and swaps its partner for a matching one, and skips any recipe that would overload the robot. You can also pick any of the 24 recipes directly, or turn fusion off.
+- **Salvage war**: the shop shows *Fuse* when your two hand guns match a recipe. The AI plans its purchases around a fusion pair most of the time.
+
+| Hand guns | Fused pair |
+|---|---|
+| Machine gun + Flamethrower | Incendiary MG |
+| Heavy machine gun + Flamethrower | Incendiary HMG |
+| Scatter cannon + Flamethrower | Dragon's breath |
+| Flamethrower + Flamethrower | Napalm projector |
+| Pulse laser + Flamethrower | Light plasma gun |
+| Pulse laser + Arc projector | Heavy plasma cannon |
+| Pulse laser + Railgun | Heavy plasma cannon |
+| Pulse laser + Pulse laser | Beam lance |
+| Arc projector + Arc projector | Tesla cannon |
+| Needle gun + Arc projector | Coilgun |
+| Needle gun + Needle gun | Flechette rifle |
+| Rotary cannon + Rotary cannon | Vulcan cannon |
+| Rotary cannon + Machine gun | Vulcan cannon |
+| Machine gun + Machine gun | Storm MG |
+| Autocannon + Heavy machine gun | Battle cannon |
+| Autocannon + Autocannon | Twin-feed autocannon |
+| Mortar + Grenade launcher | Heavy mortar |
+| Mortar + Mortar | Heavy mortar |
+| Grenade launcher + Grenade launcher | Cluster launcher |
+| Grenade launcher + Flamethrower | Firebomb launcher |
+| Rocket pod + Rocket pod | Rocket storm |
+| Rocket pod + Guided missile | Swarm missiles |
+| Railgun + Railgun | Gauss cannon |
+| Scatter cannon + Scatter cannon | Breacher shotgun |
+
+## Losing a leg
+
+Destroying either leg (or one track, or one lift pod) immobilises the robot: it cannot drive, strafe, dash or pounce.
+It can still pivot slowly on the spot (track 35%, pod 30%, leg 22% of its turn rate; 10% with both gone), twist its
+torso and fire every gun. A damaged but working leg still slows it as before (`rules.legDamagedMin`);
+`legDestroyed` / `legsBothDestroyed` are no longer used. The AI stops trying to move and turns its hull to keep the
+enemy in its guns' arc.
+
+## Village war map: Alesino in autumn
+
+The fourth map card (or the `RdVillage` / `rd.Alesino` console commands) is the agro-town Alesino (Smolevichi district, Minsk region) in mid October, after rain, under a low sun. The rules, the paying zones, the shops, the modes and the capture points are the Village's own; the place, the art, the wind and the cars and poles are new. The map is code: `RobotVillage.cpp` (the village), `RobotVillageLayout.h/.inl` (the plan), `RobotVillageGround.cpp` (terrain and roads), `RobotAutumnScenery.cpp` (trees, grass, litter, light), `RobotAutumnWind.*` (the wind and the flying leaves), `RobotArenaProps.cpp` (cars, poles, wires).
+
+- **Layout, true scale:** `Tools/Alesino/layout.py` is the single source. The satellite picture is fitted to OpenStreetMap geometry by eleven control points (0.3045 m per pixel, worst residual 3.5 m) and written to `RobotVillageLayout.inl`; `python -I Tools/Alesino/layout.py overlay ContentSource/Alesino/reference-alesino-satellite.png ContentSource/Alesino/alesino-osm-extract.json` also draws the plan over the picture (`Saved/AlesinoReview/plan`). x runs up Ulitsa Tsentralnaya to the north-west, z across it to the south-west. The first Village had x the other way and was a mirror image of its picture (a map point (x, z) stands at Unreal (z, x), which turns the other way round); that is fixed. On the map: Tsentralnaya (180 m between its junctions, the paying strip), the Raduzhnaya turning loop (blue base), Ozyornaya, the church plot with its fire pond, the fenced greenhouse farm and the service lane (red base), 18 houses inside the 105 m ring and 25 more beyond it as scenery.
+- **Adapted for play** (the picture's own blur is two to three metres): the shop pads stand 5.5 m further in than the street's ends so that no kiosk stands on a road; the service lane is drawn up to 4.2 m further from the long tunnels, so the widest chassis (4.7 m) walks it without touching them; poles traced on the carriageway are stepped onto the verge and none stands before the church steps; trees and props keep off the bases and the shop pads. Sides of buildings the pictures do not show are plausible, not surveyed.
+- **Church of the Nativity of Christ:** modelled from the photograph (red brick on a plinth, round gables with fan lights and brick arches, dentil cornice, blue roof and drum, gilded onion domes and crosses, arched windows with light surrounds, steps under a dark wrought-iron canopy). Its walls are breakable panels like a house's.
+- **Houses:** six families from one kit of metre-true pieces (`Tools/Alesino/make_kit.py`): agro-town cottages, brick houses, old log and boarded houses, sheds, garages, the big brick house. Roofs have thickness, gables, eaves, soffits, ridge caps, gutters and chimneys; walls have plinths, porches, recessed windows with frames, glass and curtains. A wall panel breaks in steps to a ragged stub, then to a hole; when a third of the walls are gone the roof comes down in pieces. Nothing is left hanging and nothing invisible stays in the way.
+- **Greenhouses:** arched tunnels with ribs, purlins, end walls with doors and a milky cover you can see the frame through. Robots flatten them, shots tear them.
+- **Ground and roads:** flat farmland with gentle swells on a 1 m grid; grass that is still green in the open, dry and trodden by the yards, mud and wet soil in the hollows. Roads have ragged edges, verge dirt, ruts, puddles where the ground is low and leaf litter where the wind leaves it: downwind of the crowns, in the lee of houses, along fences.
+- **Trees:** birch, maple, lime, oak, apple and shrubs with real trunks and branch skeletons and three LODs (`make_trees.py`); each stands at its own stage of October, from green to bare. Fire shakes leaves off a crown and bares it; a new match puts them back.
+- **One wind** (`ARobotAutumnWind`): a steady 2 to 4 m/s from the west-south-west and gusts of 6 to 9 m/s that last 3 to 7 s and come 15 to 35 s apart. A gust is a front crossing the map at 12 m/s, so trees, grass, puddles and loose leaves at one place answer it together, later than those upwind, and less in the lee of a house. Leaves in the air are a pool of 16 Niagara emitters moved round the camera (crowns that still carry leaves, ground where they lie thick, bursts from shells, blasts and robots' feet): a few hundred mesh leaves at most, no actor, no physics body, no trace per leaf; an emitter's leaves live only as long as their way downwind is clear of buildings. Sounds (wind, gust, rustle, dry leaves, a creaking branch) are placed in the world. The gusts are a pure function of the match's replicated time, so every machine is in the same gust and a late guest too; pause stops the wind, the materials and the leaves together and slow motion slows them together (`rd.AlesinoTime`). The wind never touches ballistics or movement.
+- **Cars and poles never stand in the way:** each is one mesh of object type WorldDynamic that ignores every channel but Visibility. Robots, the camera boom, physics rubble and the AI's probes pass through; shots, sight lines and blasts meet them. None is in Blocks, Footprints or Pillars. A robot that walks onto a car crumples it to a wreck it drives over; a pole goes over away from the robot and its three wires drop and lie on the ground. Fire does the same in steps. The state is a breakable's stage: it reaches clients as the usual break event, a late guest reads it from `ARobotNetGameState::BreakStages` (a pole's last stage also says which way it fell), and a new match stands everything up again.
+- **Soft cover:** fences and greenhouses block sight but are flattened when a robot drives through them.
+- **Zones:** the main road pays the most income (20), the roadside strip pays 9 and the yards pay 4. Shops sit near the two ends of the road.
+- **Restart:** every house, roof, fence, car and pole is rebuilt for each match, and the trees get their leaves back.
+- **Light:** a low sun from the south-west (21 degrees up), cool sky light, broken cloud, thin non-volumetric haze, modest bloom.
+- **Art** (all made by the scripts in `Tools/Alesino` or CC0 from Poly Haven; `Content/Alesino/LICENSES.md` lists every source): `download_alesino.py` (textures, md5-checked), `make_kit.py`, `make_church.py`, `make_trees.py`, `make_foliage_tex.py`, `make_sounds.py`; meshes are imported by the game (`-ExecCmds="rd.AlesinoImport quit"`), textures and materials by `UnrealEditor-Cmd.exe RobotDuel.uproject -run=pythonscript -script=Tools/Alesino/import_alesino.py` (`ALESINO_STEPS=materials` rebuilds only the materials, `add` imports new texture sets first), the leaf system by `rd.AlesinoFx quit`. `/Game/Alesino` is in `DirectoriesToAlwaysCook`.
+- **Checks** (development builds; results in `Saved/AlesinoReview`): `rd.AlesinoDrive [quick] [quit]` drives every chassis straight through a car and a pole, both ways, whole and wrecked, as the player's robot and under the AI, checks every car and pole against the contract and walks each chassis along the roads, the bases and the shop pads (`drive.txt`); `rd.AlesinoNet server | client [late]` does it across three processes with the wind (`net.txt`); `rd.AlesinoBattle [3v3] [quit]` watches a full-AI battle by numbers; `rd.AlesinoTime` checks pause and slow motion; `rd.AlesinoShots`, `rd.AlesinoBench` and `rd.AlesinoFilm` (run with `-deterministicaudio -usefixedtimestep -fps=30`, then `Tools/Alesino/make_film.py` and `film_to_mp4.ps1`) make the pictures, the numbers and the film with sound; `rd.AlesinoWind calm|gust|auto` holds the wind.
+- **Terrain under it** (`RobotVillageGround.cpp`): no hills, as the place has none. The street, the shop pads and the bases stay level; the church stands on a low mound; the pond is cut into the ground. The mesh is 1 m fine inside the ring and its chunks have collision. Robots ride the surface through `FRobotGround::Z`, and the AI's 2D steering is unchanged.
+- **Reaction of the trees** (`RobotVillageScenery.cpp`, as before): each crown is a spring; a shell or rocket flying past pushes it away from its path and it sways back; a blast throws it back, shakes leaves off and bares it.
+- **Hooks in shared files:** the arena, pawn, projectile, weapon-fx and fx code ask `FRobotGround` for the ground height, and passing rounds and blasts reach the trees. `ARobotArena` breakables carry what the Alesino kit needs (the stub a panel is swapped for, the mesh its rubble uses, a car or a pole instead of concrete, the footprint a robot must step on to flatten it). `ProceduralMeshComponent` is enabled in the `.uproject` and `Build.cs`. Without `/Game/Alesino` the map is bare ground and the log says so.
+
+## Modules and perks
+
+- **Drones** fly round their robot. Repair drones heal the most damaged part or plate with a beam from a limited pool. Patch drones land on the part and weld it. Gun, laser and rocket drones join in when the enemy is within their range and circle it while they shoot. Kamikaze drones are launched one at a time when the enemy is within 24 m and home in on its core. Every drone has its own health, and point defence, blasts, arc bolts and ordinary shots can bring it down. In a Salvage war, each drone you shoot down pays a bounty.
+- **Energy shield**: a bubble round the robot. Bullets, rockets, shells and blasts hit the field first, then it recharges after a short delay. Lasers (35%) and railguns (55%) partly burn through. Flames pass straight through. Damage the field soaks heats the reactor. When the field runs out it collapses and reboots at half strength. The HUD panel shows a shield bar.
+- **Smoke launcher** pops a screen when the core is dropping fast or the robot is badly hurt with the enemy close.
+- **Point defence** shoots at the nearest enemy rocket, shell or drone in range.
+- **Perks**: at the start of a duel you get three cards. Click one or press 1, 2 or 3 within 5 seconds, and the countdown waits for you. If you don't pick, your pilot starts with +30% health. In a Salvage war a perk round comes every 2 minutes, and the fight goes on while you pick. If you skip, you get credits instead.
+
+## Settings
+
+The **Settings** screen opens with the button on the main menu, with O at any time, or with Esc during a match. Opening it pauses your own match; AI vs AI keeps running so you can see the effect. Every change applies at once and is saved to `Saved/Config/Windows/GameUserSettings.ini`, so it is restored the next time you start (`FRobotVideo` in `RobotVideoSettings.h/.cpp`).
+
+- **Picture**: brightness (exposure in stops), gamma, contrast, glow (bloom) and motion blur. These sit in their own top-priority post-process volume, so they work on top of the arena's look. A grey ramp helps you set brightness and gamma. The defaults start slightly darker than before (brightness -0.5, gamma 0.92).
+- **Display**: overall graphics quality (Low to Cinematic), resolution, display mode, render scale, VSync and a frame rate cap. Resolution and display mode only take effect in the standalone game, because the editor's play window keeps its own size.
+- **Interface and sound**: HUD and text size, and master volume.
+- **Defaults** resets everything except your resolution and display mode.
+
+## Sound
+
+All game sound is synthesized by `Tools/make_sounds.py` into `Content/Audio/*.wav` (207 files, including the shield, drone, smoke-launcher and point-defence sounds) and played by `FRobotSound` (`RobotSound.h/.cpp`). There's no import step, because the game reads the .wav files at runtime.
+
+- **Guns**: 13 families (MG, minigun, HMG, cannon, shotgun, rocket, mortar, grenade, rail, laser, flame, arc, plasma). Each has 6 MK tones: every MK is deeper, heavier and has a longer echo. From MK3 a bigger metal report is added, and from MK5 a sub-bass shove.
+- **Rockets** carry a smooth flight whoosh that follows them and fades when they hit.
+- **Impacts** depend on what was hit. Robots and barrels ring like metal, walls and rocks crack like concrete with debris, and level ground thuds like earth. Glancing hits whine off as ricochets.
+- **Explosions** come in small, medium and large, plus plasma and fire blasts. Destroyed parts and destroyed robots get their own heavy layers.
+- **Footsteps** land when each foot plants, louder for heavier robots.
+- Sounds fall off naturally with distance and lose their top end far away. A voice cap keeps big fights clean.
+
+To change a sound, edit the recipe in `Tools/make_sounds.py` and run `python3 Tools/make_sounds.py` (needs numpy).
+For a packaged build, add `+DirectoriesToAlwaysStageAsNonUFS=(Path="Audio")` under `[/Script/UnrealEd.ProjectPackagingSettings]` in `Config/DefaultGame.ini`. Playing in the editor needs nothing.
+
+## Graphics
+
+* **Generated art** (`RobotArt.h/.cpp`): on first start the editor paints a few textures (floor plates, arena markings, hazard stripes, container ribs, crate faces, grime, a ring and a scorch mask) and builds four master materials in `Content/RobotDuel/Generated/V1`: `M_RD_Surface` (lit, colour / metal / roughness / glow / base and detail textures), `M_RD_Decal` (painted floor markings), `M_RD_FxAdd` (additive glow) and `M_RD_FxSmoke` (lit smoke). They are ordinary assets: open and tweak them, or point the code at hand-made ones with the same parameter names. Bump `FRobotArt::ArtVersion` to rebuild them from code.
+* **Lighting** (`ARobotArena::SpawnLights`, `Config/DefaultEngine.ini`): Lumen global illumination and reflections, virtual shadow maps, TSR, a low dusk sun with sky atmosphere, sky light, volumetric height fog, four floodlight towers with volumetric spot lights, and an unbound post-process volume (bloom, vignette, grading, a touch of grain and fringe). A hand-made level that has its own sun or post-process volume keeps them.
+* **Arena** (`ARobotArena`): painted floor plates with arena markings, hazard-striped ring wall with a cap and a light strip, tiered stands with light strips, floodlight towers, concrete pillars with hazard caps and warning lamps, barriers, ribbed containers, textured crates, banded barrels, glowing team spawn rings; on the war map glowing earning rings, a light column at the centre, shop domes and beacons.
+* **Effects** (`RobotFx.h/.cpp`): one pooled host per world runs mesh particles and flash lights. Glowing tracers, rocket flames with smoke trails and lights, plasma bolts with halos, flame puffs that cool from white to dark red, hot beams with a halo, spark showers, fireballs with smoke, debris and embers, ground shock rings, scorch marks that fade after 30 s, fire licking off burning parts, smoke from wrecked parts and wrecks. All recipes are in `FRobotFx`; swap any of them for a Niagara system later.
+
+## Where real art is still needed
+
+* **Robots** (left as they are for now): `ARobotPawn::BuildModel` and `BuildWeapon` make one mesh per hit zone. Keep that idea with real art: each part (cockpit, core, arms, legs, each gun) and each armour plate should be its own static mesh component (or a skeletal mesh with one physics body per part) registered in `HitZones`, so hits still know what they struck. Muzzles are scene components named `muzzle_<slot>`. They still use the engine's `BasicShapeMaterial`.
+* **Arena**: still built from boxes at runtime. Replace with a real level when you have one; keep the cover in the same places (or update the JSON) so the AI's cover logic matches.
+* **Animation**: legs bob; there is no walk cycle, track scroll or hover thrust yet.
+
+## Notes
+
+* Units: the data stays in metres, seconds and tonnes like the prototype. Code converts metres to Unreal centimetres with `RD_M = 100`.
+  The prototype's ground point `(x, z)` is Unreal `(X = z, Y = x)`; yaw angles carry over unchanged.
+* Tuning: edit `Content/Data/RobotDuelData.json` (or re-export it from the prototype) and restart Play. No rebuild needed.
+* Built without access to the Unreal compiler, so expect the first build to need a few small fixes. Send the errors and I will fix them.
+
+## Online play with friends
+
+Play over the internet: a duel (1 vs 1) or 3 vs 3 with any mix of people and AI, on Arena, Salvage Yard, Sunshine City or Village. For example,
+two people on blue with one AI against three AI, or one person on each side with AI wingmen. AI flies every slot
+that no one takes.
+
+**How it works.** The host's game is a listen server: it runs every robot, the AI, all damage and the match rules,
+and the host plays on it too. Friends' games are clients. The design keeps the game responsive at normal internet
+pings:
+
+- **Your robot responds instantly.** Your client moves your robot from your keys and mouse straight away. It sends
+  your inputs 60 times a second, repeating the last few so a lost packet costs nothing. When the server's answer
+  comes back, the client replays any inputs the server has not confirmed yet. Small differences are smoothed out
+  over a few frames.
+- **Your guns flash, sound and send their tracers immediately.** The server decides what they hit.
+- **Hits are lag compensated.** When you fire a hitscan gun, the server moves the other robots back to where you
+  saw them when you pulled the trigger (up to 300 ms), checks the hit, then puts them back. Your rockets and shells
+  start a little further along their flight to make up for half your ping.
+- **Other robots move smoothly.** They are drawn 100 ms in the past from a buffer of server snapshots, so packet
+  jitter doesn't show.
+- **Effects take very little bandwidth.** The server never sends particles or physics. It sends short effect events
+  (a blast here, sparks there, this gun fired), a few bytes each, 30 times a second. Events far from you are dropped,
+  and when a packet is full the small ones go first. Each client then builds the effects itself. Debris, smoke,
+  gait and damaged-part smoke come from the robot state each client already has. Broken concrete and a collapsing
+  house are sent once, reliably. Crates and barrels are sent as positions only while they move.
+
+**Host.** Set up the match in the main menu (map, Duel or 3 vs 3, robots, gear, AI skill). Then use the Play with
+friends panel on the right:
+
+- **Host on Steam:** friends join through your Steam invite (lobby button "Invite Steam friend") or from your Steam
+  friends list. Steam relays the traffic, so you don't need to forward a port.
+- **Host by IP:** friends type your address. The lobby shows your local address, which works on the same network.
+  Over the internet, give them your public IP and forward **UDP port 7777** on your router to your PC. Also allow
+  the game through Windows Firewall when it asks.
+
+In the lobby, each slot is a person or AI. A friend who joins takes a free AI slot. Anyone can click **Take** on
+another AI slot to move there, and use **< >** to pick their own robot. The mode cards switch between duel and
+3 vs 3. Press **Start** when everyone is in. After a match, Enter starts a rematch and Tab goes back to the lobby.
+A friend who leaves mid-match hands their robot to the AI.
+
+**Join.** On the main menu, click the address box under "Join a friend", type or paste (Ctrl+V) the host's address
+(`1.2.3.4` or `1.2.3.4:7777`), and press Join. Or accept the host's Steam invite.
+
+**Test on one PC.** In the editor, open Play's options (the three dots next to Play): set Number of Players to 2 and
+Net Mode to **Play As Listen Server**, then press Play. The first window is the host's lobby and the second is a
+connected friend. Set it to 4 to test three people in 3 vs 3. Steam is not used in the editor.
+
+**Test with a friend.** Package the game (Platforms > Windows > Package Project) and give your friend the same build.
+Both of you must run the same version. With Steam running on both PCs, the plugin uses Valve's test App ID 480
+("Spacewar"), so invites work without your own Steam app. Replace `SteamDevAppId` in `Config/DefaultEngine.ini`
+before you release on Steam. Without Steam, use Host by IP and Join by IP. If a direct IP join fails while Steam is
+running, start both games with `-nosteam`.
+
+**Maps and mixed teams.** Arena uses elimination. Salvage Yard, Sunshine City and Village use the existing war rules: each pilot owns their credits, shopping, salvage upgrades and purchased loadout, and respawns at their base. The host selects the map and mode; any of the two or six pilot slots may be a person or AI. The host can also spectate. Click Take to occupy an AI slot, or Spectate to leave your slot. A late join can take over an available living AI robot; disconnecting returns it to AI control, including economic AI on large maps.
+
+Purchases are re-quoted and paid on the server against the wallet of the requesting pilot. Clients receive the authoritative loadout, credits and teammate purchase notices. Every human chooses their own battle-start and war-round perks. The countdown waits for all human battle-start offers. Pause and slow motion remain disabled online.
+
+The client rebuilds the selected deterministic map and receives current destruction stages as well as live break events. Server snapshots include wallets, supply drops, salvage pickups and the current combatants (old wrecks do not become extra roster entries). Steam and direct IP use explicitly selected transports; accepting another Steam invite waits for the current session to close before joining.
+
+**Developer verification.** Two separate processes can run the development-only rd.OnlineCheck server and rd.OnlineCheck client commands. The server must be a listen server and the client must connect to it. These checks exercise both modes on all four maps, remote red-team slots, actual movement acknowledgements, per-player purchases, replicated structural upgrades, native damage, respawns and AI takeover on disconnect. Steam invitations still require an end-to-end test with two separate Steam accounts; a successful local IP check does not prove Steam connectivity.
+
+
+### Optical aim zoom
+
+Hold either Shift key for smooth 2.5x optical zoom in the pilot, follow, overview or free camera. While held, the mouse wheel selects 1.5x, 2x, 2.5x, 3x, 4x or 6x. Release to return smoothly to the original lens. The view uses a real FOV change, keeping the camera position, center aim ray, HUD scale and weapon physics intact. Look sensitivity and angular hit shake compensate for magnification. Overview auto-orbit stops while zoom is held; free-camera acceleration uses Ctrl.
+
+The zoom is local in online play and also works during paused offline inspection. Menus, the shop, settings, console input and lost window focus release it, requiring a fresh press afterwards. A refit preserves the held optical setting. Default bindings are the RobotZoom action mappings in Config/DefaultInput.ini; remapping that action is honored. Development command rd.ZoomReview [capture] [quit] checks native key states, actual projection magnification, frame-rate independence, context gates, camera restoration, remapping and a real shop refit.
+
+
+### Manual guided-missile launch
+
+Player-fired guided rockets (including Guided missile and both Tandem rounds) point their physical launcher along the crosshair line. They do not automatically lob toward a distant ballistic landing point. A valid seeker lock steers the missile after launch; without one it follows its launch velocity, with drag and gravity after motor burnout. The shared gun pose also drives online prediction and authoritative remote-player fire. Unguided projectile drop compensation and AI interception retain their existing behavior.
+
+Development command rd.MissileLaunchTest [quit] exercises native arm/shoulder launches at 40 m and 180 m, both delayed Tandem rounds, real homing, lock loss, and unpowered flight.
+
+All rocket motors now carry 50% more fuel: the previous motor burn duration is multiplied by 1.5, including its lower and upper bounds. This is shared by actual projectiles, client flight and AI trajectory prediction. Guided missile and Tandem motor time increases from about 1.78 s to 2.66 s; cruise speed and warhead stats are unchanged.
+
+### Starter MG balance and recorded ballistic audio
+
+Salvage MG fires at 9.1 rounds/s, up from 7 (+30%): 27.3 nominal DPS instead of 21. The other 23 bullet weapons retain higher nominal DPS, including burst rounds and pellets, and higher penetration. At equal grade/MK they also retain an on-target advantage under the armor and local barrel heat formulas. Shotguns remain close-range weapons; nominal DPS assumes the pellets connect.
+
+Bullet reports now use real CC0 firearm recordings, with four variations for each of six sound families at MK1–MK6. Needle/Flechette have a separate sharp report; HMG and cannon get more chamber pressure and higher MKs gain weight. Repeating reports use short gated tails without added echo. Rotary guns play one sound for each actual shot, and immediate identical take repeats are avoided.
+
+Run python Tools/build_ballistic_audio.py to rebuild only the 144 ballistic reports. The general make_sounds.py builder also uses this recorded bank. Recordings: The Free Firearm Sound Library by Ben Jaszczak, Brian Nelson, Kevin Heras and Matthew Nanney, CC0-1.0. Source URLs, exact excerpts, checksums and license are in Tools/AudioSources/Ballistic/.
+
+### Wide splash with solid cover
+
+The authored Splash value is now the compact blast core. Light fragments and pressure extend to five times that value: Tandem/Guided reach 11 m, rocket pods 21 m, grenades 16 m and mortars 25 m. The damage envelope is continuous and piecewise linear: 100% at the center, 35% at half the authored radius, 20% at its edge, then a straight fade to zero at five radii. These factors still pass through the existing per-part splash share, armor, shields and exposure; they are not full warhead damage applied to every robot.
+
+Solid collision blocks the expanded damage, shield drain and momentum. Five finite rays sample exposed edges; a robot section also shields the sections behind it. Destructible walls and roofs resolve all exposure before any wall breaks, and only ignore the receiving component, so other walls owned by the same arena actor still block the blast. A newly opened physical breach can admit later blasts. Village foliage also respects opaque cover and terrain.
+
+The outer band cannot trigger full-strength reactor/ammunition critical chains or minimum-strength gun-joint kicks from tiny fragments. Pressure impulse in that band is gentle. Visual fireball size remains tied to the core. This is a gameplay approximation with a readable weak tail, not a calibrated physical overpressure solver.
+
+Development command rd.BlastTest quit covers 11 m Tandem reach, real low damage at 10 m, wall/shield/drone protection, monotonic falloff, critical suppression, two destructible walls sharing one actor, breach sequencing, contact fuzes, cluster bomblets, Hunter internal charges and radial Chaos impulses.
+
+### Compact battle HUD
+
+Robot status panels and team score tables share narrow columns at the screen edges. Armour and pilot status share a row; module readiness and complete weapon details remain available on hover. Teammate cards keep finances, health, equipment icons and one fading purchase notice. At 1080p, four teammates use a two-column block at the lower left; short viewports use a shallow strip. The camera controls still hide/show with H and clear that strip when expanded.
+
+The event feed shows at most three recent single-line notifications, fading after 3.6 simulation seconds. Economy and pickup messages carry a team tag through the network event, so the local HUD hides the opposing team's messages. Kills, objective changes and critical hits use shorter text. Long floating pickup labels are removed; numeric damage feedback remains. Destroyed robots do not turn the crosshair red, receive a weapon target lock, keep an enemy health panel or retain a live pin.
+
+### Input handover
+
+Respawn and viewport focus loss clear cached gameplay input. Death, menus, shop, Settings, pause and Alt inspection also clear pilot commands; press a held gameplay control again after returning. OS key-repeat cannot re-arm a pre-handover press. All three weapon channels are covered. A pause-only transition preserves optical zoom for inspection, while an ordinary equipment or salvage refit keeps legitimate held movement and zoom. Online respawn sends a reliable input reset to the owning client.
+
+Development check: rd.InputResetTest quit exercises actual engine key states through three real War respawns, missing releases, repeats, UI transitions, focus flushing, fresh-press recovery and a normal refit.
+
+## Cinderwake desert battlefield
+
+Cinderwake is the sixth map in the menu (second row, middle). It supports duel, player + AI team modes and full-AI spectator matches, using the existing individual economies, shops, capture income and respawns.
+
+The 310m battlefield surrounds a fractured alien hull. The centre breach, drive well and salvage rig are capture objectives. Two protected spawn yards, lateral shop routes and staggered cover provide multiple approaches. The terrain and main cover positions give both teams paired approaches; surface damage and geological detail vary visually. Robots and projectile collision use the same 2m terrain grid.
+
+Wind-driven dust stays in world space. A clear/windy period changes gradually into a sandstorm, shortening AI and enemy-panel visibility along with the rendered haze. The scene batches repeated debris, supports, cables and dust into instances. Curved shell sections and sandstone outcrops use procedural geometry; shared PBR sand and rock materials add surface detail, with generated fallback materials in /Game/RobotDuel/Generated/CinderwakeV2.
+
+Console shortcuts:
+- `rd.Cinderwake`: start full-AI 5v5.
+- `rd.Cinderwake player`: start player 5v5.
+- `rd.Cinderwake menu`: select the map without starting.
+- `rd.Sand clear` / `rd.Sand storm`: blend the desert weather.
+- `rd.DesertReview capture quit`: native map/gameplay checks and visual captures in Saved/CinderwakeReview.
+
+## Coral Cove tropical beach
+
+Coral Cove is the seventh map card. It works for the duel, 3 vs 3 and 5 vs 5 (player or full AI) with the usual economy, shops, capture income and respawns. A turquoise lagoon and palm beach lie to the east, sand dunes with a fishing hamlet in the middle, and a jungle hill with ruined limestone sun-temple arches to the west. Five capture points reward distinct routes: Tidal battery (coastal sea-wall cover), Relay market (central communications mast), Sun temple (high-ground courtyard), and two mirrored mangrove sluices. The terrain and major gameplay cover are mirror symmetric between the teams; 10 m travel corridors stay clear of decorative palms and undergrowth.
+
+- The bamboo huts are destructible houses (wall panels break, the thatch roof caves in). The pier deck spans can be shot apart.
+- Palms are living trees: passing rounds and blasts make them sway, fronds tear off, fire catches and spreads, and they burn to black trunks.
+- Lighting follows the greater of elapsed-time progress and leading-team score progress: each round begins at 06:30 and passes through warm sunset into moonlit night by the finish. The host and clients derive the clock from replicated match time/score; menu/rematch resets to morning and late joins initialize at the current phase. Practical lights fade on at dusk, with a star field, morning ground mist and bounded fireflies. Squalls follow deterministic match-time windows and shorten visibility.
+- Chamfered masonry, breakable flank cover, harbour bastions, a lighthouse, a parabolic relay dish and instanced grass give each objective its own silhouette. Materials are regenerated with `Tools/Tropical/rework_cove.py`; it reads existing CC0 textures and does not download assets.
+- Art: CC0 Poly Haven / ambientCG models, textures and HDRI imported into `/Game/Tropical` (licenses and sources in `Content/Tropical/LICENSES.md`). The palms are generated meshes. Re-import with `UnrealEditor-Cmd.exe RobotDuel.uproject -run=pythonscript -script=Tools/Tropical/import_tropical.py` (downloads in `Saved/TropicalDownloads`), then `Tools/Tropical/fixup_tropical.py`.
+- The map itself is generated in code: `RobotTropical*.cpp` / `RobotTropicalLayout.h`.
+
+Console shortcuts:
+- `rd.CoralCove` (full-AI 5v5), `rd.CoralCove player`, `rd.CoralCove menu`.
+- `rd.Squall sun` / `rd.Squall squall`: blend the weather.
+- `rd.CoveTime 0`, `.77`, `1`: preview morning, sunset or night; `-1` restores the match clock.
+- `rd.TropicalReview capture quit`: gameplay checks and screenshots in Saved/Screenshots/Tropical.
+
+## Outdoor blast and laser audio
+
+Explosion/destruction clips use dry shock/pressure and irregular debris tails, with no baked room response or delayed duplicate booms. Laser MK1-MK6 use heavier electrical discharges and progressively stronger low-mid body. Run `python Tools/make_sounds.py outdoor_energy` to regenerate only these 24 clips; recorded ballistic reports and armor impacts are preserved. `rd.SoundReview quit` checks the bank and quiet playback in an audio-enabled game.
+
+
+## AI fusion progression
+
+Each AI economy now chooses a complete, legal fusion path up to tier III for its starting frame. The planner evaluates every ingredient purchase and merge with the same quotes used by the player shop. It keeps an existing fused weapon, resumes a broken plan from the current hands, and reserves staging payload before optional gear. One early support module is allowed only if all remaining recipe steps still fit. A tight frame uses the highest feasible tier.
+
+Pilots budget for a catalyst plus its fusion fee together. Non-emergency hires and module upgrades follow the main fusion progression; the AI still needs its own earned credits and uses the normal shop prices. Weapon damage, fusion costs and player rules are unchanged.
+
+`rd.FusionAIReview quit` audits every preset and chassis over 32 random seeds, tests resuming all tier-II weapons from either hand, and exercises the real 5v5 shop/rebuild path with independent wallets.
+
+## Turbulent fire, richer environment impacts and diagnostics
+
+Burning parts, map fires and fuel projectiles use an original 32-frame turbulent flame atlas with separate smoke and embers. Soft camera-oriented cards retain their world-space flow direction; their animation follows simulation time, including pause and slow motion. Environment bullet hits produce a faster initial dust jet, a slower settling plume and more material-specific fragments. Fine-particle counts reduce near the existing pool cap; the world-collision trace budget is unchanged.
+
+Local diagnostic session logs are written to `Saved/Diagnostics/RobotDuel-<UTC timestamp>-pid<id>.log`. They record map/match changes, purchases, refits/respawns and a snapshot every 10 seconds of process memory, free system memory, actor count, live/pooled effects, pause/speed and the maximum recent simulation frame. Each entry is appended and closed immediately. Normal shutdown writes `clean_exit`; its absence indicates interruption, including a forced close during development. Unreal crash reports include RD.SessionLog, RD.LastAction, RD.MapMode, RD.Memory and RD.Effects. This logger writes locally and does not initiate uploads. `rd.Diagnostics` flushes a snapshot and prints the path.
+
+## Aegis assault chassis
+
+Aegis is an original selectable frame/preset: a layered breastplate and raised collar around a recessed sensor head, rounded shoulder housings, twin rear heat exchangers, hydraulic actuators and four real weapon mounts. It reuses normal armour, cockpit, limb and weapon damage zones and the Fortress super. Its 42-tonne payload, 430 core HP and moderate mobility trade capacity and protection for a little more speed than Juggernaut. All instances share the generated meshes.
+
+Checks/previews: `rd.FireReview capture quit`, `rd.WorldImpactTest capture quit`, `rd.AegisReview capture quit`. Images are saved under `Saved/FireReview`, `Saved/WorldImpactReview` and `Saved/AegisReview` respectively.
+
+## MARS 2230 crater mining station
+
+MARS 2230 is the eighth map card. It works for the duel, 3 vs 3 and 5 vs 5 (player or full AI), Salvage war and Sector Control. An abandoned rare-metal mine sits in a shallow crater. The play area has a 310 m radius, twice Coral Cove's, so the control points stand 160-170 m apart.
+
+- **Landmark:** a tilted electromagnetic mass driver. Its rails start in a breech above the loading pad and climb on A-frame pylons over the east crater rim, about 170 m high at the muzzle. The coils light up in a charge sweep every 28 s, and the breech capacitor glows with it.
+- **Lanes:** a centre lane from each base to the pad, with a container screen that breaks the base-to-base line. To the east, an industrial yard: containers, pylon feet, the 5 m ore terrace and a maintenance hangar. To the west, a winding rock pass with rock shelves and an overlook. Cross links run at |z| about 90 m and 190 m. Gameplay geometry is mirror symmetric across the middle, so both teams get the same distances, cover and heights. Decoration differs between the halves.
+- **Points:** the Loading pad (centre), the Pump station (west, tanks, a pipe rack and a nodding pump jack in a rock basin) and the Research module (east, a toppled laboratory broken in two on a plateau) are the three 3v3 Sector Control beacons. The North and South drill rigs, on knolls between the centre and the west pass, are added for 5v5. A Salvage war uses all five.
+- **Weather:** a low warm sun, a dusty butterscotch sky (the sky atmosphere is tuned for thin air with suspended dust), cool technical lamps. Dust fronts arrive on a fixed match-time cycle, so online copies agree, and shorten sight to about 150 m for the AI and the enemy HUD. Low dust streams, gust grains and occasional dust devils stay near the ground.
+- **Art:** CC0 Poly Haven scans and textures imported into `/Game/Mars` (sources in `Content/Mars/LICENSES.md`). The layered regolith terrain material and a wear/dust structure master (paint worn to bare metal, dust on top faces and at the base) are built by `Tools/Mars/import_mars.py`. Download with `python -I Tools/Mars/download_mars.py`, then run `UnrealEditor-Cmd.exe RobotDuel.uproject -run=pythonscript -script=Tools/Mars/import_mars.py` (`MARS_STEPS=materials` rebuilds only the materials). The map itself is code: `RobotMars*.cpp` / `RobotMarsLayout.h`.
+- **Packaging:** `/Game/Mars` is in `DirectoriesToAlwaysCook`.
+
+Console shortcuts:
+- `rd.Mars` (full-AI 5v5), `rd.Mars player`, `rd.Mars 3v3`, `rd.Mars sector`, `rd.Mars menu`.
+- `rd.MarsDust front` / `rd.MarsDust calm` / `rd.MarsDust auto`.
+- `rd.MarsReview [capture] [quit] [quick]`: layout and fairness checks, live AI matches, screenshots in `Saved/Screenshots/Mars` (report in `review.txt` there).
+- `rd.MapBench 6 7 quit`: the same full-AI 5v5 benchmark on Coral Cove and MARS 2230 (`Saved/MapBench/bench.txt`).
