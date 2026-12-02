@@ -1,4 +1,5 @@
 #include "RobotArena.h"
+#include "HAL/IConsoleManager.h"
 #include "RobotDuelGameMode.h"
 #include "RobotNet.h"
 #include "RobotBlastModel.h"
@@ -383,6 +384,15 @@ void ARobotArena::Build(const FMapDef& Map, bool bWar)
 	const FVector2D B0 = ToUE(0.f, -Map.SpawnDistance), B1 = ToUE(0.f, Map.SpawnDistance);
 	GlowRing(B0, 5.f, FRobotGround::Z(B0.X, B0.Y) + 4.f, Hex(TEXT("#4b93d8")), 1.6f);
 	GlowRing(B1, 5.f, FRobotGround::Z(B1.X, B1.Y) + 4.f, Hex(TEXT("#d65a40")), 1.6f);
+
+	// Every map gets a route grid from its solid pieces (Frostpeak builds its own, with its mountains), so a pilot
+	// walks round a building to where it is going instead of sliding along the wall in front of it.
+	static TAutoConsoleVariable<int32> CVarRouteGrid(TEXT("rd.AI.RouteGrid"), 1, TEXT("Build a route grid for AI pilots on every map. 0 = only maps that build their own (takes effect when a map is next built)."));
+	if (!FRobotNav::Has(this) && CVarRouteGrid.GetValueOnGameThread() != 0)
+	{
+		const float Edge = R + 3.f;
+		FRobotNav::Build(this, -Edge, Edge, -Edge, Edge, 3.f, [R](float X, float Z, float Pad) { return X * X + Z * Z > FMath::Square(FMath::Max(1.f, R - Pad)); });
+	}
 }
 
 void ARobotArena::EndPlay(const EEndPlayReason::Type Reason)
