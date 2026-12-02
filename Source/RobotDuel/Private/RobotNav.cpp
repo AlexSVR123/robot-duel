@@ -89,7 +89,7 @@ namespace
 		}
 	};
 	FNavGrid GNav;
-	bool GRefinePending = false;
+	bool GRefinePending = false, GFromCollision = false;
 	TWeakObjectPtr<const ARobotArena> GNavArena;
 
 	// the map's solid pieces (buildings, rocks, barriers): every cell whose centre is within a robot's half width of one
@@ -157,6 +157,7 @@ namespace
 			}
 		// Nothing found at all means the question could not be asked properly: fall back to the block list.
 		if (Found == 0) RasterBlocks(GNavArena.Get());
+		GFromCollision = Found > 0;
 		MarkNear();
 		UE_LOG(LogTemp, Display, TEXT("ROUTE_GRID cells=%dx%d cell_m=%.1f closed_by_bounds=%d closed_by_collision=%d%s"), GNav.NI, GNav.NJ, GNav.Cell / 100.f, Before, Found, Found ? TEXT("") : TEXT(" (none: used the block list)"));
 	}
@@ -165,7 +166,8 @@ namespace
 	TMap<TWeakObjectPtr<const UObject>, FNavCache> GCache;
 }
 
-void FRobotNav::Clear() { GNav = FNavGrid(); GCache.Reset(); GRefinePending = false; GNavArena.Reset(); }
+void FRobotNav::Clear() { GNav = FNavGrid(); GCache.Reset(); GRefinePending = GFromCollision = false; GNavArena.Reset(); }
+bool FRobotNav::FromCollision(const UObject* World) { EnsureRefined(World); return GFromCollision && GNav.Valid(World); }
 void FRobotNav::RefineFromCollision() { GRefinePending = GNav.NI > 0; }
 bool FRobotNav::Has(const UObject* World) { return GNav.Valid(World); }
 

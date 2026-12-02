@@ -556,11 +556,15 @@ void ARobotAIController::Tick(float Dt)
 			: (!CurrentVisual && Away > FMath::Max(RangeM * 1.25f, 20.f));
 		if (bGo) Travel = Ord->Move;
 	}
+	// On a route that was checked against the map's real collision the pilot simply walks it. The older helpers
+	// below (a side step when the straight-line distance stops shrinking, sliding along the block in front) are
+	// for walking blind: on a route round a building they kept pulling it off the route, and it never arrived.
+	bool bRouted = false;
 	if (Travel.IsSet())
 	{
 		// The map's route grid (FRobotNav) hands out the next corner; without a route this leaves the goal as it is.
 		FVector2D Via = Travel.GetValue();
-		FRobotNav::Steer(this, V2(P), Travel.GetValue(), Via);
+		bRouted = FRobotNav::Steer(this, V2(P), Travel.GetValue(), Via) && FRobotNav::FromCollision(this);
 		const FVector2D G = Via - V2(P);
 		Mv = FVector2D::Distance(Travel.GetValue(), V2(P)) < 250.f ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
 	}
@@ -586,7 +590,8 @@ void ARobotAIController::Tick(float Dt)
 		if (Dd < 7.f && Dd > 0.01f) Mv += D.GetSafeNormal() * ((7.f - Dd) / 7.f * 1.6f);
 	}
 	// no progress toward the goal for 3 s: take a detour to one side
-	if (Travel.IsSet())
+	if (bRouted) ProgD = -1.f;
+	else if (Travel.IsSet())
 	{
 		ProgT -= Dt;
 		const float Gd = FVector2D::Distance(Travel.GetValue(), V2(P)) / RD_M;
@@ -603,7 +608,7 @@ void ARobotAIController::Tick(float Dt)
 	{
 		for (const FArenaBlock& S : A->Blocks)
 		{
-			if (S.bRingWall) continue;
+			if (S.bRingWall || bRouted) continue;
 			const float Dx = (P.X - S.C.X) / RD_M, Dy = (P.Y - S.C.Y) / RD_M;
 			// Large houses and long fences must also steer travellers. Test their
 			// bounding radius before measuring the actual nearest point of the face.

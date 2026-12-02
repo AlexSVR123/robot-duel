@@ -130,7 +130,17 @@ void ARobotWarAI::Think(ARobotWar* W)
 	if(W->IsSectorControl())
 	{
 		Mode=EWarAIMode::Farm;DestT-=.5f;
-		if((Prev!=EWarAIMode::Farm && !bWasHolding) || !Dest.IsSet() || DestT<=0.f){Dest=W->ControlGoal(R);DestT=FMath::FRandRange(5.f,8.f);}
+		if((Prev!=EWarAIMode::Farm && !bWasHolding) || !Dest.IsSet() || DestT<=0.f)
+		{
+			// On the way to a beacon: keep going to it. Choosing afresh every few seconds sent pilots back and
+			// forth between two beacons without reaching either.
+			const FVector2D Pick=W->ControlGoal(R);
+			const FWarZone* Old=Dest.IsSet()?W->ZoneAt(FVector(Dest.GetValue(),0.f)):nullptr;
+			const FWarZone* New=W->ZoneAt(FVector(Pick,0.f));
+			const bool bEnRoute=Old && Old!=New && W->ZoneAt(R->GetActorLocation())!=Old && W->T-ZoneSince<25.f;
+			if(!bEnRoute){if(Old!=New)ZoneSince=W->T;Dest=Pick;}
+			DestT=FMath::FRandRange(5.f,8.f);
+		}
 		// On its beacon with an enemy close and in sight: fight for the ring, moving and using cover inside it,
 		// instead of standing on one spot. Leaving the ring would give the beacon away.
 		if(const FWarZone* Z=W->ZoneAt(FVector(Dest.GetValue(),0.f));Z && Z->HalfX<=0.f && W->ZoneAt(R->GetActorLocation())==Z

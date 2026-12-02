@@ -18,6 +18,8 @@ struct ROBOTDUEL_API FRobotNav
 	 *  touches anything a robot cannot walk through closes the cell. The block list only knows boxes; rubble, ramps,
 	 *  shafts and kit pieces are found this way. Deferred to first use so that every piece is in the physics scene. */
 	static void RefineFromCollision();
+	/** The grid of this world was checked against real collision: a route it hands out can be walked as it is. */
+	static bool FromCollision(const UObject* World);
 	static void Clear();
 	static bool Has(const UObject* World);
 	/** Unreal cm in and out. Asker keys a per-pilot path cache. */
