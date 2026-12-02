@@ -45,7 +45,7 @@ More takes of an event are more files: `amb_radio_v5.wav` is picked up by name. 
 
 ## Where the current audio comes from
 
-All of it is rendered by `Tools/Music/make_menu_audio.js` (Node, no packages): oscillators, noise, filters and a reverb written in that file. There are no samples, no recordings and no output of a music-generation service in it. The theme, "Iron Vigil", is a 28-bar piece in D minor at 72 BPM written as note lists in the script. The radio voices are a pulse train through moving filters and contain no words.
+All of it is rendered by `Tools/Music/make_menu_audio.js` (Node, no packages): oscillators, noise, filters and a reverb written in that file. There are no samples, no recordings and no output of a music-generation service in it. The theme, "Iron Vigil", is a 24-bar piece in D minor at 72 BPM (an 80 s loop) written as note lists in the script. The horn theme enters in bar 5, about 13 s in. The radio voices are a pulse train through moving filters and contain no words.
 
 The script and the piece were written with an AI coding assistant. On Steam that belongs in the content survey as pre-generated AI content (music and sound).
 

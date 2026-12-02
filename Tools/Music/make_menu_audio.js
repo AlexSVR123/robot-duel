@@ -154,17 +154,17 @@ function cymbalSwell(rise, r, tail = 2.5) {
 }
 
 // ------------------------------------------------------------------ the theme
-// "Iron Vigil": D minor, 72 BPM, 28 bars (93.3 s). Bars 1-8 a quiet march, 9-16 the horn theme,
-// 17-24 the full statement, 25-28 a fall back into bar 1.
+// "Iron Vigil": D minor, 72 BPM, 24 bars (80 s). Bars 1-4 a quiet march, 5-12 the horn theme,
+// 13-20 the full statement, 21-24 a fall back into bar 1.
 function renderTheme() {
-	const r = rng(20261202), BPM = 72, SPB = SR * 60 / BPM, BARS = 28, N = Math.round(BARS * 4 * SPB), TAIL = 9 * SR;
+	const r = rng(20261202), BPM = 72, SPB = SR * 60 / BPM, BARS = 24, N = Math.round(BARS * 4 * SPB), TAIL = 9 * SR;
 	const at = (bar, beat) => ((bar - 1) * 4 + (beat - 1)) * SPB, sec = (beats) => beats * 60 / BPM;
 	const mk = () => { const b = st(N + TAIL); b.wrap = N; return b; }; // anything that starts before bar 1 belongs to the end of the loop
 	// buses: lead stem (brass, choir, drums, high strings) and bed stem (pads, pulse, low march)
 	const brassB = mk(), choirB = mk(), drumB = mk(), hiB = mk(), padB = mk(), pulseB = mk(), ostB = mk(), softDrumB = mk();
 	const CH = { Dm: [38, [62, 65, 69]], Bb: [34, [58, 62, 65]], F: [41, [60, 65, 69]], C: [36, [60, 64, 67]], Gm: [31, [58, 62, 67]], A: [33, [61, 64, 69]], DmA: [33, [62, 65, 69]] };
-	const prog = ['Dm', 'Dm', 'Bb', 'Bb', 'Gm', 'Gm', 'A', 'A', 'Dm', 'Bb', 'F', 'C', 'Dm', 'Bb', 'Gm', 'A', 'Dm', 'Bb', 'F', 'C', 'Gm', 'DmA', 'Bb', 'A', 'Dm', 'Dm', 'Bb', 'A'];
-	const sect = (bar) => bar <= 8 ? 0 : bar <= 16 ? 1 : bar <= 24 ? 2 : 3;
+	const prog = ['Dm', 'Dm', 'Bb', 'A', 'Dm', 'Bb', 'F', 'C', 'Dm', 'Bb', 'Gm', 'A', 'Dm', 'Bb', 'F', 'C', 'Gm', 'DmA', 'Bb', 'A', 'Dm', 'Dm', 'Bb', 'A'];
+	const sect = (bar) => bar <= 4 ? 0 : bar <= 12 ? 1 : bar <= 20 ? 2 : 3;
 
 	for (let bar = 1; bar <= BARS; bar++) {
 		const [root, tri] = CH[prog[bar - 1]], s = sect(bar), fifth = prog[bar - 1] === 'DmA' ? 38 : root + 7;
@@ -199,23 +199,23 @@ function renderTheme() {
 			ens(brassB, at(bar, 1), hz(fifth + 12), sec(3.6), 0.42, { voices: 3, det: 7, att: 0.07, rel: 0.2, fcBase: 250, fcEnv: 2000, vib: 0.0015, pan: 0.2, spread: 0.15, scoop: 0.012 }, r);
 		}
 		// --- lead: choir and high strings in the full statement, thinning out after it
-		if (s === 2 || bar === 25) {
-			const len = sec(bar === 25 ? 7.5 : 3.9), v = bar === 25 ? 0.3 : 0.42;
+		if (s === 2 || bar === 21) {
+			const len = sec(bar === 21 ? 7.5 : 3.9), v = bar === 21 ? 0.3 : 0.42;
 			for (const m of tri) { ens(choirB, at(bar, 1) - 0.1 * SR, hz(m), len, v, { voices: 6, det: 16, att: 0.35, rel: 0.6, fcBase: 2600, fcEnv: 1500, vib: 0.006, vibRate: 5.6, spread: 0.9, pulse: 0.25 }, r); ens(choirB, at(bar, 1) - 0.1 * SR, hz(m - 12), len, v * 0.8, { voices: 5, det: 14, att: 0.35, rel: 0.6, fcBase: 2200, fcEnv: 1200, vib: 0.006, vibRate: 5.2, spread: 0.9, pulse: 0.25 }, r); }
 		}
-		if (s === 2 || (bar >= 13 && bar <= 16)) {
+		if (s === 2 || (bar >= 9 && bar <= 12)) {
 			const top = tri[2] + 12, v = s === 2 ? 0.34 : 0.17;
 			ens(hiB, at(bar, 1) - 0.15 * SR, hz(top), sec(3.95), v, { voices: 7, det: 14, att: 0.3, rel: 0.5, fcBase: 1500, fcEnv: 3000, vib: 0.005, vibRate: 5.8, pan: -0.4, spread: 0.4, trem: s === 2 ? 0.45 : 0, tremRate: 12 }, r);
 			if (s === 2) ens(hiB, at(bar, 1) - 0.15 * SR, hz(tri[0] + 12), sec(3.95), v * 0.8, { voices: 6, det: 14, att: 0.3, rel: 0.5, fcBase: 1400, fcEnv: 2600, vib: 0.005, vibRate: 5.5, pan: -0.2, spread: 0.4, trem: 0.45, tremRate: 11.3 }, r);
 		}
 	}
 	// --- lead: the theme
-	const mel = [[9, 1, 2, 62], [9, 3, 1, 65], [9, 4, 1, 64], [10, 1, 3, 62], [10, 4, 1, 58], [11, 1, 2, 60], [11, 3, 1, 65], [11, 4, 1, 69], [12, 1, 3, 67], [12, 4, 1, 64],
-		[13, 1, 2, 65], [13, 3, 1, 69], [13, 4, 1, 67], [14, 1, 3, 65], [14, 4, 1, 62], [15, 1, 2, 67], [15, 3, 1, 70], [15, 4, 1, 69], [16, 1, 4, 69],
-		[17, 1, 2, 62], [17, 3, 1, 65], [17, 4, 1, 64], [18, 1, 3, 62], [18, 4, 1, 58], [19, 1, 2, 60], [19, 3, 1, 65], [19, 4, 1, 69], [20, 1, 3, 67], [20, 4, 1, 64],
-		[21, 1, 2, 70], [21, 3, 1, 74], [21, 4, 1, 72], [22, 1, 3, 69], [22, 4, 1, 65], [23, 1, 2, 67], [23, 3, 1, 65], [23, 4, 1, 62], [24, 1, 4, 64], [25, 1, 7, 62]];
+	const mel = [[5, 1, 2, 62], [5, 3, 1, 65], [5, 4, 1, 64], [6, 1, 3, 62], [6, 4, 1, 58], [7, 1, 2, 60], [7, 3, 1, 65], [7, 4, 1, 69], [8, 1, 3, 67], [8, 4, 1, 64],
+		[9, 1, 2, 65], [9, 3, 1, 69], [9, 4, 1, 67], [10, 1, 3, 65], [10, 4, 1, 62], [11, 1, 2, 67], [11, 3, 1, 70], [11, 4, 1, 69], [12, 1, 4, 69],
+		[13, 1, 2, 62], [13, 3, 1, 65], [13, 4, 1, 64], [14, 1, 3, 62], [14, 4, 1, 58], [15, 1, 2, 60], [15, 3, 1, 65], [15, 4, 1, 69], [16, 1, 3, 67], [16, 4, 1, 64],
+		[17, 1, 2, 70], [17, 3, 1, 74], [17, 4, 1, 72], [18, 1, 3, 69], [18, 4, 1, 65], [19, 1, 2, 67], [19, 3, 1, 65], [19, 4, 1, 62], [20, 1, 4, 64], [21, 1, 7, 62]];
 	for (const [bar, beat, len, m] of mel) {
-		const s = sect(bar), d = sec(len) * 0.97, swell = (bar === 16 || bar === 24) ? 0.5 : 0;
+		const s = sect(bar), d = sec(len) * 0.97, swell = (bar === 12 || bar === 20) ? 0.5 : 0;
 		const horn = { voices: 4, det: 8, att: 0.075, rel: 0.16, fcBase: 300, fcEnv: s === 2 ? 3400 : 1900, vib: 0.003, vibRate: 5, pan: -0.25, spread: 0.18, scoop: 0.012, swell, jit: 0.02 };
 		if (s === 1) ens(brassB, at(bar, beat), hz(m), d, 0.62, horn, r);
 		else if (s === 2) {
@@ -225,7 +225,7 @@ function renderTheme() {
 		} else { ens(brassB, at(bar, beat), hz(m), d, 0.4, { ...horn, fcEnv: 900, rel: 0.9 }, r); ens(brassB, at(bar, beat), hz(m - 12), d, 0.36, { ...horn, fcEnv: 800, pan: 0.3, rel: 0.9 }, r); }
 	}
 	// the two low blasts that open each half of the full statement
-	for (const [bar, m] of [[17, 26], [21, 31]]) for (const o of [0, 12]) ens(brassB, at(bar, 1), hz(m + o), sec(5.5), o ? 0.75 : 0.9, { voices: 5, det: 14, att: 0.05, rel: 0.5, fcBase: 200, fcEnv: 2800, vib: 0.001, spread: 0.6, scoop: 0.02, decay: 4 }, r);
+	for (const [bar, m] of [[13, 26], [17, 31]]) for (const o of [0, 12]) ens(brassB, at(bar, 1), hz(m + o), sec(5.5), o ? 0.75 : 0.9, { voices: 5, det: 14, att: 0.05, rel: 0.5, fcBase: 200, fcEnv: 2800, vib: 0.001, spread: 0.6, scoop: 0.02, decay: 4 }, r);
 
 	// --- drums
 	const hit = (bus, bar, beat, vel, sub = 0) => {
@@ -233,27 +233,27 @@ function renderTheme() {
 		if (sub) mixMono(bus, subBoom(sub), at(bar, beat), 0.7, 0);
 	};
 	const gallop = (bar, v) => { for (let b = 1; b <= 4; b++) [[0, 1], [0.5, 0.6], [0.75, 0.72]].forEach(([o, a]) => mixMono(drumB, snare(v * a * (0.9 + 0.2 * r()), r), at(bar, b + o) + r() * 0.004 * SR, 0.5, 0.18)); };
-	for (const bar of [1, 3, 5, 7]) hit(softDrumB, bar, 1, 0.42, 0.3);
-	hit(softDrumB, 8, 3, 0.36); hit(softDrumB, 8, 4, 0.5); hit(softDrumB, 8, 4.5, 0.62);
-	hit(softDrumB, 27, 1, 0.4, 0.25); hit(softDrumB, 28, 4.5, 0.3);
-	mixMono(drumB, cymbalSwell(sec(4), r), at(8, 1), 0.1, -0.2);
-	for (let bar = 9; bar <= 16; bar++) {
+	for (const bar of [1, 3]) hit(softDrumB, bar, 1, 0.42, 0.3);
+	hit(softDrumB, 4, 3, 0.36); hit(softDrumB, 4, 4, 0.5); hit(softDrumB, 4, 4.5, 0.62);
+	hit(softDrumB, 23, 1, 0.4, 0.25); hit(softDrumB, 24, 4.5, 0.3);
+	mixMono(drumB, cymbalSwell(sec(4), r), at(4, 1), 0.1, -0.2);
+	for (let bar = 5; bar <= 12; bar++) {
 		hit(drumB, bar, 1, 0.8, 0.5); hit(drumB, bar, 2.5, 0.5); hit(drumB, bar, 4, 0.55);
-		if (bar === 12 || bar === 16) { hit(drumB, bar, 4.5, 0.6); hit(drumB, bar, 4.75, 0.7); }
-		gallop(bar, 0.2 + 0.012 * (bar - 9));
+		if (bar === 8 || bar === 12) { hit(drumB, bar, 4.5, 0.6); hit(drumB, bar, 4.75, 0.7); }
+		gallop(bar, 0.2 + 0.012 * (bar - 5));
 	}
-	for (let i = 0; i < 16; i++) mixMono(drumB, snare(0.14 + 0.03 * i, r), at(16, 3 + i * 0.125), 0.5, 0.18);
-	mixMono(drumB, cymbalSwell(sec(4), r), at(16, 1), 0.16, 0.2);
-	for (let bar = 17; bar <= 24; bar++) {
+	for (let i = 0; i < 16; i++) mixMono(drumB, snare(0.14 + 0.03 * i, r), at(12, 3 + i * 0.125), 0.5, 0.18);
+	mixMono(drumB, cymbalSwell(sec(4), r), at(12, 1), 0.16, 0.2);
+	for (let bar = 13; bar <= 20; bar++) {
 		hit(drumB, bar, 1, 1, 0.85); hit(drumB, bar, 2.5, 0.6); hit(drumB, bar, 3, 0.7); hit(drumB, bar, 4, 0.65); hit(drumB, bar, 4.5, 0.72);
-		if (bar === 20) { hit(drumB, bar, 4.25, 0.6); hit(drumB, bar, 4.75, 0.8); }
-		if (bar % 2 === 1) mixMono(drumB, anvil(bar === 17 || bar === 21 ? 0.8 : 0.45, r), at(bar, 1), 0.32, 0.4);
+		if (bar === 16) { hit(drumB, bar, 4.25, 0.6); hit(drumB, bar, 4.75, 0.8); }
+		if (bar % 2 === 1) mixMono(drumB, anvil(bar === 13 || bar === 17 ? 0.8 : 0.45, r), at(bar, 1), 0.32, 0.4);
 		gallop(bar, 0.36);
 	}
-	for (let i = 0; i < 8; i++) hit(drumB, 24, 3 + i * 0.25, 0.4 + 0.07 * i);
-	mixMono(drumB, cymbalSwell(sec(4), r), at(24, 1), 0.18, -0.2);
-	mixMono(drumB, cymbalSwell(sec(2), r), at(20, 3), 0.1, 0.2);
-	hit(drumB, 25, 1, 1, 1); mixMono(drumB, anvil(0.5, r, 392), at(25, 1), 0.3, -0.4); hit(drumB, 26, 1, 0.38);
+	for (let i = 0; i < 8; i++) hit(drumB, 20, 3 + i * 0.25, 0.4 + 0.07 * i);
+	mixMono(drumB, cymbalSwell(sec(4), r), at(20, 1), 0.18, -0.2);
+	mixMono(drumB, cymbalSwell(sec(2), r), at(16, 3), 0.1, 0.2);
+	hit(drumB, 21, 1, 1, 1); mixMono(drumB, anvil(0.5, r, 392), at(21, 1), 0.3, -0.4); hit(drumB, 22, 1, 0.38);
 
 	// --- tone shaping, then both stems through the same hall
 	both(choirB, (x) => { const a = Float32Array.from(x), b = Float32Array.from(x), c = Float32Array.from(x); biquad(a, 'bp', 650, 2.2); biquad(b, 'bp', 1080, 3); biquad(c, 'bp', 2500, 3.5); for (let i = 0; i < x.length; i++) x[i] = a[i] * 1.6 + b[i] * 1.1 + c[i] * 0.5 + x[i] * 0.12; });
@@ -267,7 +267,7 @@ function renderTheme() {
 	const fold = (b) => { const o = st(N); for (let i = 0; i < N; i++) { o.L[i] = b.L[i]; o.R[i] = b.R[i]; } for (let i = 0; i < TAIL; i++) { o.L[i] += b.L[N + i]; o.R[i] += b.R[N + i]; } return o; };
 	const leadF = fold(lead), bedF = fold(bed);
 	// one limiter curve from the full mix, applied to both stems, so the stems still add up to the mix
-	const pre = 0.5 / rmsOf(add(add(st(N), leadF), bedF), Math.floor(at(17, 1)), Math.floor(at(25, 1)));
+	const pre = 0.5 / rmsOf(add(add(st(N), leadF), bedF), Math.floor(at(13, 1)), Math.floor(at(21, 1)));
 	scale(leadF, pre * 0.36); scale(bedF, pre * 0.36); // the loud section sits near -15 dBFS RMS before limiting
 	const sum = add(add(st(N), leadF), bedF), ceil = 0.86, look = Math.floor(0.006 * SR), gain = new Float32Array(N);
 	const need = new Float32Array(N); for (let i = 0; i < N; i++) { const p = Math.max(Math.abs(sum.L[i]), Math.abs(sum.R[i])); need[i] = p > ceil ? ceil / p : 1; }
@@ -276,7 +276,7 @@ function renderTheme() {
 	for (let i = 0; i < N; i++) { leadF.L[i] *= gain[i]; leadF.R[i] *= gain[i]; bedF.L[i] *= gain[i]; bedF.R[i] *= gain[i]; }
 	let minG = 1; for (const v of gain) if (v < minG) minG = v;
 	console.log(`theme: ${BARS} bars at ${BPM} BPM, ${(N / SR).toFixed(2)} s, limiter down to ${(20 * Math.log10(minG)).toFixed(1)} dB`);
-	return { lead: leadF, bed: bedF, N, at };
+	return { lead: leadF, bed: bedF, N, at, bars: BARS };
 }
 function rmsOf(b, a = 0, z = b.n) { let s = 0; for (let i = a; i < z; i++) s += b.L[i] * b.L[i] + b.R[i] * b.R[i]; return Math.sqrt(s / (2 * Math.max(1, z - a))); }
 
@@ -434,7 +434,7 @@ if (want('theme')) {
 		const seam = st(2 * SR); for (let i = 0; i < seam.n; i++) { const k = (T.N - SR + i) % T.N; seam.L[i] = mix.L[k]; seam.R[i] = mix.R[k]; }
 		spectrogram(path.join(REPORT, 'theme_seam.png'), monoOf(seam), 700, 300);
 		const lines = [`peak mix ${db(peak(mix))} dBFS, lead ${db(peak(T.lead))}, bed ${db(peak(T.bed))}`, 'bar  mix dB  lead dB  bed dB'];
-		for (let bar = 1; bar <= 28; bar++) { const a = Math.floor(T.at(bar, 1)), z = Math.floor(T.at(bar + 1, 1)); lines.push(`${String(bar).padStart(3)}  ${db(rmsOf(mix, a, z)).padStart(6)}  ${db(rmsOf(T.lead, a, z)).padStart(7)}  ${db(rmsOf(T.bed, a, z)).padStart(6)}`); }
+		for (let bar = 1; bar <= T.bars; bar++) { const a = Math.floor(T.at(bar, 1)), z = Math.floor(T.at(bar + 1, 1)); lines.push(`${String(bar).padStart(3)}  ${db(rmsOf(mix, a, z)).padStart(6)}  ${db(rmsOf(T.lead, a, z)).padStart(7)}  ${db(rmsOf(T.bed, a, z)).padStart(6)}`); }
 		let jump = 0; for (let i = -8; i < 8; i++) { const a = (T.N + i) % T.N, b = (T.N + i + 1) % T.N; jump = Math.max(jump, Math.abs(mix.L[b] - mix.L[a])); }
 		let typical = 0; for (let i = 1000; i < 3000; i++) typical = Math.max(typical, Math.abs(mix.L[i + 1] - mix.L[i]));
 		let dc = 0; for (let i = 0; i < T.N; i++) dc += mix.L[i]; lines.push(`largest step across the loop point ${jump.toFixed(5)} (largest nearby step ${typical.toFixed(5)}), DC ${(dc / T.N).toFixed(5)}`);

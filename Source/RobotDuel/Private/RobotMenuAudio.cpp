@@ -94,7 +94,7 @@ namespace RobotMenuAudioImpl
 			TArray<FString> Files;
 			IFileManager::Get().FindFiles(Files, *(Dir / TEXT("*.wav")), true, false);
 			Files.Sort();
-			int32 Events = 0;
+			int32 EventFiles = 0;
 			for (const FString& F : Files)
 			{
 				const FString Base = FPaths::GetBaseFilename(F);
@@ -113,11 +113,11 @@ namespace RobotMenuAudioImpl
 					FGroup* G = Groups.FindByPredicate([&Name](const FGroup& X) { return X.Name == Name; });
 					if (!G) { G = &Groups.AddDefaulted_GetRef(); G->Name = Name; GroupSetup(*G); }
 					G->Takes.Add(MoveTemp(T));
-					++Events;
+					++EventFiles;
 				}
 			}
 			UE_LOG(LogTemp, Log, TEXT("RobotMenuAudio: theme %.1f s (lead %d, bed %d), air %.1f s, %d events in %d groups, %d interface sounds, read in %.0f ms"),
-				float(FMath::Max(Lead.Frames(), Bed.Frames())) / MixRate, int32(bLead), int32(bBed), float(Amb.Frames()) / MixRate, Events, Groups.Num(), UiClips.Num(), (FPlatformTime::Seconds() - T0) * 1000.);
+				float(FMath::Max(Lead.Frames(), Bed.Frames())) / MixRate, int32(bLead), int32(bBed), float(Amb.Frames()) / MixRate, EventFiles, Groups.Num(), UiClips.Num(), (FPlatformTime::Seconds() - T0) * 1000.);
 		}
 
 		void Stop()
@@ -258,7 +258,8 @@ namespace RobotMenuAudioImpl
 			{
 				if (Key && Key != HoverKey && Now - LastUi > 0.05 && Now - LastClick > 0.15) Pick(TEXT("ui_hover"), 0.5f);
 				if (Hit(EKeys::Up) || Hit(EKeys::Down) || Hit(EKeys::W) || Hit(EKeys::S)) Pick(TEXT("ui_hover"), 0.8f);
-				if (Hit(EKeys::Left) || Hit(EKeys::Right) || Hit(EKeys::A) || Hit(EKeys::D)) Pick(TEXT("ui_step"), 0.8f);
+				// left and right change a value everywhere except on the home page, which is a plain list
+				if ((bSettings || Hud->MenuPage != 0) && (Hit(EKeys::Left) || Hit(EKeys::Right) || Hit(EKeys::A) || Hit(EKeys::D))) Pick(TEXT("ui_step"), 0.8f);
 				if (Hit(EKeys::Enter) || Hit(EKeys::SpaceBar)) Pick(TEXT("ui_click"), 0.8f);
 				if (Hit(EKeys::Escape) || Hit(EKeys::BackSpace)) Pick(TEXT("ui_back"), 0.8f);
 				// a click acted on the button that was under the pointer before this frame was drawn
@@ -272,7 +273,7 @@ namespace RobotMenuAudioImpl
 			}
 			if (bMenu && bWasMenu && (Hud->MenuPage != LastPage || (Hud->MenuPage == 1 && Hud->MenuTab != LastTab))) Pick(Hud->MenuPage == 0 ? TEXT("ui_back") : TEXT("ui_page"), 0.85f);
 			if (bSettings != bWasSettings) Pick(bSettings ? TEXT("ui_page") : TEXT("ui_back"), 0.85f);
-			if (bWasMenu && !bMenu && Fade > 0.5f) Pick(TEXT("ui_deploy"), 1.f); // a match (or a training room) was started from the menu
+			if (bWasMenu && !bMenu && MenuFor > 1.f) Pick(TEXT("ui_deploy"), 1.f); // a match (or a training room) was started from a menu the person was really in
 			if (Sound) PlayUi(World, Sound, Vol);
 			HoverKey = Key; HoverAction = B ? B->Action : NAME_None;
 			LastPage = Hud->MenuPage; LastTab = Hud->MenuTab;
@@ -408,16 +409,16 @@ void FRobotMenuAudio::ToStereo(const TArray<uint8>& Pcm, int32 Rate, int32 Chann
 	if (In <= 0) return;
 	const int16* S = reinterpret_cast<const int16*>(Pcm.GetData());
 	const int32 Right = Channels > 1 ? 1 : 0;
-	const int32 MixRate = RobotMenuAudioImpl::MixRate;
-	if (Rate == MixRate)
+	const int32 OutRate = RobotMenuAudioImpl::MixRate;
+	if (Rate == OutRate)
 	{
 		Out.SetNumUninitialized(In * 2);
 		for (int32 i = 0; i < In; ++i) { Out[i * 2] = S[i * Channels]; Out[i * 2 + 1] = S[i * Channels + Right]; }
 		return;
 	}
-	const int32 N = int32(int64(In) * MixRate / Rate);
+	const int32 N = int32(int64(In) * OutRate / Rate);
 	Out.SetNumUninitialized(N * 2);
-	const double Step = double(Rate) / MixRate;
+	const double Step = double(Rate) / OutRate;
 	for (int32 i = 0; i < N; ++i)
 	{
 		const double P = i * Step;
@@ -436,9 +437,9 @@ namespace RobotMenuAudioImpl
 	{
 		if (Args.Num() >= 2 && Args[0] == TEXT("ui")) { FRobotMenuAudio::Ui(World, Args[1]); return; }
 		const FRobotMenuAudio::FStatus S = FRobotMenuAudio::Status();
-		const float MixRate = float(RobotMenuAudioImpl::MixRate);
+		const float Hz = float(RobotMenuAudioImpl::MixRate);
 		UE_LOG(LogTemp, Display, TEXT("MENU_AUDIO loaded=%d playing=%d page=%d fade=%.2f lead=%.2f cutoff=%.0f bed=%.2f amb=%.2f voices=%d theme=%.1fs/%.1fs air=%.1fs events=%d groups=%d ui=%d music=%.2f ambience=%.2f master=%.2f"),
-			int32(S.bLoaded), int32(S.bPlaying), S.Page, S.Fade, S.Lead, S.LeadCutoff, S.Bed, S.Amb, S.Voices, S.ThemeFrames / MixRate, S.BedFrames / MixRate, S.AmbFrames / MixRate, S.Events, S.Groups, S.UiSounds,
+			int32(S.bLoaded), int32(S.bPlaying), S.Page, S.Fade, S.Lead, S.LeadCutoff, S.Bed, S.Amb, S.Voices, S.ThemeFrames / Hz, S.BedFrames / Hz, S.AmbFrames / Hz, S.Events, S.Groups, S.UiSounds,
 			FRobotMenuAudio::MusicVolume, FRobotMenuAudio::AmbienceVolume, FRobotSound::Volume);
 	}
 	FAutoConsoleCommandWithWorldAndArgs MenuAudioCommand(TEXT("rd.MenuAudio"), TEXT("Log the state of the main menu theme and ambience. 'ui <name>' plays one interface sound, e.g. ui ui_deploy."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuAudioCmd));
