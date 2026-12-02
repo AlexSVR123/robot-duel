@@ -235,8 +235,10 @@ void FRobotTeamBrain::Think(UWorld* W)
 		Score[PlanIdx(ERobotTeamPlan::Advance)] = -10.f;
 		Score[PlanIdx(ERobotTeamPlan::Focus)] = 1.f + 0.3f * FMath::Clamp(Ratio - 1.f, -1.f, 1.f);
 		Score[PlanIdx(ERobotTeamPlan::Pincer)] = bFancy && (Parts & PartPincer) && NAI >= 3 ? 0.75f + (Ratio >= 0.9f ? 0.25f : 0.f) + (OurSpeed > TheirSpeed * 1.05f ? 0.2f : 0.f) : -10.f;
-		Score[PlanIdx(ERobotTeamPlan::HoldLine)] = bFancy && (Parts & PartHold) && N >= 2 && bSeenNow ? 0.55f + 0.6f * FMath::Clamp((OurReach - TheirReach) / 20.f, -0.5f, 1.f) + (Ratio < 0.85f ? 0.35f : 0.f) : -10.f;
-		Score[PlanIdx(ERobotTeamPlan::Skirmish)] = bFancy && (Parts & PartSkirmish) && N >= 2 ? 0.45f + (OurSpeed > TheirSpeed * 1.1f ? 0.5f : 0.f) + (Ratio < 0.8f ? 0.3f : 0.f) + (OurReach > TheirReach + 6.f ? 0.2f : 0.f) : -10.f;
+		// Standing off only pays for a side that out-ranges the other, hit and run only for one that is faster.
+		// Being the weaker side is no reason for either: measured, a side that went passive when behind lost more.
+		Score[PlanIdx(ERobotTeamPlan::HoldLine)] = bFancy && (Parts & PartHold) && N >= 2 && bSeenNow && OurReach > TheirReach + 8.f ? 0.7f + 0.5f * FMath::Clamp((OurReach - TheirReach) / 20.f, 0.f, 1.f) : -10.f;
+		Score[PlanIdx(ERobotTeamPlan::Skirmish)] = bFancy && (Parts & PartSkirmish) && N >= 2 && OurSpeed > TheirSpeed * 1.1f ? 0.7f + (Ratio < 0.8f ? 0.3f : 0.f) + (OurReach > TheirReach + 6.f ? 0.2f : 0.f) : -10.f;
 		const bool bScattered = Spread > (Plan == ERobotTeamPlan::Regroup ? 22.f : 40.f);
 		Score[PlanIdx(ERobotTeamPlan::Regroup)] = N >= 2 && (Parts & PartRegroup) && !bWarRules && Now - PlanSince < (Plan == ERobotTeamPlan::Regroup ? 14. : 1.e9)
 			&& ((bScattered && Ratio < 1.4f) || (Now - LostAt < 4. && Ratio < 0.75f && Spread > 22.f)) ? 1.6f : -10.f;

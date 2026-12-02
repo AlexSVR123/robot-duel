@@ -82,6 +82,8 @@ protected:
 	float RangeM = 25.f;
 	float TacT = 0.f, HealCd = 0.f, HealT = 0.f;
 	float RetargetT = 0.f;
+	/** World seconds when the target last changed: a pilot under a team brain stays on a target it can see for a few seconds. */
+	double TargetSince = -1.e9;
 	bool bMemoryFire=false;
 	TWeakObjectPtr<ARobotPawn> MemoryTarget;
 	FVector LastSeenPoint=FVector::ZeroVector,LastSeenVelocity=FVector::ZeroVector;

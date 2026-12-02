@@ -47,6 +47,10 @@ namespace
 		float PlanTime[2][int32(ERobotTeamPlan::Count)] = {};
 		/** How much of a side shoots the same enemy, averaged over the fight (1 = everybody on one target). */
 		float ShareSum[2] = { 0.f, 0.f }, ShareTime[2] = { 0.f, 0.f };
+		/** Per side, in pilot-seconds: alive, with a trigger down, with the target in sight; and how often pilots changed target. */
+		float PilotTime[2] = { 0.f, 0.f }, Firing[2] = { 0.f, 0.f }, Sight[2] = { 0.f, 0.f };
+		int32 Retargets[2] = { 0, 0 };
+		TMap<TWeakObjectPtr<const ARobotAIController>, TWeakObjectPtr<const ARobotPawn>> LastTarget;
 
 		ARobotDuelGameMode* G() const { return World.IsValid() ? World->GetAuthGameMode<ARobotDuelGameMode>() : nullptr; }
 
@@ -82,6 +86,8 @@ namespace
 			T0 = -1.; Waited = 0; FirstSight = FirstDamage = -1.f; Stuck = 0.f; StuckBy.Reset(); bPictured = false;
 			FMemory::Memzero(PlanTime);
 			ShareSum[0] = ShareSum[1] = ShareTime[0] = ShareTime[1] = 0.f;
+			for (int32 Team = 0; Team < 2; ++Team) { PilotTime[Team] = Firing[Team] = Sight[Team] = 0.f; Retargets[Team] = 0; }
+			LastTarget.Reset();
 		}
 
 		void Finish(const FString& Result, float T)
@@ -102,11 +108,13 @@ namespace
 			else if (!M->War) { Score[0] = float(M->AliveOnTeam(0)); Score[1] = float(M->AliveOnTeam(1)); }
 			const int32 Lead = FMath::IsNearlyEqual(Score[0], Score[1], 0.01f) ? INDEX_NONE : Score[0] > Score[1] ? 0 : 1;
 			if (Result == TEXT("blue")) ++Wins[0]; else if (Result == TEXT("red")) ++Wins[1]; else { ++Unfinished; if (Lead >= 0) ++Leads[Lead]; }
-			const FString Line = FString::Printf(TEXT("map=%d name=\"%s\" size=%d rule=%s skill=%s/%s robot=\"%s\" result=%s lead=%s score=%.0f/%.0f duration_s=%.0f first_sight_s=%.1f first_damage_s=%.1f stuck_s=%.1f worst_stuck_s=%.1f worst=\"%s\" kills=%d/%d alive=%d/%d damage=%.0f/%.0f same_target=%.2f/%.2f plans_blue=[%s] plans_red=[%s]"),
+			const FString Line = FString::Printf(TEXT("map=%d name=\"%s\" size=%d rule=%s skill=%s/%s robot=\"%s\" result=%s lead=%s score=%.0f/%.0f duration_s=%.0f first_sight_s=%.1f first_damage_s=%.1f stuck_s=%.1f worst_stuck_s=%.1f worst=\"%s\" kills=%d/%d alive=%d/%d damage=%.0f/%.0f same_target=%.2f/%.2f firing=%.2f/%.2f in_sight=%.2f/%.2f retargets_min=%.1f/%.1f plans_blue=[%s] plans_red=[%s]"),
 				Case.Map, *M->MapName(Case.Map), Case.Size, Case.Map == 0 ? TEXT("duel") : bSector ? TEXT("sector") : TEXT("elim"), *Blue, *Red, *M->PresetName(M->ShownA), *Result,
 				Lead == 0 ? TEXT("blue") : Lead == 1 ? TEXT("red") : TEXT("even"), Score[0], Score[1], T, FirstSight, FirstDamage, Stuck, Worst, *WorstName,
 				Kills[0], Kills[1], M->AliveOnTeam(0), M->AliveOnTeam(1), Dealt[0], Dealt[1],
-				ShareSum[0] / FMath::Max(0.01f, ShareTime[0]), ShareSum[1] / FMath::Max(0.01f, ShareTime[1]), *Plans[0], *Plans[1]);
+				ShareSum[0] / FMath::Max(0.01f, ShareTime[0]), ShareSum[1] / FMath::Max(0.01f, ShareTime[1]),
+				Firing[0] / FMath::Max(0.01f, PilotTime[0]), Firing[1] / FMath::Max(0.01f, PilotTime[1]), Sight[0] / FMath::Max(0.01f, PilotTime[0]), Sight[1] / FMath::Max(0.01f, PilotTime[1]),
+				Retargets[0] * 60.f / FMath::Max(0.01f, PilotTime[0]), Retargets[1] * 60.f / FMath::Max(0.01f, PilotTime[1]), *Plans[0], *Plans[1]);
 			UE_LOG(LogTemp, Display, TEXT("BOT_MATCH %s"), *Line);
 			FRobotDiagnostics::Event(World.Get(), TEXT("bot_match"), Line);
 			++Done;
@@ -162,6 +170,17 @@ namespace
 							if (const ARobotAIController* AI = Cast<ARobotAIController>(R->GetController()))
 								if (const ARobotPawn* Tg = AI->Target.Get(); Tg && !Tg->IsOut()) { ++Pilots; Most = FMath::Max(Most, ++Shot.FindOrAdd(Tg)); }
 					if (Pilots >= 2) { ShareSum[Team] += Dt * Most / Pilots; ShareTime[Team] += Dt; }
+				}
+				for (ARobotPawn* R : M->Robots)
+				{
+					const ARobotAIController* AI = R && !R->IsOut() && !R->bSafe && R->Team >= 0 && R->Team < 2 ? Cast<ARobotAIController>(R->GetController()) : nullptr;
+					if (!AI) continue;
+					PilotTime[R->Team] += Dt;
+					if (R->Input.bFireL || R->Input.bFireR || R->Input.bFireS) Firing[R->Team] += Dt;
+					if (AI->HasCurrentVisual()) Sight[R->Team] += Dt;
+					TWeakObjectPtr<const ARobotPawn>& Was = LastTarget.FindOrAdd(AI);
+					if (Was.IsValid() && AI->Target.IsValid() && Was.Get() != AI->Target.Get()) ++Retargets[R->Team];
+					Was = AI->Target.Get();
 				}
 				// a rendered run keeps one picture of each match, taken once the sides have met (or after a while)
 				if (!bPictured && !FParse::Param(FCommandLine::Get(), TEXT("nullrhi")) && (T > 45.f || (FirstDamage >= 0.f && T > FirstDamage + 6.f)))

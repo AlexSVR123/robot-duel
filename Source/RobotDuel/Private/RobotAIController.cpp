@@ -373,7 +373,7 @@ void ARobotAIController::RefreshTeamTarget()
 	// Without a team brain (rd.AI.TeamBrain) the choice is exactly the old one: nearest, in plain view, the one already engaged.
 	const FRobotTeamBrain* Brain=FRobotTeamBrain::Peek(this,R->Team);const FRobotTeamOrder* Order=Brain?Brain->Order(R):nullptr;
 	ARobotPawn* Focus=Order?Order->Focus.Get():nullptr;const bool Guarding=Order && Order->Role==ERobotTeamRole::Guard;
-	float Nearest=1.e9f,FocusValue=-1.f,FocusDistance=0.f;
+	float Nearest=1.e9f,FocusValue=-1.f,FocusDistance=0.f;bool PreviousSeen=false;const double Now=GetWorld()->GetTimeSeconds();
 	for(ARobotPawn* Candidate:C->AllRobots())
 	{
 		if(!IsValid(Candidate) || Candidate==R || Candidate->Team==R->Team || Candidate->IsOut() || Candidate->bSafe || Candidate->IsActorBeingDestroyed())continue;
@@ -386,12 +386,22 @@ void ARobotAIController::RefreshTeamTarget()
 		Nearest=FMath::Min(Nearest,Distance);
 		if(Candidate->CloakT>0.f && Distance>22.f)Value*=.25f;
 		if(Candidate==Focus){FocusValue=Value;FocusDistance=Distance;}
+		if(Candidate==Previous)PreviousSeen=true;
 		if(Value>Score){Score=Value;Best=Candidate;}
 	}
-	// Shoot what the team shoots when that is practical for this robot: in its reach, and not far beyond a
-	// nearer enemy that would otherwise be left alone at its back.
-	if(FocusValue>0.f && Focus!=Best && FocusDistance<=FMath::Max(R->Reach()*.95f,20.f) && FocusDistance<=Nearest*1.6f+8.f
-		&& FocusValue*(Guarding?2.4f:1.f+1.2f*L.Tactics)>=Score)Best=Focus;
+	if(Brain)
+	{
+		// Every change of target costs the reaction time and the swing of the torso again. Measured: a side that
+		// kept changing shot less than one that did not. So a target in sight is kept for a few seconds,
+		// and the team's focus target is easier to stay on than to switch to.
+		const bool OnFocus=Previous==Focus && PreviousSeen;
+		if(PreviousSeen && Now-TargetSince<3.)Best=Previous;
+		// Shoot what the team shoots when that is practical for this robot: in its reach, and not far beyond a
+		// nearer enemy that would otherwise be left alone at its back.
+		else if(FocusValue>0.f && Focus!=Best && FocusDistance<=FMath::Max(R->Reach()*.95f,20.f)
+			&& FocusDistance<=(OnFocus?Nearest*2.5f+12.f:Nearest*1.6f+8.f)
+			&& (OnFocus || FocusValue*(Guarding?2.4f:1.f+1.2f*L.Tactics)>=Score))Best=Focus;
+	}
 	if(!Best && IsValid(Focus) && !Focus->IsOut() && !Focus->IsActorBeingDestroyed())Best=Focus; // nobody in sight: go for the one the team is fighting
 	if(!Best && IsValid(Previous) && !Previous->IsOut())Best=Previous;
 	// Keep navigation/objective steering alive when no enemy is visible. This
@@ -399,7 +409,7 @@ void ARobotAIController::RefreshTeamTarget()
 	if(!Best)for(ARobotPawn* Candidate:C->AllRobots())
 		if(IsValid(Candidate) && Candidate->Team!=R->Team && !Candidate->IsOut() && !Candidate->IsActorBeingDestroyed()){Best=Candidate;break;}
 	Target=Best;R->Enemy=Best;
-	if(Best!=Previous){MemoryTarget.Reset();LastSeenAt=-1.e9;Seen=Hid=0.f;Zone=TEXT("torso");ZoneT=0.f;R->AimTarget=FRobotAimTarget();}
+	if(Best!=Previous){MemoryTarget.Reset();LastSeenAt=-1.e9;Seen=Hid=0.f;Zone=TEXT("torso");ZoneT=0.f;R->AimTarget=FRobotAimTarget();TargetSince=Now;}
 }
 
 void ARobotAIController::Tick(float Dt)
