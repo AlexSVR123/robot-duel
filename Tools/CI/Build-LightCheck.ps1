@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9]+$')][string]$BuildNumber
 )
 $ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
+if($Branch.StartsWith('refs/heads/')){$Branch=$Branch.Substring('refs/heads/'.Length)}
 if($Branch -in @('<default>','main')){$Branch='main'}
 if($Branch -notmatch '^(main|(feature|codex)/[A-Za-z0-9][A-Za-z0-9._/-]*)$'){throw 'Unsupported light-check branch.'}
 if(Test-Path Env:\ROBOTDUEL_RELEASE_TOKEN){Remove-Item Env:\ROBOTDUEL_RELEASE_TOKEN}
