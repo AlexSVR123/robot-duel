@@ -18,7 +18,10 @@ It thinks twice a second and never reads an enemy position that nobody on the te
   sides, then back. This is what ends the long silent openings on maps full of buildings.
 - **Focus fire.** One enemy is the side's target: hurt, seen by several, cut off from its friends, close.
   A pilot joins in when that enemy is in its sight and reach and not far beyond a nearer one, so nobody
-  turns its back on an enemy next to it. Pilots also prefer an enemy that is nearly finished.
+  turns its back on an enemy next to it. Pilots also prefer an enemy that is nearly finished, and keep a target
+  they can see for a few seconds instead of switching. At most three pilots take the focus target, the ones
+  nearest to it; in 5 vs 5 the rest take the next best one, because five robots on one enemy stand in each
+  other's line of fire.
 - **Spread round the target.** Front plates are 2.2 times as thick as the rest. Pilots shooting the same enemy
   circle away from the teammate nearest to them round it, so it cannot face them all.
 - **A plan**, re-chosen when it stops working (the side is losing the exchange, or nobody has hurt anybody
@@ -36,6 +39,8 @@ It thinks twice a second and never reads an enemy position that nobody on the te
 - **Roles.** Besides the line and the flankers: a pilot that is badly hurt while healthier friends are up
   **falls back** behind them and keeps shooting from there; the nearest healthy pilot becomes its **guard**,
   takes on whoever threatens it and stands between them. A hurt person on the team gets a guard too.
+- These orders never pull a pilot out of a fight it is in: they apply to a pilot with nothing in sight or with
+  its target beyond the reach of its guns.
 - Rookie bots only advance, focus and regroup. Veterans and aces use every plan.
 
 Plan changes are written to the side's own combat log (never the enemy's) and to the game log as `AI_TEAM`.
@@ -83,10 +88,17 @@ pilots walking back and forth between two beacons.
 
 ## What the measurements say
 
-With the brain on one side only and the original pilots on the other (same robots), the arena comes out about
-level: team play there neither wins nor loses matches on its own. A side that concentrates its fire also loses
-shots to target changes and to teammates in the line of fire. The clear gains are on the larger maps: pilots
-get where they are going and the sides meet. See the pull request for the numbers.
+With the brain on one side only and the original pilots on the other (same robots), the arena comes out level
+(final code, 96 matches: 38 wins to 39; 3 vs 3 19 to 21, 5 vs 5 19 to 18). Team play there neither wins nor
+loses matches on its own: a side that concentrates its fire also loses shots to target changes and to
+teammates in the line of fire, and getting that wrong cost matches on the way (walking up to a reported enemy,
+switching target too often, going passive when behind, five pilots on one enemy). The clear gains are on the
+larger maps: pilots get where they are going and the sides meet. See pull request 35 for the numbers.
+
+Tried and not kept: in the team wars the war AI and the pilot both pick the target and overrule each other.
+Handing the choice to the pilot alone more than halved target changes (11 to 4.5 a minute per pilot) but
+trigger time only moved from 35% to 38% and damage did not go up, so the change was left out. Why war pilots
+have a trigger down only about a third of the time is still open.
 
 ## Not covered
 
