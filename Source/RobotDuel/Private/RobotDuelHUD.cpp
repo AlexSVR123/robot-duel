@@ -1179,7 +1179,10 @@ float ARobotDuelHUD::DrawNetSlots(ARobotNetGameState* GS, ARobotDuelGameMode* G,
 	const APlayerController* PC = GetOwningPlayerController();
 	const int32 Mine = GS->SlotOf(PC ? PC->PlayerState : nullptr);
 	const bool bCanMove = GS->MatchState == ERobotMatchState::Menu || GS->MatchState == ERobotMatchState::Over;
-	const float RowH = 46.f * S;
+	// A row holds two lines of text: the name, then the robot and the rank. Text keeps its own size (TextFontScale),
+	// so the row grows with it instead of letting the lines run into each other.
+	const float TextLine = 20.f * FMath::Clamp(Canvas->ClipY / 1080.f, 0.85f, 1.4f) * FMath::Clamp(HudTextScale, 0.8f, 1.4f);
+	const float RowH = FMath::Max(48.f * S, TextLine * 2.2f + 4.f * S), RowIn = RowH - 4.f * S;
 	// the host's own lobby: every other person gets a Remove button, which asks twice
 	const ARobotPlayerController* HostPC = G && G->IsOnlineHost() ? Cast<ARobotPlayerController>(PC) : nullptr;
 	const FRewardRules& RankRules = URobotDuelDataSubsystem::D(this).Rules.Rewards;
@@ -1199,8 +1202,8 @@ float ARobotDuelHUD::DrawNetSlots(ARobotNetGameState* GS, ARobotDuelGameMode* G,
 			const FRobotNetSlot& Sl = GS->Slots[i];
 			if (Sl.Team != Team) continue;
 			const bool bMe = i == Mine;
-			Panel(X, Y, W, RowH - 6.f * S, bMe ? FLinearColor(0.1f, 0.13f, 0.16f, 0.92f) : PanelFill, bMe ? FLinearColor(Accent.R, Accent.G, Accent.B, 0.8f) : PanelEdge);
-			DrawRect(Team == 0 ? TeamBlue : TeamRed, X, Y, 4.f * S, RowH - 6.f * S);
+			Panel(X, Y, W, RowIn, bMe ? FLinearColor(0.1f, 0.13f, 0.16f, 0.92f) : PanelFill, bMe ? FLinearColor(Accent.R, Accent.G, Accent.B, 0.8f) : PanelEdge);
+			DrawRect(Team == 0 ? TeamBlue : TeamRed, X, Y, 4.f * S, RowIn);
 			const int32 Preset = G ? G->SlotPreset(i) : Sl.Preset;
 			const FString Who = Sl.IsHuman() ? (bMe ? Sl.Name + TEXT("  (you)") : Sl.Name) : FString(TEXT("AI pilot"));
 			FString Robot = Sl.IsHuman() || G ? PresetText(this, Preset) : FString(TEXT("host's pick"));
@@ -1210,9 +1213,9 @@ float ARobotDuelHUD::DrawNetSlots(ARobotNetGameState* GS, ARobotDuelGameMode* G,
 				Robot = FRobotLocale::Tr(Robot) + TEXT("   |   ") + FRobotLocale::Tr(FRobotRewards::RankName(RankRules, Sl.Rank));
 				bRankShown = true;
 			}
-			Text(Who, X + 14.f * S, Y + 4.f * S, Sl.IsHuman() ? Ink : Mute, 0.9f, 0, false, W * 0.5f);
-			Text(Robot, X + 14.f * S, Y + 22.f * S, Mute, 0.72f, 0, false, W * 0.62f);
-			const float Bh = 28.f * S, By = Y + (RowH - 6.f * S - Bh) * 0.5f;
+			const float NameH = Text(Who, X + 14.f * S, Y + 2.f * S, Sl.IsHuman() ? Ink : Mute, 0.9f, 0, false, W * 0.5f);
+			Text(Robot, X + 14.f * S, Y + FMath::Max(21.f * S, 2.f * S + NameH), Mute, 0.72f, 0, false, W * 0.62f);
+			const float Bh = 28.f * S, By = Y + (RowIn - Bh) * 0.5f;
 			if (bMe && bCanMove)
 			{
 				const float Aw = 34.f * S;
@@ -1245,7 +1248,7 @@ float ARobotDuelHUD::DrawNetSlots(ARobotNetGameState* GS, ARobotDuelGameMode* G,
 		// wherever a rank is on screen, say what it is and what it is not
 		FString Note = FRobotLocale::Tr(TEXT("Rank shows experience, not skill. There is no skill rating: the host's PC runs the match."));
 		if (GS->bBalanced) Note = FRobotLocale::Tr(TEXT("The game seats people by rank so both sides are even.")) + TEXT(" ") + Note;
-		for (const FString& Line : Wrap(Note, 0.72f, W)) Y += Text(Line, X, Y, Mute, 0.72f) + 1.f * S;
+		for (const FString& Line : Wrap(Note, 0.72f, W)) Y += Text(Line, X, Y, Mute, 0.72f) * 1.2f;
 		Y += 8.f * S;
 	}
 	return Y;
