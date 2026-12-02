@@ -549,7 +549,7 @@ void ARobotDuelHUD::DrawPerks(ARobotDuelGameMode* G)
 
 float ARobotDuelHUD::ExperienceHeight(const ARobotDuelGameMode* G) const
 {
-	return G && G->Summary.bValid ? (96.f + 30.f * G->Summary.NewCodex.Num() + 22.f * G->Summary.Mastery.Num()) * S : 0.f;
+	return G && G->Summary.bValid ? (96.f + 30.f * G->Summary.NewCodex.Num() + 22.f * (G->Summary.Mastery.Num() + G->Summary.Contracts.Num())) * S : 0.f;
 }
 
 void ARobotDuelHUD::DrawExperience(const ARobotDuelGameMode* G, float X, float Y, float Width)
@@ -573,6 +573,8 @@ void ARobotDuelHUD::DrawExperience(const ARobotDuelGameMode* G, float X, float Y
 	Text(bNext ? FString::Printf(TEXT("%s / %s XP"), *Num(M.After), *Num(To)) : FString::Printf(TEXT("%s XP"), *Num(M.After)), Cx, BarY + 14.f * S, Mute, 0.72f, 1);
 	if (bNext) Text(FRobotRewards::RankName(Rules, M.RankAfter + 1), X + Width, BarY + 14.f * S, Mute, 0.8f, 2);
 	float Ly = Y + 96.f * S;
+	// contract ladder and weekly contracts: what was cleared or unlocked stands out, plain progress is quiet
+	for (const FString& Line : M.Contracts) { Text(Line, Cx, Ly, Line.StartsWith(TEXT("Weekly: ")) || Line.StartsWith(TEXT("and ")) || Line.StartsWith(TEXT("Next ")) ? Mute : Warn, 0.78f, 1, false, Width); Ly += 22.f * S; }
 	for (const FString& Entry : M.NewCodex)
 	{
 		// a new fused gun, or a finished branch, with its icon

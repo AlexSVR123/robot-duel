@@ -7,6 +7,7 @@
 //   Workshop   the weapon lab and the experimental switches.
 //   Codex      the fusion tree and what this pilot has built (RobotCodexHUD.cpp).
 //   Hangar     mastery of every frame and gun, and the cosmetics worn on each (RobotHangarHUD.cpp).
+//   Contracts  the ladder of bot fights and the weekly contracts (RobotContractsHUD.cpp).
 //
 // Everything is laid out in design units: a 1920 x 1080 sheet fitted inside the screen (MU pixels per unit), wider or
 // taller screens simply get more room (MDW x MDH). Text is sized in the same units, wraps instead of being cut, and
@@ -48,7 +49,7 @@ namespace
 	const FLinearColor MRed(0.9f, 0.4f, 0.3f);
 	const FLinearColor MTeal(0.16f, 0.3f, 0.4f, 0.95f);
 
-	enum { PageHome, PagePlay, PageFriends, PageWorkshop, PageCodex, PageHangar };
+	enum { PageHome, PagePlay, PageFriends, PageWorkshop, PageCodex, PageHangar, PageContracts };
 	enum { TabLoadout, TabGear, TabLobby };
 	/** Keyboard focus on the Play page, in reading order. */
 	enum { FSize, FPilot, FMap, FObjective, FRounds, FEnemyAI, FAllyAI, FBlue, FRed, FBlueGear, FRedGear, FBlueFusion, FRedFusion, FStart };
@@ -294,8 +295,9 @@ void ARobotDuelHUD::DrawMenu(ARobotDuelGameMode* G)
 		// the game opens on the home screen; coming back from a match returns to the setup that was played
 		MenuSeenEntries = G->MenuEntries;
 		if (G->IsOnlineHost()) { MenuPage = PagePlay; MenuTab = TabLobby; }
-		else MenuPage = G->MenuEntries <= 1 ? PageHome : PagePlay;
+		else MenuPage = G->MenuEntries <= 1 ? PageHome : G->bMenuOpenContracts ? PageContracts : PagePlay; // back from a contract: its page
 		MenuFocusItem = FStart;
+		G->bMenuOpenContracts = false;
 	}
 	if (G->IsOnlineHost() && MenuPage == PageFriends) { MenuPage = PagePlay; MenuTab = TabLobby; }
 	if (MenuTab == TabLobby && !G->IsOnlineHost()) MenuTab = TabLoadout;
@@ -309,6 +311,7 @@ void ARobotDuelHUD::DrawMenu(ARobotDuelGameMode* G)
 	case PageWorkshop: DrawMenuWorkshop(G); break;
 	case PageCodex: DrawMenuCodex(G); break;
 	case PageHangar: DrawMenuHangar(G); break;
+	case PageContracts: DrawMenuContracts(G); break;
 	default: DrawMenuHome(G); break;
 	}
 }
@@ -324,14 +327,15 @@ void ARobotDuelHUD::DrawMenuHome(ARobotDuelGameMode* G)
 	const bool bHost = G->IsOnlineHost();
 	const double Now = GetWorld()->GetRealTimeSeconds();
 	const bool bAsk = Now - MenuQuitAsk < 6.;
-	const TCHAR* Labels[] = { TEXT("PLAY"), bHost ? TEXT("ONLINE LOBBY") : TEXT("PLAY WITH FRIENDS"), TEXT("WORKSHOP"), TEXT("CODEX"), TEXT("HANGAR"), TEXT("SETTINGS"), TEXT("QUIT") };
-	const TCHAR* Subs[] = { TEXT("Duels and team battles against the AI"), bHost ? TEXT("You are hosting: seats, invites, start") : TEXT("Host or join over Steam or by IP address"), TEXT("Weapon lab and experiments"), TEXT("The fusion tree and what you have built"), TEXT("Mastery, paint, skins, banner and title"), TEXT("Picture, display, controls and sound"), TEXT("") };
-	const float Bw = 480.f, Bh = 72.f, Gap = 9.f;
-	float Y = 326.f;
-	for (int32 i = 0; i < 7; ++i)
+	const TCHAR* Labels[] = { TEXT("PLAY"), TEXT("CONTRACTS"), bHost ? TEXT("ONLINE LOBBY") : TEXT("PLAY WITH FRIENDS"), TEXT("WORKSHOP"), TEXT("CODEX"), TEXT("HANGAR"), TEXT("SETTINGS"), TEXT("QUIT") };
+	const TCHAR* Subs[] = { TEXT("Duels and team battles against the AI"), TEXT("A ladder of bot fights and weekly contracts"), bHost ? TEXT("You are hosting: seats, invites, start") : TEXT("Host or join over Steam or by IP address"), TEXT("Weapon lab and experiments"), TEXT("The fusion tree and what you have built"), TEXT("Mastery, paint, skins, banner and title"), TEXT("Picture, display, controls and sound"), TEXT("") };
+	const float Bw = 480.f, Bh = 68.f, Gap = 8.f;
+	const int32 QuitRow = 7;
+	float Y = 312.f;
+	for (int32 i = 0; i <= QuitRow; ++i)
 	{
-		const float H = i == 6 ? 54.f : Bh;
-		if (i == 6 && bAsk)
+		const float H = i == QuitRow ? 54.f : Bh;
+		if (i == QuitRow && bAsk)
 		{
 			MenuPanel(X, Y, Bw, H, MFillHi, FLinearColor(MWarn.R, MWarn.G, MWarn.B, 0.8f));
 			MenuText(TEXT("Quit the game?"), X + 24.f, Y + 16.f, MInk, 22.f);
@@ -346,11 +350,11 @@ void ARobotDuelHUD::DrawMenuHome(ARobotDuelGameMode* G)
 		MenuPanel(X, Y, Bw, H, Fill, bHot ? FLinearColor(1.f, 1.f, 1.f, 0.6f) : MEdge);
 		if (bSel) MenuPanel(X - 3.f, Y - 3.f, Bw + 6.f, H + 6.f, FLinearColor(0.f, 0.f, 0.f, 0.f), FLinearColor(1.f, 1.f, 1.f, 0.8f));
 		if (!bPrimary) MenuRect(bSel || bHot ? MAccent : FLinearColor(0.4f, 0.47f, 0.53f, 0.6f), X, Y, 5.f, H);
-		if (i == 6) MenuText(Labels[i], X + 26.f, Y + 14.f, MMute, 23.f);
+		if (i == QuitRow) MenuText(Labels[i], X + 26.f, Y + 14.f, MMute, 23.f);
 		else
 		{
-			MenuText(Labels[i], X + 26.f, Y + 7.f, bPrimary ? MDark : MInk, 29.f);
-			MenuText(Subs[i], X + 27.f, Y + 9.f + MenuFont(29.f), bPrimary ? FLinearColor(0.16f, 0.13f, 0.05f) : MMute, 16.f, 0, Bw - 44.f);
+			MenuText(Labels[i], X + 26.f, Y + 6.f, bPrimary ? MDark : MInk, 28.f);
+			MenuText(Subs[i], X + 27.f, Y + 7.f + MenuFont(28.f), bPrimary ? FLinearColor(0.16f, 0.13f, 0.05f) : MMute, 16.f, 0, Bw - 44.f);
 		}
 		MenuHit(X, Y, Bw, H, TEXT("menu_home"), i);
 		Y += H + Gap;
@@ -663,7 +667,10 @@ void ARobotDuelHUD::MenuAction(FName Action, int32 Arg)
 {
 	ARobotDuelGameMode* G = ARobotDuelGameMode::View(this);
 	if (Action.ToString().StartsWith(TEXT("menu_hangar"))) HangarAction(Action, Arg);
-	else if (Action == TEXT("menu_page")) { MenuPage = FMath::Clamp(Arg, 0, 5); MenuQuitAsk = -100.; if (MenuPage == PagePlay) MenuFocusItem = FStart; }
+	else if (Action == TEXT("menu_contract")) ContractSelection = Arg;
+	else if (Action == TEXT("menu_contract_robot")) { if (G && !G->IsOnlineHost()) G->MenuStep(ERobotMenuRow::BlueRobot, Arg); }
+	else if (Action == TEXT("menu_contract_start")) { if (G) { ContractSelection = Arg; G->StartContract(Arg); } }
+	else if (Action == TEXT("menu_page")) { MenuPage = FMath::Clamp(Arg, 0, 6); MenuQuitAsk = -100.; if (MenuPage == PagePlay) MenuFocusItem = FStart; }
 	else if (Action == TEXT("menu_online3")) { if(G)G->SetMode(G->IsWatchMode()?ERobotMatchMode::Team3v3Watch:ERobotMatchMode::Team3v3); }
 	else if (Action == TEXT("menu_tab")) MenuTab = FMath::Clamp(Arg, 0, 2);
 	else if (Action == TEXT("menu_show")) { if (G) G->MenuShowTeam = Arg ? 1 : 0; }
@@ -671,16 +678,17 @@ void ARobotDuelHUD::MenuAction(FName Action, int32 Arg)
 	else if (Action == TEXT("menu_quit")) MenuQuitAsk = Arg ? GetWorld()->GetRealTimeSeconds() : -100.;
 	else if (Action == TEXT("menu_home"))
 	{
-		MenuHomeSel = FMath::Clamp(Arg, 0, 6);
+		MenuHomeSel = FMath::Clamp(Arg, 0, 7);
 		ARobotPlayerController* PC = Cast<ARobotPlayerController>(GetOwningPlayerController());
 		switch (MenuHomeSel)
 		{
 		case 0: MenuPage = PagePlay; MenuFocusItem = FStart; break;
-		case 1: if (G && G->IsOnlineHost()) { MenuPage = PagePlay; MenuTab = TabLobby; } else MenuPage = PageFriends; break;
-		case 2: MenuPage = PageWorkshop; break;
-		case 3: MenuPage = PageCodex; break;
-		case 4: MenuPage = PageHangar; HangarShow(G); break;
-		case 5: if (PC) PC->RdSettings(); break;
+		case 1: MenuPage = PageContracts; break;
+		case 2: if (G && G->IsOnlineHost()) { MenuPage = PagePlay; MenuTab = TabLobby; } else MenuPage = PageFriends; break;
+		case 3: MenuPage = PageWorkshop; break;
+		case 4: MenuPage = PageCodex; break;
+		case 5: MenuPage = PageHangar; HangarShow(G); break;
+		case 6: if (PC) PC->RdSettings(); break;
 		default: MenuQuitAsk = GetWorld()->GetRealTimeSeconds(); break;
 		}
 	}
@@ -697,12 +705,12 @@ void ARobotDuelHUD::MenuKeys(ARobotPlayerController* PC, ARobotDuelGameMode* G)
 	{
 		const bool bAsk = GetWorld()->GetRealTimeSeconds() - MenuQuitAsk < 6.;
 		if (bBack) { MenuQuitAsk = -100.; return; }
-		if (bUp) MenuHomeSel = (MenuHomeSel + 6) % 7;
-		if (bDown) MenuHomeSel = (MenuHomeSel + 1) % 7;
+		if (bUp) MenuHomeSel = (MenuHomeSel + 7) % 8;
+		if (bDown) MenuHomeSel = (MenuHomeSel + 1) % 8;
 		if (bUp || bDown) MenuQuitAsk = -100.;
 		if (bGo)
 		{
-			if (MenuHomeSel == 6 && bAsk) PC->ConsoleCommand(TEXT("quit"));
+			if (MenuHomeSel == 7 && bAsk) PC->ConsoleCommand(TEXT("quit"));
 			else MenuAction(TEXT("menu_home"), MenuHomeSel);
 		}
 		return;
@@ -710,6 +718,7 @@ void ARobotDuelHUD::MenuKeys(ARobotPlayerController* PC, ARobotDuelGameMode* G)
 	if (bBack) { MenuPage = PageHome; return; }
 	if (MenuPage == PageCodex) { CodexKeys(Dir, (bDown ? 1 : 0) - (bUp ? 1 : 0)); return; }
 	if (MenuPage == PageHangar) { HangarKeys(Dir, (bDown ? 1 : 0) - (bUp ? 1 : 0)); return; }
+	if (MenuPage == PageContracts) { ContractKeys(G, Dir, (bDown ? 1 : 0) - (bUp ? 1 : 0), bGo); return; }
 	if (MenuPage != PagePlay) return;
 
 	const TArray<int32> Items = PlayItems(G, MenuTab);
@@ -766,14 +775,14 @@ namespace
 		ARobotDuelGameMode* G = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr;
 		if (!H || !G) return;
 		H->MenuSeenEntries = G->MenuEntries;
-		H->MenuPage = Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 5) : 1;
+		H->MenuPage = Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 6) : 1;
 		if (Args.Num() > 1) H->MenuTab = FMath::Clamp(FCString::Atoi(*Args[1]), 0, 2);
 		if (Args.Num() > 1 && H->MenuPage == PageHangar) H->HangarTab = H->MenuTab; // hangar: 0 frames, 1 guns, 2 pilot
 		if (Args.Num() > 2) G->MenuShowTeam = FCString::Atoi(*Args[2]) ? 1 : 0;
 		if (Args.Num() > 3) G->SetMode(ERobotMatchMode(FMath::Clamp(FCString::Atoi(*Args[3]), 0, 5)));
 		if (Args.Num() > 4) G->SetMapChoice(FCString::Atoi(*Args[4]));
 	}
-	FAutoConsoleCommandWithWorldAndArgs MenuPageCommand(TEXT("rd.MenuPage"), TEXT("Open a main menu page: 0 home, 1 play, 2 friends, 3 workshop, 4 codex, 5 hangar. [tab 0-2] [team on camera 0/1] [mode 0-5] [map 0-7]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuPageCmd));
+	FAutoConsoleCommandWithWorldAndArgs MenuPageCommand(TEXT("rd.MenuPage"), TEXT("Open a main menu page: 0 home, 1 play, 2 friends, 3 workshop, 4 codex, 5 hangar, 6 contracts. [tab 0-2] [team on camera 0/1] [mode 0-5] [map 0-7]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuPageCmd));
 
 	/** rd.MenuShot <name> [seconds] [quit]: save Saved/MenuReview/<name>.png after a delay (works with -RenderOffscreen). */
 	void MenuShotCmd(const TArray<FString>& Args, UWorld* W)

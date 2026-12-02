@@ -51,6 +51,8 @@ struct FRobotMatchSummary
 	TArray<FString> NewCodex;
 	/** Filled by later tasks: one line per mastery track this match advanced. */
 	TArray<FString> Mastery;
+	/** Contract ladder and weekly contract lines (RobotContracts.h). */
+	TArray<FString> Contracts;
 };
 
 struct ROBOTDUEL_API FRobotRewards
