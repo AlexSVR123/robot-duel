@@ -7,6 +7,8 @@ import shutil
 import subprocess
 import tempfile
 import zipfile
+import time
+from contextlib import contextmanager
 from pathlib import Path
 
 REPO = "AlexSVR123/robot-duel"
@@ -38,6 +40,26 @@ def asset(path, **extra):
     return {"name": path.name, "bytes": path.stat().st_size, "sha256": sha(path), **extra}
 
 
+@contextmanager
+def stage(name):
+    started = time.perf_counter()
+    print(json.dumps({"stage": name, "state": "started"}), flush=True)
+    try:
+        yield
+    finally:
+        print(json.dumps({"stage": name, "seconds": round(time.perf_counter() - started, 3)}), flush=True)
+
+
+def write_full_archive(tree, full):
+    with zipfile.ZipFile(full, "x", zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
+        for path in sorted(tree.rglob("*")):
+            if path.is_file():
+                # IoStore data is already compressed. Re-deflating the real
+                # 1.81 GB container saved under 1% while dominating ZIP time.
+                method = zipfile.ZIP_STORED if path.suffix.lower() == ".ucas" else zipfile.ZIP_DEFLATED
+                archive.write(path, path.relative_to(tree).as_posix(), compress_type=method)
+
+
 def prepare(game, output, version, commit, tools, previous=None, entry="RobotDuel.exe"):
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", version):
         raise ValueError("Invalid release version")
@@ -47,25 +69,28 @@ def prepare(game, output, version, commit, tools, previous=None, entry="RobotDue
         raise ValueError(f"Game executable missing: {entry}")
     output.mkdir(parents=True, exist_ok=False)
     tree = output / "game"
-    shutil.copytree(game, tree, ignore=shutil.ignore_patterns("Saved", "*.pdb", "*.debug"))
-    build = {"schema": 1, "version": version, "commit": commit, "entryPoint": entry, "files": inventory(tree)}
+    with stage("copy_game"):
+        shutil.copytree(game, tree, ignore=shutil.ignore_patterns("Saved", "*.pdb", "*.debug"))
+    with stage("hash_game"):
+        build = {"schema": 1, "version": version, "commit": commit, "entryPoint": entry, "files": inventory(tree)}
     write_json(tree / "build-manifest.json", build)
     full = output / f"RobotDuel-{version}-Win64.zip"
-    with zipfile.ZipFile(full, "w", zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
-        for path in sorted(tree.rglob("*")):
-            if path.is_file():
-                archive.write(path, path.relative_to(tree).as_posix())
-    release = {**build, "full": asset(full), "previousManifestUrl": None, "patch": None}
+    with stage("archive_game"):
+        write_full_archive(tree, full)
+    with stage("hash_archive"):
+        release = {**build, "full": asset(full), "previousManifestUrl": None, "patch": None}
     if previous:
         prior = json.loads((previous / "release-manifest.json").read_text(encoding="utf-8-sig"))
         if prior["version"] == version:
             raise ValueError("A release cannot patch itself")
-        if inventory(previous / "game") != prior["files"]:
-            raise ValueError("Previous release was modified; refusing to build a delta")
+        with stage("verify_previous"):
+            if inventory(previous / "game") != prior["files"]:
+                raise ValueError("Previous release was modified; refusing to build a delta")
         patch = output / f"RobotDuel-{prior['version']}-to-{version}.hdiff"
-        subprocess.run([str(tools / "hdiffz.exe"), "-WD", "-s-64", "-c-zstd-3", "-p-4", str(previous / "game"), str(tree), str(patch)], check=True)
+        with stage("create_patch"):
+            subprocess.run([str(tools / "hdiffz.exe"), "-WD", "-s-64", "-c-zstd-3", "-p-4", str(previous / "game"), str(tree), str(patch)], check=True)
         # Reconstruct the entire tree before advertising the patch to players.
-        with tempfile.TemporaryDirectory(prefix="RobotDuelPatchVerify-") as scratch:
+        with stage("verify_patch"), tempfile.TemporaryDirectory(prefix="RobotDuelPatchVerify-") as scratch:
             rebuilt = Path(scratch) / "game"
             subprocess.run([str(tools / "hpatchz.exe"), "-C-all", str(previous / "game"), str(patch), str(rebuilt)], check=True)
             if inventory(rebuilt) != build["files"] or sha(rebuilt / "build-manifest.json") != sha(tree / "build-manifest.json"):
