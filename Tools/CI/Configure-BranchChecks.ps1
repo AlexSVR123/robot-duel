@@ -11,7 +11,7 @@ try{
         try{Invoke-RestMethod @buildArguments}catch{
             $buildMessage=$_.Exception.Message
             if($_.ErrorDetails.Message){$buildMessage+=' '+$_.ErrorDetails.Message}
-            throw $buildMessage.Replace($buildRaw,'[redacted]')
+            throw ($Method+' '+$Path+': '+$buildMessage.Replace($buildRaw,'[redacted]'))
         }
     }
     function Get-CheckEntity([string]$Path){try{Invoke-CheckSetup 'Get' $Path}catch{if($_.Exception.Message -match '\(404\)|404 Not Found'){return $null};throw}}
@@ -34,9 +34,6 @@ try{
         if($buildRunning.count){throw 'Wait for the running branch check before reconfiguring it.'}
     }
     Invoke-CheckSetup 'Put' '/vcs-roots/id:RobotDuelChecks_Branches/properties/teamcity:branchSpec' "+:refs/heads/(feature/*)`n+:refs/heads/(codex/*)" 'text/plain'|Out-Null
-    if(Get-CheckEntity '/vcs-roots/id:RobotDuelChecks_Branches/properties/branchSpec'){
-        Invoke-CheckSetup 'Delete' '/vcs-roots/id:RobotDuelChecks_Branches/properties/branchSpec'|Out-Null
-    }
     Invoke-CheckSetup 'Put' ($buildPath+'/paused') 'true' 'text/plain'|Out-Null
     if(-not(Get-CheckEntity ($buildPath+'/vcs-root-entries/RobotDuelChecks_Branches'))){Invoke-CheckSetup 'Post' ($buildPath+'/vcs-root-entries') @{id='RobotDuelChecks_Branches';'vcs-root'=@{id='RobotDuelChecks_Branches'}}|Out-Null}
     foreach($buildOption in @{checkoutMode='MANUAL';checkoutDirectory='D:/Dev/CI/RobotDuelChecks';branchFilter="+:feature/*`n+:codex/*";maximumNumberOfBuilds='1';artifactRules='D:/Builds/RobotDuel/Checks/%build.number%-%build.vcs.number%/Report => AutomationReport'}.GetEnumerator()){
