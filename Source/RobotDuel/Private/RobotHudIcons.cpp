@@ -1,4 +1,5 @@
 #include "RobotDuelHUD.h"
+#include "RobotLocale.h"
 #include "RobotHudInput.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotHudLayout.h"
@@ -140,11 +141,12 @@ void ARobotDuelHUD::DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& G
 	const FString MkLabel=FString::Printf(TEXT(" MK%d"),Mk);
 	float Mw=0.f,Mh=0.f; GetTextSize(MkLabel,Mw,Mh,GEngine->GetMediumFont(),TextFontScale(0.82f));
 	const auto* Description=Weapon(Gun.Fit.Id);
-	FString Name=Description ? FString(Description->Label) : Gun.Fit.Def.Name;
+	const FString SourceName=Description ? FString(Description->Label) : Gun.Fit.Def.Name;
+	FString Name=FRobotLocale::Tr(SourceName);
 	float Nw=0.f,Nh=0.f;
 	GetTextSize(Name,Nw,Nh,GEngine->GetMediumFont(),TextFontScale(0.82f));
 	while(Name.Len()>1 && Nw+Mw>NameWidth) { Name.LeftChopInline(1); GetTextSize(Name+TEXT("…"),Nw,Nh,GEngine->GetMediumFont(),TextFontScale(0.82f)); }
-	if(Name != (Description ? FString(Description->Label) : Gun.Fit.Def.Name)) Name+=TEXT("…");
+	if(Name != FRobotLocale::Tr(SourceName)) Name+=TEXT("…");
 	Text(Name,Tx,Y,bOff ? FLinearColor(0.55f,0.6f,0.65f) : LabelColor,0.82f);
 	Text(MkLabel,Tx+Nw,Y,Tint,0.82f);
 	Text(Status,Right,Y,HeatColor,0.82f,2);
@@ -238,7 +240,7 @@ void ARobotDuelHUD::DrawTeamMates(ARobotDuelGameMode* G)
 		Text(R.RobotName,X+35.f*S,Top+5.f*S,LabelColor,.82f,0,false,Cw-106.f*S);
 		const FString Credits=!Wallet?FString(TEXT("Arena")):Wallet->Credits>=1000.f?FString::Printf(TEXT("%.1fk"),Wallet->Credits/1000.f):FString::FromInt(FMath::FloorToInt(Wallet->Credits));
 		Text(Credits,X+Cw-Pad,Top+5.f*S,FLinearColor(1.f,.84f,.36f),.82f,2,false,66.f*S);
-		Text(R.IsOut()?(Wallet?FString::Printf(TEXT("Back %ds"),FMath::Max(0,FMath::CeilToInt(Wallet->RespawnAt-G->War->T))):FString(TEXT("OUT"))):FString::Printf(TEXT("HP %.0f%%"),Health*100.f),X+35.f*S,Top+5.f*S+Line,R.IsOut()?FLinearColor(1.f,.5f,.35f):Tint,.82f,0,false,Cw-89.f*S);
+		Text(R.IsOut()?(Wallet?FString::Printf(TEXT("%s %ds"),*FRobotLocale::Tr(TEXT("Back")),FMath::Max(0,FMath::CeilToInt(Wallet->RespawnAt-G->War->T))):FString(TEXT("OUT"))):FString::Printf(TEXT("HP %.0f%%"),Health*100.f),X+35.f*S,Top+5.f*S+Line,R.IsOut()?FLinearColor(1.f,.5f,.35f):Tint,.82f,0,false,Cw-89.f*S);
 		if(Wallet)Text(FString::Printf(TEXT("+%.0f/s"),Wallet->Rate),X+Cw-Pad,Top+5.f*S+Line,FLinearColor(.64f,.73f,.8f),.82f,2);
 		Bar(X+Pad,Top+GunY-3.f*S,Cw-2.f*Pad,2.f*S,Health,Tint);
 		auto Icon=[&](const FString& Id,bool Module,int32 Mk,float Ix,float Iy,bool Off)
