@@ -19,6 +19,9 @@ struct ROBOTDUEL_API FRobotSound
 	/** Play a random take of Content/Audio/<Name>[_vN].wav at Pos. RangeM: how far it carries. */
 	static UAudioComponent* Play(const UObject* WorldContext, const FString& Name, const FVector& Pos, float Vol = 1.f, float RangeM = 120.f, float PitchJitter = 0.03f, bool bImportant = false);
 
+	/** Read a 16-bit PCM .wav file: raw little-endian samples, its rate and its channel count. False for anything else. */
+	static bool LoadWav(const FString& File, TArray<uint8>& Pcm, int32& Rate, int32& Channels);
+
 	/** Sound family of a gun: mg, minigun, hmg, cannon, shotgun, rocket, mortar, grenade, rail, laser, flame, arc, plasma. */
 	static FString GunFamily(const FWeaponDef& D);
 	/** A gun going off. Level is the gun's MK level (0 = MK1): higher MKs sound heavier and deeper.

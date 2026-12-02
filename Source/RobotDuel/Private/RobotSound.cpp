@@ -145,6 +145,17 @@ namespace
 	}
 }
 
+bool FRobotSound::LoadWav(const FString& File, TArray<uint8>& Pcm, int32& Rate, int32& Channels)
+{
+	TArray<uint8> Bytes;
+	FClip C;
+	if (!FFileHelper::LoadFileToArray(Bytes, *File, FILEREAD_Silent) || !ParseWav(Bytes, C)) return false;
+	Pcm = MoveTemp(C.Pcm);
+	Rate = C.Rate;
+	Channels = C.Channels;
+	return true;
+}
+
 UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& Name, const FVector& Pos, float Vol, float RangeM, float PitchJitter, bool bImportant)
 {
 	// online: sounds the clients cannot make themselves are sent (footsteps, rocket noise and menu beeps are local)
