@@ -6,13 +6,18 @@
 #include "RobotNav.h"
 #include "RobotPawn.h"
 #include "RobotPerception.h"
+#include "RobotWar.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 
 namespace
 {
-	// 0 switches the team brain off: every pilot is on its own again, as before (for comparing behaviour).
-	TAutoConsoleVariable<int32> CVarTeamBrain(TEXT("rd.AI.TeamBrain"), 1, TEXT("Team brain for AI pilots: shared sightings, focus fire, plans and roles. 0 = off."));
+	// 0 switches the team brain off: every pilot is on its own again, as before. 2 and 3 give it to one side only,
+	// which is how its worth is measured (rd.BotMatch).
+	TAutoConsoleVariable<int32> CVarTeamBrain(TEXT("rd.AI.TeamBrain"), 1, TEXT("Team brain for AI pilots: shared sightings, focus fire, plans and roles. 0 = off, 1 = both sides, 2 = blue only, 3 = red only."));
+	TAutoConsoleVariable<int32> CVarPlanBlue(TEXT("rd.AI.TeamPlan.Blue"), -1, TEXT("Make the blue side keep one plan while it has contact: 1 focus, 2 pincer, 3 hold, 4 skirmish. -1 = it chooses."));
+	TAutoConsoleVariable<int32> CVarPlanRed(TEXT("rd.AI.TeamPlan.Red"), -1, TEXT("Make the red side keep one plan while it has contact: 1 focus, 2 pincer, 3 hold, 4 skirmish. -1 = it chooses."));
+	bool BrainOn(int32 Team) { const int32 V = CVarTeamBrain.GetValueOnGameThread(); return V == 1 || (V == 2 && Team == 0) || (V == 3 && Team == 1); }
 	FRobotTeamBrain GBrains[2];
 	TWeakObjectPtr<UWorld> GBrainWorld;
 
@@ -59,7 +64,7 @@ void FRobotTeamBrain::Reset()
 
 FRobotTeamBrain* FRobotTeamBrain::Peek(const UObject* WorldContext, int32 InTeam)
 {
-	if (InTeam < 0 || InTeam > 1 || !WorldContext || CVarTeamBrain.GetValueOnGameThread() == 0) return nullptr;
+	if (InTeam < 0 || InTeam > 1 || !WorldContext || !BrainOn(InTeam)) return nullptr;
 	UWorld* W = WorldContext->GetWorld();
 	if (!W || GBrainWorld.Get() != W) return nullptr;
 	return &GBrains[InTeam];
@@ -67,7 +72,7 @@ FRobotTeamBrain* FRobotTeamBrain::Peek(const UObject* WorldContext, int32 InTeam
 
 FRobotTeamBrain* FRobotTeamBrain::For(const ARobotPawn* M)
 {
-	if (!M || M->Team < 0 || M->Team > 1 || CVarTeamBrain.GetValueOnGameThread() == 0) return nullptr;
+	if (!M || M->Team < 0 || M->Team > 1 || !BrainOn(M->Team)) return nullptr;
 	UWorld* W = M->GetWorld();
 	if (!W) return nullptr;
 	if (GBrainWorld.Get() != W) { Reset(); GBrainWorld = W; }
@@ -194,6 +199,12 @@ void FRobotTeamBrain::Think(UWorld* W)
 	if (Looked) { TheirReach /= Looked; TheirSpeed /= Looked; } else { TheirReach = OurReach; TheirSpeed = OurSpeed; }
 	bFoeKnown = Fresh > 0;
 	if (bFoeKnown) FoeCentre /= Fresh;
+	// The plan outlives a short loss of sight (15 s); the orders below fall back to searching sooner (8 s).
+	bool bContact = false;
+	for (const FRobotTeamSighting& S : Sightings) bContact |= S.Robot.IsValid() && Now - S.At < 15.;
+	// The Salvage war spreads its pilots over beacons, shops and bases on purpose and brings them back by respawn:
+	// pulling them together is the war AI's business (squads), not this one's.
+	const bool bWarRules = ARobotWar::Find(W) != nullptr;
 	const float Ratio = Ours / FMath::Max(1.f, Theirs);
 
 	// ---- the pilots that take orders ----
@@ -207,7 +218,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 	// ---- the plan ----
 	for (float& P : Penalty) P = FMath::Max(0.f, P - 0.02f);
 	const ERobotTeamPlan Before = Plan;
-	if (!bFoeKnown) SetPlan(ERobotTeamPlan::Advance, Now, Ratio);
+	if (!bContact) SetPlan(ERobotTeamPlan::Advance, Now, Ratio);
 	else
 	{
 		// It is not working: we are losing the exchange, or nobody has hurt anybody for a while.
@@ -222,14 +233,16 @@ void FRobotTeamBrain::Think(UWorld* W)
 		Score[PlanIdx(ERobotTeamPlan::HoldLine)] = bFancy && N >= 2 && bSeenNow ? 0.55f + 0.6f * FMath::Clamp((OurReach - TheirReach) / 20.f, -0.5f, 1.f) + (Ratio < 0.85f ? 0.35f : 0.f) : -10.f;
 		Score[PlanIdx(ERobotTeamPlan::Skirmish)] = bFancy && N >= 2 ? 0.45f + (OurSpeed > TheirSpeed * 1.1f ? 0.5f : 0.f) + (Ratio < 0.8f ? 0.3f : 0.f) + (OurReach > TheirReach + 6.f ? 0.2f : 0.f) : -10.f;
 		const bool bScattered = Spread > (Plan == ERobotTeamPlan::Regroup ? 22.f : 40.f);
-		Score[PlanIdx(ERobotTeamPlan::Regroup)] = N >= 2 && Now - PlanSince < (Plan == ERobotTeamPlan::Regroup ? 14. : 1.e9)
+		Score[PlanIdx(ERobotTeamPlan::Regroup)] = N >= 2 && !bWarRules && Now - PlanSince < (Plan == ERobotTeamPlan::Regroup ? 14. : 1.e9)
 			&& ((bScattered && Ratio < 1.4f) || (Now - LostAt < 4. && Ratio < 0.75f && Spread > 22.f)) ? 1.6f : -10.f;
 		if (bFancy) Score[Doctrine] += 0.3f;
 		for (int32 P = 0; P < int32(ERobotTeamPlan::Count); ++P) Score[P] -= Penalty[P];
 		Score[PlanIdx(Plan)] += 0.15f;
 		int32 Best = PlanIdx(ERobotTeamPlan::Focus);
 		for (int32 P = 0; P < int32(ERobotTeamPlan::Count); ++P) if (Score[P] > Score[Best]) Best = P;
-		if (Best != PlanIdx(Plan) && (Now - PlanSince > 8. || Score[PlanIdx(Plan)] < 0.f)) SetPlan(ERobotTeamPlan(Best), Now, Ratio);
+		const int32 Forced = (Team == 0 ? CVarPlanBlue : CVarPlanRed).GetValueOnGameThread();
+		if (Forced >= PlanIdx(ERobotTeamPlan::Focus) && Forced <= PlanIdx(ERobotTeamPlan::Skirmish) && (Forced != PlanIdx(ERobotTeamPlan::Pincer) || NAI >= 3)) SetPlan(ERobotTeamPlan(Forced), Now, Ratio);
+		else if (Best != PlanIdx(Plan) && (Now - PlanSince > 8. || Score[PlanIdx(Plan)] < 0.f)) SetPlan(ERobotTeamPlan(Best), Now, Ratio);
 	}
 
 	// ---- who to shoot together ----
@@ -340,7 +353,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 			if (Now - Fl->Since < 22. && NearD > 14.f && DistM(P, Way) > 12.f && !(bSeesAny && bBeside)) { O.Move = Way; O.bHardMove = true; }
 			else if (!bSeesFocus && FocusSight) O.Move = V2(FocusSight->Point);
 		}
-		else if (Plan == ERobotTeamPlan::Advance)
+		else if (Plan == ERobotTeamPlan::Advance || !bFoeKnown)
 		{
 			O.Role = ERobotTeamRole::Search;
 			O.Move = Inside(Search + Perp * Lat);
@@ -359,7 +372,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 		else
 		{
 			if (Plan == ERobotTeamPlan::Skirmish) O.RangeScale = 1.3f;
-			else if (Plan == ERobotTeamPlan::Focus) O.RangeScale = 0.9f;
+			else if (Plan == ERobotTeamPlan::Focus && N >= 2) O.RangeScale = 0.9f; // a duel keeps its own range
 			if (!bSeesFocus) O.Move = Inside((FocusSight ? V2(FocusSight->Point) : FoeCentre) + Perp * Lat * 0.6f);
 		}
 		Orders.Add(O);

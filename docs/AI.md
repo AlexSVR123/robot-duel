@@ -1,0 +1,69 @@
+# Bot pilots and team tactics
+
+Every bot is an `ARobotAIController` (`RobotAIController.cpp`): it aims, leads, picks a body zone, manages
+heat, steers round cover and uses its frame's superpower. In the Salvage war `ARobotWarAI` adds the economy on
+top (farm, shop, repair, hire, beacons). Since issue 8 both sit under a **team brain** (`RobotTeamBrain.h`),
+one per side, that works the same in a duel, 3 vs 3, 5 vs 5 and the war, on every map.
+
+## What the team brain does
+
+It thinks twice a second and never reads an enemy position that nobody on the team can see.
+
+- **Shared sightings.** An enemy one pilot sees is known to the whole side for a few seconds (a radio call).
+  A pilot with nobody in sight walks to that place instead of circling where it stands. Reports move a
+  pilot and turn its torso; they are never fired at. Only a pilot's own last sighting can be suppressed.
+- **Search.** With no sighting at all the side sweeps the map: the centre, the enemy's start, the two
+  sides, then back. This is what ends the long silent openings on maps full of buildings.
+- **Focus fire.** One enemy is the side's target: hurt, seen by several, cut off from its friends, close.
+  Each pilot weighs it higher (more so the better its skill), but still shoots what it can actually hit.
+- **A plan**, re-chosen when it stops working (the side is losing the exchange, or nobody has hurt anybody
+  for ten seconds). Each side also leans to one plan per match, so two matches do not open the same way.
+
+| Plan | When it scores well | What pilots do |
+| --- | --- | --- |
+| advance | nobody in sight | walk in a line abreast to the search point |
+| focus | default, better when stronger | close in on the focus target together |
+| pincer | three or more pilots, not weaker, faster helps | the fastest one or two go round a side to the enemy's back; the rest hold its attention |
+| hold | out-ranging the enemy, or weaker | stand off at long range in a line, no chasing |
+| skirmish | faster and weaker | pick the enemy that is on its own, fight at the edge of range |
+| regroup | scattered over 40 m, or a loss while weaker | pull back to one rally point, then choose again |
+
+- **Roles.** Besides the line and the flankers: a pilot that is badly hurt while healthier friends are up
+  **falls back** behind them and keeps shooting from there; the nearest healthy pilot becomes its **guard**,
+  takes on whoever threatens it and stands between them. A hurt person on the team gets a guard too.
+- Rookie bots only advance, focus and regroup. Veterans and aces use every plan.
+
+Plan changes are written to the side's own combat log (never the enemy's) and to the game log as `AI_TEAM`.
+
+## Routes
+
+`FRobotNav` used to exist only on Frostpeak. Every map now builds the same route grid from its solid pieces,
+so a pilot going somewhere walks round a building rather than sliding along its wall. A map with no route to
+a place behaves as before.
+
+## Salvage war and Sector Control
+
+The war's own decisions (shop, repair at base, hire, beacons, squads of hired robots) keep priority: a war
+goal always overrides a team order. The brain adds the focus target, and its orders apply whenever a war
+pilot is in "fight" mode. In Sector Control a pilot standing on its beacon with an enemy close now fights
+for the ring, moving inside it, instead of standing on one spot; it does not follow the enemy out.
+
+## Switches and tools
+
+- `rd.AI.TeamBrain 0` turns the team brain off (every pilot on its own, as before). `2` gives it to blue only,
+  `3` to red only: that is how its worth is measured.
+- `rd.AI.TeamPlan.Blue N` / `rd.AI.TeamPlan.Red N` make a side keep one plan while it has contact
+  (1 focus, 2 pincer, 3 hold, 4 skirmish; -1 lets it choose), for comparing plans.
+- `rd.AI.RouteGrid 0` builds the route grid only on maps that make their own (applies when a map is next built).
+- `rd.BotMatch map=0+2+5 size=1+3+5 rule=sector time=240 speed=4 seed=1 repeat=1 quit` plays unattended AI
+  matches and prints one `BOT_MATCH` line each: time to the first sighting and the first damage, seconds spent
+  pushing against something, the plans each side used, who won or was ahead. `map=all` runs all eight maps.
+  Both sides get the same random robot each match (`preset=same`), so a result says something about the pilots.
+- The packaged Shipping game has no console. Start it with `-RDBotMatch=map=2+5,size=3,time=240` for the same
+  matches: the lines go to `Saved/Diagnostics` (`event=bot_match`), a picture of each match to `Saved/BotMatch`,
+  and the game quits when they are done.
+
+## Not covered
+
+Numbers are tuned by unattended matches, not by people playing against the bots. Online matches use the
+same code on the host but were not exercised here.
