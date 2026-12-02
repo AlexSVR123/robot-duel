@@ -194,6 +194,8 @@ void ARobotDuelGameMode::StartPlay()
 				if (Mode == ERobotMatchMode::Team5v5) Mode = ERobotMatchMode::Team3v3;
 				else if (Mode == ERobotMatchMode::Team5v5Watch) Mode = ERobotMatchMode::Team3v3Watch;
 			}
+		// a public lobby starts with the game dealing the seats by rank; the host can switch that off in the lobby
+		if (const URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) bBalanceTeams = On->bPublicLobby && On->bSteamTransport;
 
 		BuildSlots();
 		EnterMenu();

@@ -64,10 +64,19 @@ void ARobotDuelGameMode::BuildSlots()
 		{
 			const bool bHost = People.Num() && PS == People[0];
 			// a newcomer: the other side in a duel, beside the host in 3 vs 3 (they can move by clicking a slot)
-			Seat(PS, bHost ? 0 : INDEX_NONE, bHost ? 0 : (bTeam ? 0 : 1), bHost ? PlayerPreset : -1);
+			int32 Side = bHost ? 0 : (bTeam ? 0 : 1);
+			if (bBalanceTeams && !bHost)
+			{
+				// seats dealt by the game: the side with fewer people (a fight in progress keeps this seat until it ends)
+				int32 Humans[2] = { 0, 0 };
+				for (const FRobotNetSlot& S : New) if (S.IsHuman()) ++Humans[S.Team ? 1 : 0];
+				Side = Humans[1] < Humans[0] ? 1 : 0;
+			}
+			Seat(PS, bHost ? 0 : INDEX_NONE, Side, bHost ? PlayerPreset : -1);
 		}
 	}
 	GS->Slots = MoveTemp(New);
+	if (bBalanceTeams) BalanceSeats(); // in the lobby rank decides the sides; otherwise the deal waits for it
 }
 
 void ARobotDuelGameMode::PostLogin(APlayerController* NewPlayer)
@@ -94,7 +103,8 @@ void ARobotDuelGameMode::Logout(AController* Exiting)
 		if (ARobotNetGameState* GS = GetGameState<ARobotNetGameState>())
 		{
 			const int32 I = PC ? GS->SlotOf(PC->PlayerState) : INDEX_NONE;
-			if (GS->Slots.IsValidIndex(I)) { GS->Slots[I].Player = nullptr; GS->Slots[I].Name = TEXT("AI"); }
+			if (GS->Slots.IsValidIndex(I)) { GS->Slots[I].Player = nullptr; GS->Slots[I].Name = TEXT("AI"); GS->Slots[I].Rank = -1; }
+			if (bBalanceTeams && PC) BalanceSeats(PC->PlayerState); // the people who stay are dealt again
 		}
 		// the robot stays in the fight: the AI takes it over (otherwise the engine would delete it with the controller)
 		if (ARobotPawn* R = PC ? (PC->GetPawn()?Cast<ARobotPawn>(PC->GetPawn()):PC->DepartingRobot.Get()) : nullptr)
@@ -115,6 +125,7 @@ void ARobotDuelGameMode::NetTakeSlot(APlayerState* PS, int32 Index)
 	ARobotNetGameState* GS = GetGameState<ARobotNetGameState>();
 	if (!GS || !PS || !GS->Slots.IsValidIndex(Index) || GS->Slots[Index].IsHuman()) return;
 	if (State != ERobotMatchState::Menu && State != ERobotMatchState::Over) return; // seats change between matches
+	if (bBalanceTeams && GS->SlotOf(PS) != INDEX_NONE) return; // seats are dealt by rank: only someone watching can step in
 	PS->SetIsOnlyASpectator(false);
 	if(auto* Host=GetWorld()->GetFirstPlayerController();Host && Host->PlayerState==PS && IsWatchMode())Mode=IsTeamBattle()?ERobotMatchMode::Team3v3:ERobotMatchMode::VsAI;
 	const int32 From = GS->SlotOf(PS);
@@ -123,6 +134,7 @@ void ARobotDuelGameMode::NetTakeSlot(APlayerState* PS, int32 Index)
 	GS->Slots[Index].Player = PS;
 	GS->Slots[Index].Name = PersonName(PS);
 	GS->Slots[Index].Preset = Preset;
+	if (bBalanceTeams) BalanceSeats();
 }
 
 void ARobotDuelGameMode::NetStepPreset(APlayerState* PS, int32 Dir)
@@ -158,7 +170,9 @@ void ARobotDuelGameMode::SyncNetState()
  {
   if(S.Player && (!IsValid(S.Player) || S.Player->IsActorBeingDestroyed())){S.Player=nullptr;S.Name=TEXT("AI");}
   if(S.Player)S.Name=S.Player->GetPlayerName();
+  S.Rank=S.Player?PilotRankOf(S.Player):-1;
  }
+ SyncLobbyAdvert();
  if(auto* Host=GetWorld()->GetFirstPlayerController())
  {const int32 I=GS->SlotOf(Host->PlayerState);if(GS->Slots.IsValidIndex(I))GS->Slots[I].Preset=PlayerPreset;}
  GS->Combatants=Robots;
@@ -224,6 +238,7 @@ void ARobotDuelGameMode::StartOnlineMatch()
  ResolvePresets();const bool bTeam=IsTeamBattle();
  GS->bTeamMode=bTeam;
  if(GS->Slots.Num()!=(bTeam?6:2))BuildSlots();
+ if(bBalanceTeams)BalanceSeats(nullptr,true); // seats by rank are dealt once more before every match (the arena is empty here)
  TArray<FRobotLoadout> Frames;Frames.SetNum(GS->Slots.Num());
  auto Index=[&](int32 Slot){return bTeam?(Slot%3)*2+Slot/3:Slot;};
  auto Name=[&](int32 Slot){const auto& S=GS->Slots[Slot];return S.IsHuman()?S.Name:FString::Printf(TEXT("%s AI %d"),S.Team?TEXT("Red"):TEXT("Blue"),bTeam?Slot%3+1:1);};

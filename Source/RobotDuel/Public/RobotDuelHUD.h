@@ -68,7 +68,7 @@ public:
 	void MenuAction(FName Action,int32 Arg);
 	/** Keyboard navigation of the current menu page; called by the player controller every menu frame. */
 	void MenuKeys(class ARobotPlayerController* PC,ARobotDuelGameMode* G);
-	/** 0 home, 1 match setup, 2 play with friends, 3 workshop, 4 codex, 5 hangar, 6 contracts. */
+	/** 0 home, 1 match setup, 2 play online (public lobbies, host, join), 3 workshop, 4 codex, 5 hangar, 6 contracts. */
 	int32 MenuPage=0;
 	/** Hangar page: 0 frames, 1 guns, 2 pilot. */
 	int32 HangarTab=0;
@@ -95,6 +95,10 @@ private:
 	void DrawMenuHome(ARobotDuelGameMode* G);
 	void DrawMenuPlay(ARobotDuelGameMode* G);
 	void DrawMenuFriends(ARobotDuelGameMode* G);
+	/** The public lobbies on the Play online page, and the message shown over the menu when an online match ended. */
+	void DrawMenuLobbyList(class URobotOnlineSubsystem* On,float X,float Y,float W,float H);
+	void DrawMenuNotice();
+	int32 LobbyPage=0;
 	void DrawMenuWorkshop(ARobotDuelGameMode* G);
 	/** The fusion codex page (RobotCodexHUD.cpp): the whole tree by branch and tier, filled in from the pilot profile. */
 	void DrawMenuCodex(ARobotDuelGameMode* G);
