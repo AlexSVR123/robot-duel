@@ -28,6 +28,7 @@ try {
         if($buildRunning.count){throw 'Wait for the running preview build before reconfiguring it.'}
     }
     Invoke-PreviewSetup Put ($buildPath+'/paused') 'true' 'text/plain'|Out-Null
+    Invoke-PreviewSetup Put ($buildPath+'/parameters/env.ROBOTDUEL_PREVIEW_BRANCH') '%teamcity.build.branch%' 'text/plain'|Out-Null
     if(-not(Get-PreviewEntity ($buildPath+'/vcs-root-entries/RobotDuelPreviews_Branches'))){
         Invoke-PreviewSetup Post ($buildPath+'/vcs-root-entries') @{id='RobotDuelPreviews_Branches';'vcs-root'=@{id='RobotDuelPreviews_Branches'}}|Out-Null
     }
@@ -36,7 +37,7 @@ try {
     }
     $buildSteps=@()
     foreach($buildStep in @(@{Name='Build checked source and verify package';Script='Build-Preview.ps1'},@{Name='Publish isolated GitHub prerelease';Script='Publish-Preview.ps1'})){
-        $buildCommand='powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "D:\Dev\BuildMachine\CI\Preview\Tools\CI\'+$buildStep.Script+'" -Commit %build.vcs.number% -Branch "%teamcity.build.branch%" -BuildNumber %build.number%'
+        $buildCommand='powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "D:\Dev\BuildMachine\CI\Preview\Tools\CI\'+$buildStep.Script+'" -Commit %build.vcs.number% -BuildNumber %build.number%'
         $buildSteps+=@{name=$buildStep.Name;type='simpleRunner';properties=(Preview-Properties @{'script.content'=$buildCommand;'use.custom.script'='true';'teamcity.step.mode'='default';'teamcity.build.workingDir'='D:/Dev/BuildMachine/CI/Preview'})}
     }
     Invoke-PreviewSetup Put ($buildPath+'/steps') @{step=$buildSteps}|Out-Null

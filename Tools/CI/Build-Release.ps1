@@ -7,7 +7,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
-if(($Branch -ne 'main') -ne [bool]$Preview){throw 'Non-main releases must explicitly use Preview.'}
+if(($Branch -cne 'main') -ne [bool]$Preview){throw 'Non-main releases must explicitly use Preview.'}
 if($Preview){
     . (Join-Path $PSScriptRoot 'Preview-Common.ps1')
     $buildChannel=Get-PreviewChannel $Branch
@@ -33,6 +33,7 @@ function Write-BuildJson([string]$Path,$Value) {
 }
 try {
     $buildStageTime=[Diagnostics.Stopwatch]::StartNew()
+    Write-Output 'Waiting for the shared ASUS heavy-work slot...'
     try{$buildOwned=$buildMutex.WaitOne([TimeSpan]::FromHours(8))}catch [Threading.AbandonedMutexException]{$buildOwned=$true}
     if(-not$buildOwned){throw 'ASUS build queue timed out.'}
     Write-BuildTiming 'QueueWait' $buildStageTime

@@ -384,8 +384,8 @@ namespace RobotDuelLauncher {
             branches.SelectedIndexChanged += async (s,e) => {
                 if(binding || busy)return;
                 var selected=branches.SelectedItem as BranchChoice;if(selected==null || selected.Branch==updater.Branch)return;
-                try {SetUpdater(selected.Branch);Branches.SaveSelected(dataRoot,selected.Branch);latest=null;plan=null;progress.Value=0;RefreshState();await Check(false,false);}
-                catch(Exception ex){status.Text="Could not select branch. "+ex.Message;BindBranches(branches.Items.Cast<BranchChoice>().ToList(),updater.Branch);}
+                try {SetUpdater(selected.Branch);latest=null;plan=null;progress.Value=0;RefreshState();Branches.SaveSelected(dataRoot,selected.Branch);await Check(false,false);}
+                catch(Exception ex){status.Text="Could not select branch. "+ex.Message;BindBranches(branches.Items.Cast<BranchChoice>().ToList(),updater.Branch);RefreshState();}
             };
             check.Click += async (s,e) => await Check(false,true);
             update.Click += async (s,e) => {if(busy) cancellation.Cancel();else await Install(false);};

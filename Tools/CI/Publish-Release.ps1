@@ -6,7 +6,7 @@ param(
 )
 $ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
 if($Enabled -ne 'true'){Write-Output 'Local playable build ready. GitHub publication is disabled until the secure credential is configured.';return}
-if(($Branch -ne 'main') -ne [bool]$Preview){throw 'Non-main publications must explicitly use Preview.'}
+if(($Branch -cne 'main') -ne [bool]$Preview){throw 'Non-main publications must explicitly use Preview.'}
 $buildRaw=$null
 if($Preview){
     . (Join-Path $PSScriptRoot 'Preview-Common.ps1')

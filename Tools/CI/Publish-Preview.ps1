@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-fA-F]{40}$')][string]$Commit,
-    [Parameter(Mandatory=$true)][string]$Branch,
+    [string]$Branch=$env:ROBOTDUEL_PREVIEW_BRANCH,
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9]{1,12}$')][string]$BuildNumber
 )
 $ErrorActionPreference='Stop'
