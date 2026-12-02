@@ -25,9 +25,13 @@ Use an SSH tunnel from the command center:
 Then open http://127.0.0.1:8111 in a browser.
 
 First-run setup requires the owner's TeamCity administrator account and license
-acceptance. Choose the free Professional edition. The bundled database is for
-initial evaluation; use free PostgreSQL before relying on this as a long-running
-CI service. Configure a single ASUS build agent. Run that agent in the logged-in
+acceptance. Choose the free Professional edition and PostgreSQL. PostgreSQL 18.7
+is configured on ASUS at 127.0.0.1:5432, database/user teamcity. Credentials are
+stored using Windows DPAPI in the restricted local Secrets directory. Run
+Copy-TeamCityDatabasePassword.ps1 locally on ASUS to paste the password into
+the setup form. Do not send passwords through chat. The PostgreSQL server and
+TeamCity start at Windows logon as limited tasks. Configure one ASUS build agent.
+Run that agent in the logged-in
 Windows desktop session, because Unreal effect authoring and rendered tests use
 the GPU. The server can run in the background. Plug the ASUS in and leave it awake.
 
