@@ -63,18 +63,20 @@ struct ROBOTDUEL_API FRobotLocale
 
 	/**
 	 * Translate a string literal, then splice the arguments.
-	 * The pattern is a real array so FString::Printf keeps Unreal's compile-time
-	 * format check. A runtime const TCHAR* is not accepted: each alternative
-	 * has to be its own literal call. Arguments are rendered with literal
-	 * specifiers, never by parsing the finished English sentence, so two %s
-	 * in a row and a name that contains a separator stay intact.
+	 * The pattern stays an array reference so a runtime const TCHAR* is not
+	 * accepted: each alternative has to be its own literal call. UE 5.8 checks
+	 * FString::Printf in a consteval constructor, and a pattern that arrives as
+	 * a function parameter is not a constant expression, so the English sentence
+	 * is built with Snprintf. Each argument is still rendered with a literal
+	 * specifier, never by parsing the finished English sentence, so two %s in
+	 * a row and a name that contains a separator stay intact.
 	 * A translation whose tokens differ falls back to the English sentence.
 	 * The result is display text (bReady) and is not passed through Tr again.
 	 */
 	template<int32 N, typename... Types>
 	static FRobotDisplay Format(const TCHAR (&Pattern)[N], Types... Args)
 	{
-		const FString English = FString::Printf(Pattern, Args...);
+		const FString English = RenderEnglish(Pattern, Args...);
 		if (!IsRussian()) return FRobotDisplay::Ready(English);
 		TArray<FString> Specs;
 		TArray<FString> Pieces;
@@ -86,12 +88,11 @@ struct ROBOTDUEL_API FRobotLocale
 	/**
 	 * The English sentence, for text that is stored, compared or replicated.
 	 * Drawing it later goes through Tr, which applies the catalog template.
-	 * The pattern is a string literal so Printf's compile-time check stays on.
 	 */
 	template<int32 N, typename... Types>
 	static FString Source(const TCHAR (&Pattern)[N], Types... Args)
 	{
-		return FString::Printf(Pattern, Args...);
+		return RenderEnglish(Pattern, Args...);
 	}
 
 	/** Display text if it is already ready, otherwise Tr. */
@@ -101,6 +102,28 @@ struct ROBOTDUEL_API FRobotLocale
 	}
 
 private:
+	// FString::Printf cannot take Pattern: UE 5.8 rejects a format forwarded
+	// through a function parameter. Snprintf accepts that array reference.
+	template<int32 N, typename... Types>
+	static FString RenderEnglish(const TCHAR (&Pattern)[N], Types... Args)
+	{
+		TCHAR Stack[512];
+		auto Fits = [](int32 Written, int32 Capacity) { return Written >= 0 && Written < Capacity - 1; };
+		const int32 StackCapacity = static_cast<int32>(UE_ARRAY_COUNT(Stack));
+		const int32 StackWritten = FCString::Snprintf(Stack, StackCapacity, Pattern, Args...);
+		if (Fits(StackWritten, StackCapacity)) return FString(Stack);
+		TArray<TCHAR> Heap;
+		int32 Capacity = 1024;
+		for (int32 Attempt = 0; Attempt < 6; ++Attempt)
+		{
+			Heap.SetNumUninitialized(Capacity);
+			const int32 Written = FCString::Snprintf(Heap.GetData(), Capacity, Pattern, Args...);
+			if (Fits(Written, Capacity)) return FString(Heap.GetData());
+			Capacity *= 2;
+		}
+		return FString(Pattern);
+	}
+
 	static bool ArgSpecs(const TCHAR* Pattern, TArray<FString>& Specs);
 	static FRobotDisplay Compose(const TCHAR* Pattern, const FString& English, const TArray<FString>& Pieces);
 
