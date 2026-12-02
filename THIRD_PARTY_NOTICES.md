@@ -13,6 +13,7 @@ Six Niagara systems are authored by duplicating Epic plugin emitters. Their edit
 Poly Haven permits redistribution of its CC0 assets: https://polyhaven.com/license . ambientCG provides its downloadable assets under CC0: https://docs.ambientcg.com/license/ . Detailed IDs and source URLs are retained in:
 
 - [Village / Alesino](Content/Alesino/LICENSES.md)
+- [Sunshine City: Afterlight](Content/City/LICENSES.md)
 - [Frostpeak Pass / Winter](Content/Winter/LICENSES.md)
 - [Coral Cove / Tropical](Content/Tropical/LICENSES.md)
 - [Mars](Content/Mars/LICENSES.md)

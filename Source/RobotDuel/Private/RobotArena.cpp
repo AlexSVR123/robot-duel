@@ -30,6 +30,7 @@
 #include "RobotAtmosphere.h"
 #include "RobotVillageScenery.h"
 #include "RobotNav.h"
+#include "RobotCityArt.h"
 
 namespace
 {
@@ -242,7 +243,10 @@ void ARobotArena::Build(const FMapDef& Map, bool bWar)
 	// floor (top at Z = 0), painted markings and the apron outside the wall (the city park: lawn inside, streets outside)
 	const float FloorM = (R + 2.f) * 2.f;
 	const float ApronM = (R + 60.f) * 2.f;
-	if (bVillage || bWinter || bDesert)
+	// Sunshine City: Afterlight stands on real ground too (crowned streets, gutters, the flooded court: RobotCityGround.cpp)
+	ARobotVillageScenery* CityGround = bCity && FRobotCityArt::HasArt() ? ARobotVillageScenery::Create(this, Map) : nullptr;
+	if (CityGround) Spawned.Add(CityGround);
+	else if (bVillage || bWinter || bDesert)
 	{
 		// the village (and the winter mountains) lie on real ground: hills, a hollow with a pond, rolling fields (RobotVillageGround.cpp);
 		// the flat meadow is only the fallback if the terrain could not be made
@@ -271,8 +275,8 @@ void ARobotArena::Build(const FMapDef& Map, bool bWar)
 	const float Thick = bWar ? 1.2f : 1.1f, WH = Map.WallHeight;
 	const float SegLen = 2.f * PI * (R + Thick) / N + 0.2f;
 	// (the city park: a brick boundary wall with a stone coping, no light strip)
-	UMaterialInterface* MWall = bVillage ? Mat(TEXT("planks"), FRobotSurface(Hex(TEXT("#6e5238")), 0.f, 0.9f).Base(TEXT("Ribs"), 6.f).Detail(TEXT("Grain"), 4.f, 0.6f)) : bCity ? Mat(TEXT("brick"), FRobotSurface(Hex(TEXT("#9a5a40")), 0.f, 0.9f).Base(TEXT("Panels"), 4.f).Detail(TEXT("Grain"), 4.f, 0.6f)) : Mat(TEXT("wall"), LWall());
-	UMaterialInterface* MCap = bVillage ? Mat(TEXT("fencecap"), FRobotSurface(Hex(TEXT("#4a3626")), 0.f, 0.85f)) : bCity ? Mat(TEXT("coping"), FRobotSurface(Hex(TEXT("#cfc8b8")), 0.f, 0.8f).Detail(TEXT("Grain"), 3.f, 0.5f)) : Mat(TEXT("darkmetal"), LDarkMetal());
+	UMaterialInterface* MWall = bVillage ? Mat(TEXT("planks"), FRobotSurface(Hex(TEXT("#6e5238")), 0.f, 0.9f).Base(TEXT("Ribs"), 6.f).Detail(TEXT("Grain"), 4.f, 0.6f)) : (bCity && FRobotCityArt::Mat(TEXT("MI_SC_KitConcrete"))) ? FRobotCityArt::Mat(TEXT("MI_SC_KitConcrete")) : bCity ? Mat(TEXT("brick"), FRobotSurface(Hex(TEXT("#9a5a40")), 0.f, 0.9f).Base(TEXT("Panels"), 4.f).Detail(TEXT("Grain"), 4.f, 0.6f)) : Mat(TEXT("wall"), LWall());
+	UMaterialInterface* MCap = bVillage ? Mat(TEXT("fencecap"), FRobotSurface(Hex(TEXT("#4a3626")), 0.f, 0.85f)) : (bCity && FRobotCityArt::Mat(TEXT("MI_SC_KitMoss"))) ? FRobotCityArt::Mat(TEXT("MI_SC_KitMoss")) : bCity ? Mat(TEXT("coping"), FRobotSurface(Hex(TEXT("#cfc8b8")), 0.f, 0.8f).Detail(TEXT("Grain"), 3.f, 0.5f)) : Mat(TEXT("darkmetal"), LDarkMetal());
 	UMaterialInterface* MStrip = Mat(TEXT("wallstrip"), LStrip(Hex(TEXT("#ffcf7a")), 8.f));
 	for (int32 i = 0; i < N; ++i)
 	{

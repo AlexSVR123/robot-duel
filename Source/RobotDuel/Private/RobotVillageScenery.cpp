@@ -143,6 +143,14 @@ ARobotVillageScenery* ARobotVillageScenery::Create(ARobotArena* InArena, const F
 		S->BuildTropicalTerrain(Map);
 		return S;
 	}
+	if (Map.Theme == TEXT("city"))
+	{
+		// Sunshine City: Afterlight borrows the autumn machinery (trees, leaves, wind) on its own ground and light
+		S->bCity = true; S->bAutumn = true;
+		S->BuildCityTerrain(Map);
+		S->TuneCityLight();
+		return S;
+	}
 	if (Map.Theme == TEXT("winter"))
 	{
 		S->bWinter = true;
