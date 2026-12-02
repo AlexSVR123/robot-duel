@@ -144,6 +144,14 @@ public:
 	bool bTropical = false;
 	/** MARS 2230 (RobotMarsGround.cpp): the crater height field */
 	bool bMars = false;
+	/** Sunshine City: Afterlight (RobotCityGround.cpp): crowned streets, gutters, subsidence, the flooded courts.
+	 *  The city also sets bAutumn: it uses the Alesino trees, ground cover and wind. */
+	bool bCity = false;
+	/** Leafy(): the shelter of a map point (null = the houses of Alesino) and the leaf material (null = M_AL_Foliage) */
+	float (*ShelterFn)(const FVector2D&) = nullptr;
+	UPROPERTY() TObjectPtr<UMaterialInterface> LeafyFoliage;
+	/** a still water sheet over every 1 m cell within RadiusM of a map point that lies under LevelM */
+	void WaterSheet(const FVector2D& C, float RadiusM, float LevelM, UMaterialInterface* Water);
 
 	// ---- the village in autumn: Alesino (RobotAutumnScenery.cpp; the art is /Game/Alesino, see RobotAutumnArt.h)
 	bool bAutumn = false;
@@ -212,6 +220,9 @@ private:
 	void BuildDesertTerrain(const FMapDef& Map);
 	void BuildTropicalTerrain(const FMapDef& Map);
 	void BuildMarsTerrain(const FMapDef& Map);
+	void BuildCityTerrain(const FMapDef& Map);
+	/** Afterlight: cold overcast, a low warm sun down the boulevard */
+	void TuneCityLight();
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WGround;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> WNeedles;
 	/** a second, darker needle tone so neighbouring spruces are not all one green */

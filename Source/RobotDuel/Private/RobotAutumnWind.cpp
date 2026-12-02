@@ -52,7 +52,13 @@ ARobotAutumnWind* ARobotAutumnWind::Find(const UObject* C)
 	return nullptr;
 }
 
-ARobotAutumnWind* ARobotAutumnWind::Create(ARobotArena* Arena)
+namespace
+{
+	float AlShelter(const FVector2D& P) { return RobotAlesino::Shelter(P); }
+	bool AlInBuilding(const FVector2D& P, float Pad, float* H) { return RobotAlesino::InBuilding(P, Pad, H); }
+}
+
+ARobotAutumnWind* ARobotAutumnWind::Create(ARobotArena* Arena, const FLayout* Layout)
 {
 	UWorld* W = Arena ? Arena->GetWorld() : nullptr;
 	if (!W || !FRobotAutumnArt::Collection()) return nullptr;
@@ -60,14 +66,17 @@ ARobotAutumnWind* ARobotAutumnWind::Create(ARobotArena* Arena)
 	P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	ARobotAutumnWind* A = W->SpawnActor<ARobotAutumnWind>(ARobotAutumnWind::StaticClass(), FTransform::Identity, P);
 	if (!A) return nullptr;
-	const FVector2D D = RobotAlesino::WindDir(); // map (x, z) -> Unreal (X = z, Y = x)
+	if (Layout) A->Map = *Layout; else A->Map.Dir = RobotAlesino::WindDir();
+	if (!A->Map.Shelter) A->Map.Shelter = &AlShelter;
+	if (!A->Map.InBuilding) A->Map.InBuilding = &AlInBuilding;
+	const FVector2D D = A->Map.Dir; // map (x, z) -> Unreal (X = z, Y = x)
 	A->WindDir = FVector(D.Y, D.X, 0.f).GetSafeNormal();
 	// shelter behind the houses, the church and the greenhouses, once
 	A->GridN = FMath::RoundToInt(-2.f * A->GridMin / A->GridStep) + 1;
 	A->Shelter.SetNumZeroed(A->GridN * A->GridN);
 	for (int32 J = 0; J < A->GridN; ++J)
 		for (int32 I = 0; I < A->GridN; ++I)
-			A->Shelter[J * A->GridN + I] = RobotAlesino::Shelter(FVector2D(A->GridMin + I * A->GridStep, A->GridMin + J * A->GridStep));
+			A->Shelter[J * A->GridN + I] = A->Map.Shelter(FVector2D(A->GridMin + I * A->GridStep, A->GridMin + J * A->GridStep));
 	// the leaves in the air: a pool of emitters the wind moves round the camera
 	A->LeafFx = FRobotAutumnArt::Fx(TEXT("NS_AL_Leaves"));
 	if (A->LeafFx && W->GetNetMode() != NM_DedicatedServer)
@@ -148,7 +157,7 @@ float ARobotAutumnWind::FreePath(const FVector& P, float HeightCm) const
 	{
 		const FVector Q = P + WindDir * S;
 		float Hb = 0.f;
-		if (RobotAlesino::InBuilding(FVector2D(Q.Y * 0.01f, Q.X * 0.01f), 0.4f, &Hb) && Hb * 100.f + 60.f > HeightCm - S * 0.3f) return S;
+		if (Map.InBuilding(FVector2D(Q.Y * 0.01f, Q.X * 0.01f), 0.4f, &Hb) && Hb * 100.f + 60.f > HeightCm - S * 0.3f) return S;
 	}
 	return 6000.f;
 }
@@ -315,7 +324,7 @@ void ARobotAutumnWind::Direct(const FVector& Cam)
 		{
 			const FVector P = Cam + FVector(FMath::FRandRange(-4500.f, 4500.f), FMath::FRandRange(-4500.f, 4500.f), 0.f);
 			const FVector2D Pm(P.Y * 0.01f, P.X * 0.01f);
-			if (RobotAlesino::InBuilding(Pm, 0.6f)) continue;
+			if (Map.InBuilding(Pm, 0.6f, nullptr)) continue;
 			const float W = StrengthAt(P), Score = S->LeafFall(Pm) * FMath::Max(0.f, W - 0.42f);
 			if (Score > BestScore) { BestScore = Score; Best = P; BestW = W; }
 		}
