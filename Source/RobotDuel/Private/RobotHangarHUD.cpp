@@ -9,6 +9,7 @@
 // Drawn in the menu's design units (RobotMenuHUD.cpp). The page only reads and writes the local player's own
 // profile; nothing chosen here changes a robot's numbers.
 #include "RobotDuelHUD.h"
+#include "RobotLocale.h"
 
 #include "RobotCosmetics.h"
 #include "RobotDuelData.h"
@@ -148,7 +149,7 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 			MenuPanel(X, Y, W, H, bSel ? FLinearColor(0.1f, 0.14f, 0.18f, 0.96f) : bHot ? FLinearColor(0.09f, 0.11f, 0.14f, 0.96f) : HCard, bSel ? FLinearColor(HAccent.R, HAccent.G, HAccent.B, 0.95f) : HEdge);
 			MenuRect(LevelColor(Level), X, Y, 5.f, H);
 			MenuText(C.Name, X + 16.f, Y + 5.f, bSel ? HInk : FLinearColor(0.8f, 0.84f, 0.87f), 18.f, 0, W * 0.6f);
-			MenuText(Level > 0 ? FString::Printf(TEXT("%d  %s"), Level, *FRobotMastery::LevelName(Rules, Level)) : FString(TEXT("-")), X + W - 12.f, Y + 6.f, LevelColor(Level), 15.f, 2, W * 0.34f);
+			MenuText(Level > 0 ? FRobotLocale::Format(TEXT("%d  %s"), Level, *FRobotLocale::Tr(FRobotMastery::LevelName(Rules, Level))) : FString(TEXT("-")), X + W - 12.f, Y + 6.f, LevelColor(Level), 15.f, 2, W * 0.34f);
 			LevelBar(X + 16.f, Y + H - 10.f, W - 28.f, Rules.Frame, FRobotMastery::FramePoints(Rules, Profile, Frames[I]), Level);
 			MenuHit(X, Y, W, H, TEXT("menu_hangar_sel"), I);
 		}
@@ -188,14 +189,14 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 		float Y = Top + 18.f;
 		MenuText(TEXT("PILOT"), L + 20.f, Y, HMute, 15.f); Y += HangarFont(15.f) * 1.6f;
 		MenuText(FRobotRewards::RankName(Rewards, Rank), L + 20.f, Y, HInk, 30.f, 0, LW - 40.f); Y += HangarFont(30.f) * 1.3f;
-		MenuText(FString::Printf(TEXT("%s XP"), *Num(Profile.Experience)), L + 20.f, Y, HAccent, 18.f); Y += HangarFont(18.f) * 2.f;
+		MenuText(FRobotLocale::Format(TEXT("%s XP"), *Num(Profile.Experience)), L + 20.f, Y, HAccent, 18.f); Y += HangarFont(18.f) * 2.f;
 		const FString Lines[] = {
-			FString::Printf(TEXT("Frame mastery levels   %d / %d"), FrameLevels, Frames.Num() * FRobotMastery::MaxLevel(Rules.Frame)),
-			FString::Printf(TEXT("Frames mastered   %d / %d"), FrameTop, Frames.Num()),
-			FString::Printf(TEXT("Gun mastery levels   %d / %d"), GunLevels, D.Weapons.Num() * FRobotMastery::MaxLevel(Rules.Gun)),
-			FString::Printf(TEXT("Guns mastered   %d / %d"), GunTop, D.Weapons.Num()),
-			FString::Printf(TEXT("Career damage   %s"), *Num(Damage)),
-			FString::Printf(TEXT("Career kills   %s"), *Num(Kills)) };
+			FRobotLocale::Format(TEXT("Frame mastery levels   %d / %d"), FrameLevels, Frames.Num() * FRobotMastery::MaxLevel(Rules.Frame)),
+			FRobotLocale::Format(TEXT("Frames mastered   %d / %d"), FrameTop, Frames.Num()),
+			FRobotLocale::Format(TEXT("Gun mastery levels   %d / %d"), GunLevels, D.Weapons.Num() * FRobotMastery::MaxLevel(Rules.Gun)),
+			FRobotLocale::Format(TEXT("Guns mastered   %d / %d"), GunTop, D.Weapons.Num()),
+			FRobotLocale::Format(TEXT("Career damage   %s"), *Num(Damage)),
+			FRobotLocale::Format(TEXT("Career kills   %s"), *Num(Kills)) };
 		for (const FString& Line : Lines) { MenuText(Line, L + 20.f, Y, HMute, 17.f, 0, LW - 40.f); Y += HangarFont(17.f) * 1.55f; }
 		Y += 14.f;
 		Y = MenuWrap(TEXT("Your banner and title are shown to the other pilots in a match, beside your robot's name."), L + 20.f, Y, LW - 40.f, HDim, 15.f, 19.f);
@@ -225,12 +226,13 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 		MenuRect(LevelColor(Level), MX, MY, MW, 4.f);
 		MenuText(Gun ? Gun->Name : Frame ? Frame->Name : Target, MX + Pad + IconW, Y, HInk, 28.f, 0, Inner - IconW);
 		float Ty = Y + HangarFont(28.f) * 1.25f;
-		MenuText(Level > 0 ? FString::Printf(TEXT("MASTERY %d / %d   %s"), Level, Max, *FRobotMastery::LevelName(Rules, Level).ToUpper()) : FString::Printf(TEXT("MASTERY 0 / %d"), Max), MX + Pad + IconW, Ty, LevelColor(Level), 17.f, 0, Inner - IconW);
+		const FString MasteryName = FRobotLocale::IsRussian() ? FRobotLocale::Tr(FRobotMastery::LevelName(Rules, Level)) : FRobotMastery::LevelName(Rules, Level).ToUpper();
+		MenuText(Level > 0 ? FRobotLocale::Format(TEXT("MASTERY %d / %d   %s"), Level, Max, *MasteryName) : FRobotLocale::Format(TEXT("MASTERY 0 / %d"), Max), MX + Pad + IconW, Ty, LevelColor(Level), 17.f, 0, Inner - IconW);
 		Ty += HangarFont(17.f) * 1.5f;
 		int64 From = 0, To = 0;
 		const bool bNext = FRobotMastery::LevelSpan(Steps, Level, From, To);
-		MenuText(FString::Printf(TEXT("%s damage   |   %s kills   |   %s"), *Num(bGun ? Profile.GunMastery.FindRef(Target) : Profile.FrameMastery.FindRef(Target)), *Num(bGun ? Profile.GunKills.FindRef(Target) : Profile.FrameKills.FindRef(Target)),
-			bNext ? *FString::Printf(TEXT("%s / %s points to level %d"), *Num(Points), *Num(To), Level + 1) : TEXT("top level")), MX + Pad + IconW, Ty, HMute, 15.f, 0, Inner - IconW);
+		MenuText(FRobotLocale::Format(TEXT("%s damage   |   %s kills   |   %s"), *Num(bGun ? Profile.GunMastery.FindRef(Target) : Profile.FrameMastery.FindRef(Target)), *Num(bGun ? Profile.GunKills.FindRef(Target) : Profile.FrameKills.FindRef(Target)),
+			bNext ? *FRobotLocale::Format(TEXT("%s / %s points to level %d"), *Num(Points), *Num(To), Level + 1) : *FRobotLocale::Tr(TEXT("top level"))), MX + Pad + IconW, Ty, HMute, 15.f, 0, Inner - IconW);
 		Y = FMath::Max(Ty + HangarFont(15.f) * 1.6f, Y + (bGun ? 84.f : 0.f));
 		LevelBar(MX + Pad, Y, Inner, Steps, Points, Level);
 		Y += 18.f;
@@ -247,7 +249,7 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 		const float Px = MX + Pad + 220.f, Pw = Inner - 220.f, Ph = 34.f;
 		MenuPanel(Px, Y, Pw, Ph, FLinearColor(0.025f, 0.035f, 0.045f, 0.95f), HEdge);
 		DrawBanner(Banner, Px * MU, Y * MU, Pw * MU, Ph * MU, 0.9f);
-		MenuText(Title ? FString::Printf(TEXT("You  |  %s"), *Title->Text) : FString(TEXT("You")), Px + 10.f, Y + (Ph - HangarFont(18.f) * 1.12f) * 0.5f, HInk, 18.f, 0, Pw * 0.56f);
+		MenuText(Title ? FRobotLocale::Format(TEXT("You  |  %s"), *FRobotLocale::Tr(Title->Text)) : FString(TEXT("You")), Px + 10.f, Y + (Ph - HangarFont(18.f) * 1.12f) * 0.5f, HInk, 18.f, 0, Pw * 0.56f);
 		Y += Ph + 16.f;
 	}
 

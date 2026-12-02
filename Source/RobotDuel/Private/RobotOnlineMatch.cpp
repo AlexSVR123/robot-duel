@@ -1,5 +1,6 @@
 // The host's side of an online match: who sits in which slot, and spawning the robots for people and AI.
 #include "RobotDuelGameMode.h"
+#include "RobotLocale.h"
 #include "RobotOnline.h"
 #include "RobotWar.h"
 #include "RobotWarAI.h"
@@ -81,7 +82,7 @@ void ARobotDuelGameMode::PostLogin(APlayerController* NewPlayer)
 	if (!NewPlayer->IsLocalController())
 		if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 		{
-			C->Log(FString::Printf(TEXT("%s joined"), *PersonName(NewPlayer->PlayerState)), NetCol);
+			C->Log(FRobotLocale::Source(TEXT("%s joined"), *PersonName(NewPlayer->PlayerState)), NetCol);
 			if (State != ERobotMatchState::Menu) C->Log(NewPlayer->GetPawn()?TEXT("They take over their AI slot now."):TEXT("They join the next match (Rematch or Lobby)."), NetCol);
 		}
 }
@@ -105,7 +106,7 @@ void ARobotDuelGameMode::Logout(AController* Exiting)
 		}
 		if (PC)
 			if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
-				C->Log(FString::Printf(TEXT("%s left: the AI takes their robot"), *PersonName(PC->PlayerState)), NetCol);
+				C->Log(FRobotLocale::Source(TEXT("%s left: the AI takes their robot"), *PersonName(PC->PlayerState)), NetCol);
 	}
 	Super::Logout(Exiting);
 }

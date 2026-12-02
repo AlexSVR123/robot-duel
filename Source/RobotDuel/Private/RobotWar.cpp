@@ -1,4 +1,5 @@
 #include "RobotWar.h"
+#include "RobotLocale.h"
 #include "RobotDiagnostics.h"
 #include "RobotCodex.h"
 #include "RobotOnline.h"
@@ -877,7 +878,8 @@ FWarQuote ARobotWar::Hire(int32 Team, int32 J)
 	MakePilot(R, Foe, Sides[Team].Skill, Team, false);
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 	{
-		C->Log(FString::Printf(TEXT("%s %s (%d credits)"), Team == 0 && !bWatch ? TEXT("You hired") : Team ? TEXT("Red side hired") : TEXT("Blue side hired"), *O.Name, Q.Cost), R->TeamColor, Team, true);
+		const TCHAR* Hired = Team == 0 && !bWatch ? TEXT("You hired %s (%d credits)") : Team ? TEXT("Red side hired %s (%d credits)") : TEXT("Blue side hired %s (%d credits)");
+		C->Log(FRobotLocale::Source(Hired, *O.Name, Q.Cost), R->TeamColor, Team, true);
 	}
 	return Q;
 }
@@ -1088,7 +1090,7 @@ FString ARobotWar::ToggleShop()
 	if (!R->bSafe)
 	{
 		float D = 0.f; NearestShop(R, D);
-		return FString::Printf(TEXT("Shops are under the blue domes (nearest %d m)"), FMath::RoundToInt(D));
+		return FRobotLocale::Source(TEXT("Shops are under the blue domes (nearest %d m)"), FMath::RoundToInt(D));
 	}
 	bShopOpen = true; bHangar = false;
 	return FString();
@@ -1099,12 +1101,16 @@ FString ARobotWar::PlayerHint() const
 	const ARobotPawn* A = Commander(LocalEconomyIndex());
 	if (bWatch || !A || bOver) return FString();
 	const FWarHangar& H = URobotDuelDataSubsystem::D(this).War.Hangar;
-	if (A->IsOut()) return FString::Printf(TEXT("Respawning at your base in %d s%s"), FMath::Max(0, FMath::CeilToInt(Economy(LocalEconomyIndex()).RespawnAt - T)), HangarOpen() ? TEXT("   B: hire robots") : TEXT(""));
+	if (A->IsOut())
+	{
+		const int32 Sec = FMath::Max(0, FMath::CeilToInt(Economy(LocalEconomyIndex()).RespawnAt - T));
+		return HangarOpen() ? FRobotLocale::Format(TEXT("Respawning at your base in %d s   B: hire robots"), Sec) : FRobotLocale::Format(TEXT("Respawning at your base in %d s"), Sec);
+	}
 	if (bShopOpen) return FString();
-	if (AtBase(A)) return HangarOpen() ? TEXT("Base: free repairs here   B: hire robots") : FString::Printf(TEXT("Base: free repairs here. The hangar opens at first blood or %s"), *MmSs(H.OpensAt));
+	if (AtBase(A)) return HangarOpen() ? FString(TEXT("Base: free repairs here   B: hire robots")) : FRobotLocale::Format(TEXT("Base: free repairs here. The hangar opens at first blood or %s"), *MmSs(H.OpensAt));
 	if (A->bSafe) return TEXT("Inside the shop dome nobody can shoot or be hurt   B: shop");
 	float D = 0.f; NearestShop(A, D);
-	return D < 30.f ? FString::Printf(TEXT("Shop %d m"), FMath::RoundToInt(D)) : FString();
+	return D < 30.f ? FRobotLocale::Format(TEXT("Shop %d m"), FMath::RoundToInt(D)) : FString();
 }
 
 // ------------------------------------------------------------------ markers (loot, scrap, drops)
@@ -1498,7 +1504,7 @@ void ARobotWar::Down(ARobotPawn* Loser, const FString& Reason)
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 	{
 		C->Log(FString::Printf(TEXT("%s > %s"), Killer ? *Killer->RobotName : TEXT("?"), *Loser->RobotName), Killer ? Killer->TeamColor : Gold);
-		C->Float(Loser->TorsoPos() + FVector(0, 0, 250.f), FString::Printf(TEXT("+%d credits"), Pay), Gold, 1.4f);
+		C->Float(Loser->TorsoPos() + FVector(0, 0, 250.f), FRobotLocale::Source(TEXT("+%d credits"), Pay), Gold, 1.4f);
 	}
 	if (!IsSectorControl() && Sides[K].Kills >= KillTarget())
 	{
@@ -1521,7 +1527,7 @@ void ARobotWar::MercDown(ARobotPawn* M, const FString& Reason)
 	Give(Paid!=INDEX_NONE?Paid:Other, Pay);
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 	{
-		C->Float(M->TorsoPos() + FVector(0, 0, 250.f), FString::Printf(TEXT("+%d credits"), Pay), Gold, 1.2f);
+		C->Float(M->TorsoPos() + FVector(0, 0, 250.f), FRobotLocale::Source(TEXT("+%d credits"), Pay), Gold, 1.2f);
 		const FString Who = bWatch ? (Other ? TEXT("Red") : TEXT("Blue")) : Other ? TEXT("the AI") : TEXT("you");
 		const ARobotPawn* O = Commander(Other);
 		C->Log(FString::Printf(TEXT("%s > %s"), Killer ? *Killer->RobotName : *Who, *M->RobotName), O ? O->TeamColor : Gold);
@@ -1795,7 +1801,7 @@ void ARobotWar::OnPerkSkipped(int32 Idx)
 {
 	const float N = URobotDuelDataSubsystem::D(this).War.PerkSkipCredits;
 	Give(Idx, N);
-	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Log(FString::Printf(TEXT("No perk taken: +%d credits"), FMath::RoundToInt(N)), Gold);
+	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Log(FRobotLocale::Source(TEXT("No perk taken: +%d credits"), FMath::RoundToInt(N)), Gold);
 }
 
 // ------------------------------------------------------------------ control points
@@ -1860,8 +1866,8 @@ void ARobotWar::TickPoints(float Dt)
 		}
 		if (PointOwner[p] != OldOwner && C)
 		{
-			if (PointOwner[p] == INDEX_NONE) C->Log(FString::Printf(TEXT("%s lost %s"), OldOwner ? TEXT("Red team") : TEXT("Blue team"), *Z.Name), Gold);
-			else C->Log(FString::Printf(TEXT("%s captured %s"), PointOwner[p] ? TEXT("Red") : TEXT("Blue"), *Z.Name), PointColor(PointOwner[p]));
+			if (PointOwner[p] == INDEX_NONE) C->Log(OldOwner ? FRobotLocale::Source(TEXT("Red team lost %s"), *Z.Name) : FRobotLocale::Source(TEXT("Blue team lost %s"), *Z.Name), Gold);
+			else C->Log(PointOwner[p] ? FRobotLocale::Source(TEXT("Red captured %s"), *Z.Name) : FRobotLocale::Source(TEXT("Blue captured %s"), *Z.Name), PointColor(PointOwner[p]));
 		}
 		}
 	RefreshPointVisuals(Dt);

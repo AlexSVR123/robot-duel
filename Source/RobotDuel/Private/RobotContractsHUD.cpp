@@ -2,6 +2,7 @@
 // contracts on the right. Drawn in the menu's design units (RobotMenuHUD.cpp). The pilot profile is read here for
 // display and to decide which rung may be started; nothing of it reaches a fight.
 #include "RobotDuelHUD.h"
+#include "RobotLocale.h"
 #include "RobotContracts.h"
 #include "RobotCosmetics.h"
 #include "RobotDuelData.h"
@@ -71,7 +72,7 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	if (Ladder.IsEmpty()) { MenuText(TEXT("The data file has no contracts."), 64.f, 140.f, KMute, 20.f); return; }
 	const int32 Next = FRobotContracts::NextRung(D, *Profile), Cleared = FRobotContracts::ClearedCount(D, *Profile);
 	if (!Ladder.IsValidIndex(ContractSelection)) ContractSelection = FMath::Min(Next, Ladder.Num() - 1);
-	MenuText(FString::Printf(TEXT("CLEARED  %d / %d"), Cleared, Ladder.Num()), MDW - 64.f, 34.f, Cleared == Ladder.Num() ? KGreen : KInk, 24.f, 2);
+	MenuText(FRobotLocale::Format(TEXT("CLEARED  %d / %d"), Cleared, Ladder.Num()), MDW - 64.f, 34.f, Cleared == Ladder.Num() ? KGreen : KInk, 24.f, 2);
 
 	// ---- the ladder: one row per rung, the first at the top
 	const float L = 64.f, Top = 128.f, ListW = FMath::Min(880.f, MDW * 0.46f), Gap = 6.f;
@@ -90,7 +91,7 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 		MenuText(R.Name, L + 76.f, Y + NameY, bOpen ? KInk : KMute, 20.f, 0, ListW - 76.f - 170.f);
 		if (RowH >= 52.f) MenuText(FRobotContracts::Describe(D, R), L + 76.f, Y + SubY, bOpen ? KMute : KDim, 14.f, 0, ListW - 76.f - 170.f);
 		MenuText(bCleared ? TEXT("CLEARED") : bOpen ? TEXT("OPEN") : TEXT("LOCKED"), L + ListW - 18.f, Y + NameY + 2.f, State, 16.f, 2);
-		if (RowH >= 52.f) MenuText(FString::Printf(TEXT("+%s XP"), *Number(R.Experience)), L + ListW - 18.f, Y + SubY, bCleared ? KDim : KMute, 14.f, 2);
+		if (RowH >= 52.f) MenuText(FRobotLocale::Format(TEXT("+%s XP"), *Number(R.Experience)), L + ListW - 18.f, Y + SubY, bCleared ? KDim : KMute, 14.f, 2);
 		MenuHit(L, Y, ListW, RowH, TEXT("menu_contract"), I);
 	}
 
@@ -102,7 +103,7 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	MenuPanel(RX, RY, RW, RH, KFill, KEdge);
 	MenuRect(bSelCleared ? KGreen : bSelOpen ? KAccent : KDim, RX, RY, RW, 4.f);
 	float Y = RY + 18.f;
-	MenuText(FString::Printf(TEXT("CONTRACT %02d"), ContractSelection + 1) + (bSelCleared ? TEXT("   |   CLEARED") : bSelOpen ? TEXT("   |   OPEN") : TEXT("   |   LOCKED: clear the contracts before it")), RX + 20.f, Y, bSelCleared ? KGreen : bSelOpen ? KAccent : KDim, 15.f, 0, RW - 40.f);
+	MenuText(bSelCleared ? FRobotLocale::Format(TEXT("CONTRACT %02d   |   CLEARED"), ContractSelection + 1) : bSelOpen ? FRobotLocale::Format(TEXT("CONTRACT %02d   |   OPEN"), ContractSelection + 1) : FRobotLocale::Format(TEXT("CONTRACT %02d   |   LOCKED: clear the contracts before it"), ContractSelection + 1), RX + 20.f, Y, bSelCleared ? KGreen : bSelOpen ? KAccent : KDim, 15.f, 0, RW - 40.f);
 	Y += ContractFont(15.f) * 1.5f;
 	MenuText(Sel.Name, RX + 20.f, Y, KInk, 30.f, 0, RW - 40.f);
 	Y += ContractFont(30.f) * 1.25f;
@@ -120,7 +121,7 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	Fact(TEXT("ENEMY GEAR"), Setup.EnemyGear > 0 ? FRobotContracts::GearName(D, Setup.EnemyGear) + TEXT(" (bots only)") : Sel.Map != 0 ? FString(TEXT("Bare frames: everyone shops in the match")) : FString(TEXT("Basic, the same as yours")), Setup.EnemyGear > 0 ? KAccent : KInk);
 	Fact(TEXT("YOUR GEAR"), Sel.Map != 0 ? TEXT("Bare frame and starting credits, as in every war") : TEXT("Basic, as in every match"), KInk);
 	const FString Rewards = RewardNames(D, Sel.Rewards);
-	Fact(bSelCleared ? TEXT("PAID") : TEXT("FIRST CLEAR"), FString::Printf(TEXT("+%s XP"), *Number(Sel.Experience)) + (Rewards.IsEmpty() ? FString() : TEXT("   |   ") + Rewards), bSelCleared ? KDim : KAccent);
+	Fact(bSelCleared ? TEXT("PAID") : TEXT("FIRST CLEAR"), FRobotLocale::Format(TEXT("+%s XP"), *Number(Sel.Experience)) + (Rewards.IsEmpty() ? FString() : TEXT("   |   ") + FRobotLocale::Tr(Rewards)), bSelCleared ? KDim : KAccent);
 
 	// your robot and the start button
 	const bool bOnline = G->IsOnlineHost();
@@ -138,8 +139,8 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	MenuPanel(RX, WY, RW, WH, KFill, KEdge);
 	MenuText(TEXT("WEEKLY CONTRACTS"), RX + 20.f, WY + 14.f, KInk, 22.f);
 	const int32 Stack = FMath::Max(1, D.Contracts.StackWeeks), DoneCount = FRobotContracts::WeeklyDone(*Profile);
-	MenuText(FString::Printf(TEXT("%s finished"), *Number(DoneCount)), RX + RW - 20.f, WY + 18.f, KMute, 16.f, 2);
-	MenuText(FString::Printf(TEXT("New ones every Monday. An unfinished contract stays open for %d weeks. They count in any offline match against bots."), Stack), RX + 20.f, WY + 16.f + ContractFont(22.f) * 1.25f, KDim, 14.f, 0, RW - 40.f);
+	MenuText(FRobotLocale::Format(TEXT("%s finished"), *Number(DoneCount)), RX + RW - 20.f, WY + 18.f, KMute, 16.f, 2);
+	MenuText(FRobotLocale::Format(TEXT("New ones every Monday. An unfinished contract stays open for %d weeks. They count in any offline match against bots."), Stack), RX + 20.f, WY + 16.f + ContractFont(22.f) * 1.25f, KDim, 14.f, 0, RW - 40.f);
 	float Wy = WY + 26.f + ContractFont(22.f) * 1.25f + ContractFont(14.f) * 1.4f;
 	const TArray<FRobotWeeklyState> States = FRobotContracts::Active(D, *Profile, Week);
 	const FContractMilestone* NextMilestone = D.Contracts.WeeklyMilestones.FindByPredicate([&](const FContractMilestone& M) { return M.Count > DoneCount; });
@@ -153,8 +154,8 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 		MenuPanel(RX + 20.f, Wy, RW - 40.f, WRow, FLinearColor(0.02f, 0.03f, 0.04f, 0.7f), Wk.bDone ? FLinearColor(KGreen.R, KGreen.G, KGreen.B, 0.5f) : KEdge);
 		const float Ty = Wy + (WRow - ContractFont(17.f) * 1.12f) * 0.5f, BarW = FMath::Min(220.f, RW * 0.24f), BarX = RX + RW - 30.f - BarW;
 		MenuText(Def.Name, RX + 32.f, Ty, Wk.bDone ? KMute : KInk, 17.f, 0, BarX - RX - 32.f - 250.f);
-		MenuText(Age == 0 ? FString(TEXT("this week")) : Age == 1 ? FString(TEXT("from last week")) : FString::Printf(TEXT("from %d weeks ago"), Age), BarX - 130.f, Ty + 2.f, Age == 0 ? KDim : KAccent, 13.f, 2);
-		MenuText(FString::Printf(TEXT("+%s XP"), *Number(Def.Experience)), BarX - 18.f, Ty + 1.f, Wk.bDone ? KDim : KMute, 14.f, 2);
+		MenuText(Age == 0 ? FString(TEXT("this week")) : Age == 1 ? FString(TEXT("from last week")) : FRobotLocale::Format(TEXT("from %d weeks ago"), Age), BarX - 130.f, Ty + 2.f, Age == 0 ? KDim : KAccent, 13.f, 2);
+		MenuText(FRobotLocale::Format(TEXT("+%s XP"), *Number(Def.Experience)), BarX - 18.f, Ty + 1.f, Wk.bDone ? KDim : KMute, 14.f, 2);
 		MenuRect(FLinearColor(1.f, 1.f, 1.f, 0.09f), BarX, Wy + WRow - 9.f, BarW, 4.f);
 		MenuRect(Wk.bDone ? KGreen : KAccent, BarX, Wy + WRow - 9.f, BarW * float(Wk.Have) / float(Wk.Target), 4.f);
 		MenuText(Wk.bDone ? FString(TEXT("DONE")) : FString::Printf(TEXT("%s / %s"), *Number(Wk.Have), *Number(Wk.Target)), BarX + BarW, Wy + (WRow - 9.f - ContractFont(15.f) * 1.12f) * 0.5f, Wk.bDone ? KGreen : KInk, 15.f, 2, BarW);
@@ -162,7 +163,7 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	}
 	if (NextMilestone)
 		if (const FCosmeticItem* Item = FRobotCosmetics::Find(D, NextMilestone->Reward))
-			MenuText(FString::Printf(TEXT("%d weekly contracts finished unlock: %s"), NextMilestone->Count, *Item->Name), RX + 20.f, WY + WH - FootH, KAccent, 14.f, 0, RW - 40.f);
+			MenuText(FRobotLocale::Format(TEXT("%d weekly contracts finished unlock: %s"), NextMilestone->Count, *FRobotLocale::Tr(Item->Name)), RX + 20.f, WY + WH - FootH, KAccent, 14.f, 0, RW - 40.f);
 	MenuText(TEXT("Up and Down choose a contract, Left and Right your robot, Enter starts, Esc goes back."), L, MDH - 30.f, KDim, 14.f, 0, ListW);
 	G->MenuCamShift = 0.17f;
 }

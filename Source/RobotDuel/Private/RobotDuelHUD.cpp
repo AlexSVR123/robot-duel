@@ -95,7 +95,7 @@ float ARobotDuelHUD::TextFontScale(float Scale, bool bBig)
 
 float ARobotDuelHUD::Text(const FString& Str, float X, float Y, const FLinearColor& Col, float Scale, int32 Align, bool bBig, float MaxW)
 {
-	const FString Full = FRobotLocale::Tr(Str);
+	const FString Full = FRobotLocale::StripLiteral(FRobotLocale::Tr(Str));
 	// The large engine font is a bitmap and has no Cyrillic, so Russian titles use the medium font at the same scale.
 	bool bUnicode = false;
 	for (const TCHAR C : Full) if (C > 127) { bUnicode = true; break; }
@@ -468,10 +468,15 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 TArray<FString> ARobotDuelHUD::Wrap(const FString& Str, float Scale, float MaxW)
 {
 	const FString Local = FRobotLocale::Tr(Str);
+	const bool bLiteral = FRobotLocale::IsLiteral(Local);
 	if(Local.Contains(TEXT("\n")))
 	{
 		TArray<FString> Paragraphs,Lines;Local.ParseIntoArrayLines(Paragraphs,false);
-		for(const FString& Paragraph:Paragraphs){if(Paragraph.IsEmpty())Lines.Add(TEXT(""));else Lines.Append(Wrap(Paragraph,Scale,MaxW));}
+		for(const FString& Paragraph:Paragraphs)
+		{
+			if(Paragraph.IsEmpty()) Lines.Add(bLiteral ? FRobotLocale::StampLiteral(FString()) : FString());
+			else Lines.Append(Wrap(bLiteral ? FRobotLocale::StampLiteral(Paragraph) : Paragraph, Scale, MaxW));
+		}
 		return Lines;
 	}
 	TArray<FString> Words, Lines;
@@ -488,6 +493,7 @@ TArray<FString> ARobotDuelHUD::Wrap(const FString& Str, float Scale, float MaxW)
 		else Cur = Try;
 	}
 	if (!Cur.IsEmpty()) Lines.Add(Cur);
+	if (bLiteral) for (FString& Line : Lines) Line = FRobotLocale::StampLiteral(Line);
 	return Lines;
 }
 
@@ -507,7 +513,7 @@ void ARobotDuelHUD::DrawPerks(ARobotDuelGameMode* G)
 		Panel(X0, Y0, Pw, 112.f * S + Ch + 20.f * S, FLinearColor(0.035f, 0.045f, 0.055f, 0.94f), PanelEdge);
 		DrawRect(Warn, X0, Y0, Pw, 4.f * S);
 		Text(TEXT("Pick a perk"), X0 + 20.f * S, Y0 + 14.f * S, Ink, 1.4f);
-		Text(FString::Printf(TEXT("An extra module at MK%d for this battle only. Click a card or press 1, 2 or 3. No pick: your pilot starts with +%d%% health."),
+		Text(FRobotLocale::Format(TEXT("An extra module at MK%d for this battle only. Click a card or press 1, 2 or 3. No pick: your pilot starts with +%d%% health."),
 			P.Mk, FMath::RoundToInt(D.Rules.Perk.SkipPilotBonus * 100.f)), X0 + 20.f * S, Y0 + 52.f * S, Mute, 0.8f, 0, false, Pw - 40.f * S);
 		Bar(X0 + 20.f * S, Y0 + 84.f * S, Pw - 40.f * S, 8.f * S, P.T / FMath::Max(0.1f, P.Time), Warn);
 		const float Cw = (Pw - 40.f * S - Gap * (N - 1)) / N;
@@ -521,7 +527,7 @@ void ARobotDuelHUD::DrawPerks(ARobotDuelGameMode* G)
 				bOn ? FLinearColor(0.3f, 0.78f, 0.45f) : bHot ? Warn : PanelEdge);
 			DrawRect(FLinearColor(0.2f, 0.24f, 0.28f), Cx + 10.f * S, Cy + 10.f * S, 26.f * S, 26.f * S);
 			Text(FString::FromInt(j + 1), Cx + 23.f * S, Cy + 12.f * S, Ink, 0.9f, 1);
-			Text(FString::Printf(TEXT("%s  MK%d"), *M->Name, P.Mk), Cx + 46.f * S, Cy + 12.f * S, bOn ? FLinearColor(0.5f, 1.f, 0.65f) : Warn, 0.92f, 0, false, Cw - 56.f * S);
+			Text(FRobotLocale::Format(TEXT("%s  MK%d"), *FRobotLocale::Tr(M->Name), P.Mk), Cx + 46.f * S, Cy + 12.f * S, bOn ? FLinearColor(0.5f, 1.f, 0.65f) : Warn, 0.92f, 0, false, Cw - 56.f * S);
 			Text(TypeName(M->Type), Cx + 12.f * S, Cy + 44.f * S, Mute, 0.75f);
 			float Ly = Cy + 70.f * S;
 			for (const FString& L : Wrap(M->Desc, 0.76f, Cw - 24.f * S)) { if (Ly > Cy + Ch - 22.f * S) break; Text(L, Cx + 12.f * S, Ly, Ink, 0.76f); Ly += 20.f * S; }
@@ -535,8 +541,8 @@ void ARobotDuelHUD::DrawPerks(ARobotDuelGameMode* G)
 	const float X0 = W - Pw - 16.f * S, Y0 = H - Ph - 70.f * S;
 	Panel(X0, Y0, Pw, Ph, FLinearColor(0.09f, 0.11f, 0.13f, 0.93f), PanelEdge);
 	DrawRect(Warn, X0, Y0, Pw, 3.f * S);
-	Text(FString::Printf(TEXT("Perk round %d: press 1, 2 or 3"), G->War ? G->War->PerkRound : 0), X0 + 12.f * S, Y0 + 10.f * S, Ink, 0.95f, 0, false, Pw - 24.f * S);
-	Text(FString::Printf(TEXT("MK%d module for the rest of the war, no socket needed. Skip: +%d credits"), P.Mk, FMath::RoundToInt(D.War.PerkSkipCredits)), X0 + 12.f * S, Y0 + 36.f * S, Mute, 0.72f, 0, false, Pw - 24.f * S);
+	Text(FRobotLocale::Format(TEXT("Perk round %d: press 1, 2 or 3"), G->War ? G->War->PerkRound : 0), X0 + 12.f * S, Y0 + 10.f * S, Ink, 0.95f, 0, false, Pw - 24.f * S);
+	Text(FRobotLocale::Format(TEXT("MK%d module for the rest of the war, no socket needed. Skip: +%d credits"), P.Mk, FMath::RoundToInt(D.War.PerkSkipCredits)), X0 + 12.f * S, Y0 + 36.f * S, Mute, 0.72f, 0, false, Pw - 24.f * S);
 	Bar(X0 + 12.f * S, Y0 + 58.f * S, Pw - 24.f * S, 6.f * S, P.T / FMath::Max(0.1f, P.Time), Warn);
 	for (int32 j = 0; j < N; ++j)
 	{
@@ -545,7 +551,7 @@ void ARobotDuelHUD::DrawPerks(ARobotDuelGameMode* G)
 		const float Cx = X0 + 12.f * S, Cy = Y0 + 72.f * S + j * (Rh + 6.f * S), Cw = Pw - 24.f * S;
 		const bool bOn = P.Picked == j;
 		Panel(Cx, Cy, Cw, Rh, bOn ? FLinearColor(0.1f, 0.17f, 0.13f, 0.95f) : FLinearColor(0.07f, 0.09f, 0.1f, 0.95f), bOn ? FLinearColor(0.3f, 0.78f, 0.45f) : PanelEdge);
-		Text(FString::Printf(TEXT("%d   %s  MK%d"), j + 1, *M->Name, P.Mk), Cx + 10.f * S, Cy + 6.f * S, bOn ? FLinearColor(0.5f, 1.f, 0.65f) : Warn, 0.86f, 0, false, Cw - 20.f * S);
+		Text(FRobotLocale::Format(TEXT("%d   %s  MK%d"), j + 1, *FRobotLocale::Tr(M->Name), P.Mk), Cx + 10.f * S, Cy + 6.f * S, bOn ? FLinearColor(0.5f, 1.f, 0.65f) : Warn, 0.86f, 0, false, Cw - 20.f * S);
 		Text(TypeName(M->Type), Cx + 10.f * S, Cy + 28.f * S, Mute, 0.72f, 0, false, Cw - 20.f * S);
 		if (P.Picked < 0) AddButton(Cx, Cy, Cw, Rh, TEXT("perk"), j);
 	}
@@ -566,7 +572,8 @@ void ARobotDuelHUD::DrawExperience(const ARobotDuelGameMode* G, float X, float Y
 	auto Num = [](int64 N) { return FText::AsNumber(N).ToString(); };
 	const float Cx = X + Width * 0.5f;
 	const bool bRankUp = M.RankAfter > M.RankBefore;
-	Text(FString::Printf(TEXT("+%s XP"), *Num(M.Gained)) + (bRankUp ? FString::Printf(TEXT("   RANK UP: %s"), *Upper(FRobotRewards::RankName(Rules, M.RankAfter))) : FString()), Cx, Y, Warn, 1.05f, 1);
+	const FString RankLabel = FRobotLocale::IsRussian() ? FRobotLocale::Tr(FRobotRewards::RankName(Rules, M.RankAfter)) : Upper(FRobotRewards::RankName(Rules, M.RankAfter));
+	Text(FRobotLocale::Format(TEXT("+%s XP"), *Num(M.Gained)) + (bRankUp ? FRobotLocale::Format(TEXT("   RANK UP: %s"), *RankLabel) : FString()), Cx, Y, Warn, 1.05f, 1);
 	FString Parts;
 	for (const FRobotRewardLine& L : M.Lines) Parts += FString::Printf(TEXT("%s%s %s"), Parts.IsEmpty() ? TEXT("") : TEXT("   |   "), *L.Label, *Num(L.Experience));
 	Text(Parts, Cx, Y + 30.f * S, Mute, 0.72f, 1, false, Width);
@@ -576,7 +583,7 @@ void ARobotDuelHUD::DrawExperience(const ARobotDuelGameMode* G, float X, float Y
 	DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.1f), X, BarY, Width, BarH);
 	DrawRect(Warn, X, BarY, Width * (bNext ? FMath::Clamp(float(double(M.After - From) / double(To - From)), 0.f, 1.f) : 1.f), BarH);
 	Text(FRobotRewards::RankName(Rules, M.RankAfter), X, BarY + 14.f * S, Ink, 0.8f);
-	Text(bNext ? FString::Printf(TEXT("%s / %s XP"), *Num(M.After), *Num(To)) : FString::Printf(TEXT("%s XP"), *Num(M.After)), Cx, BarY + 14.f * S, Mute, 0.72f, 1);
+	Text(bNext ? FRobotLocale::Format(TEXT("%s / %s XP"), *Num(M.After), *Num(To)) : FRobotLocale::Format(TEXT("%s XP"), *Num(M.After)), Cx, BarY + 14.f * S, Mute, 0.72f, 1);
 	if (bNext) Text(FRobotRewards::RankName(Rules, M.RankAfter + 1), X + Width, BarY + 14.f * S, Mute, 0.8f, 2);
 	float Ly = Y + 96.f * S;
 	// contract ladder and weekly contracts: what was cleared or unlocked stands out, plain progress is quiet
@@ -821,7 +828,7 @@ void ARobotDuelHUD::DrawInspectionControls(ARobotDuelGameMode* G)
 	if(Canvas->ClipY<900.f && (G->War || G->IsTeamBattle()))Y=FMath::Min(Y,Canvas->ClipY-310.f*S);
 	Panel(X, Y, W, 142.f * S, PanelFill, bPaused ? Warn : PanelEdge);
 	Text(bInspect ? TEXT("Camera: ") + G->InspectionCameraLabel() : FString(TEXT("Pilot camera")), X + 12.f * S, Y + 8.f * S, Ink, 0.85f, 0, false, 235.f * S);
-	Text(bOnline?FString(TEXT("ONLINE 1x")):bPaused ? FString(TEXT("PAUSED")) : FString::Printf(TEXT("%.2gx SPEED"), G->SimulationSpeed), X + W - 91.f * S, Y + 8.f * S, bPaused ? Warn : Ink, 0.85f, 2);
+	Text(bOnline?FString(TEXT("ONLINE 1x")):bPaused ? FString(TEXT("PAUSED")) : FRobotLocale::Format(TEXT("%.2gx SPEED"), G->SimulationSpeed), X + W - 91.f * S, Y + 8.f * S, bPaused ? Warn : Ink, 0.85f, 2);
 	TextButton(X + W - 79.f * S, Y + 5.f * S, 67.f * S, 21.f * S, TEXT("[H]"), TEXT("controls"), 0, FLinearColor(0.12f, 0.15f, 0.18f, 0.95f), Ink, 0.75f);
 	float Bx = X + 12.f * S;
 	if (bInspect)
@@ -905,20 +912,20 @@ void ARobotDuelHUD::DrawWar(ARobotDuelGameMode* G, ARobotWar* War)
 	const float Pixels=20.f*FMath::Clamp(H/1080.f,.85f,1.4f)*FMath::Clamp(HudTextScale,.8f,1.4f);
 	const float Rh=FMath::Max(24.f*S,Pixels+4.f*S);
 	Panel(Bx,By,Bw,2.f*Rh+8.f*S,PanelFill,PanelEdge);
-	Text(FString::Printf(TEXT("Goal %d"),War->KillTarget()),Bx+8.f*S,By+4.f*S,Mute,.82f,0,false,130.f*S);
+	Text(FRobotLocale::Format(TEXT("Goal %d"),War->KillTarget()),Bx+8.f*S,By+4.f*S,Mute,.82f,0,false,130.f*S);
 	Text(FString::Printf(TEXT("%d : %d"),War->Sides[0].Kills,War->Sides[1].Kills),W*.5f,By+4.f*S,Ink,.9f,1,false,150.f*S);
 	Text(WarClock(War->TimeLimit()-War->T),Bx+Bw-8.f*S,By+4.f*S,Mute,.82f,2,false,110.f*S);
 	if(LocalIdx<0 || War->bWatch)
 	{
-		Text(FString::Printf(TEXT("%d cr +%.0f/s"),FMath::FloorToInt(War->Sides[0].Credits),War->Sides[0].Rate),Bx+8.f*S,By+Rh+4.f*S,Ca,.82f,0,false,Bw*.48f);
-		Text(FString::Printf(TEXT("%d cr +%.0f/s"),FMath::FloorToInt(War->Sides[1].Credits),War->Sides[1].Rate),Bx+Bw-8.f*S,By+Rh+4.f*S,Cb,.82f,2,false,Bw*.48f);
+		Text(FRobotLocale::Format(TEXT("%d cr +%.0f/s"),FMath::FloorToInt(War->Sides[0].Credits),War->Sides[0].Rate),Bx+8.f*S,By+Rh+4.f*S,Ca,.82f,0,false,Bw*.48f);
+		Text(FRobotLocale::Format(TEXT("%d cr +%.0f/s"),FMath::FloorToInt(War->Sides[1].Credits),War->Sides[1].Rate),Bx+Bw-8.f*S,By+Rh+4.f*S,Cb,.82f,2,false,Bw*.48f);
 	}
 	else
 	{
 		const auto& Wallet=War->Economy(LocalIdx);const auto* Zone=A?War->ZoneAt(A->GetActorLocation()):nullptr;
-		const FString Where=!A || A->IsOut()?FString::Printf(TEXT("Respawn %ds"),FMath::Max(0,FMath::CeilToInt(Wallet.RespawnAt-War->T))):A->bSafe?FString(TEXT("Safe zone")):Zone?Zone->Name:FString(TEXT("Field"));
-		Text(FString::Printf(TEXT("%d cr"),FMath::FloorToInt(Wallet.Credits)),Bx+8.f*S,By+Rh+4.f*S,Warn,.9f,0,false,Bw*.4f);
-		Text(FString::Printf(TEXT("+%.0f/s  %s"),Wallet.Rate,*Where),Bx+Bw-8.f*S,By+Rh+4.f*S,Mute,.82f,2,false,Bw*.58f);
+		const FString Where=!A || A->IsOut()?FRobotLocale::Format(TEXT("Respawn %ds"),FMath::Max(0,FMath::CeilToInt(Wallet.RespawnAt-War->T))):A->bSafe?FRobotLocale::Tr(TEXT("Safe zone")):Zone?Zone->Name:FRobotLocale::Tr(TEXT("Field"));
+		Text(FRobotLocale::Format(TEXT("%d cr"),FMath::FloorToInt(Wallet.Credits)),Bx+8.f*S,By+Rh+4.f*S,Warn,.9f,0,false,Bw*.4f);
+		Text(FRobotLocale::Format(TEXT("+%.0f/s  %s"),Wallet.Rate,*Where),Bx+Bw-8.f*S,By+Rh+4.f*S,Mute,.82f,2,false,Bw*.58f);
 	}
 	}
 
@@ -1121,7 +1128,7 @@ void ARobotDuelHUD::DrawHangar(ARobotWar* War)
 	Panel(X0, Y0, Pw * S, Ph * S, FLinearColor(0.035f, 0.045f, 0.055f, 0.95f), PanelEdge);
 	DrawRect(Accent, X0, Y0, Pw * S, 4.f * S);
 	Text(TEXT("BASE HANGAR"), X0 + 20.f * S, Y0 + 14.f * S, Ink, 1.3f);
-	Text(FString::Printf(TEXT("%d credits"), FMath::FloorToInt(War->Economy(FMath::Max(0,War->LocalEconomyIndex())).Credits)), X0 + Pw * S * 0.5f, Y0 + 18.f * S, Warn, 1.1f, 1);
+	Text(FRobotLocale::Format(TEXT("%d credits"), FMath::FloorToInt(War->Economy(FMath::Max(0,War->LocalEconomyIndex())).Credits)), X0 + Pw * S * 0.5f, Y0 + 18.f * S, Warn, 1.1f, 1);
 	TextButton(X0 + (Pw - 150.f) * S, Y0 + 12.f * S, 130.f * S, 36.f * S, TEXT("Close (B)"), TEXT("closeshop"), 0, FLinearColor(0.16f, 0.19f, 0.22f, 0.95f), Ink, 0.9f);
 	float Y = Y0 + 64.f * S;
 	const float X = X0 + 20.f * S, Cw = (Pw - 40.f) * S;
@@ -1129,8 +1136,11 @@ void ARobotDuelHUD::DrawHangar(ARobotWar* War)
 	for (const ARobotPawn* M : War->Mercs) if (M && M->Team == FMath::Max(0,War->LocalEconomyIndex())%2 && !M->IsOut()) { if (!Out.IsEmpty()) Out += TEXT(", "); Out += M->RobotName; }
 	Text(TEXT("Hired robots are flown by the AI. In the field they follow you and shoot what you fight; otherwise they gather and attack together."), X, Y, Mute, 0.78f, 0, false, Cw);
 	Y += 22.f * S;
-	Text(FString::Printf(TEXT("No respawn, no kill points. Up to %d at once, each hire costs %d%% more than the last.%s   Out now: %s"), Hg.MaxAlive, FMath::RoundToInt(Hg.PriceGrowth * 100.f),
-		War->HangarOpen() ? TEXT("") : *FString::Printf(TEXT(" Opens at first blood or %s."), *WarClock(Hg.OpensAt)), Out.IsEmpty() ? TEXT("none") : *Out), X, Y, Mute, 0.78f, 0, false, Cw);
+	const FString Who = Out.IsEmpty() ? FRobotLocale::Tr(TEXT("none")) : Out;
+	Text(War->HangarOpen()
+		? FRobotLocale::Format(TEXT("No respawn, no kill points. Up to %d at once, each hire costs %d%% more than the last.   Out now: %s"), Hg.MaxAlive, FMath::RoundToInt(Hg.PriceGrowth * 100.f), *Who)
+		: FRobotLocale::Format(TEXT("No respawn, no kill points. Up to %d at once, each hire costs %d%% more than the last. Opens at first blood or %s.   Out now: %s"), Hg.MaxAlive, FMath::RoundToInt(Hg.PriceGrowth * 100.f), *WarClock(Hg.OpensAt), *Who),
+		X, Y, Mute, 0.78f, 0, false, Cw);
 	Y += 36.f * S;
 	auto WName = [&](const FString& Id) { const FWeaponDef* Wd = D.Weapons.Find(Id); return Wd ? Wd->Name : Id; };
 	for (int32 j = 0; j < War->Offers.Num(); ++j)
@@ -1144,15 +1154,15 @@ void ARobotDuelHUD::DrawHangar(ARobotWar* War)
 		for (const TPair<FString, FString>& Wp : O.Lo.Weapons) { if (!Gear.IsEmpty()) Gear += TEXT(", "); Gear += WName(Wp.Value); }
 		for (const FString& Md : O.Lo.Modules) if (const FModuleDef* M = D.Modules.Find(Md)) Gear += TEXT(", ") + M->Name;
 		if (j % 2 == 0) DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.035f), X - 6.f * S, Y - 3.f * S, Cw + 12.f * S, 56.f * S);
-		Text(FString::Printf(TEXT("%s   %s   %s, %s, %s"), *O.Name, *O.Tier, Ch ? *Ch->Name : TEXT("?"), Lg ? *Lg->Name.ToLower() : TEXT("?"), Ar ? *Ar->Name.ToLower() : TEXT("?")), X, Y, Ink, 0.88f, 0, false, Cw - 220.f * S);
-		Text(FString::Printf(TEXT("%s   %.0f dps, core %.0f"), *Gear, O.Dps, O.Core), X, Y + 23.f * S, Mute, 0.75f, 0, false, Cw - 220.f * S);
+		Text(FRobotLocale::Format(TEXT("%s   %s   %s, %s, %s"), *FRobotLocale::Tr(O.Name), *FRobotLocale::Tr(O.Tier), Ch ? *FRobotLocale::Tr(Ch->Name) : TEXT("?"), Lg ? *FRobotLocale::Tr(Lg->Name.ToLower()) : TEXT("?"), Ar ? *FRobotLocale::Tr(Ar->Name.ToLower()) : TEXT("?")), X, Y, Ink, 0.88f, 0, false, Cw - 220.f * S);
+		Text(FRobotLocale::Format(TEXT("%s   %.0f dps, core %.0f"), *FRobotLocale::Tr(Gear), O.Dps, O.Core), X, Y + 23.f * S, Mute, 0.75f, 0, false, Cw - 220.f * S);
 		const FWarQuote Q = War->MercQuote(War->LocalEconomyIndex()>=0?War->LocalEconomyIndex()%2:0, j);
 		const float Bx = X + Cw - 200.f * S, Bw = 200.f * S, Bh = 34.f * S;
-		if (Q.bOk) TextButton(Bx, Y + 6.f * S, Bw, Bh, FString::Printf(TEXT("Hire  %d"), Q.Cost), TEXT("hire"), j, FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f), FLinearColor(0.05f, 0.05f, 0.05f), 0.85f);
+		if (Q.bOk) TextButton(Bx, Y + 6.f * S, Bw, Bh, FRobotLocale::Format(TEXT("Hire  %d"), Q.Cost), TEXT("hire"), j, FLinearColor(Accent.R, Accent.G, Accent.B, 0.9f), FLinearColor(0.05f, 0.05f, 0.05f), 0.85f);
 		else
 		{
 			DrawRect(FLinearColor(0.12f, 0.14f, 0.16f, 0.85f), Bx, Y + 6.f * S, Bw, Bh);
-			Text(Q.bShort ? FString::Printf(TEXT("Hire  %d"), Q.Cost) : Q.Why, Bx + Bw * 0.5f, Y + 12.f * S, Mute, 0.8f, 1, false, Bw - 8.f * S);
+			Text(Q.bShort ? FRobotLocale::Format(TEXT("Hire  %d"), Q.Cost) : Q.Why, Bx + Bw * 0.5f, Y + 12.f * S, Mute, 0.8f, 1, false, Bw - 8.f * S);
 		}
 		Y += 60.f * S;
 	}
@@ -1239,9 +1249,9 @@ void ARobotDuelHUD::DrawNetClient(ARobotNetGameState* GS)
 		Y += 66.f * S;
 		DrawRect(Accent, X, Y, 140.f * S, 4.f * S);
 		Y += 14.f * S;
-		Text(FString::Printf(TEXT("Online %s / %s"),GS->bTeamMode?TEXT("3 vs 3"):TEXT("duel"),GS->MapChoice && GS->BattleRule==ERobotBattleRule::SectorControl?TEXT("Sector Control"):TEXT("Elimination")),X,Y,Mute,.9f);
+		Text(FRobotLocale::Format(TEXT("Online %s / %s"), GS->bTeamMode ? *FRobotLocale::Tr(TEXT("3 vs 3")) : *FRobotLocale::Tr(TEXT("duel")), GS->MapChoice && GS->BattleRule == ERobotBattleRule::SectorControl ? *FRobotLocale::Tr(TEXT("Sector Control")) : *FRobotLocale::Tr(TEXT("Elimination"))), X, Y, Mute, .9f);
 		Y += 26.f * S;
-		Text(FString::Printf(TEXT("AI skill %s   |   gear %s"), *GS->Skill, *GS->GearLabel), X, Y, Mute, 0.75f, 0, false, Cw);
+		Text(FRobotLocale::Format(TEXT("AI skill %s   |   gear %s"), *FRobotLocale::Tr(GS->Skill), *FRobotLocale::Tr(GS->GearLabel)), X, Y, Mute, 0.75f, 0, false, Cw);
 		Y += 34.f * S;
 		Y = DrawNetSlots(GS, nullptr, X, Y, Cw);
 		Text(TEXT("Pick your robot with < >, or Take an AI slot to switch places."), X, Y, Mute, 0.75f, 0, false, Cw);

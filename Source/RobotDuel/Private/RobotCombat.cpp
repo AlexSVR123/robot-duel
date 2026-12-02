@@ -1,4 +1,5 @@
 #include "RobotCombat.h"
+#include "RobotLocale.h"
 #include "RobotSound.h"
 #include "RobotFx.h"
 #include "RobotDynamicArmor.h"
@@ -648,7 +649,7 @@ void URobotCombatSubsystem::Crit(ARobotPawn* T, ARobotPawn* Src)
 	const TArray<FCritDef>& Crits = Data().Rules.Crits;
 	if (!Crits.Num()) return;
 	const FCritDef C = Crits[FMath::RandRange(0, Crits.Num() - 1)];
-	Log(FString::Printf(TEXT("%s: %s"), *T->RobotName, *C.Name), ColWarn);
+	Log(FRobotLocale::Source(TEXT("%s: %s"), *T->RobotName, *C.Name), ColWarn);
 	T->FxCooling *= C.Cooling;
 	T->FxTurn *= C.Turn;
 	if (C.PilotDamage > 0.f) HurtPilot(T, C.PilotDamage, Src);

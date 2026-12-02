@@ -30,7 +30,7 @@ namespace
 			TEXT("Ready"), TEXT("Close"), TEXT("Watch"), TEXT("Start"), TEXT("Match"), TEXT("Frame"),
 			TEXT("Legs"), TEXT("Super"), TEXT("Pilot"), TEXT("Drone"), TEXT("Mouse"), TEXT("Space"),
 			TEXT("Shift"), TEXT("Fight"), TEXT("Steam"), TEXT("Join"), TEXT("Leave"), TEXT("Rare"),
-			TEXT("alive"), TEXT("kills"), TEXT("wave"), TEXT("damage")
+			TEXT("alive"), TEXT("kills"), TEXT("wave"), TEXT("damage"), TEXT("none")
 		};
 		for (const TCHAR* Word : Block) if (Key == Word) return true;
 		return false;
@@ -176,6 +176,179 @@ namespace
 			return A.Len() > B.Len() || (A.Len() == B.Len() && A < B);
 		});
 	}
+
+	const TCHAR* Mark() { return TEXT("\u2060"); }
+
+	struct FTok
+	{
+		bool bSpec = false;
+		bool bArg = false;
+		FString Text;
+	};
+
+	// % tokens, in order. An invalid % makes the whole string unsafe.
+	bool Tokenize(const FString& S, TArray<FTok>& Out)
+	{
+		Out.Reset();
+		for (int32 i = 0; i < S.Len();)
+		{
+			if (S[i] != '%')
+			{
+				const int32 Start = i;
+				while (i < S.Len() && S[i] != '%') ++i;
+				FTok Lit; Lit.Text = S.Mid(Start, i - Start); Out.Add(Lit);
+				continue;
+			}
+			if (i + 1 < S.Len() && S[i + 1] == '%')
+			{
+				FTok Esc; Esc.bSpec = true; Esc.Text = TEXT("%%"); Out.Add(Esc);
+				i += 2;
+				continue;
+			}
+			const int32 Start = i++;
+			auto Flag = [](TCHAR C) { return C == '-' || C == '+' || C == ' ' || C == '#' || C == '0'; };
+			auto Digit = [](TCHAR C) { return C >= '0' && C <= '9'; };
+			auto Length = [](TCHAR C) { return C == 'h' || C == 'l' || C == 'j' || C == 'z' || C == 't' || C == 'L'; };
+			auto Conv = [](TCHAR C)
+			{
+				return C == 'a' || C == 'c' || (C >= 'd' && C <= 'g') || C == 'i' || C == 'n' || C == 'o' || C == 'p' || C == 's' || C == 'u' || C == 'x'
+					|| C == 'A' || (C >= 'E' && C <= 'G') || C == 'X';
+			};
+			while (i < S.Len() && Flag(S[i])) ++i;
+			if (i < S.Len() && S[i] == '*') ++i;
+			else while (i < S.Len() && Digit(S[i])) ++i;
+			if (i < S.Len() && S[i] == '.')
+			{
+				++i;
+				if (i < S.Len() && S[i] == '*') ++i;
+				else while (i < S.Len() && Digit(S[i])) ++i;
+			}
+			if (i + 1 < S.Len() && (S[i] == 'h' || S[i] == 'l') && S[i + 1] == S[i]) i += 2;
+			else if (i < S.Len() && Length(S[i])) ++i;
+			if (i >= S.Len() || !Conv(S[i])) return false;
+			FTok Spec; Spec.bSpec = true; Spec.bArg = true; Spec.Text = S.Mid(Start, i - Start + 1); Out.Add(Spec);
+			++i;
+		}
+		return true;
+	}
+
+	bool SameTokens(const TArray<FTok>& A, const TArray<FTok>& B)
+	{
+		TArray<FString> As, Bs;
+		for (const FTok& T : A) if (T.bSpec) As.Add(T.Text);
+		for (const FTok& T : B) if (T.bSpec) Bs.Add(T.Text);
+		return As == Bs;
+	}
+
+	bool NumberAt(const FString& Text, int32 At, TCHAR Conv, int32& End)
+	{
+		End = At;
+		if (End < Text.Len() && (Text[End] == '+' || Text[End] == '-')) ++End;
+		const bool bFloat = Conv == 'f' || Conv == 'F' || Conv == 'e' || Conv == 'E' || Conv == 'g' || Conv == 'G' || Conv == 'a' || Conv == 'A';
+		bool bDigit = false, bDot = false;
+		while (End < Text.Len())
+		{
+			const TCHAR C = Text[End];
+			if (C >= '0' && C <= '9') { bDigit = true; ++End; continue; }
+			if (bFloat && C == '.' && !bDot) { bDot = true; ++End; continue; }
+			break;
+		}
+		if (bFloat && End < Text.Len() && (Text[End] == 'e' || Text[End] == 'E'))
+		{
+			int32 E = End + 1;
+			if (E < Text.Len() && (Text[E] == '+' || Text[E] == '-')) ++E;
+			const int32 Dig = E;
+			while (E < Text.Len() && Text[E] >= '0' && Text[E] <= '9') ++E;
+			if (E > Dig) End = E;
+		}
+		return bDigit;
+	}
+
+	bool MatchTokens(const TArray<FTok>& Toks, int32 Ti, const FString& Text, int32 Pi, TArray<FString>& Caps)
+	{
+		if (Ti == Toks.Num()) return Pi == Text.Len();
+		const FTok& T = Toks[Ti];
+		if (!T.bArg)
+		{
+			const FString Lit = T.bSpec ? FString(TEXT("%")) : T.Text;
+			if (!Text.Mid(Pi).StartsWith(Lit)) return false;
+			return MatchTokens(Toks, Ti + 1, Text, Pi + Lit.Len(), Caps);
+		}
+		if (T.Text.EndsWith(TEXT("s")))
+		{
+			if (Ti + 1 == Toks.Num()) { Caps.Add(Text.Mid(Pi)); return true; }
+			if (!Toks[Ti + 1].bArg)
+			{
+				const FString Lit = Toks[Ti + 1].bSpec ? FString(TEXT("%")) : Toks[Ti + 1].Text;
+				for (int32 From = Pi; ; )
+				{
+					const int32 At = Text.Find(Lit, ESearchCase::CaseSensitive, ESearchDir::FromStart, From);
+					if (At == INDEX_NONE) return false;
+					const int32 Saved = Caps.Num();
+					Caps.Add(Text.Mid(Pi, At - Pi));
+					if (MatchTokens(Toks, Ti + 2, Text, At + Lit.Len(), Caps)) return true;
+					Caps.SetNum(Saved);
+					From = At + 1;
+				}
+			}
+			for (int32 End = Pi; End <= Text.Len(); ++End)
+			{
+				const int32 Saved = Caps.Num();
+				Caps.Add(Text.Mid(Pi, End - Pi));
+				if (MatchTokens(Toks, Ti + 1, Text, End, Caps)) return true;
+				Caps.SetNum(Saved);
+			}
+			return false;
+		}
+		int32 End = Pi;
+		if (!NumberAt(Text, Pi, T.Text[T.Text.Len() - 1], End)) return false;
+		Caps.Add(Text.Mid(Pi, End - Pi));
+		return MatchTokens(Toks, Ti + 1, Text, End, Caps);
+	}
+
+	FString Exact(const FString& Source)
+	{
+		if (GLanguage != TEXT("ru") || Source.IsEmpty()) return Source;
+		Load();
+		if (const FString* Hit = GTable.Find(Source)) return *Hit;
+		return Source;
+	}
+
+	bool Splice(const FString& Pattern, const FString& Rendered, const FString& Translated, FString& Out)
+	{
+		TArray<FTok> Src, Dst;
+		if (!Tokenize(Pattern, Src) || !Tokenize(Translated, Dst) || !SameTokens(Src, Dst)) return false;
+		TArray<FString> Caps;
+		if (!MatchTokens(Src, 0, Rendered, 0, Caps)) return false;
+		Out.Reset();
+		int32 Arg = 0;
+		for (const FTok& T : Dst)
+		{
+			if (!T.bArg) Out += T.bSpec ? FString(TEXT("%")) : T.Text;
+			else
+			{
+				if (!Caps.IsValidIndex(Arg)) return false;
+				Out += Caps[Arg++];
+			}
+		}
+		return Arg == Caps.Num();
+	}
+
+	bool ApplyTemplate(const FString& Source, FString& Out)
+	{
+		if (Source.Len() > 800) return false;
+		Load();
+		FString Best;
+		for (const TPair<FString, FString>& Pair : GTable)
+		{
+			if (!Pair.Key.Contains(TEXT("%"))) continue;
+			if (!Best.IsEmpty() && (Pair.Key.Len() < Best.Len() || (Pair.Key.Len() == Best.Len() && Pair.Key >= Best))) continue;
+			FString Trial;
+			if (Splice(Pair.Key, Source, Pair.Value, Trial)) Best = Pair.Key;
+		}
+		if (Best.IsEmpty()) return false;
+		return Splice(Best, Source, GTable.FindChecked(Best), Out);
+	}
 }
 
 FString FRobotLocale::DefaultLanguage()
@@ -210,11 +383,45 @@ bool FRobotLocale::IsRussian()
 FString FRobotLocale::Tr(const FString& Source)
 {
 	if (GLanguage != TEXT("ru") || Source.IsEmpty()) return Source;
+	if (Source.Contains(Mark())) return Source;
 	if (const FString* Hit = GCache.Find(Source)) return *Hit;
 	Load();
 	FString Out;
-	if (const FString* Exact = GTable.Find(Source)) Out = *Exact;
-	else if (!TeamTag(Source, Out)) Out = ApplyPhrases(Source);
+	if (const FString* Found = GTable.Find(Source)) Out = *Found;
+	else if (!TeamTag(Source, Out) && !ApplyTemplate(Source, Out))
+	{
+		// "Killer > Victim" is two names. Leave it untouched so a name that is
+		// also a catalog key is not replaced.
+		FString Same;
+		Out = (Splice(TEXT("%s > %s"), Source, TEXT("%s > %s"), Same)) ? Source : ApplyPhrases(Source);
+	}
 	GCache.Add(Source, Out);
 	return Out;
+}
+
+FString FRobotLocale::FormatRendered(const TCHAR* Pattern, const FString& Rendered)
+{
+	if (GLanguage != TEXT("ru") || !Pattern) return Rendered;
+	const FString Source(Pattern);
+	FString Out;
+	// Exact catalog text only. Phrase substitution must not rewrite a template
+	// before its numbers and names are put in. A mismatched translation falls
+	// back to the English sentence; the translated text is never passed to Printf.
+	if (!Splice(Source, Rendered, Exact(Source), Out)) Out = Rendered;
+	return FString(Mark()) + Out;
+}
+
+bool FRobotLocale::IsLiteral(const FString& Text)
+{
+	return Text.Contains(Mark());
+}
+
+FString FRobotLocale::StripLiteral(const FString& Text)
+{
+	return Text.Replace(Mark(), TEXT(""));
+}
+
+FString FRobotLocale::StampLiteral(const FString& Text)
+{
+	return IsLiteral(Text) ? Text : FString(Mark()) + Text;
 }
