@@ -10,12 +10,17 @@ one per side, that works the same in a duel, 3 vs 3, 5 vs 5 and the war, on ever
 It thinks twice a second and never reads an enemy position that nobody on the team can see.
 
 - **Shared sightings.** An enemy one pilot sees is known to the whole side for a few seconds (a radio call).
-  A pilot with nobody in sight walks to that place instead of circling where it stands. Reports move a
-  pilot and turn its torso; they are never fired at. Only a pilot's own last sighting can be suppressed.
+  A pilot with nobody in sight closes in on that place instead of circling where it stands, but only to
+  fighting distance: from there its own range keeping and cover handling take over (walking up to the spot
+  itself lost fights). Reports move a pilot and turn its torso; they are never fired at. Only a pilot's own
+  last sighting can be suppressed.
 - **Search.** With no sighting at all the side sweeps the map: the centre, the enemy's start, the two
   sides, then back. This is what ends the long silent openings on maps full of buildings.
 - **Focus fire.** One enemy is the side's target: hurt, seen by several, cut off from its friends, close.
-  Each pilot weighs it higher (more so the better its skill), but still shoots what it can actually hit.
+  A pilot joins in when that enemy is in its sight and reach and not far beyond a nearer one, so nobody
+  turns its back on an enemy next to it. Pilots also prefer an enemy that is nearly finished.
+- **Spread round the target.** Front plates are 2.2 times as thick as the rest. Pilots shooting the same enemy
+  circle away from the teammate nearest to them round it, so it cannot face them all.
 - **A plan**, re-chosen when it stops working (the side is losing the exchange, or nobody has hurt anybody
   for ten seconds). Each side also leans to one plan per match, so two matches do not open the same way.
 
@@ -54,6 +59,8 @@ for the ring, moving inside it, instead of standing on one spot; it does not fol
   `3` to red only: that is how its worth is measured.
 - `rd.AI.TeamPlan.Blue N` / `rd.AI.TeamPlan.Red N` make a side keep one plan while it has contact
   (1 focus, 2 pincer, 3 hold, 4 skirmish; -1 lets it choose), for comparing plans.
+- `rd.AI.TeamParts` is a bit mask of the brain's parts, for finding out what each is worth: 1 focus, 2 fall
+  back, 4 guard, 8 range by plan, 16 pincer, 32 hold, 64 skirmish, 128 regroup, 256 spread (511 = all).
 - `rd.AI.RouteGrid 0` builds the route grid only on maps that make their own (applies when a map is next built).
 - `rd.BotMatch map=0+2+5 size=1+3+5 rule=sector time=240 speed=4 seed=1 repeat=1 quit` plays unattended AI
   matches and prints one `BOT_MATCH` line each: time to the first sighting and the first damage, seconds spent
