@@ -30,7 +30,7 @@ namespace
 			TEXT("Ready"), TEXT("Close"), TEXT("Watch"), TEXT("Start"), TEXT("Match"), TEXT("Frame"),
 			TEXT("Legs"), TEXT("Super"), TEXT("Pilot"), TEXT("Drone"), TEXT("Mouse"), TEXT("Space"),
 			TEXT("Shift"), TEXT("Fight"), TEXT("Steam"), TEXT("Join"), TEXT("Leave"), TEXT("Rare"),
-			TEXT("alive"), TEXT("kills"), TEXT("wave")
+			TEXT("alive"), TEXT("kills"), TEXT("wave"), TEXT("damage")
 		};
 		for (const TCHAR* Word : Block) if (Key == Word) return true;
 		return false;
