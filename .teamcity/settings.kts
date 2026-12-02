@@ -28,7 +28,10 @@ object RobotDuelRelease : BuildType({
         checkoutDir = "D:/Dev/CI/RobotDuel"
         branchFilter = "+:<default>"
     }
-    triggers { vcs { branchFilter = "+:<default>" } }
+    // Enable after the first configuration/build review; the setting stays outside source control.
+    if (DslContext.getParameter("enableMainBuilds", "false").toBoolean()) {
+        triggers { vcs { branchFilter = "+:<default>" } }
+    }
     steps {
         script {
             name = "Build and verify on ASUS"
