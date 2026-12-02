@@ -41,13 +41,13 @@ try{
     }
     $buildCommand='powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "D:\Dev\BuildMachine\CI\Build-Check.ps1" -Commit %build.vcs.number% -Branch "%teamcity.build.branch%" -BuildNumber %build.number%'
     Invoke-CheckSetup 'Put' ($buildPath+'/steps') @{step=@(@{name='Build Editor and run RobotDuel automation';type='simpleRunner';properties=(Check-Properties @{'script.content'=$buildCommand;'use.custom.script'='true';'teamcity.step.mode'='default';'teamcity.build.workingDir'='D:/Dev/BuildMachine/CI'})})}|Out-Null
-    Invoke-CheckSetup 'Put' ($buildPath+'/agent-requirements') @{'agent-requirement'=@(@{type='equals';properties=(Check-Properties @{'property-name'='system.agent.name';'property-value'='ASUS-RobotDuel'})})}|Out-Null
+    Invoke-CheckSetup 'Put' ($buildPath+'/agent-requirements') @{'agent-requirement'=@(@{type='equals';properties=(Check-Properties @{'property-name'='system.agent.name';'property-value'='ASUS-EditorChecks'})})}|Out-Null
     if($Activate){
         Invoke-CheckSetup 'Put' ($buildPath+'/triggers') @{trigger=@(@{type='vcsTrigger';properties=(Check-Properties @{branchFilter="+:feature/*`n+:codex/*";enableQueueOptimization='true';quietPeriodMode='USE_DEFAULT'})})}|Out-Null
     }else{Invoke-CheckSetup 'Put' ($buildPath+'/triggers') @{trigger=@()}|Out-Null}
     $buildConfig=Invoke-CheckSetup 'Get' ($buildPath+'?fields=id,projectId,steps(step(name)),compatibleAgents(agent(name)),parameters(property(name))')
     if(@($buildConfig.parameters.property|Where-Object{$_.name -eq 'env.ROBOTDUEL_RELEASE_TOKEN'}).Count){throw 'Branch checks must not inherit the release credential.'}
-    if(-not@($buildConfig.compatibleAgents.agent|Where-Object{$_.name -eq 'ASUS-RobotDuel'}).Count){throw 'ASUS is not compatible with branch checks.'}
+    if(-not@($buildConfig.compatibleAgents.agent|Where-Object{$_.name -eq 'ASUS-EditorChecks'}).Count){throw 'The ASUS Editor worker is not compatible with branch checks.'}
     if($Activate){Invoke-CheckSetup 'Put' ($buildPath+'/paused') 'false' 'text/plain'|Out-Null}
     [ordered]@{State=($(if($Activate){'Configured'}else{'ConfiguredPaused'}));BuildType=$buildId;Project='RobotDuelChecks';Branches=@('feature/*','codex/*');Repository='AlexSVR123/robot-duel';ExternalPullRequestRefsEnabled=$false;ReleaseCredentialInherited=$false;PublicationEnabled=$false;UpdatedUtc=[DateTime]::UtcNow.ToString('o')}|ConvertTo-Json|Set-Content -LiteralPath D:\Dev\BuildMachine\BranchChecksReady.json -Encoding UTF8
 }catch{

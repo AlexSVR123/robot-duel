@@ -4,10 +4,16 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9]+$')][string]$BuildNumber
 )
 $ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
-$buildMutex=New-Object Threading.Mutex($false,'Global\BuildboxHeavyWork');$buildOwned=$false
+$buildMutex=New-Object Threading.Mutex($false,'Global\RobotDuelBranchCheck');$buildOwned=$false
 try{
     try{$buildOwned=$buildMutex.WaitOne([TimeSpan]::FromHours(8))}catch [Threading.AbandonedMutexException]{$buildOwned=$true}
     if(-not$buildOwned){throw 'The ASUS heavy-work queue timed out.'}
+    $buildMemoryDeadline=[DateTime]::UtcNow.AddHours(3)
+    while((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory -lt 10GB/1KB){
+        if([DateTime]::UtcNow -gt $buildMemoryDeadline){throw 'Insufficient free RAM for the Editor check.'}
+        Write-Output 'Waiting for at least 10 GiB free RAM before the Editor build.'
+        Start-Sleep -Seconds 15
+    }
     $buildElapsed=[Diagnostics.Stopwatch]::StartNew()
     if([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0){throw 'Run the agent in its signed-in ASUS desktop session.'}
     if(Test-Path Env:\ROBOTDUEL_RELEASE_TOKEN){Remove-Item Env:\ROBOTDUEL_RELEASE_TOKEN}
@@ -35,7 +41,7 @@ try{
     & git -C $buildCheckout lfs pull origin;Assert-CheckExit 'LFS checkout'
     if((& git -C $buildCheckout rev-parse HEAD).Trim() -ne $Commit){throw 'The checkout does not match the requested revision.'}
     $buildCompileElapsed=[Diagnostics.Stopwatch]::StartNew()
-    & (Join-Path $buildCheckout 'Tools\Build.ps1') -Target RobotDuelEditor -Configuration Development -MaxParallelActions 4
+    & (Join-Path $buildCheckout 'Tools\Build.ps1') -Target RobotDuelEditor -Configuration Development -MaxParallelActions 2
     $buildCompileElapsed.Stop()
     $buildOutput=Join-Path D:\Builds\RobotDuel\Checks ($BuildNumber+'-'+$Commit)
     New-Item -ItemType Directory -Path $buildOutput -Force|Out-Null

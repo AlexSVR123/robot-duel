@@ -21,11 +21,11 @@ interface. Guest access is disabled; registered TeamCity users must sign in.
 PostgreSQL listens only on 127.0.0.1:5432, database/user teamcity.
 Database credentials use Windows DPAPI in the restricted local Secrets folder.
 Run Copy-TeamCityDatabasePassword.ps1 locally if the first-run form needs them.
-The PostgreSQL server, TeamCity server and agent start at Windows logon as limited
+The PostgreSQL server, TeamCity server and agents start at Windows logon as limited
 tasks. Keep the ASUS user signed in; Unreal rendered validation needs its GPU.
 AC sleep is disabled and closing the lid on AC no longer sends ASUS to sleep.
 Build tasks use normal priority. C++ compilation is limited to four concurrent
-actions; ASUS user configuration limits subsequent shader compilation to eight
+actions; ASUS user configuration limits subsequent shader compilation to four
 workers after the first cook approached the 32 GB host's virtual-memory limit.
 
 Configuration:
@@ -55,7 +55,7 @@ adds the scoped firewall rule and gracefully restarts TeamCity. Set-TeamCityLanU
 updates the public root URL through the owner API after startup. The server and
 agent continue to use loopback internally. No router port forwarding is configured.
 
-The Kotlin files in .teamcity are an optional configuration example. Their Maven
+The Kotlin files in .teamcity are an optional main-pipeline example. Their Maven
 configuration generation passed on ASUS, but TeamCity 2026.2.2 failed to apply its
 initial generated settings. The live pipeline uses the verified REST bootstrap;
 Kotlin synchronization is disabled. Do not enable both management methods together.
@@ -82,7 +82,8 @@ City runtime check passed on ASUS, including the game installed by the public la
 files exactly: 40,493,024 bytes versus the 1,955,611,963-byte full archive. The first
 public release is published, and anonymous launcher installation verified all 361
 game files and persisted state. TeamCity #2 published main commit 6bfabbe.
-An update between two published game releases remains a subsequent check.
+Every generated game patch is reconstructed and all target hashes are verified
+before upload.
 The launcher prototype has no self-updater; replace its ZIP to upgrade the launcher.
 Public releases: https://github.com/AlexSVR123/robot-duel/releases
 Launcher: https://github.com/AlexSVR123/robot-duel/releases/latest/download/RobotDuelLauncher-Windows.zip
@@ -100,7 +101,8 @@ property teamcity:branchSpec so the
 server discovers the same logical branch names used by the trigger filter.
 Build-Check.ps1 lives outside the checkout, fetches the requested branch from the
 fixed owner repository, verifies
-the exact commit, builds RobotDuelEditor and runs RobotDuel automation tests with
+the exact commit, builds RobotDuelEditor with two compiler actions and runs
+RobotDuel automation tests with
 NullRHI. It fails on missing reports, failures, incomplete tests or zero successes.
 It does not cook, package or publish a game. The separate manual checkout is
 D:\Dev\CI\RobotDuelChecks, and its Git LFS object cache is on D:\BuildCache.
@@ -111,6 +113,26 @@ Push detection uses TeamCity VCS polling. GitHub commit-status publishing is not
 configured; the current Contents-only release token has no commit-status scope.
 Include the TeamCity result link in the PR. Root AGENTS.md and CLAUDE.md document
 the command-center/build-host workflow for both coding agents.
+
+Three-worker pool on the 32 GiB ASUS:
+- ASUS-RobotDuel: main Shipping build, generated effects, City checks and release
+  publication. Four compiler actions; owns the release/authoring heavy-work lock.
+- ASUS-EditorChecks: feature/codex Editor and game automation checks. Two compiler
+  actions; separate branch-check lock and a 10 GiB free-RAM start threshold.
+- ASUS-LightChecks: source hygiene, PowerShell parsing and launcher integration
+  tests. It skips Git LFS asset downloads and does not invoke Unreal.
+Unreal -WaitMutex still serializes compiler phases when required by the engine;
+Editor checks can overlap release cooking, archive generation and uploading.
+Each agent has its own work/temp/system directories and loopback port. Validation
+projects do not inherit the release password parameter. All three agents run as
+limited interactive tasks at ASUS logon, with 512 MiB Java heaps.
+
+To prepare the pool on a fresh server: run Prepare-AgentPool.ps1; then, in the
+setup credential owner's interactive session, run Configure-AgentPool.ps1
+-AuthorizeOnly, Configure-BranchChecks.ps1, and Configure-AgentPool.ps1. Validate
+an Editor run before Configure-BranchChecks.ps1 -Activate. Start-TeamCityWorker.ps1
+starts the Editor or Light worker without copying another agent's identity.
+TeamCity Professional includes three agent slots without an additional license.
 
 Official references:
 https://www.jetbrains.com/help/teamcity/licensing-policy.html

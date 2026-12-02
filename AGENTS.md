@@ -26,9 +26,14 @@ Fetch origin and start new feature worktrees from origin/main. D:\Dev\RobotDuel
 contains the private migration checkpoint; its local main is not current main.
 Finish and record the input changes before compiling. Submit authoring jobs with
 D:\Dev\BuildMachine\Start-BuildJob.ps1 and the appropriate ProjectRoot.
-Heavy tasks share Global\BuildboxHeavyWork. Start with four C++ compiler actions
-on this 32 GB host. Use D:\BuildCache for caches and D:\Builds for results.
+Release and authoring jobs share Global\BuildboxHeavyWork. The dedicated Editor
+worker uses Global\RobotDuelBranchCheck, at most two compiler actions, and waits
+for 10 GiB free RAM. This permits checks during release cooking/packaging. Keep
+Unreal's -WaitMutex protection. Release/authoring use at most four compiler
+actions; the host limits shader workers to four. The light worker runs source and
+launcher checks only. Use D:\BuildCache for caches and D:\Builds for results.
 
 The automated checkouts D:\Dev\CI\RobotDuel and D:\Dev\CI\RobotDuelChecks belong
-to CI; make changes in authoring worktrees. Main builds create the playable
+to CI, together with D:\Dev\CI\RobotDuelLightChecks; make changes in authoring
+worktrees. Main builds create the playable
 Shipping package and GitHub Release. Feature-branch checks do not publish games.
