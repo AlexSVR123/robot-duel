@@ -12,7 +12,7 @@ enum class ERobotVideoRow : uint8
 {
 	Brightness, Gamma, Contrast, Bloom, MotionBlur,
 	Quality, Resolution, WindowMode, RenderScale, VSync, FrameLimit,
-	UiSize, HudText, Volume, Controls, MouseSens,
+	UiSize, HudText, Volume, Controls, MouseSens, Language,
 	Count
 };
 
@@ -39,6 +39,8 @@ struct ROBOTDUEL_API FRobotVideo
 	/** Arcade: W/A/S/D move relative to the camera and the legs turn by themselves. Off = classic tank steering. */
 	bool bArcadeControls = true;
 	float MouseSens = 1.f;    // multiplier on the mouse look speed
+	/** "en" or "ru". Empty until the saved value or the system language is read. */
+	FString Language;
 
 	static FRobotVideo& Get();
 	/** Read the saved values (once) and apply them to this world. */

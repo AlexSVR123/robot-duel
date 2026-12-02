@@ -1,4 +1,5 @@
 #include "RobotWeaponRange.h"
+#include "RobotLocale.h"
 #include "RobotMenuSession.h"
 #include "RobotDuelHUD.h"
 #include "RobotCombat.h"
@@ -460,7 +461,7 @@ void ARobotWeaponRange::Draw(UCanvas* C,APlayerController* PC)
 	auto Rect=[&](float X,float Y,float A,float B,const FLinearColor& Col){FCanvasTileItem T(FVector2D(X,Y),FVector2D(A,B),Col);T.BlendMode=SE_BLEND_Translucent;C->DrawItem(T);};
 	float FontW=0.f,FontH=0.f; C->StrLen(GEngine->GetMediumFont(),TEXT("Ag"),FontW,FontH);
 	const float FontScale=20.f*S/FMath::Max(1.f,FontH);
-	auto Text=[&](const FString& V,float X,float Y,const FLinearColor& Col,float Size=1.f){FCanvasTextItem T(FVector2D(X,Y),FText::FromString(V),GEngine->GetMediumFont(),Col);T.Scale=FVector2D(FontScale*Size);T.EnableShadow(FLinearColor::Black);C->DrawItem(T);};
+	auto Text=[&](const FString& V,float X,float Y,const FLinearColor& Col,float Size=1.f){FCanvasTextItem T(FVector2D(X,Y),FText::FromString(FRobotLocale::Tr(V)),GEngine->GetMediumFont(),Col);T.Scale=FVector2D(FontScale*Size);T.EnableShadow(FLinearColor::Black);C->DrawItem(T);};
 	auto Button=[&](float X,float Y,float Width,const FString& V,const FString& N,int32 A=0,bool Selected=false){Rect(X,Y,Width,30*S,Selected?FLinearColor(.38f,.28f,.08f,.98f):FLinearColor(.13f,.18f,.22f,.96f));Text(V,X+7*S,Y+5*S,Selected?Gold:Ink,.84f);Buttons.Add({FBox2D(FVector2D(X,Y),FVector2D(X+Width,Y+30*S)),N,A});};
 	const auto* G=GetWorld()->GetAuthGameMode<ARobotDuelGameMode>();
 	Rect(12*S,12*S,W-24*S,100*S,FLinearColor(.025f,.04f,.052f,.96f));
@@ -484,7 +485,7 @@ void ARobotWeaponRange::Draw(UCanvas* C,APlayerController* PC)
 	const FString FireLabel=bManualQueued?TEXT("Next queued"):bManualTrigger?(ManualFirstShotAt<0.f?TEXT("Shot queued"):TEXT("Burst firing")):TEXT("Fire [Space]");
 	const float B=Y+38*S;Button(24*S,B,112*S,FireLabel,TEXT("fire"),0,bManualTrigger);Button(142*S,B,106*S,TEXT("Clean [R]"),TEXT("reset"));Button(254*S,B,105*S,G&&G->IsSimulationPaused()?TEXT("Resume [P]"):TEXT("Pause [P]"),TEXT("pause"));
 	X=374*S;for(int32 I=0;I<3;++I){Button(X,B,57*S,I==0?TEXT("0.1x"):I==1?TEXT("0.25x"):TEXT("1x"),TEXT("speed"),I,G && FMath::IsNearlyEqual(G->SimulationSpeed,I==0?.1f:I==1?.25f:1.f));X+=63*S;}
-	const TCHAR* Views[]={TEXT("Front"),TEXT("Oblique"),TEXT("Side"),TEXT("Free"),TEXT("Detail")};for(int32 I=0;I<5;++I){Button(X+16*S,B,75*S,Views[I],TEXT("camera"),I,View==I);X+=81*S;}
+	const TCHAR* Views[]={TEXT("Front"),TEXT("Oblique"),TEXT("Side"),TEXT("Free look"),TEXT("Detail")};for(int32 I=0;I<5;++I){Button(X+16*S,B,75*S,Views[I],TEXT("camera"),I,View==I);X+=81*S;}
 	Button(1002*S,B,140*S,bDynamic?TEXT("Dynamic: ON"):TEXT("Dynamic: OFF"),TEXT("dynamic"),0,bDynamic);
 	Text(TEXT("Arrows: weapon / angle   |   RMB: orbit / look   |   Wheel: zoom   |   Free: WASD + Q/E   |   Native damage, heat, ricochet and flight"),24*S,Y+78*S,MutedInk,.72f);
 }

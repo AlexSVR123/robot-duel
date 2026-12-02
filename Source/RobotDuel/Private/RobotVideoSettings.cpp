@@ -1,4 +1,5 @@
 #include "RobotVideoSettings.h"
+#include "RobotLocale.h"
 #include "RobotSound.h"
 #include "RobotDuelHUD.h"
 #include "Engine/Engine.h"
@@ -74,7 +75,13 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 			GConfig->GetFloat(Section, TEXT("Volume"), V.Volume, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
+			FString SavedLang;
+			if (GConfig->GetString(Section, TEXT("Language"), SavedLang, GGameUserSettingsIni)
+				&& (SavedLang == TEXT("en") || SavedLang == TEXT("ru")))
+				V.Language = SavedLang;
 		}
+		if (V.Language.IsEmpty()) V.Language = FRobotLocale::DefaultLanguage();
+		FRobotLocale::SetLanguage(V.Language);
 		if (UGameUserSettings* S = Gus())
 		{
 			S->LoadSettings();
@@ -140,6 +147,7 @@ void FRobotVideo::Save()
 		GConfig->SetFloat(Section, TEXT("Volume"), V.Volume, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
+		GConfig->SetString(Section, TEXT("Language"), *V.Language, GGameUserSettingsIni);
 	}
 	if (UGameUserSettings* S = Gus()) S->SaveSettings(); // also flushes GameUserSettings.ini
 	else if (GConfig) GConfig->Flush(false, GGameUserSettingsIni);
@@ -154,6 +162,8 @@ void FRobotVideo::ResetDefaults(UWorld* World)
 	V.bLoaded = true;
 	V.Resolution = Res; // keep the screen as it is
 	V.WindowMode = Win;
+	V.Language = FRobotLocale::DefaultLanguage();
+	FRobotLocale::SetLanguage(V.Language);
 	ApplyPicture(World);
 	ApplyDisplay();
 	Save();
@@ -179,6 +189,7 @@ FString FRobotVideo::RowName(ERobotVideoRow Row)
 	case ERobotVideoRow::Volume: return TEXT("Sound volume");
 	case ERobotVideoRow::Controls: return TEXT("Controls");
 	case ERobotVideoRow::MouseSens: return TEXT("Mouse sensitivity");
+	case ERobotVideoRow::Language: return TEXT("Language");
 	default: return FString();
 	}
 }
@@ -209,6 +220,7 @@ FString FRobotVideo::RowValue(ERobotVideoRow Row)
 	case ERobotVideoRow::Volume: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.Volume * 100.f));
 	case ERobotVideoRow::Controls: return V.bArcadeControls ? TEXT("Arcade") : TEXT("Classic (tank)");
 	case ERobotVideoRow::MouseSens: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.MouseSens * 100.f));
+	case ERobotVideoRow::Language: return V.Language == TEXT("ru") ? TEXT("Russian") : TEXT("English");
 	default: return FString();
 	}
 }
@@ -229,6 +241,7 @@ FString FRobotVideo::RowHint(ERobotVideoRow Row)
 	case ERobotVideoRow::Quality: return TEXT("Shadows, effects, view distance and anti-aliasing in one setting.");
 	case ERobotVideoRow::Controls: return TEXT("Arcade: W/S/A/D move where the camera looks and the legs turn by themselves; the mouse aims. Classic: A/D turn the legs, Q/E sidestep.");
 	case ERobotVideoRow::MouseSens: return TEXT("How fast the camera and the crosshair follow the mouse.");
+	case ERobotVideoRow::Language: return TEXT("Menus, battle text and gear names. Key labels such as WASD stay as printed on the keyboard.");
 	default: return FString();
 	}
 }
@@ -272,6 +285,10 @@ void FRobotVideo::Step(UWorld* World, ERobotVideoRow Row, int32 Dir)
 	case ERobotVideoRow::Volume: V.Volume = StepF(V.Volume, 0.1f, 0.f, 1.5f, Dir); break;
 	case ERobotVideoRow::Controls: V.bArcadeControls = !V.bArcadeControls; break;
 	case ERobotVideoRow::MouseSens: V.MouseSens = StepF(V.MouseSens, 0.1f, 0.3f, 3.f, Dir); break;
+	case ERobotVideoRow::Language:
+		V.Language = V.Language == TEXT("ru") ? TEXT("en") : TEXT("ru");
+		FRobotLocale::SetLanguage(V.Language);
+		break;
 	default: break;
 	}
 	ApplyPicture(World);

@@ -1,4 +1,5 @@
 #include "RobotDuelHUD.h"
+#include "RobotLocale.h"
 #include "RobotHudInput.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotHudLayout.h"
@@ -140,11 +141,12 @@ void ARobotDuelHUD::DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& G
 	const FString MkLabel=FString::Printf(TEXT(" MK%d"),Mk);
 	float Mw=0.f,Mh=0.f; GetTextSize(MkLabel,Mw,Mh,GEngine->GetMediumFont(),TextFontScale(0.82f));
 	const auto* Description=Weapon(Gun.Fit.Id);
-	FString Name=Description ? FString(Description->Label) : Gun.Fit.Def.Name;
+	const FString SourceName=Description ? FString(Description->Label) : Gun.Fit.Def.Name;
+	FString Name=FRobotLocale::Tr(SourceName);
 	float Nw=0.f,Nh=0.f;
 	GetTextSize(Name,Nw,Nh,GEngine->GetMediumFont(),TextFontScale(0.82f));
 	while(Name.Len()>1 && Nw+Mw>NameWidth) { Name.LeftChopInline(1); GetTextSize(Name+TEXT("…"),Nw,Nh,GEngine->GetMediumFont(),TextFontScale(0.82f)); }
-	if(Name != (Description ? FString(Description->Label) : Gun.Fit.Def.Name)) Name+=TEXT("…");
+	if(Name != FRobotLocale::Tr(SourceName)) Name+=TEXT("…");
 	Text(Name,Tx,Y,bOff ? FLinearColor(0.55f,0.6f,0.65f) : LabelColor,0.82f);
 	Text(MkLabel,Tx+Nw,Y,Tint,0.82f);
 	Text(Status,Right,Y,HeatColor,0.82f,2);
