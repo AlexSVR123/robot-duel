@@ -20,7 +20,7 @@ try{
         Invoke-CheckSetup 'Post' '/projects' @{id='RobotDuelChecks';name='Robot Duel branch checks';parentProject=@{id='_Root'};copyAllAssociatedSettings=$false}|Out-Null
     }
     if(-not(Get-CheckEntity '/vcs-roots/id:RobotDuelChecks_Branches')){
-        Invoke-CheckSetup 'Post' '/vcs-roots' @{id='RobotDuelChecks_Branches';name='Trusted feature and codex branches';vcsName='jetbrains.git';project=@{id='RobotDuelChecks'};properties=(Check-Properties @{url='https://github.com/AlexSVR123/robot-duel.git';branch='refs/heads/main';branchSpec="+:refs/heads/(feature/*)`n+:refs/heads/(codex/*)";authMethod='ANONYMOUS'})}|Out-Null
+        Invoke-CheckSetup 'Post' '/vcs-roots' @{id='RobotDuelChecks_Branches';name='Trusted feature and codex branches';vcsName='jetbrains.git';project=@{id='RobotDuelChecks'};properties=(Check-Properties @{url='https://github.com/AlexSVR123/robot-duel.git';branch='refs/heads/main';'teamcity:branchSpec'="+:refs/heads/(feature/*)`n+:refs/heads/(codex/*)";authMethod='ANONYMOUS'})}|Out-Null
     }
     $buildId='RobotDuelChecks_EditorTests';$buildPath='/buildTypes/id:'+$buildId
     $buildExisting=Get-CheckEntity $buildPath
@@ -32,6 +32,10 @@ try{
         if($buildOwner.value -ne '1'){throw 'The branch-check configuration is not owned by this bootstrap.'}
         $buildRunning=Invoke-CheckSetup 'Get' ('/builds?locator=buildType:(id:'+$buildId+'),state:running&fields=count')
         if($buildRunning.count){throw 'Wait for the running branch check before reconfiguring it.'}
+    }
+    Invoke-CheckSetup 'Put' '/vcs-roots/id:RobotDuelChecks_Branches/properties/teamcity:branchSpec' "+:refs/heads/(feature/*)`n+:refs/heads/(codex/*)" 'text/plain'|Out-Null
+    if(Get-CheckEntity '/vcs-roots/id:RobotDuelChecks_Branches/properties/branchSpec'){
+        Invoke-CheckSetup 'Delete' '/vcs-roots/id:RobotDuelChecks_Branches/properties/branchSpec'|Out-Null
     }
     Invoke-CheckSetup 'Put' ($buildPath+'/paused') 'true' 'text/plain'|Out-Null
     if(-not(Get-CheckEntity ($buildPath+'/vcs-root-entries/RobotDuelChecks_Branches'))){Invoke-CheckSetup 'Post' ($buildPath+'/vcs-root-entries') @{id='RobotDuelChecks_Branches';'vcs-root'=@{id='RobotDuelChecks_Branches'}}|Out-Null}

@@ -48,8 +48,9 @@ try {
     Invoke-BootstrapApi 'Put' ($buildPath+'/paused') 'true' 'text/plain'|Out-Null
     $buildRoot=Get-BootstrapEntity '/vcs-roots/id:RobotDuel_RobotDuelMain'
     if(-not$buildRoot){
-        $buildRoot=Invoke-BootstrapApi 'Post' '/vcs-roots' @{id='RobotDuel_RobotDuelMain';name='Robot Duel main';vcsName='jetbrains.git';project=@{id='RobotDuel'};properties=(New-BootstrapProperties @{url='https://github.com/AlexSVR123/robot-duel.git';branch='refs/heads/main';branchSpec='+:refs/heads/main';authMethod='ANONYMOUS'})}
+        $buildRoot=Invoke-BootstrapApi 'Post' '/vcs-roots' @{id='RobotDuel_RobotDuelMain';name='Robot Duel main';vcsName='jetbrains.git';project=@{id='RobotDuel'};properties=(New-BootstrapProperties @{url='https://github.com/AlexSVR123/robot-duel.git';branch='refs/heads/main';'teamcity:branchSpec'='+:refs/heads/main';authMethod='ANONYMOUS'})}
     }
+    Invoke-BootstrapApi 'Put' '/vcs-roots/id:RobotDuel_RobotDuelMain/properties/teamcity:branchSpec' '+:refs/heads/main' 'text/plain'|Out-Null
     # Build-Release checks out an exact detached commit. Retain ignored Unreal build
     # products even when the Git plugin considers that a branch change.
     Invoke-BootstrapApi 'Put' '/vcs-roots/id:RobotDuel_RobotDuelMain/properties/agentCleanPolicy' 'NEVER' 'text/plain'|Out-Null
