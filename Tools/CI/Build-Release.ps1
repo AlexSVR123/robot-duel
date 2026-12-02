@@ -28,13 +28,15 @@ try {
     if(Test-Path -LiteralPath $buildRelease){throw 'Release output already exists; use a new build number.'}
     New-Item -ItemType Directory -Path 'D:\Dev\CI',$buildReleaseRoot -Force|Out-Null
     if(-not(Test-Path -LiteralPath (Join-Path $buildCheckout '.git'))){
-        & git clone --no-checkout --single-branch --branch main https://github.com/AlexSVR123/robot-duel.git $buildCheckout
+        & git clone --single-branch --branch main https://github.com/AlexSVR123/robot-duel.git $buildCheckout
         Assert-BuildExit 'Clone'
     }
     & git -C $buildCheckout fetch origin '+refs/heads/main:refs/remotes/origin/main'
     Assert-BuildExit 'Fetch main'
     & git -C $buildCheckout merge-base --is-ancestor $Commit origin/main
     Assert-BuildExit 'Trusted main commit check'
+    & git -C $buildCheckout lfs install --local
+    Assert-BuildExit 'Git LFS configuration'
     $buildDirty=@(& git -C $buildCheckout status --porcelain --untracked-files=no)
     if($buildDirty.Count){throw 'The isolated CI checkout has tracked edits; inspect them before rebuilding.'}
     & git -C $buildCheckout checkout --detach $Commit
