@@ -62,6 +62,8 @@ struct ROBOTDUEL_API FRobotTeamBrain
 	int32 Team = 0;
 	ERobotTeamPlan Plan = ERobotTeamPlan::Advance;
 	TWeakObjectPtr<ARobotPawn> Focus;
+	/** The next best target: a big side splits its fire between the two (at most three pilots on the first). */
+	TWeakObjectPtr<ARobotPawn> Focus2;
 	TArray<FRobotTeamSighting> Sightings;
 	TArray<FRobotTeamOrder> Orders;
 	FVector2D Centre = FVector2D::ZeroVector, FoeCentre = FVector2D::ZeroVector;
@@ -83,4 +85,5 @@ private:
 	double DamageAt = 0., LostAt = -1.e9, FreshAt = -1.e9;
 	struct FFlanker { TWeakObjectPtr<const ARobotPawn> Robot; float Side = 1.f; double Since = 0.; };
 	TArray<FFlanker> Flankers;
+	TArray<TWeakObjectPtr<const ARobotPawn>> OnSecond;
 };

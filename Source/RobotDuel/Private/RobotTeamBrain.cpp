@@ -256,7 +256,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 	// ---- who to shoot together ----
 	{
 		ARobotPawn* Prev = Focus.Get();
-		ARobotPawn* Pick = nullptr; float Bs = -1.e9f;
+		ARobotPawn* Pick = nullptr; ARobotPawn* Pick2 = nullptr; float Bs = -1.e9f, Bs2 = -1.e9f;
 		for (const FRobotTeamSighting& S : Sightings)
 		{
 			ARobotPawn* X = S.Robot.Get();
@@ -265,13 +265,16 @@ void FRobotTeamBrain::Think(UWorld* W)
 			for (const FRobotTeamSighting& Q : Sightings) if (&Q != &S && Q.Robot.IsValid() && Now - Q.At < 8.) Alone = FMath::Min(Alone, DistM(V2(Q.Point), V2(S.Point)));
 			float V = (1.2f - X->Health01()) + 0.25f * S.SeenBy + FMath::Clamp(Alone / 40.f, 0.f, 1.f) * (Plan == ERobotTeamPlan::Skirmish ? 0.9f : 0.4f)
 				- DistM(V2(S.Point), Centre) / 60.f + (X == Prev ? 0.8f : 0.f) + (X->IsImmobile() ? 0.3f : 0.f) - (X->CloakT > 0.f ? 0.5f : 0.f);
-			if (V > Bs) { Bs = V; Pick = X; }
+			if (V > Bs) { Bs2 = Bs; Pick2 = Pick; Bs = V; Pick = X; }
+			else if (V > Bs2) { Bs2 = V; Pick2 = X; }
 		}
 		// keep the old one while it is merely out of sight for a moment
 		if (!Pick && Prev && !Prev->IsOut() && !Prev->bSafe) { FVector Pt; if (Known(Prev, Pt, 8.f)) Pick = Prev; }
 		Focus = Pick;
+		Focus2 = Pick2 != Pick ? Pick2 : nullptr;
 	}
 	const FRobotTeamSighting* FocusSight = Focus.IsValid() ? Find(Focus.Get()) : nullptr;
+	const FRobotTeamSighting* SecondSight = Focus2.IsValid() ? Find(Focus2.Get()) : nullptr;
 
 	// ---- geometry for the orders ----
 	const ARobotArena* Arena = ARobotArena::Find(W);
@@ -326,6 +329,24 @@ void FRobotTeamBrain::Think(UWorld* W)
 	}
 	else Flankers.Reset();
 
+	// ---- who is on which target ----
+	// A whole big side on one enemy stands in its own line of fire. Measured with the brain on one side only:
+	// 3 vs 3 won 22 of 37 decided matches, 5 vs 5 only 7 of 28. So at most three pilots take the focus target,
+	// the ones nearest to it, and the rest take the next best one. A pilot stays in its group unless clearly nearer.
+	TArray<bool> bSecond; bSecond.Init(false, N);
+	if (FocusSight && SecondSight && NAI > 3)
+	{
+		const FVector2D Fp = V2(FocusSight->Point);
+		TArray<int32> Order;
+		TArray<float> Key; Key.Init(0.f, N);
+		for (int32 I = 0; I < N; ++I)
+			if (Pilots[I]) { Order.Add(I); Key[I] = float(FVector2D::Distance(V2(Mine[I]->GetActorLocation()), Fp)) + (OnSecond.Contains(Mine[I]) ? 600.f : 0.f); }
+		Order.Sort([&Key](int32 A, int32 B) { return Key[A] < Key[B]; });
+		for (int32 K = 3; K < Order.Num(); ++K) bSecond[Order[K]] = true;
+	}
+	OnSecond.Reset();
+	for (int32 I = 0; I < N; ++I) if (bSecond[I]) OnSecond.Add(Mine[I]);
+
 	// ---- one order per pilot ----
 	int32 Slot = 0;
 	for (int32 I = 0; I < N; ++I)
@@ -333,9 +354,10 @@ void FRobotTeamBrain::Think(UWorld* W)
 		if (!Pilots[I]) continue;
 		ARobotPawn* M = Mine[I];
 		const FVector2D P = V2(M->GetActorLocation());
-		FRobotTeamOrder O; O.Member = M; O.Focus = Focus;
+		const FRobotTeamSighting* MySight = bSecond[I] ? SecondSight : FocusSight;
+		FRobotTeamOrder O; O.Member = M; O.Focus = bSecond[I] ? Focus2 : Focus;
 		const float Lat = (Slot - (NAI - 1) * 0.5f) * 900.f; ++Slot;
-		const bool bSeesFocus = FocusSight && (FocusSight->Mask & (1u << I));
+		const bool bSeesFocus = MySight && (MySight->Mask & (1u << I));
 		const bool bSeesAny = (AnyMask & (1u << I)) != 0;
 		const float NearD = NearFoe[I];
 		const FFlanker* Fl = Flankers.FindByPredicate([M](const FFlanker& F) { return F.Robot.Get() == M; });
@@ -359,7 +381,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 			}
 			const bool bBeside = FVector2D::DotProduct((P - FoeCentre).GetSafeNormal(), -Axis) < 0.35f; // no longer in front of them
 			if (Now - Fl->Since < 22. && NearD > 14.f && DistM(P, Way) > 12.f && !(bSeesAny && bBeside)) { O.Move = Way; O.bHardMove = true; }
-			else if (!bSeesFocus && FocusSight) O.Move = V2(FocusSight->Point);
+			else if (!bSeesFocus && MySight) O.Move = V2(MySight->Point);
 		}
 		else if (Plan == ERobotTeamPlan::Advance || !bFoeKnown)
 		{
@@ -380,7 +402,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 		else
 		{
 			if (Plan == ERobotTeamPlan::Skirmish) O.RangeScale = 1.3f;
-			if (!bSeesFocus) O.Move = Inside((FocusSight ? V2(FocusSight->Point) : FoeCentre) + Perp * Lat * 0.6f);
+			if (!bSeesFocus) O.Move = Inside((MySight ? V2(MySight->Point) : FoeCentre) + Perp * Lat * 0.6f);
 		}
 		O.bSpread = (Parts & PartSpread) && N >= 2 && O.Role == ERobotTeamRole::Line;
 		if (!(Parts & PartRange)) O.RangeScale = 1.f;
