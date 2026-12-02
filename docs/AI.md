@@ -97,8 +97,11 @@ larger maps: pilots get where they are going and the sides meet. See pull reques
 
 Tried and not kept: in the team wars the war AI and the pilot both pick the target and overrule each other.
 Handing the choice to the pilot alone more than halved target changes (11 to 4.5 a minute per pilot) but
-trigger time only moved from 35% to 38% and damage did not go up, so the change was left out. Why war pilots
-have a trigger down only about a third of the time is still open.
+trigger time only moved from 35% to 38% and damage did not go up, so the change was left out. The low
+trigger time is mostly range, not the AI: war pilots start with the Salvage MG (40 m) and see across the map.
+In per-robot traces of three Sunshine City matches the median distance to a target in sight was 83 m, 61 of 79
+"sees it but holds fire" samples had the target out of range, and with the target in range pilots were
+shooting 53% of the time, about as in the arena.
 
 ## Not covered
 
