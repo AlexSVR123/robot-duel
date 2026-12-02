@@ -6,6 +6,7 @@
 
 #include "RobotPawn.h"
 #include "RobotCombat.h"
+#include "RobotCosmetics.h"
 #include "RobotDuelGameMode.h"
 #include "RobotDuelHUD.h"
 #include "RobotDuelData.h"
@@ -40,6 +41,19 @@ void ARobotPlayerController::BeginPlay()
 	GetWorld()->bIsCameraMoveableWhenPaused = true;
 	SetUIMode(true);
 	FRobotVideo::LoadAndApply(GetWorld()); // saved brightness, gamma, quality, UI size, volume
+}
+
+void ARobotPlayerController::ServerSetCosmetics_Implementation(const TArray<FString>& Slots, const TArray<FString>& Items)
+{
+	// Looks only. Every id is checked against this host's data, and a robot is only ever dressed through
+	// FRobotCosmetics::Resolve, which checks again that each item fits the frame or gun it is on.
+	NetCosmetics = FRobotCosmetics::FromClient(URobotDuelDataSubsystem::D(this), Slots, Items, PlayerState);
+	if (ARobotPawn* Robot = Cast<ARobotPawn>(GetPawn())) Robot->RefreshPilotLook();
+}
+
+TMap<FString, FString> ARobotPlayerController::PilotCosmetics() const
+{
+	return IsLocalController() ? FRobotCosmetics::LocalWorn(this) : NetCosmetics;
 }
 
 bool ARobotPlayerController::IsPilotKeyDown(const FKey& Key) const
@@ -303,6 +317,14 @@ void ARobotPlayerController::TickWatch(ARobotDuelGameMode* G, float Dt)
 void ARobotPlayerController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt);
+	// a client tells the host what it wears: once after joining, and again only if it changes
+	if (SentCosmetics != FRobotCosmetics::Revision && GetNetMode() == NM_Client)
+	{
+		SentCosmetics = FRobotCosmetics::Revision;
+		TArray<FString> Slots, Items;
+		for (const TPair<FString, FString>& Worn : FRobotCosmetics::LocalWorn(this)) { Slots.Add(Worn.Key); Items.Add(Worn.Value); }
+		ServerSetCosmetics(Slots, Items);
+	}
 	RefreshPilotInputContext();
 	ON_SCOPE_EXIT { RefreshPilotInputContext(); }; // actions can change context during this frame
 	FRobotAimZoom::Update(*this,float(FApp::GetDeltaTime()));

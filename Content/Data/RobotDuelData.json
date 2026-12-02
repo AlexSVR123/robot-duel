@@ -6819,5 +6819,59 @@
   ],
   "mkDrop": 1,
   "dpsShare": 0.82
+ },
+ "mastery": {
+  "killPoints": 500,
+  "gun": [2000, 8000, 25000, 60000, 150000],
+  "frame": [5000, 20000, 60000, 150000, 400000],
+  "levelNames": ["Trained", "Proven", "Veteran", "Expert", "Master"]
+ },
+ "cosmetics": {
+  "rules": {
+   "maxPrimaryMix": 0.25,
+   "teamHueGuard": 25,
+   "guardSaturation": 0.35
+  },
+  "items": [
+   { "id": "paint.slate", "kind": "paint", "name": "Slate", "desc": "Dark frame, pale trim.", "dark": "#20242a", "accent": "#c9d1d8", "tile": "#8d98a3" },
+   { "id": "paint.sand", "kind": "paint", "name": "Sand", "desc": "Dusty frame and plates.", "dark": "#4a4338", "accent": "#e9dfc6", "tile": "#c2b59a" },
+   { "id": "paint.proving", "kind": "paint", "name": "Proving stripes", "desc": "Yellow trim of a frame on trial.", "unlock": { "type": "mastery", "key": "frame", "level": 1 }, "dark": "#26292d", "accent": "#e8d02a", "tile": "#a0a7ad" },
+   { "id": "paint.veteran", "kind": "paint", "name": "Veteran olive", "desc": "Field green frame and plates.", "unlock": { "type": "mastery", "key": "frame", "level": 3 }, "dark": "#2b3024", "accent": "#d8dcc0", "tile": "#7f8a62" },
+   { "id": "paint.master", "kind": "paint", "name": "Master's black and gold", "desc": "Black frame, gold trim, a deeper team colour.", "unlock": { "type": "mastery", "key": "frame", "level": 5 }, "primary": "#000000", "primaryMix": 0.2, "dark": "#121315", "accent": "#e2b93b", "tile": "#2a2c30" },
+   { "id": "paint.arctic", "kind": "paint", "name": "Arctic", "desc": "White trim and plates, a lighter team colour.", "unlock": { "type": "rank", "level": 5 }, "primary": "#ffffff", "primaryMix": 0.18, "dark": "#6f7a84", "accent": "#ffffff", "tile": "#e3e8ec" },
+
+   { "id": "finish.matte", "kind": "finish", "name": "Matte", "desc": "Flat paint that does not shine.", "metallic": 0.05, "roughness": 0.85 },
+   { "id": "finish.satin", "kind": "finish", "name": "Satin", "desc": "A soft sheen.", "unlock": { "type": "mastery", "key": "frame", "level": 2 }, "metallic": 0.35, "roughness": 0.4 },
+   { "id": "finish.brushed", "kind": "finish", "name": "Brushed metal", "desc": "Bare brushed metal under the paint.", "unlock": { "type": "mastery", "key": "frame", "level": 4 }, "metallic": 0.8, "roughness": 0.35, "detail": "Ribs", "detailTiling": 6, "detailAmount": 0.25 },
+   { "id": "finish.plated", "kind": "finish", "name": "Plated", "desc": "Polished panels.", "unlock": { "type": "rank", "level": 8 }, "metallic": 0.6, "roughness": 0.3, "detail": "Panels", "detailTiling": 2, "detailAmount": 0.3 },
+
+   { "id": "gun.gunmetal", "kind": "gunSkin", "name": "Gunmetal", "desc": "Plain dark steel.", "color": "#3d434a", "metallic": 0.7, "roughness": 0.4 },
+   { "id": "gun.blued", "kind": "gunSkin", "name": "Blued steel", "desc": "Dark oiled steel.", "unlock": { "type": "mastery", "key": "gun", "level": 1 }, "color": "#30343a", "metallic": 0.85, "roughness": 0.3 },
+   { "id": "gun.field", "kind": "gunSkin", "name": "Field green", "desc": "Painted for the field.", "unlock": { "type": "mastery", "key": "gun", "level": 2 }, "color": "#4a5236", "metallic": 0.2, "roughness": 0.7 },
+   { "id": "gun.brass", "kind": "gunSkin", "name": "Brass", "desc": "Polished brass.", "unlock": { "type": "mastery", "key": "gun", "level": 3 }, "color": "#b09a3a", "metallic": 0.9, "roughness": 0.3 },
+   { "id": "gun.chrome", "kind": "gunSkin", "name": "Chrome", "desc": "Bright bare metal.", "unlock": { "type": "mastery", "key": "gun", "level": 4 }, "color": "#c9ced3", "metallic": 1, "roughness": 0.2 },
+   { "id": "gun.master", "kind": "gunSkin", "name": "Master's gold", "desc": "Gold for a gun you know by heart.", "unlock": { "type": "mastery", "key": "gun", "level": 5 }, "color": "#d9b445", "metallic": 1, "roughness": 0.25 },
+
+   { "id": "banner.plain", "kind": "banner", "name": "Plain banner", "color": "#2a333d", "color2": "#3d4852", "pattern": "solid" },
+   { "id": "banner.stripes", "kind": "banner", "name": "Service stripes", "unlock": { "type": "rank", "level": 2 }, "color": "#27303a", "color2": "#aeb8c2", "pattern": "stripe" },
+   { "id": "banner.veteran", "kind": "banner", "name": "Veteran chevrons", "unlock": { "type": "mastery", "key": "anyFrame", "level": 3 }, "color": "#2b3024", "color2": "#d8dcc0", "pattern": "chevron" },
+   { "id": "banner.ace", "kind": "banner", "name": "Ace bars", "unlock": { "type": "mastery", "key": "anyGun", "level": 5 }, "color": "#17181b", "color2": "#e2b93b", "pattern": "bars" },
+   { "id": "emblem.codex.rotary", "kind": "banner", "name": "Reaper emblem", "unlock": { "type": "codex", "key": "rotary" }, "color": "#2b2622", "color2": "#d9a441", "pattern": "split", "emblem": "reaper" },
+   { "id": "emblem.codex.fire", "kind": "banner", "name": "Phoenix emblem", "unlock": { "type": "codex", "key": "fire" }, "color": "#2e1c14", "color2": "#f08a2c", "pattern": "split", "emblem": "phoenix" },
+   { "id": "emblem.codex.cannon", "kind": "banner", "name": "Warhammer emblem", "unlock": { "type": "codex", "key": "cannon" }, "color": "#24272b", "color2": "#b9c0c7", "pattern": "split", "emblem": "warhammer" },
+   { "id": "emblem.codex.rail", "kind": "banner", "name": "Starfall emblem", "unlock": { "type": "codex", "key": "rail" }, "color": "#161b26", "color2": "#8fd7ff", "pattern": "split", "emblem": "starfall" },
+   { "id": "emblem.codex.beam", "kind": "banner", "name": "Sun lance emblem", "unlock": { "type": "codex", "key": "beam" }, "color": "#261a12", "color2": "#ffd45a", "pattern": "split", "emblem": "sunLance" },
+   { "id": "emblem.codex.arc", "kind": "banner", "name": "Tempest emblem", "unlock": { "type": "codex", "key": "arc" }, "color": "#1b1730", "color2": "#b59cff", "pattern": "split", "emblem": "tempest" },
+   { "id": "emblem.codex.missile", "kind": "banner", "name": "Doomsday emblem", "unlock": { "type": "codex", "key": "missile" }, "color": "#231c1a", "color2": "#e7e2d6", "pattern": "split", "emblem": "doomsday" },
+   { "id": "emblem.codex.artillery", "kind": "banner", "name": "Earthshaker emblem", "unlock": { "type": "codex", "key": "artillery" }, "color": "#262318", "color2": "#c9bd7a", "pattern": "split", "emblem": "earthshaker" },
+
+   { "id": "title.pilot", "kind": "title", "name": "Pilot", "text": "Pilot" },
+   { "id": "title.sergeant", "kind": "title", "name": "Sergeant", "unlock": { "type": "rank", "level": 5 }, "text": "Sergeant" },
+   { "id": "title.captain", "kind": "title", "name": "Captain", "unlock": { "type": "rank", "level": 10 }, "text": "Captain" },
+   { "id": "title.legend", "kind": "title", "name": "Legend", "unlock": { "type": "rank", "level": 19 }, "text": "Legend" },
+   { "id": "title.gunsmith", "kind": "title", "name": "Gunsmith", "unlock": { "type": "mastery", "key": "anyGun", "level": 3 }, "text": "Gunsmith" },
+   { "id": "title.weaponmaster", "kind": "title", "name": "Weapon master", "unlock": { "type": "mastery", "key": "anyGun", "level": 5 }, "text": "Weapon master" },
+   { "id": "title.framemaster", "kind": "title", "name": "Frame master", "unlock": { "type": "mastery", "key": "anyFrame", "level": 5 }, "text": "Frame master" }
+  ]
  }
 }

@@ -35,13 +35,18 @@ struct ROBOTDUEL_API FRobotProfile
 	int32 Tokens = 0;
 	/** Codex entries seen. */
 	TArray<FString> Codex;
-	/** Mastery counts per gun id and per frame id. */
+	/** Mastery per gun id and per frame id: career damage dealt with it, and career kills (RobotMastery.h). */
 	TMap<FString, int32> GunMastery;
 	TMap<FString, int32> FrameMastery;
+	TMap<FString, int32> GunKills;
+	TMap<FString, int32> FrameKills;
 	/** Contract id -> progress. */
 	TMap<FString, int32> Contracts;
-	/** Cosmetic slot -> equipped item id. */
+	/** Cosmetic slot -> equipped item id. Slots: "paint:<frame>", "finish:<frame>", "gun:<gun>", "banner", "title"
+	    (RobotCosmetics.h). An entry is only worn while the item is still earned or, for a paid item, owned on Steam. */
 	TMap<FString, FString> Cosmetics;
+	/** Earned cosmetic ids granted outright (contracts, events). Never lists a paid item: those are asked of Steam. */
+	TArray<FString> Unlocked;
 	/** ISO 8601 UTC, for support only. */
 	FString Created, Saved;
 	/** Top-level fields this build does not know; written back as they were. */

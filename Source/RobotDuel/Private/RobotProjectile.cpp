@@ -519,6 +519,7 @@ void ARobotProjectile::Tick(float Dt)
 	Super::Tick(Dt);
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if (!C) { Destroy(); return; }
+	const FRobotGunCredit Mastery(ShotOwner.Get(), Shot); // what this round does counts for the gun that fired it
 	const FWeaponDef& D = Shot.Def;
 	if(!FRobotBallistics::Unlimited(D))Life-=Dt;
 	if (FlightSound) FlightSound->SetWorldLocation(GetActorLocation());

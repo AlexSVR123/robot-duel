@@ -68,8 +68,10 @@ public:
 	void MenuAction(FName Action,int32 Arg);
 	/** Keyboard navigation of the current menu page; called by the player controller every menu frame. */
 	void MenuKeys(class ARobotPlayerController* PC,ARobotDuelGameMode* G);
-	/** 0 home, 1 match setup, 2 play with friends, 3 workshop, 4 codex. */
+	/** 0 home, 1 match setup, 2 play with friends, 3 workshop, 4 codex, 5 hangar. */
 	int32 MenuPage=0;
+	/** Hangar page: 0 frames, 1 guns, 2 pilot. */
+	int32 HangarTab=0;
 	/** Right panel of the match setup: 0 loadouts, 1 gear and fusion, 2 online lobby. */
 	int32 MenuTab=0;
 	int32 MenuSeenEntries=0;
@@ -98,6 +100,20 @@ private:
 	void DrawMenuCodex(ARobotDuelGameMode* G);
 	void CodexKeys(int32 DirX,int32 DirY);
 	FString CodexSelection;
+	/** The hangar page (RobotHangarHUD.cpp): mastery of every frame and gun, and the cosmetics worn on each. */
+	void DrawMenuHangar(ARobotDuelGameMode* G);
+	void HangarAction(FName Action,int32 Arg);
+	void HangarKeys(int32 DirX,int32 DirY);
+	/** Put a preset robot with the selected frame or gun on show; HangarLeave puts the match's robot back. */
+	void HangarShow(ARobotDuelGameMode* G);
+	void HangarLeave(ARobotDuelGameMode* G);
+	FString HangarFrame,HangarGun,HangarNote;
+	double HangarNoteAt=-100.;
+	int32 HangarSavedPreset=MIN_int32;
+	/** A pilot's banner in a rectangle (pixels); nothing is drawn for null. The banner and title a robot wears. */
+	void DrawBanner(const struct FCosmeticItem* Banner,float X,float Y,float W,float H,float Alpha=1.f);
+	const struct FCosmeticItem* RobotBanner(const ARobotPawn& R) const;
+	FString RobotTitle(const ARobotPawn& R) const;
 	void DrawMenuRobotTag(ARobotDuelGameMode* G,float CenterX,float Bottom);
 	/** Menu drawing works in design units (1920 x 1080 fitted inside the screen, MU pixels each) so no state can resize it. */
 	float MenuText(const FString& Str,float X,float Y,const FLinearColor& Col,float Px,int32 Align=0,float MaxW=0.f,bool bLarge=false);

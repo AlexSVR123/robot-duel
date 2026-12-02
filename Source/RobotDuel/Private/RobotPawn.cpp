@@ -8,6 +8,7 @@
 #include "RobotCombat.h"
 #include "RobotCoreArmor.h"
 #include "RobotProjectile.h"
+#include "RobotCosmetics.h"
 #include "RobotFx.h"
 #include "RobotAtmosphere.h"
 #include "RobotModules.h"
@@ -142,9 +143,12 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 	StateFn = GetState ? GetState : FItemStateFn([](const FString&, const FString&) { return FItemState(); });
 	Stats = URobotDuelDataSubsystem::ComputeStats(D, Loadout, StateFn);
 
-	Pal = Team == 0
-		? FRobotPalette{ Hex(TEXT("#3f80c2")), Hex(TEXT("#2a333d")), Hex(TEXT("#e4e9ee")), Hex(TEXT("#7fe6ff")), Hex(TEXT("#a7b4bf")) }
-		: FRobotPalette{ Hex(TEXT("#c45a3f")), Hex(TEXT("#3a2f2b")), Hex(TEXT("#f0e5d6")), Hex(TEXT("#ffd27a")), Hex(TEXT("#b9a596")) };
+	// The body colours come from one place, so the cosmetics' readability rules judge the colours robots really have.
+	const FRobotPaintColors Plain = FRobotCosmetics::TeamColors(Team);
+	Pal = FRobotPalette{ Plain.Primary, Plain.Dark, Plain.Accent, Team == 0 ? Hex(TEXT("#7fe6ff")) : Hex(TEXT("#ffd27a")), Plain.Tile };
+	TeamPal = Pal;
+	AppliedLook = FRobotNetLook();
+	PaintSlots.Reset();
 	TeamColor = Team == 0 ? Hex(TEXT("#4b93d8")) : Hex(TEXT("#d65a40"));
 
 	const FChassisDef& Ch = D.Chassis.FindChecked(Loadout.Chassis);
@@ -355,6 +359,10 @@ UStaticMeshComponent* ARobotPawn::AddShape(UStaticMesh* Mesh, USceneComponent* P
 	M->RegisterComponent();
 	HitZones.Add(M, FHitZoneRef{ Zone, Tile });
 	BaseColors.Add(M, Color);
+	// which palette colour it was built with, so a paint scheme can recolour it later (RobotLook.cpp)
+	const EPaintRole PaintRole = Tile != INDEX_NONE ? EPaintRole::Plate : Color.Equals(TeamPal.Primary) ? EPaintRole::Primary
+		: Color.Equals(TeamPal.Dark) ? EPaintRole::Dark : Color.Equals(TeamPal.Accent) ? EPaintRole::Accent : EPaintRole::None;
+	if (PaintRole != EPaintRole::None) { NotePaint(M, PaintRole); PaintSlots.FindChecked(M).bTintArmor = bTintArmor; }
 	if (Tile == INDEX_NONE)
 		if (FRobotPart* P = Parts.Find(Zone)) { P->Meshes.Add(M); if (!P->Aim) P->Aim = M; }
 	return M;
@@ -602,8 +610,10 @@ void ARobotPawn::BuildWeapon(const FFittedWeapon& Wp, USceneComponent* Mount, FN
 	else if (K == TEXT("rail")) { WeaponArt = TEXT("SM_BastionGunRail"); Front = 2.0f; }
 	else if (K == TEXT("flame")) { WeaponArt = TEXT("SM_BastionGunFlame"); Front = 1.29f; }
 	else if (K == TEXT("beam") || K == TEXT("plasma") || K == TEXT("arc")) { WeaponArt = TEXT("SM_BastionGunEnergy"); Front = 1.32f; }
-	if (AddRobotMesh(WeaponArt, Mount, FVector::ZeroVector, FVector(Sc), D.bFused ? Acc : Pal.Primary, Zone))
+	if (UStaticMeshComponent* GunMesh = AddRobotMesh(WeaponArt, Mount, FVector::ZeroVector, FVector(Sc), D.bFused ? Acc : Pal.Primary, Zone))
 	{
+		// the gun body takes a gun skin; without one a shop gun follows the frame's paint and a fused gun keeps its own colour
+		NotePaint(GunMesh, EPaintRole::GunBody, D.bFused ? 0.f : 1.f);
 		if (D.FuseTier >= 2) BuildFusedLook(Wp, Mount, Zone, Sc, Front);
 		AddPivot(Mount, FVector(Front + 0.05f, 0, 0) * Sc, FName(*(TEXT("muzzle_") + Wp.Slot)));
 		return;
@@ -1615,6 +1625,20 @@ void ARobotPawn::SetCloakLook(bool bOn)
 		TArray<FName> Keys; Parts.GetKeys(Keys);
 		for (const FName& K : Keys) TintPart(K);
 		for (int32 i = 0; i < Tiles.Num(); ++i) { FArmorTile& T = Tiles[i]; if (T.Mesh) { FLinearColor C = Sooted(T.Base * (1.f - T.Stage * 0.16f), T.Soot); C.A = 1.f; SetMeshColor(T.Mesh, C); } }
+	}
+}
+
+void ARobotPawn::RefreshTint()
+{
+	if (bCloakLook) return; // the cloak ends by redrawing everything from the base colours
+	TArray<FName> Keys; Parts.GetKeys(Keys);
+	for (const FName& K : Keys) TintPart(K);
+	for (FArmorTile& T : Tiles)
+	{
+		if (!T.Mesh || !T.bAlive) continue;
+		FLinearColor C = bDead ? T.Base * 0.2f : Sooted(T.Base * (1.f - T.Stage * 0.16f), T.Soot);
+		C.A = 1.f;
+		SetMeshColor(T.Mesh, C);
 	}
 }
 

@@ -766,6 +766,116 @@ struct FCodexDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCodexBranch> Branches;
 };
 
+/** Career mastery of one gun or one frame (RobotMastery.h). A long-term goal and nothing else: it never changes a robot's numbers. */
+USTRUCT(BlueprintType)
+struct FMasteryRules
+{
+	GENERATED_BODY()
+	/** One point of damage dealt is one mastery point; a kill adds this many. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float KillPoints = 500.f;
+	/** Points where levels 1, 2, 3... start. The number of entries is the top level. They must rise. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<int32> Gun;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<int32> Frame;
+	/** Display names of levels 1, 2, 3... */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> LevelNames;
+};
+
+/** How a cosmetic item is obtained. */
+USTRUCT(BlueprintType)
+struct FCosmeticUnlock
+{
+	GENERATED_BODY()
+	/** free    everyone has it
+	 *  mastery Key "frame" / "gun": mastery Level with the frame or gun it is worn on;
+	 *          Key "anyFrame" / "anyGun": that Level with any one frame or gun (banners and titles)
+	 *  codex   Key is a codex branch id: every gun of the branch built
+	 *  rank    pilot rank Level (0 = the first rank)
+	 *  grant   only when the profile lists the item (contracts and events)
+	 *  pack    Key is a pack id: Steam must report the pack's add-on as owned. Set by the game for every item of a pack. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Type = TEXT("free");
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Key;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Level = 0;
+};
+
+/** One cosmetic item (RobotCosmetics.h). Looks only: colours and surface finish on the existing meshes, a banner
+ *  and a title. An item can never change a silhouette, a hit zone, a stat or an effect. */
+USTRUCT(BlueprintType)
+struct FCosmeticItem
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	/** paint (frame colours), finish (frame surface), gunSkin, banner or title */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Kind;
+	/** Frame ids (paint, finish) or gun ids (gunSkin) it fits. Empty = all of them. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> For;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCosmeticUnlock Unlock;
+	/** The pack the item came from (set when a pack file is loaded). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Pack;
+
+	// ---- paint: hex colours; an empty one keeps the team's own. The team colour stays the main colour of the
+	//      robot: Primary only tints it, by at most cosmetics.rules.maxPrimaryMix.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Primary;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PrimaryMix = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Dark;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Accent;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Tile;
+
+	// ---- finish and gunSkin: surface values, below 0 = keep the material's own
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Metallic = -1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Roughness = -1.f;
+	/** Generated texture name (FRobotArt::Tex: Grain, Panels, Ribs) laid over the painted surfaces of the sculpted frames. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Detail;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DetailTiling = 3.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DetailAmount = 0.f;
+
+	// ---- gunSkin: Color of the gun body. banner: Color and Color2, Pattern (solid, split, stripe, chevron, bars)
+	//      and Emblem (a gun id: its icon is the emblem).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Color;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Color2;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Pattern;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Emblem;
+	/** title: the words shown under the pilot's name */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Text;
+};
+
+/** A set of cosmetics sold as one Steam add-on. One JSON file per pack in Content/Data/Cosmetics; no code is needed for a new one. */
+USTRUCT(BlueprintType)
+struct FCosmeticPack
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	/** The add-on's Steam App ID. 0 = not on sale yet: nobody owns the pack. The price lives on Steam, never here. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 SteamAppId = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCosmeticItem> Items;
+};
+
+/** Readability limits every cosmetic must keep (checked by the RobotDuel.Profile.Cosmetics test for all data). */
+USTRUCT(BlueprintType)
+struct FCosmeticRules
+{
+	GENERATED_BODY()
+	/** The most a paint may tint the team colour (0..1). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxPrimaryMix = 0.25f;
+	/** A colour more saturated than GuardSaturation must stay at least this many degrees of hue away from both team colours. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TeamHueGuard = 25.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GuardSaturation = 0.35f;
+};
+
+USTRUCT(BlueprintType)
+struct FCosmeticsDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCosmeticRules Rules;
+	/** Earned and free items from RobotDuelData.json, then every pack's items. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCosmeticItem> Items;
+	/** Filled from Content/Data/Cosmetics/*.json when the data loads. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCosmeticPack> Packs;
+};
+
 USTRUCT(BlueprintType)
 struct FRobotDuelData
 {
@@ -802,6 +912,8 @@ struct FRobotDuelData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FFusionRecipe> Fusions;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FFusionRules FusionRules;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCodexDef Codex;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMasteryRules Mastery;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCosmeticsDef Cosmetics;
 };
 
 // ---------------------------------------------------------------- computed stats

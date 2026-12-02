@@ -1,0 +1,13 @@
+{
+ "id": "supporter",
+ "name": "Supporter Pack",
+ "desc": "A paint scheme, a finish, a gun skin, a banner and a title for pilots who want to back the game. Looks only.",
+ "steamAppId": 0,
+ "items": [
+  { "id": "supporter.paint", "kind": "paint", "name": "Founder's livery", "desc": "Black frame, ivory trim and plates.", "primary": "#ffffff", "primaryMix": 0.1, "dark": "#1a1c20", "accent": "#f4f1e8", "tile": "#d7d2c4" },
+  { "id": "supporter.finish", "kind": "finish", "name": "Lacquer", "desc": "Deep glossy paint.", "metallic": 0.5, "roughness": 0.22 },
+  { "id": "supporter.gun", "kind": "gunSkin", "name": "Ivory and steel", "desc": "Ivory gun body.", "color": "#e8e2d2", "metallic": 0.3, "roughness": 0.35 },
+  { "id": "supporter.banner", "kind": "banner", "name": "Supporter banner", "color": "#1c1f24", "color2": "#e2b93b", "pattern": "chevron" },
+  { "id": "supporter.title", "kind": "title", "name": "Supporter", "text": "Supporter" }
+ ]
+}
