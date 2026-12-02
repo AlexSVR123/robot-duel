@@ -14,6 +14,7 @@
 #include "RobotDuelGameMode.h"
 #include "RobotCanvasInput.h"
 #include "RobotTeamTable.h"
+#include "RobotLocale.h"
 #include "RobotDuelHUD.generated.h"
 
 class ARobotPawn;
@@ -85,7 +86,7 @@ public:
 	FString ReviewWeaponInfo(const ARobotPawn& R,const FRobotWeapon& Gun) const{return WeaponInfo(R,Gun);}
 	const TArray<FRobotWeaponHudRegion>& ReviewWeaponRegions() const{return WeaponRegions;}
 	const TArray<FRobotTeamHudRegion>& ReviewTeamRegions() const{return TeamRegions;}
-	const FString& ReviewTooltip() const{return ItemTooltip;}
+	const FString& ReviewTooltip() const{return ItemTooltip.Text;}
 	const TArray<FString>& ReviewFeedMessages() const{return CombatFeedMessages;}
 	TOptional<FVector2D> ReviewMouse;
 #endif
@@ -120,17 +121,17 @@ private:
 	FString RobotTitle(const ARobotPawn& R) const;
 	void DrawMenuRobotTag(ARobotDuelGameMode* G,float CenterX,float Bottom);
 	/** Menu drawing works in design units (1920 x 1080 fitted inside the screen, MU pixels each) so no state can resize it. */
-	float MenuText(const FString& Str,float X,float Y,const FLinearColor& Col,float Px,int32 Align=0,float MaxW=0.f,bool bLarge=false);
+	float MenuText(const FRobotDisplay& Line,float X,float Y,const FLinearColor& Col,float Px,int32 Align=0,float MaxW=0.f,bool bLarge=false);
 	TArray<FString> MenuWrapLines(const FString& Str,float Px,float MaxW);
 	/** Word-wrapped text; returns the Y under the last line. */
-	float MenuWrap(const FString& Str,float X,float Y,float W,const FLinearColor& Col,float Px,float LineH=0.f);
+	float MenuWrap(const FRobotDisplay& Line,float X,float Y,float W,const FLinearColor& Col,float Px,float LineH=0.f);
 	void MenuRect(const FLinearColor& Col,float X,float Y,float W,float H);
 	void MenuPanel(float X,float Y,float W,float H,const FLinearColor& Fill,const FLinearColor& Edge);
 	bool MenuHot(float X,float Y,float W,float H) const;
 	FHudButton& MenuHit(float X,float Y,float W,float H,FName Action,int32 Arg=0,bool bEnabled=true);
 	/** Style: 0 normal, 1 primary (accent), 2 quiet. */
 	void MenuButton(float X,float Y,float W,float H,const FString& Label,FName Action,int32 Arg=0,int32 Style=0,bool bFocus=false,bool bEnabled=true,float Px=20.f);
-	void MenuCard(float X,float Y,float W,float H,const FString& Title,const FString& Sub,bool bSelected,bool bFocus,FName Action,int32 Arg,bool bEnabled=true);
+	void MenuCard(float X,float Y,float W,float H,const FString& Title,const FRobotDisplay& Sub,bool bSelected,bool bFocus,FName Action,int32 Arg,bool bEnabled=true);
 	/** "Label  < value >" with an optional wrapped note underneath. */
 	void MenuStepper(float X,float Y,float W,float H,const FString& Label,const FLinearColor& LabelCol,const FString& Value,const FString& Note,ERobotMenuRow Row,bool bFocus,bool bEnabled=true,float LabelW=150.f);
 	void MenuHeader(const FString& Title,const FString& Sub);
@@ -182,7 +183,7 @@ private:
 	/** Perk cards: battle start (centre of the screen) or a war perk round (bottom right, the fight goes on). */
 	void DrawPerks(ARobotDuelGameMode* G);
 	/** Word-wrap to lines no wider than MaxW at this text scale. */
-	TArray<FString> Wrap(const FString& Str, float Scale, float MaxW);
+	TArray<FString> Wrap(const FRobotDisplay& Line, float Scale, float MaxW);
 	// Salvage war: score / clock / credits bar, hint line, minimap, shop and hangar screens
 	void DrawWar(ARobotDuelGameMode* G, class ARobotWar* War);
 	void DrawObjectives(ARobotDuelGameMode* G,class ARobotWar* War);
@@ -207,12 +208,12 @@ private:
 	void Bar(float X, float Y, float W, float H, float Frac, const FLinearColor& Col);
 	void Outline(float X, float Y, float W, float H, const FLinearColor& Col, float T = 1.f);
 	/** Align: 0 left, 1 centre, 2 right. Normal text elides at MaxW instead of becoming tiny. */
-	float Text(const FString& S, float X, float Y, const FLinearColor& Col, float Scale = 1.f, int32 Align = 0, bool bBig = false, float MaxW = 0.f);
+	float Text(const FRobotDisplay& Line, float X, float Y, const FLinearColor& Col, float Scale = 1.f, int32 Align = 0, bool bBig = false, float MaxW = 0.f);
 	float TextFontScale(float RequestedScale, bool bBig = false);
 	bool Hovered(float X, float Y, float W, float H) const;
 	FHudButton& AddButton(float X, float Y, float W, float H, FName Action, int32 Arg = 0, bool bEnabled = true);
 	/** Text button with a hover state. */
-	void TextButton(float X, float Y, float W, float H, const FString& Label, FName Action, int32 Arg, const FLinearColor& Fill, const FLinearColor& Ink, float TextScale = 1.f);
+	void TextButton(float X, float Y, float W, float H, const FRobotDisplay& Label, FName Action, int32 Arg, const FLinearColor& Fill, const FLinearColor& Ink, float TextScale = 1.f);
 	static FLinearColor HpColor(float F);
 
 	TArray<FHudButton> Buttons;
@@ -224,5 +225,5 @@ private:
 	FVector2D Mouse = FVector2D(-1.f, -1.f);
 	float S = 1.f;
 	bool bStatusText = false;
-	FString ItemTooltip;
+	FRobotDisplay ItemTooltip;
 };

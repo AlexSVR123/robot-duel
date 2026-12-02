@@ -1,4 +1,5 @@
 #include "RobotDuelHUD.h"
+#include "RobotLocale.h"
 #include "RobotHudLayout.h"
 #include "RobotWar.h"
 #include "RobotPawn.h"
@@ -45,7 +46,7 @@ void ARobotDuelHUD::DrawControlBadge(ARobotWar* War,int32 P,float X,float Y,floa
 	if(Hovered(X-R,Y-R,R*2,R*2) && War->PointZones.IsValidIndex(P))
 	{
 		const auto& Z=War->ZoneList()[War->PointZones[P]];
-		ItemTooltip=FString::Printf(TEXT("%s - %s\n%s%s"),*War->PointLetter(P),*Z.Name,Holder==0?TEXT("Blue control"):Holder==1?TEXT("Red control"):TEXT("Neutral"),Contest?TEXT(" / contested"):TEXT(""));
+		ItemTooltip=FRobotLocale::Format(TEXT("%s - %s\n%s%s"),*War->PointLetter(P),*Z.Name,*FRobotLocale::Tr(Holder==0?TEXT("Blue control"):Holder==1?TEXT("Red control"):TEXT("Neutral")),Contest?*FRobotLocale::Tr(TEXT(" / contested")):TEXT(""));
 	}
 }
 
@@ -66,7 +67,7 @@ void ARobotDuelHUD::DrawObjectives(ARobotDuelGameMode* G,ARobotWar* War)
 		const float Bx=Team==0?X+10*S:X+Width-190*S;
 		const float Rate=War->DrainRate(Team);const FLinearColor Col=TeamColor(Team);
 		Bar(Bx,Y+32*S,180*S,7*S,War->Reserves[Team]/ARobotWar::StartingReserves,Col);
-		Text(FString::Printf(TEXT("%s  %d"),Team==0?TEXT("BLUE"):TEXT("RED"),FMath::CeilToInt(War->Reserves[Team])),Team==0?Bx:Bx+180*S,Y+44*S,Col,.76f,Team==0?0:2,false,180*S);
+		Text(FRobotLocale::Format(TEXT("%s  %d"),*FRobotLocale::Tr(Team==0?TEXT("BLUE"):TEXT("RED")),FMath::CeilToInt(War->Reserves[Team])),Team==0?Bx:Bx+180*S,Y+44*S,Col,.76f,Team==0?0:2,false,180*S);
 		if(Rate>0)Text(FString::Printf(TEXT("-%.1f/s"),Rate),Team==0?Bx+180*S:Bx,Y+44*S,Amber,.65f,Team==0?2:0);
 	}
 	const float Step=44*S,Start=W*.5f-(War->PointZones.Num()-1)*Step*.5f;
@@ -77,12 +78,12 @@ void ARobotDuelHUD::DrawObjectives(ARobotDuelGameMode* G,ARobotWar* War)
 	if(Local>=0)
 	{
 		const auto& Wallet=War->Economy(Local);
-		Footer=FString::Printf(TEXT("%d cr"),FMath::FloorToInt(Wallet.Credits));
+		Footer=FRobotLocale::Source(TEXT("%d cr"),FMath::FloorToInt(Wallet.Credits));
 	}
-	else Footer=FString::Printf(TEXT("Hold %d / %d"),Majority,War->PointZones.Num());
+	else Footer=FRobotLocale::Source(TEXT("Hold %d / %d"),Majority,War->PointZones.Num());
 	Text(Footer,X+10*S,Y+82*S,Muted,.66f,0,false,(Width-War->PointZones.Num()*44*S)*.5f-14*S);
 	const int32 Held=R?War->PointsHeld(R->Team):War->PointsHeld(0);
-	Text(FString::Printf(TEXT("%d / %d held"),Held,War->PointZones.Num()),X+Width-10*S,Y+82*S,Held>=Majority?TeamColor(R?R->Team:0):Muted,.66f,2,false,100*S);
+	Text(FRobotLocale::Format(TEXT("%d / %d held"),Held,War->PointZones.Num()),X+Width-10*S,Y+82*S,Held>=Majority?TeamColor(R?R->Team:0):Muted,.66f,2,false,100*S);
 	if(War->bShopOpen)return;
 
 	// HUD beacons remain visible through terrain; edge chevrons lead the player
@@ -153,7 +154,7 @@ void ARobotDuelHUD::DrawObjectives(ARobotDuelGameMode* G,ARobotWar* War)
 			By=FMath::Min(H-84*S,ControlTop+142.f*ControlScale+10*S);
 		}
 		Panel(Bx,By,344*S,65*S,Fill,Col);
-		Text(FString::Printf(TEXT("%s  /  %s"),*War->PointLetter(Here),*Z.Name),W*.5f,By+5*S,White,.82f,1,false,324*S);
+		Text(FRobotLocale::Format(TEXT("%s  /  %s"),*War->PointLetter(Here),*Z.Name),W*.5f,By+5*S,White,.82f,1,false,324*S);
 		Text(State,Bx+12*S,By+28*S,Col,.72f,0,false,255*S);
 		const float Fraction=Owned?1.f:Neutralize?1+Signed:Signed;
 		Text(Contest?TEXT("PAUSED"):FString::Printf(TEXT("%d%%"),FMath::FloorToInt(FMath::Clamp(Fraction,0.f,1.f)*100)),Bx+332*S,By+28*S,Col,.72f,2);
