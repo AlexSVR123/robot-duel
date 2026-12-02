@@ -1,4 +1,5 @@
 #include "RobotFactoryLane.h"
+#include "RobotLocale.h"
 #include "RobotMule.h"
 #include "RobotMuleArt.h"
 #include "RobotCombat.h"
@@ -47,7 +48,7 @@ namespace FactoryLane
 	}
 	void Label(UWorld* W,FVector At,FRotator Rot,const FString& Text,float Size,FColor Color)
 	{
-		auto* A=W->SpawnActor<AActor>();auto* C=NewObject<UTextRenderComponent>(A);A->SetRootComponent(C);C->SetText(FText::FromString(Text));C->SetWorldSize(Size);C->SetTextRenderColor(Color);C->SetHorizontalAlignment(EHTA_Center);C->SetWorldLocation(At);C->SetWorldRotation(Rot);C->RegisterComponent();
+		auto* A=W->SpawnActor<AActor>();auto* C=NewObject<UTextRenderComponent>(A);A->SetRootComponent(C);C->SetText(FText::FromString(FRobotLocale::Tr(Text)));C->SetWorldSize(Size);C->SetTextRenderColor(Color);C->SetHorizontalAlignment(EHTA_Center);C->SetWorldLocation(At);C->SetWorldRotation(Rot);C->RegisterComponent();
 	}
 	UStaticMeshComponent* Structure(UWorld* W,const FString& Kind,int32 T,FVector At,float Yaw)
 	{
@@ -299,13 +300,13 @@ void ARobotFactoryLaneHUD::DrawHUD()
 {
 	Super::DrawHUD();auto* G=GetWorld()->GetAuthGameMode<ARobotFactoryLaneMode>();if(!G || !Canvas || FParse::Param(FCommandLine::Get(),TEXT("RDFactoryClean")))return;
 	const float W=Canvas->SizeX,H=Canvas->SizeY;
-	DrawRect(FLinearColor(.015f,.025f,.03f,.9f),16,16,W-32,102);DrawText(TEXT("FOUNDRY LANE / FACTORY ASSAULT TEST"),FLinearColor(.85f,.9f,.91f),30,24,GEngine->GetMediumFont(),1.f);
-	DrawText(FString::Printf(TEXT("%02d:%02d   |   3 infantry / wave   |   every 25 s   |   12 per team   |   %.2gx"),int(G->MatchTime)/60,int(G->MatchTime)%60,G->SpeedSetting),FLinearColor(.68f,.75f,.76f),30,52,GEngine->GetSmallFont(),1.05f);
+	DrawRect(FLinearColor(.015f,.025f,.03f,.9f),16,16,W-32,102);DrawText(FRobotLocale::Tr(TEXT("FOUNDRY LANE / FACTORY ASSAULT TEST")),FLinearColor(.85f,.9f,.91f),30,24,GEngine->GetMediumFont(),1.f);
+	DrawText(FRobotLocale::Tr(FString::Printf(TEXT("%02d:%02d   |   3 infantry / wave   |   every 25 s   |   12 per team   |   %.2gx"),int(G->MatchTime)/60,int(G->MatchTime)%60,G->SpeedSetting)),FLinearColor(.68f,.75f,.76f),30,52,GEngine->GetMediumFont(),0.72f);
 	for(int T=0;T<2;++T)
 	{
 		float X=30+T*(W*.5f-25);const float Bw=W*.5f-75;const float HP=G->Headquarters.IsValidIndex(T)?G->Headquarters[T]->Torso().Hp:0;const auto C=FactoryLane::Team(T);
 		DrawRect(FLinearColor(.08f,.10f,.11f,1),X,82,Bw,18);DrawRect(C*.6f,X,82,Bw*FMath::Clamp(HP/3000.f,0.f,1.f),18);
-		DrawText(FString::Printf(TEXT("%s HQ %.0f / 3000   |   %d alive   |   kills %d   |   wave %d in %.0fs"),T?TEXT("RED"):TEXT("BLUE"),HP,G->Living(T).Num(),G->Kills[T],G->Waves[T]+1,FMath::Max(0.f,G->NextWave[T]-G->MatchTime)),FLinearColor::White,X+6,82,GEngine->GetSmallFont(),.95f);
+		DrawText(FString::Printf(TEXT("%s %.0f / 3000   |   %d %s   |   %s %d   |   %s %d %s %.0fs"),*FRobotLocale::Tr(T?TEXT("RED HQ"):TEXT("BLUE HQ")),HP,G->Living(T).Num(),*FRobotLocale::Tr(TEXT("alive")),*FRobotLocale::Tr(TEXT("kills")),G->Kills[T],*FRobotLocale::Tr(TEXT("wave")),G->Waves[T]+1,*FRobotLocale::Tr(TEXT("in")),FMath::Max(0.f,G->NextWave[T]-G->MatchTime)),FLinearColor::White,X+6,82,GEngine->GetMediumFont(),.68f);
 	}
 	// Team pins and a single clear HP bar; no labels competing with the battle at overview distance.
 	for(auto* M:G->Living())
@@ -314,8 +315,8 @@ void ARobotFactoryLaneHUD::DrawHUD()
 		const auto C=FactoryLane::Team(M->Team);DrawLine(P.X,P.Y,P.X-5,P.Y-8,C,2);DrawLine(P.X,P.Y,P.X+5,P.Y-8,C,2);DrawLine(P.X-5,P.Y-8,P.X+5,P.Y-8,C,2);DrawRect(FLinearColor(.02f,.025f,.03f,.8f),P.X-19,P.Y-19,38,4);DrawRect(FLinearColor(.30f,.85f,.43f),P.X-18,P.Y-18,36*FMath::Clamp(M->Torso().Hp/160.f,0.f,1.f),2);
 	}
 	Buttons.Reset();const TCHAR* Labels[]={TEXT("1 OVERVIEW"),TEXT("2 BATTLE"),TEXT("3 BLUE BAY"),TEXT("4 RED BAY"),TEXT("R RESTART"),TEXT("PAUSE"),TEXT(".25x / 1x")};float Bw=FMath::Min(150.f,(W-44)/7),X0=(W-(Bw+4)*7)*.5f;
-	for(int I=0;I<7;++I){float X=X0+I*(Bw+4),Y=H-77;Buttons.Add(FBox2D(FVector2D(X,Y),FVector2D(X+Bw,Y+32)));DrawRect(FLinearColor(.035f,.065f,.08f,.95f),X,Y,Bw,32);DrawText(Labels[I],FLinearColor(.85f,.90f,.92f),X+7,Y+7,GEngine->GetSmallFont(),.95f);}
-	DrawRect(FLinearColor(.015f,.025f,.03f,.86f),16,H-41,W-32,28);DrawText(TEXT("WASD pan   |   RMB orbit   |   Wheel zoom   |   Space pause   |   Stage 2: offline waves, no pilot economy"),FLinearColor(.75f,.8f,.81f),FMath::Max(16.f,W*.5f-430),H-32,GEngine->GetSmallFont(),.95f);
-	if(G->Winner>=0){DrawRect(FLinearColor(.015f,.025f,.03f,.92f),W*.5f-290,H*.45f,580,72);DrawText(G->Status,FactoryLane::Team(G->Winner),W*.5f-272,H*.45f+18,GEngine->GetMediumFont(),1.1f);}
-	if(GetOwningPlayerController()->IsPaused())DrawText(TEXT("PAUSED"),FLinearColor(1,.85f,.3f),W*.5f-40,130,GEngine->GetMediumFont(),1.f);
+	for(int I=0;I<7;++I){float X=X0+I*(Bw+4),Y=H-77;Buttons.Add(FBox2D(FVector2D(X,Y),FVector2D(X+Bw,Y+32)));DrawRect(FLinearColor(.035f,.065f,.08f,.95f),X,Y,Bw,32);DrawText(FRobotLocale::Tr(Labels[I]),FLinearColor(.85f,.90f,.92f),X+7,Y+7,GEngine->GetMediumFont(),.68f);}
+	DrawRect(FLinearColor(.015f,.025f,.03f,.86f),16,H-41,W-32,28);DrawText(FRobotLocale::Tr(TEXT("WASD pan   |   RMB orbit   |   Wheel zoom   |   Space pause   |   Stage 2: offline waves, no pilot economy")),FLinearColor(.75f,.8f,.81f),FMath::Max(16.f,W*.5f-430),H-32,GEngine->GetMediumFont(),.68f);
+	if(G->Winner>=0){DrawRect(FLinearColor(.015f,.025f,.03f,.92f),W*.5f-290,H*.45f,580,72);DrawText(FRobotLocale::Tr(G->Status),FactoryLane::Team(G->Winner),W*.5f-272,H*.45f+18,GEngine->GetMediumFont(),1.1f);}
+	if(GetOwningPlayerController()->IsPaused())DrawText(FRobotLocale::Tr(TEXT("PAUSED")),FLinearColor(1,.85f,.3f),W*.5f-40,130,GEngine->GetMediumFont(),1.f);
 }

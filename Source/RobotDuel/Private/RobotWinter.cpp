@@ -17,6 +17,7 @@
 // Coordinates: map metres (x across, z toward the red base): Unreal X = z, Y = x (ARobotArena::ToUE).
 
 #include "RobotArena.h"
+#include "RobotLocale.h"
 #include "RobotArt.h"
 #include "RobotFx.h"
 #include "RobotNav.h"
@@ -522,7 +523,7 @@ void ARobotArena::BuildWinter(const FMapDef& Map, bool bWar)
 		}
 		const FVector2D SignAt=C+Ax*(L*.5f+.09f);
 		Inst(TEXT("fp_metal_nameplate"),Cube,MDark,WAt(SignAt,G+Hh-.75f),WYaw(A),FVector(FMath::Min(W-.6f,4.2f),.065f,.86f),false,false);
-		auto* Label=NewObject<UTextRenderComponent>(this);Label->SetupAttachment(RootComponent);Label->SetMobility(EComponentMobility::Movable);Label->SetHorizontalAlignment(EHTA_Center);Label->SetVerticalAlignment(EVRTA_TextCenter);Label->SetWorldSize(30.f);Label->SetTextRenderColor(FColor(220,229,220));Label->SetCastShadow(false);Label->RegisterComponent();Label->SetWorldLocationAndRotation(WAt(SignAt+Ax*.045f,G+Hh-.75f),FRotationMatrix::MakeFromX(FVector(Ax.Y,Ax.X,0.f)).Rotator());Label->SetText(FText::FromString(C.X<-100.f?TEXT("GLACIER WORKS / 04"):C.X>100.f?TEXT("OLD MINE / 07"):TEXT("AVALANCHE RELAY / 02")));
+		auto* Label=NewObject<UTextRenderComponent>(this);Label->SetupAttachment(RootComponent);Label->SetMobility(EComponentMobility::Movable);Label->SetHorizontalAlignment(EHTA_Center);Label->SetVerticalAlignment(EVRTA_TextCenter);Label->SetWorldSize(30.f);Label->SetTextRenderColor(FColor(220,229,220));Label->SetCastShadow(false);Label->RegisterComponent();Label->SetWorldLocationAndRotation(WAt(SignAt+Ax*.045f,G+Hh-.75f),FRotationMatrix::MakeFromX(FVector(Ax.Y,Ax.X,0.f)).Rotator());Label->SetText(FText::FromString(FRobotLocale::Tr(C.X<-100.f?TEXT("GLACIER WORKS / 04"):C.X>100.f?TEXT("OLD MINE / 07"):TEXT("AVALANCHE RELAY / 02"))));
 
 		DriftAt(C - Ac * (W * 0.5f + 1.2f), L * 0.9f, 2.6f, 1.4f, A);
 	};
