@@ -218,6 +218,7 @@ ARobotProjectile* URobotCombatSubsystem::SpawnProjectile(ARobotPawn* Owner, cons
 void URobotCombatSubsystem::Hitscan(ARobotPawn* Owner, const FRobotShot& Shot, const FVector& O, const FVector& Dir)
 {
 	if (FRobotNet::IsClient(this)) return; // online client: the server decides
+	const FRobotGunCredit Mastery(Owner, Shot); // what this shot does counts for the gun that fired it
 	const FWeaponDef& D = Shot.Def;
 	FHitResult Hit;
 	const float Reach=FRobotBallistics::Unlimited(D)?FRobotBallistics::SceneReachM(this,O):D.Range;
@@ -269,6 +270,7 @@ void URobotCombatSubsystem::Hitscan(ARobotPawn* Owner, const FRobotShot& Shot, c
 void URobotCombatSubsystem::ArcChain(ARobotPawn* Owner, const FRobotShot& Shot, const FHitResult& Hit)
 {
 	if (FRobotNet::IsClient(this)) return; // online client: the server decides
+	const FRobotGunCredit Mastery(Owner, Shot); // the later jumps of a chain arrive on a timer, outside Hitscan
 	const FVector Pt = Hit.ImpactPoint;
 	const float Dmg = Shot.Damage * Shot.Def.Chain;
 	// the bolt jumps to a nearby enemy drone first

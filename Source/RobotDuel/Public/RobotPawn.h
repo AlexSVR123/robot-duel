@@ -8,6 +8,7 @@
 #include "RobotDuelTypes.h"
 #include "RobotDuelData.h"
 #include "RobotNet.h"
+#include "RobotMastery.h"
 #include "RobotPawn.generated.h"
 
 class UBoxComponent;
@@ -347,6 +348,25 @@ public:
 	void SetNetPilot(const FString& PilotName) { NetSpawn.Pilot = PilotName; }
 	void RefreshNetLoadout() { NetWriteSpawn(); ForceNetUpdate(); }
 
+	// ---- mastery tallies (RobotMastery.h): this match's damage and kills per gun, and per frame flown ----
+	/** "gun:<id>" for every gun, and "frame:<id>" for frames flown earlier in the match (a war refit). */
+	TMap<FString, FRobotItemTally> ItemTally;
+	/** Everything for the pilot's profile: ItemTally plus the frame it is now. On a client: what the server sent. */
+	void MasteryTotals(TMap<FString, FRobotItemTally>& Out) const;
+	/** A refit or respawn: take over the match totals of the robot this one replaces. */
+	void InheritTallies(const ARobotPawn& Old);
+	/** Server -> the pilot only. */
+	UPROPERTY(Replicated) TArray<FRobotNetTally> NetMastery;
+
+	// ---- cosmetics (RobotCosmetics.h, RobotLook.cpp): colours and surface values on the meshes it already has ----
+	/** Server and offline: what this robot wears. Recolours it at once and tells the clients. */
+	void SetLook(const FRobotNetLook& Look);
+	const FRobotNetLook& Look() const { return NetSpawn.Look; }
+	/** Server and offline: wear the cosmetics of the person flying it, or none when a bot does. */
+	void RefreshPilotLook();
+	virtual void PossessedBy(AController* NewController) override;
+	virtual void UnPossessed() override;
+
 protected:
 #if !UE_BUILD_SHIPPING
 	friend struct FRobotSectorReview;
@@ -411,6 +431,35 @@ protected:
 	void UpdateGait(float Dt);
 
 	FItemStateFn StateFn;
+
+	// ---- cosmetics internals ----
+	/** Which palette colour a mesh was built with, so a paint can recolour it later. */
+	enum class EPaintRole : uint8 { None, Primary, Dark, Accent, Plate, GunBody };
+	struct FPaintSlot
+	{
+		EPaintRole Role = EPaintRole::None;
+		/** Share of the palette colour in the mesh's colour (the Aegis hull is a darkened team colour). */
+		float Weight = 1.f;
+		/** The colour it was built with, on the team's plain palette. */
+		FLinearColor Built = FLinearColor::Gray;
+		bool bTintArmor = false;
+		/** The materials' own metallic (X) and roughness (Y) per material slot, read the first time a finish changes
+		    them (X < 0 = not read yet), and the detail layer of a sculpted surface. */
+		TArray<FVector2D> Own;
+		float DetailAmount = -1.f, DetailTiling = 3.f;
+	};
+	TMap<TWeakObjectPtr<UStaticMeshComponent>, FPaintSlot> PaintSlots;
+	void NotePaint(UStaticMeshComponent* M, EPaintRole PaintRole, float Weight = 1.f);
+	/** The team's plain palette; Pal is what the robot wears now. */
+	FRobotPalette TeamPal;
+	FRobotNetLook AppliedLook;
+	void ApplyLook();
+	/** Redraw every part and plate from its base colour, health, soot and state. */
+	void RefreshTint();
+	/** Tally at the moment this frame was taken, so a frame is only credited with its own share. */
+	float FrameMarkDmg = 0.f;
+	int32 FrameMarkKills = 0;
+	float NetMasteryT = 0.f;
 
 	// ---- online internals ----
 	void NetWriteSpawn();

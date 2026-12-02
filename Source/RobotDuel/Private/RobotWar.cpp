@@ -767,7 +767,7 @@ ARobotPawn* ARobotWar::SwapRobot(int32 Idx, bool bRespawn, bool bFresh)
 				}
 		}
 	}
-	R->Tally = Old->Tally; R->SetNetPilot(Old->NetSpawn.Pilot); R->RefreshNetLoadout();
+	R->InheritTallies(*Old); R->SetNetPilot(Old->NetSpawn.Pilot); R->RefreshNetLoadout();
     if (Idx >= 2)
     {
         Mercs.Remove(Old); Mercs.Add(R);

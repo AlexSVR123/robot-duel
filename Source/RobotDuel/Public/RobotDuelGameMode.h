@@ -194,6 +194,8 @@ public:
 	float MenuCamShift = 0.1f;
 	/** Menu camera frames the whole map instead of a robot (map thumbnails). */
 	bool bMenuMapOverview = false;
+	/** Menu: dress the blue robot on show in the local player's cosmetics (RobotLook.cpp). Call after they change. */
+	void RefreshPreviewLook();
 	/** The presets actually on show / in the fight (random choices rolled). */
 	int32 ShownA = 0, ShownB = 0;
 

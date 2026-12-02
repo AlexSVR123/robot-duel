@@ -77,6 +77,8 @@ public:
 	static int32 WeaponPrice(const FRobotDuelData& Data, const FString& Id);
 
 	static FLinearColor HexColor(const FString& Hex, const FLinearColor& Fallback = FLinearColor::White);
+	/** Adds every cosmetic pack file (*.json) in Folder to Data.Cosmetics. Returns how many packs were read. */
+	static int32 LoadCosmeticPacks(FRobotDuelData& Data, const FString& Folder);
 
 private:
 	UPROPERTY() FRobotDuelData Data;

@@ -48,6 +48,7 @@ void ARobotPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(ARobotPawn, NetSpawn);
 	DOREPLIFETIME(ARobotPawn, NetMove);
 	DOREPLIFETIME(ARobotPawn, NetHealth);
+	DOREPLIFETIME_CONDITION(ARobotPawn, NetMastery, COND_OwnerOnly); // a pilot's mastery is their own business
 }
 
 bool ARobotPawn::IsNetRemoteHuman() const
@@ -85,6 +86,8 @@ void ARobotPawn::NetWriteSpawn()
 void ARobotPawn::OnRep_NetSpawn()
 {
 	if (!bNetBuilt) { NetBuildFromSpawn(); return; }
+	// a person took the seat (or left it): the robot changes into their cosmetics
+	if (!(AppliedLook == NetSpawn.Look)) ApplyLook();
 	// perks taken after the robot was built
 	for (int32 i = NetPerksApplied; i < NetSpawn.PerkIds.Num(); ++i)
 		AddPerk(NetSpawn.PerkIds[i], NetSpawn.PerkMks.IsValidIndex(i) ? NetSpawn.PerkMks[i] : 1);
@@ -108,6 +111,7 @@ void ARobotPawn::NetBuildFromSpawn()
 		return FItemState();
 	}, NetSpawn.Name);
 	bNetBuilt = true;
+	if (!NetSpawn.Look.IsPlain()) ApplyLook();
 	if (URobotNetSubsystem* Net = URobotNetSubsystem::Get(this)) Net->Register(this, NetSpawn.NetId);
 	for (int32 i = 0; i < NetSpawn.PerkIds.Num(); ++i) AddPerk(NetSpawn.PerkIds[i], NetSpawn.PerkMks.IsValidIndex(i) ? NetSpawn.PerkMks[i] : 1);
 	NetPerksApplied = NetSpawn.PerkIds.Num();
@@ -198,6 +202,23 @@ void ARobotPawn::NetServerTick(float Dt)
 	H.TallyParts = uint16(Tally.Parts); H.TallyPlates = uint16(Tally.Plates); H.TallyRics = uint16(Tally.Rics); H.TallyDrones = uint16(Tally.Drones);
 	H.Kills = uint16(Tally.Kills); H.Deaths = uint16(Tally.Deaths); H.Captures = uint16(Tally.Captures);
 	if (!(H == NetHealth)) NetHealth = MoveTemp(H);
+
+	// the pilot's own mastery tallies: read once when the match ends, so twice a second is plenty
+	NetMasteryT -= Dt;
+	if (NetMasteryT <= 0.f && IsNetRemoteHuman())
+	{
+		NetMasteryT = 0.5f;
+		TMap<FString, FRobotItemTally> Totals;
+		MasteryTotals(Totals);
+		TArray<FRobotNetTally> New;
+		for (const TPair<FString, FRobotItemTally>& T : Totals)
+		{
+			FRobotNetTally& N = New.AddDefaulted_GetRef();
+			N.Key = T.Key; N.Dmg = FMath::RoundToInt(T.Value.Dmg); N.Kills = uint16(FMath::Clamp(T.Value.Kills, 0, 65535));
+		}
+		New.Sort([](const FRobotNetTally& A, const FRobotNetTally& B) { return A.Key < B.Key; });
+		if (New != NetMastery) NetMastery = MoveTemp(New);
+	}
 }
 
 void ARobotPawn::ServerMoves_Implementation(const TArray<FRobotNetInput>& Moves)

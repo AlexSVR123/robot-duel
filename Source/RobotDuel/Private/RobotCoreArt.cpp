@@ -188,6 +188,8 @@ bool ARobotPawn::BuildSculptedCore()
 		UStaticMeshComponent* M = AddShape(Mesh, Parent, ToUE(Loc), FVector(1.f), Col, Zone, TileIdx);
 		if (!M) return;
 		if(bAegis)M->ComponentTags.Add(TEXT("AegisArt"));
+		// the Aegis hull is a darkened team colour: a paint moves it by the same share (RobotLook.cpp)
+		if (bAegis && P.Layer == RDCore::ELayer::Paint) NotePaint(M, EPaintRole::Primary, 0.48f);
 		M->SetMaterial(0, FRobotArt::Surface(this, Surf));
 		if (P.Layer == RDCore::ELayer::Glow || P.Layer == RDCore::ELayer::Glass)
 		{

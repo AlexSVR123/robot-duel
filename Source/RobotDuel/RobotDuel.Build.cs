@@ -22,6 +22,10 @@ public class RobotDuel : ModuleRules
 			"NetCore", "OnlineSubsystem", "OnlineSubsystemUtils", "Sockets"
 		});
 		PrivateDependencyModuleNames.Add("ApplicationCore"); // clipboard paste into the Join box
+		// paid cosmetics: ask Steam itself whether the add-on is owned (RobotCosmetics.cpp)
+		bool bSteamApi = Target.Platform == UnrealTargetPlatform.Win64;
+		if (bSteamApi) AddEngineThirdPartyPrivateStaticDependencies(Target, "Steamworks");
+		PrivateDefinitions.Add("RD_STEAM_API=" + (bSteamApi ? "1" : "0"));
 		PrivateDependencyModuleNames.Add("AssetRegistry"); // Coral Cove finds its imported model parts (RobotTropicalArt.cpp)
 
 		// the editor builds the generated arena / effect materials and textures (see RobotArt.cpp)

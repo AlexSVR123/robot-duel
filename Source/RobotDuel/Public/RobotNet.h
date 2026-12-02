@@ -186,6 +186,39 @@ struct ROBOTDUEL_API FRobotNetItem
 	UPROPERTY() uint8 Mk = 1;
 };
 
+/** The cosmetics a robot wears (RobotCosmetics.h): item ids, empty = the plain look. Colours and surface values
+ *  only, so it adds no meshes and no draw calls. Bots wear nothing. */
+USTRUCT()
+struct ROBOTDUEL_API FRobotNetLook
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Paint;
+	UPROPERTY() FString Finish;
+	UPROPERTY() FString Banner;
+	UPROPERTY() FString Title;
+	/** gun skin per weapon, in the order of FRobotNetSpawn::Slots */
+	UPROPERTY() TArray<FString> Guns;
+
+	bool operator==(const FRobotNetLook& O) const { return Paint == O.Paint && Finish == O.Finish && Banner == O.Banner && Title == O.Title && Guns == O.Guns; }
+	bool IsPlain() const
+	{
+		for (const FString& G : Guns) if (!G.IsEmpty()) return false;
+		return Paint.IsEmpty() && Finish.IsEmpty() && Banner.IsEmpty() && Title.IsEmpty();
+	}
+};
+
+/** Damage and kills with one gun or one frame this match ("gun:<id>" / "frame:<id>"), sent only to the pilot for
+ *  their own mastery (RobotMastery.h). */
+USTRUCT()
+struct ROBOTDUEL_API FRobotNetTally
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Key;
+	UPROPERTY() int32 Dmg = 0;
+	UPROPERTY() uint16 Kills = 0;
+	bool operator==(const FRobotNetTally& O) const { return Key == O.Key && Dmg == O.Dmg && Kills == O.Kills; }
+};
+
 /** Everything a client needs to build the same robot (sent once). */
 USTRUCT()
 struct ROBOTDUEL_API FRobotNetSpawn
@@ -208,6 +241,8 @@ struct ROBOTDUEL_API FRobotNetSpawn
 	UPROPERTY() TArray<uint8> PerkMks;
 	/** the human pilot's name, if a person flies it */
 	UPROPERTY() FString Pilot;
+	/** the pilot's cosmetics; can change after the robot is built (a person takes the seat) */
+	UPROPERTY() FRobotNetLook Look;
 };
 
 /** Damage state, packed (server -> everyone, only sent when it changes). */

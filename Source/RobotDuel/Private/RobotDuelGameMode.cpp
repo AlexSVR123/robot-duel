@@ -423,6 +423,7 @@ void ARobotDuelGameMode::SpawnPreview()
 		RobotMenuPreview::Place(A,B,bLargeMap?WarMapDef():D.Arena);
 		A->Enemy = B; B->Enemy = A;
 	}
+	RefreshPreviewLook();
 }
 
 void ARobotDuelGameMode::EnterMenu()
