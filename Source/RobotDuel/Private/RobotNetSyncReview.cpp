@@ -12,6 +12,8 @@
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Serialization/MemoryReader.h"
+#include "Serialization/MemoryWriter.h"
 
 namespace
 {
@@ -35,6 +37,13 @@ int32 ReflectionFailures()
     FRobotNetMove Copy;FRobotNetMove::StaticStruct()->CopyScriptStruct(&Copy,&B);
     Failed+=!Copy.bForced;
     Failed+=!FRobotNetMove::StaticStruct()->CompareScriptStruct(&A,&A,0);
+    B=A;B.Guns.Add(FRobotNetGunPose());Different(B);
+    FRobotNetMove C=B;C.Guns[0].Pitch=1234;Failed+=FRobotNetMove::StaticStruct()->CompareScriptStruct(&B,&C,0)?1:0;
+    C=B;C.Guns[0].Yaw=-321;Failed+=FRobotNetMove::StaticStruct()->CompareScriptStruct(&B,&C,0)?1:0;
+    FRobotNetMove::StaticStruct()->CopyScriptStruct(&Copy,&C);Failed+=Copy.Guns!=C.Guns;
+    TArray<uint8> Bytes;FMemoryWriter Writer(Bytes);bool Saved=false;C.NetSerialize(Writer,nullptr,Saved);
+    FMemoryReader Reader(Bytes);FRobotNetMove RoundTrip;bool Loaded=false;RoundTrip.NetSerialize(Reader,nullptr,Loaded);
+    Failed+=!Saved || !Loaded || RoundTrip.Guns!=C.Guns;
     return Failed;
 }
 void Controls(ARobotPawn* R,float T)
@@ -61,7 +70,7 @@ void RobotNetSyncReview(UWorld* W)
     if(Now-Started>90){Note(W,TEXT("net_sync_timeout"),TEXT("fixture did not finish"));FPlatformMisc::RequestExit(false);return;}
     if(Phase==0 && Now-Started>.5)
     {
-        Note(W,TEXT("net_sync_reflection"),FString::Printf(TEXT("failed=%d checks=10"),ReflectionFailures()));
+        Note(W,TEXT("net_sync_reflection"),FString::Printf(TEXT("failed=%d checks=15"),ReflectionFailures()));
         Phase=1;
         if(auto* O=URobotOnlineSubsystem::Get(W))
         {

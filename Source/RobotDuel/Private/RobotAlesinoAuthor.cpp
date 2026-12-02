@@ -24,8 +24,10 @@
 
 namespace
 {
+	// (rd.CityImport points the same importer at /Game/City: Tools/City, Saved/CityGenerated/meshes)
 	const TCHAR* AlMeshFolder = TEXT("/Game/Alesino/Meshes/");
 	const TCHAR* AlMatFolder = TEXT("/Game/Alesino/Materials/");
+	const TCHAR* AlSourceDir = TEXT("AlesinoGenerated/meshes");
 	enum : uint32 { RdmBox = 1, RdmComplex = 2, RdmNoCollision = 4, RdmTwoSidedDF = 8, RdmNoDF = 16 };
 
 	struct FRdmVert { FVector3f P, N; FVector2f U0, U1; uint8 C[4]; };
@@ -182,7 +184,7 @@ namespace
 
 	void AlesinoImport(const TArray<FString>& Args, UWorld*)
 	{
-		const FString Dir = FPaths::ProjectSavedDir() / TEXT("AlesinoGenerated/meshes");
+		const FString Dir = FPaths::ProjectSavedDir() / AlSourceDir;
 		TArray<FString> Files;
 		IFileManager::Get().FindFiles(Files, *(Dir / TEXT("*.rdm")), true, false);
 		int32 Built = 0, Failed = 0, Tris = 0;
@@ -208,6 +210,13 @@ namespace
 		UE_LOG(LogTemp, Display, TEXT("ALESINO_IMPORT_COMPLETE meshes=%d failed=%d lod0_tris=%d"), Built, Failed, Tris);
 		if (Args.Contains(TEXT("quit"))) FPlatformMisc::RequestExit(false);
 	}
+	void CityImport(const TArray<FString>& Args, UWorld* W)
+	{
+		AlMeshFolder = TEXT("/Game/City/Meshes/"); AlMatFolder = TEXT("/Game/City/Materials/"); AlSourceDir = TEXT("CityGenerated/meshes");
+		AlesinoImport(Args, W);
+		AlMeshFolder = TEXT("/Game/Alesino/Meshes/"); AlMatFolder = TEXT("/Game/Alesino/Materials/"); AlSourceDir = TEXT("AlesinoGenerated/meshes");
+	}
+	FAutoConsoleCommandWithWorldAndArgs CityImportCmd(TEXT("rd.CityImport"), TEXT("Build /Game/City/Meshes from Saved/CityGenerated/meshes/*.rdm (Tools/City). [file filter] [quit]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&CityImport));
 	FAutoConsoleCommandWithWorldAndArgs AlesinoImportCmd(TEXT("rd.AlesinoImport"), TEXT("Build /Game/Alesino/Meshes from Saved/AlesinoGenerated/meshes/*.rdm. [file filter] [quit]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&AlesinoImport));
 }
 #endif

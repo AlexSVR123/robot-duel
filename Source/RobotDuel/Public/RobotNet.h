@@ -132,6 +132,22 @@ struct ROBOTDUEL_API FRobotNetInput
 };
 template<> struct TStructOpsTypeTraits<FRobotNetInput> : public TStructOpsTypeTraitsBase2<FRobotNetInput> { enum { WithNetSerializer = true }; };
 
+/** Authoritative mount-local presentation, quantized to 0.01 degree. */
+USTRUCT()
+struct ROBOTDUEL_API FRobotNetGunPose
+{
+	GENERATED_BODY()
+	UPROPERTY() int16 Pitch=0;
+	UPROPERTY() int16 Yaw=0;
+	static constexpr int32 MaxGuns=16;
+	static FRobotNetGunPose FromRotation(const FRotator& R)
+	{
+		FRobotNetGunPose P;P.Pitch=int16(FMath::RoundToInt(FRotator::NormalizeAxis(R.Pitch)*100.f));P.Yaw=int16(FMath::RoundToInt(FRotator::NormalizeAxis(R.Yaw)*100.f));return P;
+	}
+	FRotator Rotation()const{return FRotator(Pitch*.01f,Yaw*.01f,0);}
+	bool operator==(const FRobotNetGunPose& O)const{return Pitch==O.Pitch && Yaw==O.Yaw;}
+};
+
 /** Where a robot is (server -> everyone). */
 USTRUCT()
 struct ROBOTDUEL_API FRobotNetMove
@@ -152,6 +168,8 @@ struct ROBOTDUEL_API FRobotNetMove
 	UPROPERTY() uint16 Ack = 0;
 	/** a movement super (dash, pounce) is running: the owner follows the server instead of predicting */
 	UPROPERTY() bool bForced = false;
+	/** Same stable weapon order as NetSpawn; four bytes per fitted gun plus a 5-bit count. */
+	UPROPERTY() TArray<FRobotNetGunPose> Guns;
 
 	bool NetSerialize(FArchive& Ar, class UPackageMap* Map, bool& bOutSuccess);
 };

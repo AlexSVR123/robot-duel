@@ -38,7 +38,15 @@ class ROBOTDUEL_API ARobotAutumnWind : public AActor
 	GENERATED_BODY()
 public:
 	ARobotAutumnWind();
-	static ARobotAutumnWind* Create(ARobotArena* Arena);
+	/** What a map tells the wind about itself (map metres): where it blows to, how sheltered a point is (0..1),
+	 *  whether a point is inside a building (and how tall that is). Null = Alesino (RobotVillageLayout.h). */
+	struct FLayout
+	{
+		FVector2D Dir = FVector2D(-0.5f, -0.866f);
+		float (*Shelter)(const FVector2D&) = nullptr;
+		bool (*InBuilding)(const FVector2D&, float, float*) = nullptr;
+	};
+	static ARobotAutumnWind* Create(ARobotArena* Arena, const FLayout* Layout = nullptr);
 	static ARobotAutumnWind* Find(const UObject* WorldContext);
 	virtual void Tick(float Dt) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -80,6 +88,7 @@ public:
 
 private:
 	FVector WindDir = FVector(-0.866f, -0.5f, 0.f);
+	FLayout Map;
 	float Seconds = 0.f;
 	/** shelter on a 2 m grid over the village (map metres -130..130) */
 	TArray<float> Shelter;

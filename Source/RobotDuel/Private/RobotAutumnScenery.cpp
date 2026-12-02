@@ -61,7 +61,7 @@ void ARobotVillageScenery::Leafy(const FVector2D& P, int32 Kind, float Sc, float
 	UStaticMesh* Cm = A::Mesh(*FString::Printf(TEXT("Tree_%s_crown"), K.Name));
 	UMaterialInterface* Bark = K.Bark ? A::Mat(K.Bark) : nullptr;
 	UMaterialInterface* Twig = A::Mat(K.Twig);
-	UMaterialInterface* Leaves = A::Mat(TEXT("M_AL_Foliage"));
+	UMaterialInterface* Leaves = LeafyFoliage ? LeafyFoliage.Get() : A::Mat(TEXT("M_AL_Foliage"));
 	if (!Cm || !Leaves || !Twig)
 	{
 		// the art is not imported: the old trees stand in
@@ -71,7 +71,7 @@ void ARobotVillageScenery::Leafy(const FVector2D& P, int32 Kind, float Sc, float
 	FRandomStream Rng(int32(P.X * 131.f) ^ int32(P.Y * 977.f) ^ (Kind * 7919));
 	// a wood is never one colour: the species sets the range, the place and the tree pick within it
 	if (Turn < 0.f) Turn = FMath::Lerp(K.Turn0, K.Turn1, FMath::Clamp(Rng.FRand() * 0.7f + RobotAlesino::Hash01(P * 0.05f, 31) * 0.3f, 0.f, 1.f));
-	const float Shelter = RobotAlesino::Shelter(P);
+	const float Shelter = ShelterFn ? ShelterFn(P) : RobotAlesino::Shelter(P);
 	// trees in the open wind have lost more than those behind a house
 	if (Bare < 0.f) Bare = FMath::Clamp(FMath::Lerp(K.Bare0, K.Bare1, Rng.FRand()) + (0.3f - Shelter) * 0.2f, 0.f, 0.92f);
 	const FVector Base(P.Y * 100.f, P.X * 100.f, H(P) * 100.f - 6.f);
