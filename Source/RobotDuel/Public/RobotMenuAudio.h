@@ -11,7 +11,9 @@
 //  - ui_*.wav: hover, step, click, page, back, deploy.
 //
 // It runs by itself: a ticker watches the local HUD (menu state, page, hovered button, keys),
-// so the menu code has no calls into it. Nothing is sent to other players.
+// so the menu code has no calls into it. The theme and the ambience are one stream that the
+// audio device pulls on its own thread, so a slow frame cannot make it stutter. Nothing is
+// sent to other players.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -32,6 +34,8 @@ struct ROBOTDUEL_API FRobotMenuAudio
 		bool bLoaded = false, bPlaying = false;
 		int32 ThemeFrames = 0, BedFrames = 0, AmbFrames = 0, Groups = 0, Events = 0, UiSounds = 0, Voices = 0, Page = -1;
 		float Fade = 0.f, Lead = 0.f, Bed = 0.f, Amb = 0.f, LeadCutoff = 0.f;
+		/** Seconds of mix the audio device has taken since the menu sound last started. */
+		float Played = 0.f;
 	};
 	static FStatus Status();
 

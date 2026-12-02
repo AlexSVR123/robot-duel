@@ -5,7 +5,7 @@ The main menu has three layers of sound: a theme, a hangar ambience and interfac
 ## How it plays
 
 - A ticker in `RobotMenuAudio.cpp` watches the local HUD: whether the menu is showing, which page is open, which button is under the pointer and which keys were pressed. The menu code has no calls into it.
-- The theme and the ambience are mixed in the game into one stereo stream, about 0.3 s ahead of playback. That keeps the two theme stems locked together to the sample and lets the mix follow the page.
+- The theme and the ambience are mixed in the game into one stereo stream. The audio device pulls it on its own thread when it needs more, so a slow frame (changing the map in the menu, say) does not make the music stutter, the two theme stems stay locked together to the sample, and the mix follows the page at once.
 - The theme fades in over 2.5 s when the menu has been showing for a moment and fades out in 0.6 s when a match starts. It starts from its quiet opening each time.
 - Interface sounds are flat one-shots. They also play on the settings screen over a paused match.
 - Nothing here is sent to other players, and nothing plays on a dedicated server or with `-nosound`.
@@ -61,3 +61,4 @@ The same script gives the same files. Do not run it over a file you replaced by 
 
 - Test: `UnrealEditor-Cmd.exe RobotDuel.uproject -ExecCmds="Automation RunTests RobotDuel.Audio.Menu; Quit" -unattended -nullrhi -nosteam`.
 - In the game: `rd.MenuAudio` logs what is loaded and the current mix; `rd.MenuAudio ui ui_deploy` plays one interface sound.
+- With a sound device: `UnrealEditor.exe RobotDuel.uproject -game -windowed -RenderOffscreen -unattended -nosteam -ExecCmds="rd.MenuAudio review quit"` plays the menu at 2% volume for about 20 s, changes the page, starts a match and comes back, and logs `MENU_AUDIO_TEST PASS/FAIL` lines and `MENU_AUDIO_REVIEW_COMPLETE`.

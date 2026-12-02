@@ -14,18 +14,20 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformTime.h"
+#include "HAL/PlatformMisc.h"
+#include "HAL/CriticalSection.h"
 #include "HAL/IConsoleManager.h"
+#include "Misc/ScopeLock.h"
 #include "Misc/Paths.h"
 #include "Misc/AutomationTest.h"
 
 float FRobotMenuAudio::MusicVolume = 0.7f;
 float FRobotMenuAudio::AmbienceVolume = 0.7f;
 
-// A named namespace: in a unity build an anonymous one would share its names with the other files.
+// A named namespace: its names stay out of the way of the other files' helpers.
 namespace RobotMenuAudioImpl
 {
 	const int32 MixRate = 44100;
-	const float Lookahead = 0.3f;   // seconds of mixed sound kept queued: longer than a slow frame, short enough for the page mix to follow
 	const float MusicLevel = 0.8f, AmbBedLevel = 0.55f;
 	const float OpenCutoff = 18000.f; // at and above this the lead is not filtered at all
 	const int32 MaxVoices = 6;
@@ -53,18 +55,25 @@ namespace RobotMenuAudioImpl
 		TObjectPtr<UAudioComponent> Comp;
 		TObjectPtr<USoundWaveProcedural> Wave;
 		bool bLoaded = false;
+		// read once, never changed afterwards: the mixer reads them without a lock
 		FTrack Lead, Bed, Amb;
 		TArray<FGroup> Groups;
 		TMap<FString, FUiClip> UiClips;
-		// mixer
-		int32 PosLead = 0, PosBed = 0, PosAmb = 0, Page = -1;
-		FRobotMenuAudio::FPageMix Mix = { 0.f, OpenCutoff, 0.f, 0.f }; // the page mix, eased
+		// ---- the mixer. The audio device pulls from it on its own thread (Pull), so a slow frame of the
+		// game cannot make the music stutter. Everything in this block is touched only under MixLock.
+		FCriticalSection MixLock;
+		USoundWaveProcedural* PullWave = nullptr; // the wave Pull serves now; only compared, never used through this pointer
+		int32 PosLead = 0, PosBed = 0, PosAmb = 0;
+		int64 Pulled = 0; // frames the device has taken since the stream started
+		FRobotMenuAudio::FPageMix Mix = { 0.f, OpenCutoff, 0.f, 0.f }; // the page mix, eased by the game thread
 		float CurLead = 0.f, CurBed = 0.f, CurAmb = 0.f, CurEvents = 0.f, CurLp = 1.f; // what the last mixed frame used
 		float Lz[2] = { 0.f, 0.f };
-		float Fade = 0.f, MenuFor = 0.f, CompVolume = -1.f;
 		TArray<FVoice> Voices;
 		TArray<float> Work;
 		TArray<int16> Out;
+		// ---- game thread only
+		int32 Page = -1;
+		float Fade = 0.f, MenuFor = 0.f, CompVolume = -1.f;
 		// interface sounds
 		TArray<FOneShot> Shots;
 		uint32 HoverKey = 0;
@@ -122,36 +131,60 @@ namespace RobotMenuAudioImpl
 
 		void Stop()
 		{
+			{
+				FScopeLock Lock(&MixLock);
+				PullWave = nullptr; // a pull that is still on its way finds nothing to serve
+				Voices.Reset();
+				Mix.Lead = 0.f;
+			}
 			if (Comp) Comp->Stop();
 			Comp = nullptr; Wave = nullptr; CompVolume = -1.f;
-			Voices.Reset();
-			PosLead = PosBed = 0; // the theme starts from its quiet opening every time the menu comes back
-			CurLead = CurBed = CurAmb = CurEvents = 0.f;
-			Lz[0] = Lz[1] = 0.f;
-			Mix.Lead = 0.f;
 		}
 
 		bool Start(UWorld* World)
 		{
-			Wave = NewObject<USoundWaveProcedural>(GetTransientPackage());
-			Wave->SetSampleRate(MixRate);
-			Wave->NumChannels = 2;
-			Wave->Duration = 10000.f; // the engine's value for a sound that never ends
-			Wave->SoundGroup = SOUNDGROUP_Music;
-			Wave->bLooping = true;
-			Comp = UGameplayStatics::CreateSound2D(World, Wave, 1.f, 1.f, 0.f, nullptr, false, false);
-			if (!Comp) { Wave = nullptr; return false; }
-			Comp->bIsUISound = true; // the menu is not a paused game, but the settings screen over a paused match must not cut it
-			Comp->bAllowSpatialization = false;
-			Fill(FMath::RoundToInt(Lookahead * MixRate));
-			Comp->Play();
+			USoundWaveProcedural* NewWave = NewObject<USoundWaveProcedural>(GetTransientPackage());
+			NewWave->SetSampleRate(MixRate);
+			NewWave->NumChannels = 2;
+			NewWave->Duration = 10000.f; // the engine's value for a sound that never ends
+			NewWave->SoundGroup = SOUNDGROUP_Music;
+			NewWave->bLooping = true;
+			// this object lives until exit, so the audio thread may always call into it
+			NewWave->OnSoundWaveProceduralUnderflow = FOnSoundWaveProceduralUnderflow::CreateLambda([this](USoundWaveProcedural* For, int32 Samples) { Pull(For, Samples); });
+			UAudioComponent* NewComp = UGameplayStatics::CreateSound2D(World, NewWave, 0.0001f, 1.f, 0.f, nullptr, false, false);
+			if (!NewComp) return false;
+			NewComp->bIsUISound = true; // the menu is not a paused game, but the settings screen over a paused match must not cut it
+			NewComp->bAllowSpatialization = false;
+			{
+				FScopeLock Lock(&MixLock);
+				PullWave = NewWave;
+				Pulled = 0;
+				PosLead = PosBed = 0; // the theme starts from its quiet opening every time the menu comes back
+				CurLead = CurBed = CurAmb = CurEvents = 0.f;
+				Lz[0] = Lz[1] = 0.f;
+				Voices.Reset();
+			}
+			Wave = NewWave; Comp = NewComp; CompVolume = -1.f;
+			NewComp->Play();
 			return true;
 		}
 
-		/** Mix the next Frames of every layer and hand them to the audio device. */
-		void Fill(int32 Frames)
+		/** The audio device has no queued sound left: mix the next stretch for it. Runs on an audio thread. */
+		void Pull(USoundWaveProcedural* For, int32 Samples)
 		{
-			if (!Wave || Frames <= 0) return;
+			FScopeLock Lock(&MixLock);
+			if (!For || For != PullWave || Samples <= 0) return; // a stream that was stopped a moment ago
+			// The request counts samples of both channels. A whole frame for each never leaves the device short,
+			// and what is left over is played before it asks again.
+			const int32 Frames = FMath::Clamp(Samples, 256, 8192);
+			MixFrames(Frames);
+			For->QueueAudio(reinterpret_cast<const uint8*>(Out.GetData()), Frames * 4);
+			Pulled += Frames;
+		}
+
+		/** Mix the next Frames of every layer into Out. Called under MixLock. */
+		void MixFrames(int32 Frames)
+		{
 			const float EndLead = Mix.Lead * MusicLevel * FRobotMenuAudio::MusicVolume, EndBed = Mix.Bed * MusicLevel * FRobotMenuAudio::MusicVolume;
 			const float EndEvents = Mix.Amb * FRobotMenuAudio::AmbienceVolume, EndAmb = EndEvents * AmbBedLevel;
 			const float EndLp = Mix.LeadCutoff >= OpenCutoff ? 1.f : 1.f - FMath::Exp(-2.f * PI * Mix.LeadCutoff / MixRate);
@@ -159,6 +192,9 @@ namespace RobotMenuAudioImpl
 			const int32 NL = Lead.Frames(), NB = Bed.Frames(), NA = Amb.Frames();
 			const int16* PL = Lead.Pcm.GetData(); const int16* PB = Bed.Pcm.GetData(); const int16* PA = Amb.Pcm.GetData();
 			const float K = 1.f / 32768.f, Step = 1.f / Frames;
+			if (PosLead >= NL) PosLead = 0;
+			if (PosBed >= NB) PosBed = 0;
+			if (PosAmb >= NA) PosAmb = 0;
 			for (int32 i = 0; i < Frames; ++i)
 			{
 				const float T = (i + 1) * Step;
@@ -196,9 +232,9 @@ namespace RobotMenuAudioImpl
 				if (A > 0.8f) X = FMath::Sign(X) * (0.8f + 0.2f * FMath::Tanh((A - 0.8f) * 5.f)); // only a pile-up of events reaches this
 				Out[i] = int16(FMath::RoundToInt(X * 32767.f));
 			}
-			Wave->QueueAudio(reinterpret_cast<const uint8*>(Out.GetData()), Frames * 4);
 		}
 
+		/** Start the random one-shots that are due. Called under MixLock. */
 		void Events(float Dt)
 		{
 			for (FGroup& G : Groups)
@@ -223,7 +259,7 @@ namespace RobotMenuAudioImpl
 			const FUiClip* C = UiClips.Find(Name);
 			if (!C || C->Pcm.Num() == 0) return;
 			const double Now = FPlatformTime::Seconds();
-			Shots.RemoveAll([Now](const FOneShot& S) { UAudioComponent* A = S.Comp.Get(); if (A && Now >= S.End) A->Stop(); return !A || Now >= S.End; });
+			EndShots(Now);
 			if (Shots.Num() >= 8) return;
 			USoundWaveProcedural* W = NewObject<USoundWaveProcedural>(GetTransientPackage());
 			W->SetSampleRate(C->Rate);
@@ -237,22 +273,35 @@ namespace RobotMenuAudioImpl
 			A->bIsUISound = true;
 			A->bAllowSpatialization = false;
 			A->Play();
-			Shots.Add({ A, Now + C->Dur + 0.1 }); // a procedural wave never ends by itself
+			FOneShot Shot; Shot.Comp = A; Shot.End = Now + C->Dur + 0.1; // a procedural wave never ends by itself
+			Shots.Add(Shot);
 			LastUi = Now;
+		}
+
+		void EndShots(double Now)
+		{
+			for (int32 i = Shots.Num() - 1; i >= 0; --i)
+			{
+				UAudioComponent* A = Shots[i].Comp.Get();
+				if (A && Now < Shots[i].End) continue;
+				if (A) A->Stop();
+				Shots.RemoveAtSwap(i);
+			}
 		}
 
 		/** Interface sounds from what the HUD and the keys did this frame: no calls are needed from the menu code. */
 		void Interface(UWorld* World, ARobotDuelHUD* Hud, ARobotPlayerController* PC, bool bMenu)
 		{
 			const double Now = FPlatformTime::Seconds();
-			if (Shots.Num()) Shots.RemoveAll([Now](const FOneShot& S) { UAudioComponent* A = S.Comp.Get(); if (A && Now >= S.End) A->Stop(); return !A || Now >= S.End; });
+			EndShots(Now);
 			const bool bSettings = PC->bSettingsOpen, bActive = bMenu || bSettings;
 			const TCHAR* Sound = nullptr; float Vol = 1.f;
-			auto Pick = [&](const TCHAR* Name, float V) { Sound = Name; Vol = V; };
+			auto Pick = [&Sound, &Vol](const TCHAR* Name, float V) { Sound = Name; Vol = V; };
 			auto Hit = [PC](const FKey& K) { return PC->WasInputKeyJustPressed(K); };
 
 			// the button under the pointer, as the last drawn frame laid it out
-			FVector2D M; const FHudButton* B = bActive && Hud->CanvasMousePosition(M) ? Hud->ButtonAt(M) : nullptr;
+			FVector2D Pointer(-1., -1.);
+			const FHudButton* B = bActive && Hud->CanvasMousePosition(Pointer) ? Hud->ButtonAt(Pointer) : nullptr;
 			const uint32 Key = B ? (HashCombine(HashCombine(GetTypeHash(B->Action), GetTypeHash(B->Arg)), GetTypeHash(uint8(B->Row))) | 1u) : 0u;
 			if (bActive && bWasMenu == bMenu && bWasSettings == bSettings)
 			{
@@ -265,8 +314,8 @@ namespace RobotMenuAudioImpl
 				// a click acted on the button that was under the pointer before this frame was drawn
 				if (Hit(EKeys::LeftMouseButton) && HoverKey)
 				{
-					const FString A = HoverAction.ToString();
-					const bool bStep = A == TEXT("step") || A == TEXT("vset") || A == TEXT("map") || A == TEXT("mode") || A == TEXT("menu_show") || A == TEXT("menu_codex") || A == TEXT("menu_contract") || A == TEXT("menu_contract_robot") || A.StartsWith(TEXT("menu_hangar"));
+					const FString Act = HoverAction.ToString();
+					const bool bStep = Act == TEXT("step") || Act == TEXT("vset") || Act == TEXT("map") || Act == TEXT("mode") || Act == TEXT("menu_show") || Act == TEXT("menu_codex") || Act == TEXT("menu_contract") || Act == TEXT("menu_contract_robot") || Act.StartsWith(TEXT("menu_hangar"));
 					Pick(bStep ? TEXT("ui_step") : TEXT("ui_click"), bStep ? 0.8f : 0.85f);
 					LastClick = Now;
 				}
@@ -319,11 +368,12 @@ namespace RobotMenuAudioImpl
 			Page = Hud->MenuPage;
 			const FRobotMenuAudio::FPageMix Target = FRobotMenuAudio::PageMix(Page);
 			const float Ease = 1.f - FMath::Exp(-Dt / 0.5f);
-			Mix.Lead += (Target.Lead - Mix.Lead) * Ease; Mix.Bed += (Target.Bed - Mix.Bed) * Ease; Mix.Amb += (Target.Amb - Mix.Amb) * Ease;
-			Mix.LeadCutoff *= FMath::Pow(Target.LeadCutoff / FMath::Max(Mix.LeadCutoff, 50.f), Ease); // a filter sweeps evenly in octaves
-			if (bWant) Events(Dt);
-			const int32 Queued = Wave->GetAvailableAudioByteCount() / 4, Wanted = FMath::RoundToInt(Lookahead * MixRate);
-			if (Queued < Wanted) Fill(FMath::Min(Wanted - Queued, MixRate / 2));
+			{
+				FScopeLock Lock(&MixLock);
+				Mix.Lead += (Target.Lead - Mix.Lead) * Ease; Mix.Bed += (Target.Bed - Mix.Bed) * Ease; Mix.Amb += (Target.Amb - Mix.Amb) * Ease;
+				Mix.LeadCutoff *= FMath::Pow(Target.LeadCutoff / FMath::Max(Mix.LeadCutoff, 50.f), Ease); // a filter sweeps evenly in octaves
+				if (bWant) Events(Dt);
+			}
 			// the fade is on the component, not in the mix, so leaving the menu is heard at once
 			const float Volume = FMath::Max(0.0001f, FRobotSound::Volume * Fade * Fade);
 			if (!FMath::IsNearlyEqual(Volume, CompVolume, 0.002f)) { Comp->SetVolumeMultiplier(Volume); CompVolume = Volume; }
@@ -334,8 +384,8 @@ namespace RobotMenuAudioImpl
 
 	FMenuAudio& Menu()
 	{
-		static FMenuAudio* M = new FMenuAudio; // lives until exit: the object system outlives nothing that still unregisters from it
-		return *M;
+		static FMenuAudio* Instance = new FMenuAudio; // never deleted: the audio thread and the collector may call it until the very end
+		return *Instance;
 	}
 
 	struct FMenuAudioDriver
@@ -366,14 +416,15 @@ void FRobotMenuAudio::Ui(const UObject* WorldContext, const FString& Name, float
 
 FRobotMenuAudio::FStatus FRobotMenuAudio::Status()
 {
-	using namespace RobotMenuAudioImpl;
-	const FMenuAudio& M = Menu();
+	RobotMenuAudioImpl::FMenuAudio& M = RobotMenuAudioImpl::Menu();
 	FStatus S;
 	S.bLoaded = M.bLoaded; S.bPlaying = M.Comp && M.Comp->IsPlaying();
 	S.ThemeFrames = M.Lead.Frames(); S.BedFrames = M.Bed.Frames(); S.AmbFrames = M.Amb.Frames();
-	S.Groups = M.Groups.Num(); for (const FGroup& G : M.Groups) S.Events += G.Takes.Num();
-	S.UiSounds = M.UiClips.Num(); S.Voices = M.Voices.Num(); S.Page = M.Page;
-	S.Fade = M.Fade; S.Lead = M.Mix.Lead; S.Bed = M.Mix.Bed; S.Amb = M.Mix.Amb; S.LeadCutoff = M.Mix.LeadCutoff;
+	S.Groups = M.Groups.Num(); for (const RobotMenuAudioImpl::FGroup& G : M.Groups) S.Events += G.Takes.Num();
+	S.UiSounds = M.UiClips.Num(); S.Page = M.Page; S.Fade = M.Fade;
+	FScopeLock Lock(&M.MixLock);
+	S.Voices = M.Voices.Num(); S.Played = float(double(M.Pulled) / RobotMenuAudioImpl::MixRate);
+	S.Lead = M.Mix.Lead; S.Bed = M.Mix.Bed; S.Amb = M.Mix.Amb; S.LeadCutoff = M.Mix.LeadCutoff;
 	return S;
 }
 
@@ -432,17 +483,97 @@ void FRobotMenuAudio::ToStereo(const TArray<uint8>& Pcm, int32 Rate, int32 Chann
 #if !UE_BUILD_SHIPPING
 namespace RobotMenuAudioImpl
 {
-	/** rd.MenuAudio: print what the menu mixer is doing. rd.MenuAudio ui <name>: play one interface sound. */
+	/** rd.MenuAudio review [quit]: play the menu at a whisper, change the page, start a match and come back, checking the mixer at each step. */
+	struct FMenuAudioReview
+	{
+		TWeakObjectPtr<UWorld> World;
+		int32 Phase = 0, Passed = 0, Failed = 0;
+		double Next = 0., Deadline = 0.;
+		float SavedVolume = 1.f, Mark = 0.f;
+		bool bQuit = false;
+
+		void Check(bool bGood, const TCHAR* Label)
+		{
+			bGood ? ++Passed : ++Failed;
+			UE_LOG(LogTemp, Display, TEXT("MENU_AUDIO_TEST %s: %s"), bGood ? TEXT("PASS") : TEXT("FAIL"), Label);
+		}
+		void Wait(double Seconds) { Next = FPlatformTime::Seconds() + Seconds; ++Phase; }
+		bool End()
+		{
+			if (Phase > 0) FRobotSound::Volume = SavedVolume;
+			const FRobotMenuAudio::FStatus S = FRobotMenuAudio::Status();
+			UE_LOG(LogTemp, Display, TEXT("MENU_AUDIO_REVIEW_COMPLETE passed=%d failed=%d theme=%.1fs events=%d ui=%d"), Passed, Failed, float(S.ThemeFrames) / 44100.f, S.Events, S.UiSounds);
+			if (bQuit) FPlatformMisc::RequestExit(false);
+			return false;
+		}
+		bool Step()
+		{
+			const double Now = FPlatformTime::Seconds();
+			UWorld* W = World.Get();
+			if (!W || Now > Deadline) { Check(false, TEXT("the game world and its menu were there to review")); return End(); }
+			if (Now < Next) return true;
+			APlayerController* PC = W->GetFirstPlayerController();
+			ARobotDuelHUD* Hud = PC ? Cast<ARobotDuelHUD>(PC->GetHUD()) : nullptr;
+			ARobotDuelGameMode* G = W->GetAuthGameMode<ARobotDuelGameMode>();
+			if (!Hud || !G) return true; // still starting up
+			const FRobotMenuAudio::FStatus S = FRobotMenuAudio::Status();
+			switch (Phase)
+			{
+			case 0:
+				SavedVolume = FRobotSound::Volume; FRobotSound::Volume = 0.02f; // the build host has speakers
+				if (G->State != ERobotMatchState::Menu) G->EnterMenu();
+				Hud->MenuPage = 0;
+				Menu().Stop(); Menu().Fade = 0.f; Menu().MenuFor = 0.f; // whatever was playing: start from nothing
+				Wait(7.);
+				return true;
+			case 1:
+				Check(S.bLoaded && S.ThemeFrames > 0 && S.ThemeFrames == S.BedFrames && S.AmbFrames > 0, TEXT("both theme stems and the air bed are read, and the stems have one length"));
+				Check(S.Groups >= 5 && S.Events >= 10 && S.UiSounds >= 6, TEXT("the event groups and the interface sounds are read"));
+				Check(S.bPlaying && S.Fade > 0.95f, TEXT("the menu stream is playing and has faded in"));
+				Check(S.Played > 5.f && S.Played < 7.5f, TEXT("the audio device takes the mix at the speed of real time"));
+				Check(S.Lead > 0.9f && S.LeadCutoff > 15000.f, TEXT("home plays the lead in full and open"));
+				UE_LOG(LogTemp, Display, TEXT("MENU_AUDIO home: played=%.2fs fade=%.2f lead=%.2f cutoff=%.0f bed=%.2f amb=%.2f voices=%d"), S.Played, S.Fade, S.Lead, S.LeadCutoff, S.Bed, S.Amb, S.Voices);
+				Mark = S.Played; Hud->MenuPage = 3;
+				Wait(3.);
+				return true;
+			case 2:
+				Check(S.Page == 3 && S.Lead < 0.4f && S.LeadCutoff < 1500.f, TEXT("the workshop pulls the lead back and muffles it"));
+				Check(S.Played - Mark > 2.5f && S.Played - Mark < 3.5f, TEXT("the mix keeps running across a page change"));
+				UE_LOG(LogTemp, Display, TEXT("MENU_AUDIO workshop: played=%.2fs lead=%.2f cutoff=%.0f bed=%.2f amb=%.2f voices=%d"), S.Played, S.Lead, S.LeadCutoff, S.Bed, S.Amb, S.Voices);
+				FRobotMenuAudio::Ui(W, TEXT("ui_page"));
+				G->StartMatch();
+				Wait(2.5);
+				return true;
+			case 3:
+				Check(G->State != ERobotMatchState::Menu && !S.bPlaying && S.Fade <= 0.f, TEXT("starting a match fades the menu sound out and stops it"));
+				G->EnterMenu(); Hud->MenuPage = 0;
+				Wait(5.);
+				return true;
+			default:
+				Check(S.bPlaying && S.Played > 3.f && S.Played < 5.5f, TEXT("back in the menu the theme starts again from its opening"));
+				return End();
+			}
+		}
+	};
+
+	/** rd.MenuAudio: print what the menu mixer is doing. rd.MenuAudio ui <name>: play one interface sound. rd.MenuAudio review [quit]: the timed check above. */
 	void MenuAudioCmd(const TArray<FString>& Args, UWorld* World)
 	{
 		if (Args.Num() >= 2 && Args[0] == TEXT("ui")) { FRobotMenuAudio::Ui(World, Args[1]); return; }
+		if (Args.Num() >= 1 && Args[0] == TEXT("review"))
+		{
+			TSharedRef<FMenuAudioReview> Review = MakeShared<FMenuAudioReview>();
+			Review->World = World; Review->bQuit = Args.Contains(TEXT("quit")); Review->Deadline = FPlatformTime::Seconds() + 180.;
+			FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Review](float) { return Review->Step(); }));
+			return;
+		}
 		const FRobotMenuAudio::FStatus S = FRobotMenuAudio::Status();
 		const float Hz = float(RobotMenuAudioImpl::MixRate);
-		UE_LOG(LogTemp, Display, TEXT("MENU_AUDIO loaded=%d playing=%d page=%d fade=%.2f lead=%.2f cutoff=%.0f bed=%.2f amb=%.2f voices=%d theme=%.1fs/%.1fs air=%.1fs events=%d groups=%d ui=%d music=%.2f ambience=%.2f master=%.2f"),
-			int32(S.bLoaded), int32(S.bPlaying), S.Page, S.Fade, S.Lead, S.LeadCutoff, S.Bed, S.Amb, S.Voices, S.ThemeFrames / Hz, S.BedFrames / Hz, S.AmbFrames / Hz, S.Events, S.Groups, S.UiSounds,
+		UE_LOG(LogTemp, Display, TEXT("MENU_AUDIO loaded=%d playing=%d page=%d fade=%.2f played=%.1fs lead=%.2f cutoff=%.0f bed=%.2f amb=%.2f voices=%d theme=%.1fs/%.1fs air=%.1fs events=%d groups=%d ui=%d music=%.2f ambience=%.2f master=%.2f"),
+			int32(S.bLoaded), int32(S.bPlaying), S.Page, S.Fade, S.Played, S.Lead, S.LeadCutoff, S.Bed, S.Amb, S.Voices, S.ThemeFrames / Hz, S.BedFrames / Hz, S.AmbFrames / Hz, S.Events, S.Groups, S.UiSounds,
 			FRobotMenuAudio::MusicVolume, FRobotMenuAudio::AmbienceVolume, FRobotSound::Volume);
 	}
-	FAutoConsoleCommandWithWorldAndArgs MenuAudioCommand(TEXT("rd.MenuAudio"), TEXT("Log the state of the main menu theme and ambience. 'ui <name>' plays one interface sound, e.g. ui ui_deploy."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuAudioCmd));
+	FAutoConsoleCommandWithWorldAndArgs MenuAudioCommand(TEXT("rd.MenuAudio"), TEXT("Log the state of the main menu theme and ambience. 'ui <name>' plays one interface sound, e.g. ui ui_deploy. 'review [quit]' runs a timed check of the mixer."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuAudioCmd));
 }
 #endif
 
@@ -464,7 +595,8 @@ bool FRobotMenuAudioTest::RunTest(const FString&)
 	TestTrue(TEXT("a group the code does not know still plays"), FRobotMenuAudio::EventRate(TEXT("thunder"), 0) > 0.f);
 
 	// conversion: mono is doubled, another rate is resampled to the mixer's
-	TArray<uint8> Mono; Mono.SetNumZeroed(8); int16* S = reinterpret_cast<int16*>(Mono.GetData()); S[0] = 100; S[1] = 200; S[2] = 300; S[3] = 400;
+	TArray<uint8> Mono; Mono.SetNumZeroed(8);
+	{ int16* Samples = reinterpret_cast<int16*>(Mono.GetData()); Samples[0] = 100; Samples[1] = 200; Samples[2] = 300; Samples[3] = 400; }
 	TArray<int16> Out;
 	FRobotMenuAudio::ToStereo(Mono, 44100, 1, Out);
 	TestTrue(TEXT("mono becomes two equal channels"), Out.Num() == 8 && Out[0] == 100 && Out[1] == 100 && Out[6] == 400 && Out[7] == 400);
@@ -482,13 +614,13 @@ bool FRobotMenuAudioTest::RunTest(const FString&)
 	{
 		TestTrue(TEXT("the stems are stereo at the mixer's rate"), RateL == 44100 && RateB == 44100 && ChL == 2 && ChB == 2);
 		TestTrue(TEXT("the stems have the same length, so they loop together"), Lead.Num() == Bed.Num() && Lead.Num() > 44100 * 4 * 30);
-		int32 Peak = 0; const int16* L = reinterpret_cast<const int16*>(Lead.GetData()); const int16* B = reinterpret_cast<const int16*>(Bed.GetData());
-		for (int32 i = 0; i < Lead.Num() / 2; ++i) Peak = FMath::Max(Peak, FMath::Abs(int32(L[i]) + int32(B[i])));
+		int32 Peak = 0; const int16* LeadPcm = reinterpret_cast<const int16*>(Lead.GetData()); const int16* BedPcm = reinterpret_cast<const int16*>(Bed.GetData());
+		for (int32 i = 0; i < FMath::Min(Lead.Num(), Bed.Num()) / 2; ++i) Peak = FMath::Max(Peak, FMath::Abs(int32(LeadPcm[i]) + int32(BedPcm[i])));
 		TestTrue(TEXT("the stems add up without clipping"), Peak > 8000 && Peak <= 32767);
 		for (const TCHAR* Name : { TEXT("amb_bed"), TEXT("amb_artillery_v1"), TEXT("amb_machine_v1"), TEXT("amb_radio_v1"), TEXT("ui_hover"), TEXT("ui_step"), TEXT("ui_click"), TEXT("ui_page"), TEXT("ui_back"), TEXT("ui_deploy") })
 		{
-			TArray<uint8> P; int32 R = 0, C = 0;
-			TestTrue(FString::Printf(TEXT("%s.wav reads as 16-bit PCM"), Name), FRobotSound::LoadWav(Dir / (FString(Name) + TEXT(".wav")), P, R, C) && P.Num() > 0);
+			TArray<uint8> Pcm; int32 Rate = 0, Channels = 0;
+			TestTrue(FString::Printf(TEXT("%s.wav reads as 16-bit PCM"), Name), FRobotSound::LoadWav(Dir / (FString(Name) + TEXT(".wav")), Pcm, Rate, Channels) && Pcm.Num() > 0);
 		}
 	}
 	else AddInfo(TEXT("Content/Audio/Menu is not checked out as audio here; the file checks were skipped"));
