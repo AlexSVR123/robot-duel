@@ -95,8 +95,11 @@ Pre-merge workflow:
   -> ASUS RobotDuelChecks_EditorTests -> review result -> merge to main.
 Configure-BranchChecks.ps1 creates the isolated RobotDuelChecks project under Root,
 without the inherited release password parameter. Its initial setup is paused;
-use -Activate after a successful manual check. Build-Check.ps1 lives outside the
-checkout, fetches the requested branch from the fixed owner repository, verifies
+use -Activate after a successful manual check. The REST bootstrap sets the VCS
+property teamcity:branchSpec so the
+server discovers the same logical branch names used by the trigger filter.
+Build-Check.ps1 lives outside the checkout, fetches the requested branch from the
+fixed owner repository, verifies
 the exact commit, builds RobotDuelEditor and runs RobotDuel automation tests with
 NullRHI. It fails on missing reports, failures, incomplete tests or zero successes.
 It does not cook, package or publish a game. The separate manual checkout is
