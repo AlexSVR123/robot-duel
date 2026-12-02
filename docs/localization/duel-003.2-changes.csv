@@ -1,0 +1,218 @@
+﻿kind,registry_rows,key,before,after
+edit,D3-005,Elimination,Выбывание,Уничтожение
+edit,D3-006,Elimination: the first side to,Выбывание: первой до,Уничтожение: первой до
+edit,D3-006,Elimination: the first side to %d kills wins. Robots respawn. %d minute limit.,Выбывание: первая сторона до %d убийств побеждает. Роботы возрождаются. Лимит %d мин.,Уничтожение: первая сторона до %d убийств побеждает. Роботы возрождаются. Лимит %d мин.
+edit,D3-008,Objective,Задача,Цель боя
+edit,D3-010 D3-136,AVALANCHE RELAY / 02,ЛАВИННЫЙ РЕЛЕ / 02,ЛАВИННЫЙ МАЯК / 02
+edit,D3-010,"Capture relays, shops, respawns","Захват реле, магазины, возрождения","Захват маяков, магазины, возрождения"
+edit,D3-010,"Coral Cove: battery, relay, temple. Flank through the sluices.","Коралловая бухта: батарея, реле, храм. Обходите через шлюзы.","Коралловая бухта: батарея, маяк, храм. Обходите через шлюзы."
+edit,D3-010,Frostpeak relay,Реле Фростпика,Маяк Фростпика
+edit,D3-281,TIER I,СТУПЕНЬ I,УРОВЕНЬ I
+edit,D3-281,TIER II,СТУПЕНЬ II,УРОВЕНЬ II
+edit,D3-281,TIER III,СТУПЕНЬ III,УРОВЕНЬ III
+edit,D3-281,FUSION TIERS I / II / III,СЛИЯНИЕ СТУПЕНЕЙ I / II / III,УРОВНИ СЛИЯНИЯ I / II / III
+edit,D3-281,Tier ,Ступень ,Уровень 
+edit,D3-281,Tier I + matching partner -> Tier II; another recipe -> Tier III. MK is separate.,Ступень I и подходящая пара дают ступень II; ещё один рецепт — ступень III. МК считается отдельно.,Уровень I и подходящая пара дают уровень II; ещё один рецепт — уровень III. МК считается отдельно.
+edit,D3-099,"Cinderwake: salvage the core breach, drive well and rig. Wind-blown dust reduces visibility.","Синдервейк: разберите пролом ядра, ведите и ставьте вышки. Ветреная пыль режет обзор.","Синдервейк: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость."
+new,D3-016,"Damage and HP +%d%%, %d%% lighter, guns MK%d, modules MK%d",,"Урон и прочность +%d%%, на %d%% легче, орудия MK%d, модули MK%d"
+new,D3-181,Salvage war won %d to %d,,Бой за утиль выигран со счётом %d:%d
+new,D3-182,"Time up: %d kills each, more damage dealt",,"Время вышло: убийств поровну (%d), нанесено больше урона"
+new,D3-183,Time up: %d kills to %d,,Время вышло: счёт убийств %d:%d
+new,D3-184,Sector Control: enemy reserves exhausted,,Контроль секторов: резерв врага исчерпан
+new,D3-185,Sector Control: more reserves at time limit,,Контроль секторов: больше резерва к концу времени
+new,D3-186,Sector Control: majority secured in overtime,,Контроль секторов: большинство удержано в добавочное время
+new,D3-219,Pilot knocked out,,Пилот выведен из строя
+new,D3-224,Core destroyed,,Ядро уничтожено
+new,D3-127 D3-081,Core,,Ядро
+new,D3-127,Inner ring,,Внутреннее кольцо
+new,D3-127,Outer ring,,Внешнее кольцо
+new,D3-128,West relay,,Западный маяк
+new,D3-128,Central relay,,Центральный маяк
+new,D3-128,East relay,,Восточный маяк
+new,D3-128,South relay,,Южный маяк
+new,D3-128,North relay,,Северный маяк
+new,D3-129,Avalanche Relay,,Лавинный маяк
+new,D3-129,Glacier Works,,Ледниковый цех
+new,D3-129,Old Mine,,Старая шахта
+new,D3-130,Core breach,,Пролом ядра
+new,D3-130,Drive well,,Шахта привода
+new,D3-130,Salvage rig,,Утильная вышка
+new,D3-130,Salvage field,,Поле утиля
+new,D3-131,Loading pad,,Погрузочная площадка
+new,D3-131,Pump station,,Насосная станция
+new,D3-131,Research module,,Исследовательский модуль
+new,D3-131,South drill rig,,Южная буровая
+new,D3-131,North drill rig,,Северная буровая
+new,D3-131,Crater floor,,Дно кратера
+new,D3-132,Tidal battery,,Приливная батарея
+new,D3-132,Relay market,,Рынок у маяка
+new,D3-132,Sun temple,,Храм солнца
+new,D3-132,South sluice,,Южный шлюз
+new,D3-132,North sluice,,Северный шлюз
+new,D3-133 D3-134,Main road,,Главная дорога
+new,D3-133,Pavements,,Тротуары
+new,D3-133,Courtyards,,Дворы
+new,D3-134,Roadside,,Обочина
+new,D3-134,Yards,,Дворы
+new,D3-187,Recruit,,Рекрут
+new,D3-187,Cadet,,Кадет
+new,D3-187,Pilot First Class,,Пилот первого класса
+new,D3-187,Corporal,,Капрал
+new,D3-188,Staff Sergeant,,Штаб-сержант
+new,D3-187,Warrant Officer,,Уорент-офицер
+new,D3-187,Ensign,,Энсин
+new,D3-187,Lieutenant,,Лейтенант
+new,D3-187,Major,,Майор
+new,D3-187,Commander,,Коммандер
+new,D3-187,Colonel,,Полковник
+new,D3-187,Brigadier,,Бригадир
+new,D3-187,General,,Генерал
+new,D3-187,Marshal,,Маршал
+new,D3-189,Veteran Ace,,Ас-ветеран
+new,D3-190,Iron Legend,,Железная легенда
+new,D3-213,Ricochet,,Рикошет
+new,D3-214,Shop shield,,Щит магазина
+new,D3-215,Reactive,,Реактивная броня
+new,D3-216,Pierced %s,,Пробито %s
+new,D3-217,"%s: cockpit broken open, pilot exposed",,"%s: кабина вскрыта, пилот открыт"
+new,D3-218,%s: pilot knocked out,,%s: пилот выведен из строя
+new,D3-223,%s: core destroyed,,%s: ядро уничтожено
+new,D3-225,On fire,,Горит
+new,D3-226,Crash %d,,Столкновение %d
+new,D3-227,Overheating,,Перегрев близко
+new,D3-228,Overheated: cooling,,Перегрев: остывание
+new,D3-230,%s overheated: weapons locked,,"%s: перегрев, оружие заблокировано"
+new,D3-231,Jammed,,Заклинило
+new,D3-232,Staggered,,Сбит с шага
+new,D3-233,House collapsed,,Дом рухнул
+new,D3-234,%s: kamikaze drone shot down,,%s: дрон-камикадзе сбит
+new,D3-236,%s launched a kamikaze drone,,%s запускает дрон-камикадзе
+new,D3-237,"%s: shield down, rebooting",,"%s: щит сбит, перезагрузка"
+new,D3-238,%s pops smoke,,%s ставит дым
+new,D3-240,Kamikaze drone restocked,,Дрон-камикадзе пополнен
+new,D3-242,%s: supply drop,,%s: сброс снабжения
+new,D3-248,%s respawned,,%s: возрождение
+new,D3-250,%d vs %d AI vs AI: %d AI pilots. Team elimination; no respawns.,,"%d на %d, ИИ против ИИ: пилотов ИИ — %d. Уничтожение команды; без возрождений."
+new,D3-251,%d vs %d: you + %d allied AI. Eliminate the enemy team; no respawns.,,%d на %d: вы и союзные ИИ (%d). Уничтожьте команду врага; без возрождений.
+new,D3-252,"%d vs %d AI vs AI: %d AI pilots earn credits, shop and respawn independently.",,"%d на %d, ИИ против ИИ: пилоты ИИ (%d) сами зарабатывают кредиты, закупаются и возрождаются."
+new,D3-253,%d vs %d: you + %d allied AI. Each robot earns credits and shops independently; all %d respawn.,,%d на %d: вы и союзные ИИ (%d). Каждый робот сам зарабатывает кредиты и закупается; возрождаются все %d.
+new,D3-254,"Frostpeak Pass: three points behind the rock: the Avalanche Relay on the saddle, the Glacier Works, the Old Mine. The ice chimney and the adit cut through the massifs. A whiteout comes off the glacier every few minutes: use it to change flank.",,"Перевал Фростпик: три точки за скалой — Лавинный маяк на седловине, Ледниковый цех и Старая шахта. Ледяной камин и штольня прорезают массивы. Каждые несколько минут с ледника сходит пурга: меняйте под ней фланг."
+new,D3-255,"Salvage war: earn credits near the centre, shop under the blue domes (B). First to %d kills wins.",,"Бой за утиль: зарабатывайте кредиты у центра, закупайтесь под синими куполами (B). Побеждает тот, кто первым дойдёт до %d убийств."
+new,D3-256 D3-257,Weather: Whiteout coming off the glacier from the west. Sight will drop to about 20 m: pick your flank.,,Погода: с ледника с запада идёт пурга. Видимость упадёт примерно до 20 м: выбирайте фланг.
+new,D3-256 D3-258,Weather: Whiteout. Markers of your own team and the three points still show; the enemy is as blind as you are.,,"Погода: пурга. Метки своей команды и трёх точек видны; враг слеп так же, как и вы."
+new,D3-256 D3-259,Weather: The storm is passing. Fresh snow lies over the pass.,,Погода: буря уходит. На перевале лежит свежий снег.
+new,D3-117,"%s: no perk taken, pilot health +%d%%",,"%s: перк не выбран, прочность пилота +%d%%"
+new,D3-118,Perk round %d (MK%d),,Раунд перков %d (MK%d)
+new,D3-119,"Perk round %d: pick 1, 2 or 3 (MK%d)",,"Раунд перков %d: выберите 1, 2 или 3 (MK%d)"
+new,D3-206,Purchase requires a living robot inside a shop dome.,,Для покупки нужен живой робот под куполом магазина.
+new,D3-208,Robot hired,,Робот нанят
+new,D3-202,Connection lost: %s,,Соединение потеряно: %s
+new,D3-203,Joining %s ...,,Подключение к %s ...
+new,D3-204,No Steam overlay. Friends can join by IP: %s,,Оверлей Steam недоступен. Друзья могут зайти по IP: %s
+new,D3-140,WHITEOUT in %.0f s  from the west,,ПУРГА через %.0f с  идёт с запада
+new,D3-141,WHITEOUT  %.0f s  sight %.0f m,,ПУРГА  %.0f с  видимость %.0f м
+new,D3-142,Clearing  %.0f C  fresh snow,,Проясняется  %.0f C  свежий снег
+new,D3-143,WHITEOUT FROM THE WEST  %.0f s,,ПУРГА С ЗАПАДА  %.0f с
+new,D3-144,WHITEOUT  %.0f s,,ПУРГА  %.0f с
+new,D3-145,Sandstorm / sight %.0fm,,Песчаная буря / видимость %.0f м
+new,D3-146,Blowing dust / gusts,,Пыль в воздухе / порывы
+new,D3-147,Dry wind / 38 C,,Сухой ветер / 38 C
+new,D3-148,Dust front / sight %.0f m,,Пылевой фронт / видимость %.0f м
+new,D3-149,Gusting regolith / -41 C,,Порывы с реголитом / -41 C
+new,D3-150,Thin wind / -38 C / 7 mbar,,Разреженный ветер / -38 C / 7 мбар
+new,D3-021,FUSION TECH TREE,,ДЕРЕВО СЛИЯНИЯ
+new,D3-022,All branches,,Все ветви
+new,D3-023,Select a node to assemble,,Выберите узел для сборки
+new,D3-025,BASE PARTS -> I -> II -> III,,БАЗОВЫЕ ЧАСТИ -> I -> II -> III
+new,D3-026,Recipe %d / %d  >,,Рецепт %d / %d  >
+new,D3-027,ASSEMBLE IN,,РУКА ДЛЯ СБОРКИ
+new,D3-028,LEFT / LMB,,ЛЕВАЯ / LMB
+new,D3-029,RIGHT / RMB,,ПРАВАЯ / RMB
+new,D3-030,Missing parts,,Недостающие части
+new,D3-031,Recipe fees,,Сборы за рецепты
+new,D3-033,Buys all missing ingredients,,Покупает все недостающие компоненты
+new,D3-035,Result MK%d / %.1f t,,Итог: MK%d / %.1f т
+new,D3-037,Optional: consume both fitted guns,,По желанию: израсходовать оба установленных орудия
+new,D3-038,Fuse pair / %d cr,,Слить пару / %d кр.
+new,D3-039,Assemble L / %d cr,,Собрать Л / %d кр.
+new,D3-039,Assemble R / %d cr,,Собрать П / %d кр.
+new,D3-039,Replace L / %d cr,,Заменить Л / %d кр.
+new,D3-039,Replace R / %d cr,,Заменить П / %d кр.
+new,D3-040,Need %d cr,,Нужно %d кр.
+new,D3-041,Cannot assemble here,,Здесь собрать нельзя
+new,D3-042,Assembly includes parts + every recipe fee. Only the selected hand changes. MK comes from salvage.,,В сборку входят части и все сборы за рецепты. Меняется только выбранная рука. МК даёт утиль.
+new,D3-044,Sockets  %d / %d,,Гнёзда  %d / %d
+new,D3-046,%d matching salvage pieces = next MK automatically. No shop payment.,,Одинаковых частей утиля: %d = следующий МК автоматически. Без оплаты в магазине.
+new,D3-047,Best %.0fm / %.1ft,,Лучшая дист. %.0f м / %.1f т
+new,D3-049,MK%d fitted,,Установлен MK%d
+new,D3-050,%d / %d pieces,,%d / %d частей
+new,D3-051,%d items,,Предметов: %d
+new,D3-054,Replace only / %d cr,,Только заменить / %d кр.
+new,D3-055,Buy + fuse / %d cr,,Купить и слить / %d кр.
+new,D3-056,Fusion needs %d cr,,На слияние нужно %d кр.
+new,D3-057 D3-058,Buy / %d cr,,Купить / %d кр.
+new,D3-058,Replace / %d cr,,Заменить / %d кр.
+new,D3-058,Buy L / %d cr,,Купить Л / %d кр.
+new,D3-058,Buy R / %d cr,,Купить П / %d кр.
+new,D3-058,Fuse / %d cr,,Слить / %d кр.
+new,D3-075,Gun drone,,Стрелковый дрон
+new,D3-076,Laser drone,,Лазерный дрон
+new,D3-077,Rocket drone,,Ракетный дрон
+new,D3-078,Kamikaze drone,,Дрон-камикадзе
+new,D3-080,Cockpit,,Кабина
+new,D3-082,Left leg,,Левая нога
+new,D3-082,Right leg,,Правая нога
+new,D3-083,Left legs,,Левые ноги
+new,D3-083,Right legs,,Правые ноги
+new,D3-084,Left track,,Левая гусеница
+new,D3-084,Right track,,Правая гусеница
+new,D3-085,Left pod,,Левая подушка
+new,D3-085,Right pod,,Правая подушка
+new,D3-086,Cockpit plate,,Плита кабины
+new,D3-086,Core plate,,Плита ядра
+new,D3-086,Left arm plate,,Плита левой руки
+new,D3-086,Right arm plate,,Плита правой руки
+new,D3-086,Left leg plate,,Плита левой ноги
+new,D3-086,Right leg plate,,Плита правой ноги
+new,D3-086,Left legs plate,,Плита левых ног
+new,D3-086,Right legs plate,,Плита правых ног
+new,D3-086,Left track plate,,Плита левой гусеницы
+new,D3-086,Right track plate,,Плита правой гусеницы
+new,D3-086,Left pod plate,,Плита левой подушки
+new,D3-086,Right pod plate,,Плита правой подушки
+new,D3-235,%s: repair drone shot down,,%s: ремонтный дрон сбит
+new,D3-235,%s: patch drone shot down,,%s: дрон-заплатка сбит
+new,D3-235,%s: gun drone shot down,,%s: стрелковый дрон сбит
+new,D3-235,%s: laser drone shot down,,%s: лазерный дрон сбит
+new,D3-235,%s: rocket drone shot down,,%s: ракетный дрон сбит
+new,D3-239,Repair drone rebuilt,,Ремонтный дрон восстановлен
+new,D3-239,Patch drone rebuilt,,Дрон-заплатка восстановлен
+new,D3-239,Gun drone rebuilt,,Стрелковый дрон восстановлен
+new,D3-239,Laser drone rebuilt,,Лазерный дрон восстановлен
+new,D3-239,Rocket drone rebuilt,,Ракетный дрон восстановлен
+new,D3-179,%s wins: Pilot knocked out,,%s побеждает: пилот выведен из строя
+new,D3-179,%s wins: Core destroyed,,%s побеждает: ядро уничтожено
+new,D3-179,%s wins: Enemy team eliminated,,%s побеждает: команда врага уничтожена
+new,D3-179,%s wins: Salvage war won %d to %d,,%s побеждает: бой за утиль выигран со счётом %d:%d
+new,D3-179,"%s wins: Time up: %d kills each, more damage dealt",,"%s побеждает: время вышло, убийств поровну (%d), нанесено больше урона"
+new,D3-179,%s wins: Time up: %d kills to %d,,"%s побеждает: время вышло, счёт убийств %d:%d"
+new,D3-179,%s wins: Sector Control: enemy reserves exhausted,,"%s побеждает: контроль секторов, резерв врага исчерпан"
+new,D3-179,%s wins: Sector Control: more reserves at time limit,,"%s побеждает: контроль секторов, больше резерва к концу времени"
+new,D3-179,%s wins: Sector Control: majority secured in overtime,,"%s побеждает: контроль секторов, большинство удержано в добавочное время"
+new,D3-122,RECIPES  %d / %d,,РЕЦЕПТЫ  %d / %d
+new,D3-123,%d / %d built,,Собрано %d / %d
+new,D3-125,RECIPES  (%d),,РЕЦЕПТЫ  (%d)
+new,D3-109,and %d more weekly contracts moved on,,и ещё недельных контрактов с прогрессом: %d
+new,D3-199,and %d more in the hangar,,и ещё %d — в ангаре
+new,D3-001,%d fps,,%d к/с
+new,D3-156,Guard %ds,,Защита %d с
+new,D3-159,"Team rank: damage dealt, then kills, then fewer deaths. Exact ties keep their starting order. K/D = kills/deaths.",,"Место в команде: по нанесённому урону, затем по убийствам, затем по меньшему числу потерь. При полном равенстве сохраняется стартовый порядок. K/D = убийства/потери."
+new,D3-162,"%s / team rank #%d
+Damage dealt: %.0f
+Kills: %d / Deaths: %d
+Rank: damage, kills, then fewer deaths.",,"%s / место в команде №%d
+Нанесённый урон: %.0f
+Убийства: %d / Потери: %d
+Место: урон, убийства, затем меньше потерь."
+new,D3-160,ROBOT,,РОБОТ
+new,D3-160,BOT,,БОТ
