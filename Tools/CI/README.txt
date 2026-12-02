@@ -55,11 +55,20 @@ Play-Latest.ps1 opens the latest verified ASUS package without rebuilding.
 Builds and baselines currently accumulate under D:\Builds\RobotDuel; retention
 is intentionally manual while the first releases are being validated.
 
-Validation so far: PowerShell syntax checked; launcher integration checks pass.
-The first Unreal attempt identified a missing .NET Framework SDK; the owner must
-run D:\Dev\BuildMachine\Install-NetFxSdk.ps1. The retry is queued behind that
-prerequisite. TeamCity DSL validation and authenticated release upload remain.
+Validation so far: PowerShell syntax and hosted launcher checks pass. ASUS editor
+compilation and all 9 City physics checks pass after installing the .NET SDK and
+porting two variable-name fixes already present upstream. TeamCity Kotlin/Maven
+generation succeeds with .teamcity/pom.xml; application to the live project still
+needs verification. A main Shipping run and authenticated publication remain.
 This is a prepared configuration, not an enabled production publishing service.
+
+The TeamCity context flags enableMainBuilds and enablePublishing default to false.
+Authorize-TeamCitySetup.ps1 signs in locally and saves an expiring API token using
+Windows DPAPI. Authorize-GitHubReleases.ps1 accepts a fine-grained repository token
+in a hidden prompt. Configure-Publishing.ps1 places that credential in a non-versioned
+parent project so it is scoped to Robot Duel without appearing in Git. Its -Activate
+mode checks that the reviewed configuration exists on main before enabling triggers
+and publication. These activation steps require live verification before use.
 
 Official references:
 https://www.jetbrains.com/help/teamcity/licensing-policy.html

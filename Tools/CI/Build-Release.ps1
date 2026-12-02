@@ -35,6 +35,8 @@ try {
     Assert-BuildExit 'Fetch main'
     & git -C $buildCheckout merge-base --is-ancestor $Commit origin/main
     Assert-BuildExit 'Trusted main commit check'
+    & git -C $buildCheckout lfs install --local
+    Assert-BuildExit 'Git LFS configuration'
     $buildDirty=@(& git -C $buildCheckout status --porcelain --untracked-files=no)
     if($buildDirty.Count){throw 'The isolated CI checkout has tracked edits; inspect them before rebuilding.'}
     & git -C $buildCheckout checkout --detach $Commit

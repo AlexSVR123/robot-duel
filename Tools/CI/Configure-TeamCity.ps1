@@ -47,7 +47,11 @@ try {
         $buildRoot=Invoke-SetupApi 'Post' '/vcs-roots' @{id='RobotDuel_Settings';name='Robot Duel reviewed CI settings';vcsName='jetbrains.git';project=@{id='_Root'};properties=@{property=@(@{name='url';value='https://github.com/AlexSVR123/robot-duel.git'},@{name='branch';value='refs/heads/codex/windows-launcher-ci'},@{name='authMethod';value='ANONYMOUS'})}}
     }
     $buildSettings=@{format='kotlin';synchronizationMode='enabled';allowUIEditing=$true;storeSecureValuesOutsideVcs=$true;portableDsl=$true;showSettingsChanges=$true;vcsRootId='RobotDuel_Settings';buildSettingsMode='alwaysUseCurrent';importDecision='importFromVCS';settingsPath='.teamcity'}
-    Invoke-SetupApi 'Put' '/projects/id:RobotDuel/versionedSettings/config' $buildSettings|Out-Null
+    $buildExistingSettings=Invoke-SetupApi 'Get' '/projects/id:RobotDuel/versionedSettings/config'
+    if($buildExistingSettings.format -ne 'kotlin' -or $buildExistingSettings.vcsRootId -ne 'RobotDuel_Settings'){
+        Invoke-SetupApi 'Put' '/projects/id:RobotDuel/versionedSettings/config' $buildSettings|Out-Null
+    }
+    Invoke-SetupApi 'Post' '/projects/id:RobotDuel/versionedSettings/checkForChanges'|Out-Null
     Invoke-SetupApi 'Post' '/projects/id:RobotDuel/versionedSettings/loadSettings'|Out-Null
     Set-SetupStatus 'LoadingSettings' 'ASUS agent authorized. TeamCity is compiling the reviewed Kotlin configuration.'
     $buildSettingsDeadline=[DateTime]::UtcNow.AddMinutes(12)
