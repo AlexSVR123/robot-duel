@@ -134,6 +134,12 @@ an Editor run before Configure-BranchChecks.ps1 -Activate. Start-TeamCityWorker.
 starts the Editor or Light worker without copying another agent's identity.
 TeamCity Professional includes three agent slots without an additional license.
 
+Install-BuildMutexGuard.ps1 installs a protected logon helper that gives the
+current Windows user SID access to the shared mutexes across elevated and limited
+sessions. It keeps handles open without acquiring the work locks, preserving
+serialization while avoiding logon-specific default permissions after a reboot.
+Its executable script is protected under ProgramData; build agents stay limited.
+
 Official references:
 https://www.jetbrains.com/help/teamcity/licensing-policy.html
 https://www.jetbrains.com/help/teamcity/rest/manage-build-configuration-details.html

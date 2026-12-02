@@ -2,6 +2,7 @@ $ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
 $buildRuntime=[IO.File]::ReadAllText('D:\Dev\BuildMachine\TeamCityRuntime.json')|ConvertFrom-Json
 $buildArchive=Join-Path $buildRuntime.Home 'webapps\ROOT\update\buildAgent.zip'
 if(-not(Test-Path -LiteralPath $buildArchive)){throw 'The installed TeamCity agent distribution is missing.'}
+& (Join-Path $PSScriptRoot 'Install-BuildMutexGuard.ps1')
 & (Join-Path $PSScriptRoot 'Configure-UnrealShaders.ps1') -MaximumWorkers 4
 $buildAgents=@(@{Role='Editor';Name='ASUS-EditorChecks';Port=9091},@{Role='Light';Name='ASUS-LightChecks';Port=9092})
 foreach($buildAgent in $buildAgents){
