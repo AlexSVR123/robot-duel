@@ -14,6 +14,7 @@ object RobotDuelMain : GitVcsRoot({
     branch = "refs/heads/main"
     branchSpec = "+:refs/heads/main"
     authMethod = anonymous()
+    agentCleanPolicy = GitVcsRoot.AgentCleanPolicy.NEVER
 })
 object RobotDuelRelease : BuildType({
     name = "Main - build, test, playable, GitHub Release"

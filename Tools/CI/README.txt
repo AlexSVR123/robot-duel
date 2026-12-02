@@ -7,19 +7,26 @@ Pipeline:
   -> latest.json for playable ASUS build -> draft GitHub Release upload
   -> publish complete release -> launcher sees the update.
 
-Only trusted main is built. Public pull requests and forks are not run on ASUS.
+Release publication builds only trusted main. Public pull-request refs and forks
+are not run on ASUS. A separate check configuration handles feature/* and codex/*
+branches pushed to the owner's repository.
 The authoring checkout D:\Dev\RobotDuel is separate from D:\Dev\CI\RobotDuel.
 Build/publish commands are versioned in Tools/CI and the launcher in Tools/Launcher.
 TeamCity runs commands from the exact checked-out main commit.
 
 TeamCity Professional 2026.2.2, Java 21 and PostgreSQL 18.7 are installed on ASUS.
-TeamCity listens at http://localhost:8111 on ASUS. Remote browser access has not
-been configured. PostgreSQL listens only on 127.0.0.1:5432, database/user teamcity.
+TeamCity is available at http://LAPTOP-PJ3JQKN4:8111 on the trusted home LAN.
+Windows Firewall permits TCP 8111 only from 192.168.1.0/24 through the Wi-Fi
+interface. Guest access is disabled; registered TeamCity users must sign in.
+PostgreSQL listens only on 127.0.0.1:5432, database/user teamcity.
 Database credentials use Windows DPAPI in the restricted local Secrets folder.
 Run Copy-TeamCityDatabasePassword.ps1 locally if the first-run form needs them.
 The PostgreSQL server, TeamCity server and agent start at Windows logon as limited
 tasks. Keep the ASUS user signed in; Unreal rendered validation needs its GPU.
 AC sleep is disabled and closing the lid on AC no longer sends ASUS to sleep.
+Build tasks use normal priority. C++ compilation is limited to four concurrent
+actions; ASUS user configuration limits subsequent shader compilation to eight
+workers after the first cook approached the 32 GB host's virtual-memory limit.
 
 Configuration:
 1. Run Authorize-TeamCitySetup.ps1 locally on ASUS to sign in as its TeamCity
@@ -41,6 +48,13 @@ Configuration:
    The runtime scripts were merged in PR #28; follow-up setup helpers in PR #30
    can be reviewed separately from executing the tested main pipeline.
 
+LAN access is opt-in during first installation. Run Check-TeamCityNetworkAuth.ps1
+in the credential owner's signed-in user context, then Enable-TeamCityLan.ps1 as
+administrator within five minutes. It backs up the Tomcat listener configuration,
+adds the scoped firewall rule and gracefully restarts TeamCity. Set-TeamCityLanUrl.ps1
+updates the public root URL through the owner API after startup. The server and
+agent continue to use loopback internally. No router port forwarding is configured.
+
 The Kotlin files in .teamcity are an optional configuration example. Their Maven
 configuration generation passed on ASUS, but TeamCity 2026.2.2 failed to apply its
 initial generated settings. The live pipeline uses the verified REST bootstrap;
@@ -48,7 +62,10 @@ Kotlin synchronization is disabled. Do not enable both management methods togeth
 
 Build-Release.ps1 limits compiler parallelism to four and serializes game builds
 with the shared ASUS heavy-work mutex. TeamCity allows one concurrent release
-build. Its checkout is D:\Dev\CI\RobotDuel. Avoid launching a separate validation
+build. Git agent cleaning is disabled for this isolated checkout to retain Unreal
+build products across the builder's exact detached-commit checkout. A deliberate
+clean rebuild remains available in TeamCity. Its checkout is D:\Dev\CI\RobotDuel.
+Avoid launching a separate validation
 against that directory while TeamCity is checking out another revision.
 Release output: D:\Builds\RobotDuel\Releases\<version>\
 latest.json points to the latest verified local package. Play-Latest.ps1 opens it.
@@ -60,9 +77,29 @@ Builds and launcher caches currently accumulate; retention is manual during setu
 
 Validation at setup: migrated ASUS Editor compilation and 9 rendered City checks
 passed; 22 launcher integration checks passed locally and in hosted Windows CI.
-The current main Shipping candidate is being built. Authenticated release upload
-and a real two-release game patch/update flow still need end-to-end verification.
+Main Shipping compilation, all 9 rendered City checks, and the packaged Shipping
+City runtime check passed on ASUS. A real game patch reconstructed all 362 target
+files exactly: 40,493,024 bytes versus the 1,955,611,963-byte full archive. The first
+public release and anonymous launcher installation are undergoing verification.
+An update between two published game releases remains a subsequent check.
 The launcher prototype has no self-updater; replace its ZIP to upgrade the launcher.
+
+Pre-merge workflow:
+  edit on ALEX -> focused commit on feature/* or codex/* -> push -> draft PR
+  -> ASUS RobotDuelChecks_EditorTests -> review result -> merge to main.
+Configure-BranchChecks.ps1 creates the isolated RobotDuelChecks project under Root,
+without the inherited release password parameter. Its initial setup is paused;
+use -Activate after a successful manual check. Build-Check.ps1 lives outside the
+checkout, fetches the requested branch from the fixed owner repository, verifies
+the exact commit, builds RobotDuelEditor and runs RobotDuel automation tests with
+NullRHI. It fails on missing reports, failures, incomplete tests or zero successes.
+It does not cook, package or publish a game. The separate manual checkout is
+D:\Dev\CI\RobotDuelChecks, and its Git LFS object cache is on D:\BuildCache.
+The branch check is initially being validated against codex/ci-check-smoke.
+Push detection uses TeamCity VCS polling. GitHub commit-status publishing is not
+configured; the current Contents-only release token has no commit-status scope.
+Include the TeamCity result link in the PR. Root AGENTS.md and CLAUDE.md document
+the command-center/build-host workflow for both coding agents.
 
 Official references:
 https://www.jetbrains.com/help/teamcity/licensing-policy.html

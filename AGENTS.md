@@ -1,0 +1,32 @@
+# Robot Duel build workflow
+
+## Owner's command-center laptop: ALEX
+
+Keep this host lightweight. Make source changes and run small static checks here.
+Run Unreal Editor compilation, Unreal automation, shader compilation, cooking,
+packaging and rendered gameplay checks on the ASUS build host instead.
+
+Record changes in a focused commit on a `feature/*` or `codex/*` branch and push
+that branch to `AlexSVR123/robot-duel`. Open a draft PR early. The ASUS branch check
+builds the exact pushed commit and runs `RobotDuel.*` automation tests. Review its
+result before merging. Include the TeamCity build link when reporting validation.
+
+TeamCity: http://LAPTOP-PJ3JQKN4:8111
+Branch checks: RobotDuelChecks_EditorTests
+Main release pipeline: RobotDuel_RobotDuelRelease
+
+If remote validation is unavailable, report that limitation. Do not silently
+fall back to a heavyweight build on ALEX or describe an older remote build as
+validation of uncommitted local changes. Preserve other agents' edits.
+
+## ASUS build host: LAPTOP-PJ3JQKN4
+
+Use separate worktrees under D:\Dev\Worktrees for independent authoring work.
+Finish and record the input changes before compiling. Submit authoring jobs with
+D:\Dev\BuildMachine\Start-BuildJob.ps1 and the appropriate ProjectRoot.
+Heavy tasks share Global\BuildboxHeavyWork. Start with four C++ compiler actions
+on this 32 GB host. Use D:\BuildCache for caches and D:\Builds for results.
+
+The automated checkouts D:\Dev\CI\RobotDuel and D:\Dev\CI\RobotDuelChecks belong
+to CI; make changes in authoring worktrees. Main builds create the playable
+Shipping package and GitHub Release. Feature-branch checks do not publish games.
