@@ -29,6 +29,8 @@ struct FRobotTeamOrder
 	bool bHardMove = false;
 	/** Multiplies the pilot's preferred fighting range. */
 	float RangeScale = 1.f;
+	/** Spread round the shared target, away from the nearest teammate on the circle, so it cannot show its thick front plates to everybody. */
+	bool bSpread = false;
 };
 
 struct FRobotTeamSighting

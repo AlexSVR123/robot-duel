@@ -507,19 +507,42 @@ void ARobotAIController::Tick(float Dt)
 		OrbitDir = Side > 0.f ? -1.f : 1.f;
 		OrbitT = FMath::Max(OrbitT, 1.f);
 	}
+	if (Ord && Ord->bSpread && CurrentVisual && Tactic != TEXT("rush") && Tactic != TEXT("flank") && Tactic != TEXT("heal"))
+	{
+		// Front plates are the thick ones. Pilots shooting the same enemy spread round it so that it cannot
+		// face them all: each circles away from the teammate nearest to it on that circle.
+		const float Mine = float(FMath::Atan2(P.Y - Tp.Y, P.X - Tp.X));
+		float Gap = PI;
+		for (ARobotPawn* X : C->AllRobots())
+		{
+			if (X == R || X->Team != R->Team || X->IsOut() || X->Enemy.Get() != T) continue;
+			const FVector Xp = X->GetActorLocation();
+			if (FVector::Dist2D(Xp, Tp) > 6000.f) continue;
+			const float Off = WrapAng(float(FMath::Atan2(Xp.Y - Tp.Y, Xp.X - Tp.X)) - Mine);
+			if (FMath::Abs(Off) < FMath::Abs(Gap)) Gap = Off;
+		}
+		if (FMath::Abs(Gap) < 1.2f) { OrbitDir = Gap > 0.f ? 1.f : -1.f; OrbitT = FMath::Max(OrbitT, 1.f); OrbitK = FMath::Max(OrbitK, 1.4f); }
+	}
 	if (Hid > 2.5f && Tactic != TEXT("heal")) { WantR = 7.f; OrbitK = 1.6f; } // the enemy is hiding: go round the cover after it
 	const float Radial = FMath::Clamp((Dist - WantR) / FMath::Max(4.f, WantR), -1.f, 1.f);
 	const FVector2D Tang = FVector2D(-To.Y, To.X) * (OrbitDir * L.Orbit * OrbitK * (bLos ? 0.8f : 1.4f));
 	FVector2D Mv = To * (Radial * 1.2f) + Tang;
 	if (Tactic == TEXT("rush")) Mv += FVector2D(-To.Y, To.X) * (FMath::Sin(C->Time * 2.3f + R->Team) * 0.7f); // weave on the way in
 
-	// Somewhere to walk to: the war mode's goal first, otherwise the team's order (search, close in on a
-	// reported enemy, flank, regroup, fall back, cover an ally). A team order never pulls a pilot out of a
-	// fight it is in, unless the order says so and the enemy is not on top of it.
+	// Somewhere to walk to: the war mode's goal first, otherwise the team's order.
+	//  - a firm order (flank, regroup, fall back, cover an ally) is followed unless an enemy is on top of the pilot;
+	//  - a search goes all the way to its point while nobody is in sight;
+	//  - closing in on a reported enemy only brings the pilot within fighting distance. From there its own way of
+	//    holding a range and working round cover takes over: walking up to the spot itself gets it killed.
 	TOptional<FVector2D> Travel = Goal;
-	if (!Travel.IsSet() && !Leash.IsSet() && Ord && Ord->Move.IsSet() && Tactic != TEXT("heal") && !R->IsImmobile()
-		&& (!CurrentVisual || (Ord->bHardMove && Dist > 12.f)))
-		Travel = Ord->Move;
+	if (!Travel.IsSet() && !Leash.IsSet() && Ord && Ord->Move.IsSet() && Tactic != TEXT("heal") && !R->IsImmobile())
+	{
+		const float Away = FVector2D::Distance(Ord->Move.GetValue(), V2(P)) / RD_M;
+		const bool bGo = Ord->bHardMove ? (!CurrentVisual || Dist > 12.f)
+			: Ord->Role == ERobotTeamRole::Search ? !CurrentVisual
+			: (!CurrentVisual && Away > FMath::Max(RangeM * 1.25f, 20.f));
+		if (bGo) Travel = Ord->Move;
+	}
 	if (Travel.IsSet())
 	{
 		// The map's route grid (FRobotNav) hands out the next corner; without a route this leaves the goal as it is.

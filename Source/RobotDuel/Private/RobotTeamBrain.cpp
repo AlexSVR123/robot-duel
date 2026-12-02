@@ -18,9 +18,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarPlanBlue(TEXT("rd.AI.TeamPlan.Blue"), -1, TEXT("Make the blue side keep one plan while it has contact: 1 focus, 2 pincer, 3 hold, 4 skirmish. -1 = it chooses."));
 	TAutoConsoleVariable<int32> CVarPlanRed(TEXT("rd.AI.TeamPlan.Red"), -1, TEXT("Make the red side keep one plan while it has contact: 1 focus, 2 pincer, 3 hold, 4 skirmish. -1 = it chooses."));
 	// Which parts of the brain are in use (for finding out what each is worth): 1 focus target, 2 fall back when hurt,
-	// 4 guard a hurt ally, 8 range by plan, 16 pincer, 32 hold the line, 64 skirmish, 128 regroup.
-	TAutoConsoleVariable<int32> CVarParts(TEXT("rd.AI.TeamParts"), 255, TEXT("Bit mask of team-brain parts in use: 1 focus, 2 fallback, 4 guard, 8 range, 16 pincer, 32 hold, 64 skirmish, 128 regroup."));
-	enum { PartFocus = 1, PartFallback = 2, PartGuard = 4, PartRange = 8, PartPincer = 16, PartHold = 32, PartSkirmish = 64, PartRegroup = 128 };
+	// 4 guard a hurt ally, 8 range by plan, 16 pincer, 32 hold the line, 64 skirmish, 128 regroup, 256 spread round the target.
+	TAutoConsoleVariable<int32> CVarParts(TEXT("rd.AI.TeamParts"), 511, TEXT("Bit mask of team-brain parts in use: 1 focus, 2 fallback, 4 guard, 8 range, 16 pincer, 32 hold, 64 skirmish, 128 regroup, 256 spread."));
+	enum { PartFocus = 1, PartFallback = 2, PartGuard = 4, PartRange = 8, PartPincer = 16, PartHold = 32, PartSkirmish = 64, PartRegroup = 128, PartSpread = 256 };
 	bool BrainOn(int32 Team) { const int32 V = CVarTeamBrain.GetValueOnGameThread(); return V == 1 || (V == 2 && Team == 0) || (V == 3 && Team == 1); }
 	FRobotTeamBrain GBrains[2];
 	TWeakObjectPtr<UWorld> GBrainWorld;
@@ -261,7 +261,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 			float Alone = 60.f;
 			for (const FRobotTeamSighting& Q : Sightings) if (&Q != &S && Q.Robot.IsValid() && Now - Q.At < 8.) Alone = FMath::Min(Alone, DistM(V2(Q.Point), V2(S.Point)));
 			float V = (1.2f - X->Health01()) + 0.25f * S.SeenBy + FMath::Clamp(Alone / 40.f, 0.f, 1.f) * (Plan == ERobotTeamPlan::Skirmish ? 0.9f : 0.4f)
-				- DistM(V2(S.Point), Centre) / 60.f + (X == Prev ? 0.35f : 0.f) + (X->IsImmobile() ? 0.3f : 0.f) - (X->CloakT > 0.f ? 0.5f : 0.f);
+				- DistM(V2(S.Point), Centre) / 60.f + (X == Prev ? 0.8f : 0.f) + (X->IsImmobile() ? 0.3f : 0.f) - (X->CloakT > 0.f ? 0.5f : 0.f);
 			if (V > Bs) { Bs = V; Pick = X; }
 		}
 		// keep the old one while it is merely out of sight for a moment
@@ -379,6 +379,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 			if (Plan == ERobotTeamPlan::Skirmish) O.RangeScale = 1.3f;
 			if (!bSeesFocus) O.Move = Inside((FocusSight ? V2(FocusSight->Point) : FoeCentre) + Perp * Lat * 0.6f);
 		}
+		O.bSpread = (Parts & PartSpread) && N >= 2 && O.Role == ERobotTeamRole::Line;
 		if (!(Parts & PartRange)) O.RangeScale = 1.f;
 		if (!(Parts & PartFocus)) O.Focus = nullptr;
 		Orders.Add(O);
