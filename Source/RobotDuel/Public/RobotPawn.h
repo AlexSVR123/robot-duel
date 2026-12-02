@@ -434,6 +434,7 @@ protected:
 	uint16 NetSeq = 0, NetLastAck = 0;
 	float NetSendT = 0.f, NetBudget = 0.f, NetBudgetT = -1.f, NetMoveT = 0.f;
 	TArray<FRobotNetMove> NetBuffer;
+	TArray<FRobotNetGunPose> NetVisualGuns;
 	FVector NetSmooth = FVector::ZeroVector, NetSmoothApplied = FVector::ZeroVector;
 	TArray<float> NetGunCd, NetGunSalvoT;
 	TArray<int32> NetGunSalvo;

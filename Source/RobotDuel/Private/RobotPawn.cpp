@@ -1,5 +1,6 @@
 #include "RobotPawn.h"
 #include "RobotWeaponHeatBudget.h"
+#include "RobotWeaponAim.h"
 #include "RobotWeaponFx.h"
 #include "RobotAIController.h"
 #include "RobotSound.h"
@@ -1716,18 +1717,16 @@ void ARobotPawn::SyncVisual(float Dt)
 	{
 		USceneComponent* Mount = W.Muzzle ? W.Muzzle->GetAttachParent() : nullptr;
 		if (!Mount) continue;
+		// Remote mounts use the same authoritative articulated pose as the server,
+		// including servo lag and each weapon's ballistic/convergence solution.
+		const int32 GunIndex=int32(&W-Weapons.GetData());
+		if(GetNetMode()==NM_Client && !IsLocallyControlled() && NetVisualGuns.IsValidIndex(GunIndex))
+		{Mount->SetRelativeRotation(NetVisualGuns[GunIndex].Rotation());continue;}
 		FVector Aim; FName AimZone;bool Solved=false;
 		if(Ai)Solved=Ai->GetWeaponAim(W,Aim,AimZone,false);
 		else if(Input.bHasAim)
 		{
-			Aim=Input.Aim;Solved=true;
-			// Shared by local play, remote authoritative robots and client prediction.
-			// A guided launcher follows the crosshair, never a mortar-style loft.
-			if(!(W.Fit.Def.Kind==TEXT("rocket") && W.Fit.Def.bGuided))
-			{
-				float Flight=0.f;FVector BallisticAim;
-				if(ARobotAIController::SolveIntercept(W.Muzzle->GetComponentLocation(),Input.Aim,FVector::ZeroVector,W.Fit.Def,0.f,BallisticAim,Flight))Aim=BallisticAim;
-			}
+			Aim=RobotWeaponAim::Solve(*this,W,Input.Aim).Point;Solved=true;
 		}
 		if (Solved)
 		{
@@ -1738,8 +1737,8 @@ void ARobotPawn::SyncVisual(float Dt)
 			// The shoulder is a separate articulated parent. A torso-space angle applied
 			// as a local angle left one damaged arm permanently pointing below the sight.
 			const FVector Local=(!Ai && Mount->GetAttachParent())?Mount->GetAttachParent()->GetComponentTransform().InverseTransformVectorNoScale(Dir):FVector(FMath::Cos(-TorsoYaw)*Dir.X-FMath::Sin(-TorsoYaw)*Dir.Y,FMath::Sin(-TorsoYaw)*Dir.X+FMath::Cos(-TorsoYaw)*Dir.Y,Dir.Z);
-			const float WantPitch = FMath::Clamp(FMath::Atan2(Local.Z,Local.Size2D()),-.6f,.5f)/DEG;
-			const float WantYaw = FMath::Clamp(FMath::Atan2(Local.Y,Local.X),-15.f*DEG,15.f*DEG)/DEG;
+			const float WantPitch = FMath::Clamp(FMath::Atan2(Local.Z,Local.Size2D()),RobotWeaponAim::MinPitch,RobotWeaponAim::MaxPitch)/DEG;
+			const float WantYaw = FMath::Clamp(FMath::Atan2(Local.Y,Local.X),-RobotWeaponAim::MaxYaw*DEG,RobotWeaponAim::MaxYaw*DEG)/DEG;
 			const FRotator Pose = Mount->GetRelativeRotation();
 			const float Step = 2.2f / DEG * FMath::Max(0.f, Dt) * 0.5f; // SyncVisual runs twice each frame
 			Mount->SetRelativeRotation(FRotator(Pose.Pitch + FMath::Clamp(WantPitch - Pose.Pitch, -Step, Step),

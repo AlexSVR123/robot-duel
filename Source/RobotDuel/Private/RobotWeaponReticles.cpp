@@ -1,4 +1,5 @@
 #include "RobotWeaponReticles.h"
+#include "RobotWeaponAim.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotPawn.h"
 #include "RobotPlayerController.h"
@@ -35,7 +36,7 @@ namespace RobotWeaponReticles
 		if(R.bSafe || R.JamT>0 || R.IsOut())Out.Fraction=0;
 		return Out;
 	}
-	struct FMarker { const FRobotWeapon* Gun=nullptr;FReadiness State;float Distance=0;bool Blocked=false,Solved=true; };
+	struct FMarker { const FRobotWeapon* Gun=nullptr;FReadiness State;float Distance=0;bool Blocked=false,Solved=true,Limited=false,Converging=false; };
 	void Draw(AHUD& Hud,UCanvas& Canvas,ARobotPawn& R,ARobotPlayerController& PC,float S,float FontScale)
 	{
 		const FVector2D Centre(Canvas.ClipX*.5f,Canvas.ClipY*.5f);FMarker Marks[2];
@@ -48,7 +49,8 @@ namespace RobotWeaponReticles
 			{
 				const auto& D=M.Gun->Fit.Def;const FVector Origin=M.Gun->Muzzle->GetComponentLocation(),Forward=M.Gun->Muzzle->GetForwardVector();
 				M.Distance=FVector::Dist(Origin,PC.AimPoint)/RD_M;
-				FVector Solved;float Flight=0;M.Solved=ARobotAIController::SolveIntercept(Origin,PC.AimPoint,FVector::ZeroVector,D,0,Solved,Flight);
+				const auto Aim=RobotWeaponAim::Solve(R,*M.Gun,PC.AimPoint);M.Solved=Aim.Solved;M.Limited=Aim.Limited;M.Converging=Aim.Converging();
+				FVector Solved;float Flight=0;ARobotAIController::SolveIntercept(Origin,PC.AimPoint,FVector::ZeroVector,D,0,Solved,Flight);
 				const bool Ballistic=!D.IsHitscan() && D.Speed>0;
 				const float AimDistance=FRobotBallistics::Unlimited(D)?M.Distance:FMath::Min(M.Distance,D.Range);
 				FVector End=Origin+Forward*AimDistance*RD_M,Previous=Origin;
@@ -68,7 +70,7 @@ namespace RobotWeaponReticles
 		for(int32 I=0;I<2;++I)
 		{
 			const auto& M=Marks[I];const float X=Centre.X,Y=Centre.Y,Q=11*S;
-			const auto Bright=M.State.Hot || M.Blocked?FLinearColor(1,.72f,.22f,.95f):FLinearColor(.92f,.98f,1,.95f);
+			const auto Bright=M.Limited?FLinearColor(1,.46f,.2f,.9f):M.State.Hot || M.Blocked || M.Converging?FLinearColor(1,.72f,.22f,.95f):FLinearColor(.92f,.98f,1,.95f);
 			const FLinearColor Dim(.29f,.38f,.43f,.68f),Broken(1,.16f,.12f,.22f),Empty(.5f,.55f,.58f,.28f);
 			const FVector2D P[]={FVector2D(X,Y-Q),FVector2D(X+(I==0?-Q:Q),Y),FVector2D(X,Y+Q)};
 			const float Cut=Y-Q+2*Q*M.State.Fraction;
@@ -87,7 +89,14 @@ namespace RobotWeaponReticles
 		const auto& Active=Marks[ActiveIndex];
 		if(Active.Gun && !Active.State.Broken)
 		{
-			const FString Status=Active.Blocked?TEXT("MUZZLE BLOCKED"):!Active.Solved?TEXT("NO BALLISTIC SOLUTION"):FString::Printf(TEXT("%.0f m  /  best use %.0f m"),Active.Distance,Active.Gun->Fit.Def.Range);
+			FString Limited,Aligning;
+			for(int32 I=0;I<2;++I)if(Marks[I].Gun && !Marks[I].State.Broken && Marks[I].Solved)
+			{
+				const FString Hand=I==0?TEXT("L"):TEXT("R");
+				if(Marks[I].Limited)Limited+=(Limited.IsEmpty()?TEXT(""):TEXT("/"))+Hand;
+				else if(Marks[I].Converging)Aligning+=(Aligning.IsEmpty()?TEXT(""):TEXT("/"))+Hand;
+			}
+			const FString Status=Active.Blocked?TEXT("MUZZLE BLOCKED"):!Active.Solved?TEXT("NO BALLISTIC SOLUTION"):!Limited.IsEmpty()?Limited+TEXT(" AIM LIMIT"):!Aligning.IsEmpty()?Aligning+TEXT(" ALIGNING"):FString::Printf(TEXT("%.0f m  /  best use %.0f m"),Active.Distance,Active.Gun->Fit.Def.Range);
 			float W=0,H=0;Hud.GetTextSize(Status,W,H,GEngine->GetMediumFont(),FontScale);
 			Hud.DrawText(Status,FLinearColor(.7f,.76f,.8f),Centre.X-W*.5f,Centre.Y+42*S,GEngine->GetMediumFont(),FontScale);
 		}
