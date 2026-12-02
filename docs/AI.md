@@ -42,16 +42,25 @@ Plan changes are written to the side's own combat log (never the enemy's) and to
 
 ## Routes
 
-`FRobotNav` used to exist only on Frostpeak. Every map now builds the same route grid from its solid pieces,
-so a pilot going somewhere walks round a building rather than sliding along its wall. A map with no route to
-a place behaves as before.
+`FRobotNav` used to exist only on Frostpeak. Every other map now gets a route grid too (2.5 m cells), and it is
+built from the map's real collision, not from the block list: at first use a robot-sized box, from knee to head
+height above the ground, is tested in every cell against whatever a robot's body stops at. The block list only
+knows boxes; rubble, ramps, lift shafts and kit pieces are found this way. If the test finds nothing at all the
+grid falls back to the block list. The log line `ROUTE_GRID` says how many cells were closed.
+
+A pilot on such a route simply walks it. The older helpers for walking blind (a side step when the straight-line
+distance to the goal stops shrinking, sliding along the nearest block) are left out on a checked route: on a
+route that has to go round a building they kept pulling the pilot off it. This was the cause of the long silent
+openings on Sunshine City: pilots heading for the central beacon stood in front of the boulevard blocks.
 
 ## Salvage war and Sector Control
 
 The war's own decisions (shop, repair at base, hire, beacons, squads of hired robots) keep priority: a war
 goal always overrides a team order. The brain adds the focus target, and its orders apply whenever a war
 pilot is in "fight" mode. In Sector Control a pilot standing on its beacon with an enemy close now fights
-for the ring, moving inside it, instead of standing on one spot; it does not follow the enemy out.
+for the ring, moving inside it, instead of standing on one spot; it does not follow the enemy out. A pilot on
+the way to a beacon keeps to it for up to 25 seconds instead of choosing afresh every few seconds, which had
+pilots walking back and forth between two beacons.
 
 ## Switches and tools
 
@@ -66,9 +75,18 @@ for the ring, moving inside it, instead of standing on one spot; it does not fol
   matches and prints one `BOT_MATCH` line each: time to the first sighting and the first damage, seconds spent
   pushing against something, the plans each side used, who won or was ahead. `map=all` runs all eight maps.
   Both sides get the same random robot each match (`preset=same`), so a result says something about the pilots.
+  Add `trace` for one `BOT_TRACE` line per robot every ten seconds: where it is, its war mode, goal and route
+  length, its target, whether it sees and shoots it, and who stands on which beacon.
 - The packaged Shipping game has no console. Start it with `-RDBotMatch=map=2+5,size=3,time=240` for the same
   matches: the lines go to `Saved/Diagnostics` (`event=bot_match`), a picture of each match to `Saved/BotMatch`,
   and the game quits when they are done.
+
+## What the measurements say
+
+With the brain on one side only and the original pilots on the other (same robots), the arena comes out about
+level: team play there neither wins nor loses matches on its own. A side that concentrates its fire also loses
+shots to target changes and to teammates in the line of fire. The clear gains are on the larger maps: pilots
+get where they are going and the sides meet. See the pull request for the numbers.
 
 ## Not covered
 

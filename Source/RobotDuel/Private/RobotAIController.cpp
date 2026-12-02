@@ -543,7 +543,9 @@ void ARobotAIController::Tick(float Dt)
 	if (Tactic == TEXT("rush")) Mv += FVector2D(-To.Y, To.X) * (FMath::Sin(C->Time * 2.3f + R->Team) * 0.7f); // weave on the way in
 
 	// Somewhere to walk to: the war mode's goal first, otherwise the team's order.
-	//  - a firm order (flank, regroup, fall back, cover an ally) is followed unless an enemy is on top of the pilot;
+	//  - a firm order (flank, regroup, fall back, cover an ally) is followed by a pilot that is not in a fight of
+	//    its own: nothing in sight, or its target beyond the reach of its guns. Measured in the arena: every
+	//    second a pilot walks somewhere instead of shooting costs more than the position gains;
 	//  - a search goes all the way to its point while nobody is in sight;
 	//  - closing in on a reported enemy only brings the pilot within fighting distance. From there its own way of
 	//    holding a range and working round cover takes over: walking up to the spot itself gets it killed.
@@ -551,14 +553,15 @@ void ARobotAIController::Tick(float Dt)
 	if (!Travel.IsSet() && !Leash.IsSet() && Ord && Ord->Move.IsSet() && Tactic != TEXT("heal") && !R->IsImmobile())
 	{
 		const float Away = FVector2D::Distance(Ord->Move.GetValue(), V2(P)) / RD_M;
-		const bool bGo = Ord->bHardMove ? (!CurrentVisual || Dist > 12.f)
+		const bool bGo = Ord->bHardMove ? (!CurrentVisual || Dist > FMath::Max(R->Reach() * 0.9f, 15.f))
 			: Ord->Role == ERobotTeamRole::Search ? !CurrentVisual
 			: (!CurrentVisual && Away > FMath::Max(RangeM * 1.25f, 20.f));
 		if (bGo) Travel = Ord->Move;
 	}
-	// On a route that was checked against the map's real collision the pilot simply walks it. The older helpers
-	// below (a side step when the straight-line distance stops shrinking, sliding along the block in front) are
-	// for walking blind: on a route round a building they kept pulling it off the route, and it never arrived.
+	// On a route that was checked against the map's real collision the pilot walks it. The older helpers below
+	// (a side step when the straight-line distance stops shrinking, sliding along the block in front) are for
+	// walking blind: on a route round a building they kept pulling it off the route, and it never arrived.
+	// Only the nudge away from a block it is touching stays.
 	bool bRouted = false;
 	if (Travel.IsSet())
 	{
@@ -608,7 +611,7 @@ void ARobotAIController::Tick(float Dt)
 	{
 		for (const FArenaBlock& S : A->Blocks)
 		{
-			if (S.bRingWall || bRouted) continue;
+			if (S.bRingWall) continue;
 			const float Dx = (P.X - S.C.X) / RD_M, Dy = (P.Y - S.C.Y) / RD_M;
 			// Large houses and long fences must also steer travellers. Test their
 			// bounding radius before measuring the actual nearest point of the face.
@@ -623,7 +626,7 @@ void ARobotAIController::Tick(float Dt)
 			const float Nx = Ex / Dd, Ny = Ey / Dd, Clear = Dd - 1.9f;
 			if (Clear > 3.5f) continue;
 			const float Into = Mv.X * Nx + Mv.Y * Ny;
-			if (Into < 0.f)
+			if (Into < 0.f && !bRouted) // on a checked route the route decides the way; only the nudge off a wall below stays
 			{
 				Mv.X -= Nx * Into; Mv.Y -= Ny * Into;
 				const float Tx = -Ny, Ty = Nx, Along = Mv.X * Tx + Mv.Y * Ty;
