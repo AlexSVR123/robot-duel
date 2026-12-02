@@ -542,11 +542,42 @@ void ARobotDuelHUD::DrawPerks(ARobotDuelGameMode* G)
 
 // ------------------------------------------------------------------ results
 
+float ARobotDuelHUD::ExperienceHeight(const ARobotDuelGameMode* G) const
+{
+	return G && G->Summary.bValid ? (96.f + 22.f * (G->Summary.NewCodex.Num() + G->Summary.Mastery.Num())) * S : 0.f;
+}
+
+void ARobotDuelHUD::DrawExperience(const ARobotDuelGameMode* G, float X, float Y, float Width)
+{
+	if (!G || !G->Summary.bValid) return;
+	const FRobotMatchSummary& M = G->Summary;
+	const FRewardRules& Rules = URobotDuelDataSubsystem::D(this).Rules.Rewards;
+	auto Num = [](int64 N) { return FText::AsNumber(N).ToString(); };
+	const float Cx = X + Width * 0.5f;
+	const bool bRankUp = M.RankAfter > M.RankBefore;
+	Text(FString::Printf(TEXT("+%s XP"), *Num(M.Gained)) + (bRankUp ? FString::Printf(TEXT("   RANK UP: %s"), *Upper(FRobotRewards::RankName(Rules, M.RankAfter))) : FString()), Cx, Y, Warn, 1.05f, 1);
+	FString Parts;
+	for (const FRobotRewardLine& L : M.Lines) Parts += FString::Printf(TEXT("%s%s %s"), Parts.IsEmpty() ? TEXT("") : TEXT("   |   "), *L.Label, *Num(L.Experience));
+	Text(Parts, Cx, Y + 30.f * S, Mute, 0.72f, 1, false, Width);
+	int64 From = 0, To = 0;
+	const bool bNext = FRobotRewards::RankSpan(Rules, M.RankAfter, From, To);
+	const float BarY = Y + 56.f * S, BarH = 8.f * S;
+	DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.1f), X, BarY, Width, BarH);
+	DrawRect(Warn, X, BarY, Width * (bNext ? FMath::Clamp(float(double(M.After - From) / double(To - From)), 0.f, 1.f) : 1.f), BarH);
+	Text(FRobotRewards::RankName(Rules, M.RankAfter), X, BarY + 14.f * S, Ink, 0.8f);
+	Text(bNext ? FString::Printf(TEXT("%s / %s XP"), *Num(M.After), *Num(To)) : FString::Printf(TEXT("%s XP"), *Num(M.After)), Cx, BarY + 14.f * S, Mute, 0.72f, 1);
+	if (bNext) Text(FRobotRewards::RankName(Rules, M.RankAfter + 1), X + Width, BarY + 14.f * S, Mute, 0.8f, 2);
+	float Ly = Y + 96.f * S;
+	for (const FString& Line : M.NewCodex) { Text(TEXT("Codex: ") + Line, Cx, Ly, Ink, 0.78f, 1, false, Width); Ly += 22.f * S; }
+	for (const FString& Line : M.Mastery) { Text(Line, Cx, Ly, Ink, 0.78f, 1, false, Width); Ly += 22.f * S; }
+}
+
 void ARobotDuelHUD::DrawResults(ARobotDuelGameMode* G)
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.35f), 0.f, 0.f, W, H);
-	const float Bw = 600.f * S, Bh = (G->War || G->IsTeamBattle() ? 450.f : 390.f) * S, Bx = W * 0.5f - Bw * 0.5f, By = H * 0.5f - Bh * 0.5f;
+	const float Xp = ExperienceHeight(G);
+	const float Bw = 600.f * S, Bh = (G->War || G->IsTeamBattle() ? 450.f : 390.f) * S + FMath::Max(0.f, Xp - 30.f * S), Bx = W * 0.5f - Bw * 0.5f, By = H * 0.5f - Bh * 0.5f;
 	const bool bVsAI = !G->IsWatchMode() && G->LocalRobot();
 	const bool bWon = bVsAI && ((G->War || G->IsTeamBattle())?G->WinningTeam==G->LocalRobot()->Team:G->Winner == G->LocalRobot());
 	const FLinearColor Band = bVsAI ? (bWon ? FLinearColor(0.3f, 0.75f, 0.45f) : FLinearColor(0.85f, 0.3f, 0.22f)) : (G->Winner ? G->Winner->TeamColor : Mute);
@@ -601,7 +632,7 @@ void ARobotDuelHUD::DrawResults(ARobotDuelGameMode* G)
 		Line(TEXT("Ricochets taken"), FString::FromInt(A->Tally.Rics), FString::FromInt(B->Tally.Rics));
 		Line(TEXT("Match time"), FString::Printf(TEXT("%d:%02d"), FMath::FloorToInt(G->MatchTime / 60.f), FMath::FloorToInt(G->MatchTime) % 60), FString());
 	}
-	if (bVsAI && !G->War) Text(FString::Printf(TEXT("+%d credits"), G->Reward), W * 0.5f, By + Bh - 104.f * S, Warn, 1.05f, 1);
+	DrawExperience(G, Bx + 40.f * S, By + Bh - 74.f * S - Xp, Bw - 80.f * S); // takes the place of the old "+credits" line and the room added to the panel
 	const float Btw = 250.f * S, Bth = 50.f * S, Bty = By + Bh - 70.f * S;
 	TextButton(W * 0.5f - Btw - 10.f * S, Bty, Btw, Bth, TEXT("Rematch  (Enter)"), TEXT("rematch"), 0, FLinearColor(Accent.R, Accent.G, Accent.B, 0.95f), FLinearColor(0.05f, 0.05f, 0.05f), 1.f);
 	TextButton(W * 0.5f + 10.f * S, Bty, Btw, Bth, TEXT("Main menu  (Tab)"), TEXT("menu"), 0, FLinearColor(0.16f, 0.19f, 0.22f, 0.95f), Ink, 1.f);
@@ -1159,7 +1190,14 @@ float ARobotDuelHUD::DrawNetSlots(ARobotNetGameState* GS, ARobotDuelGameMode* G,
 
 void ARobotDuelHUD::DrawNetClient(ARobotNetGameState* GS)
 {
-	if(GS->MatchState!=ERobotMatchState::Menu && GS->Presentation()){auto* V=GS->Presentation();DrawBattle(V);DrawInspectionControls(V);if(GS->MatchState==ERobotMatchState::Over){TextButton(Canvas->ClipX*.5f-120.f*S,Canvas->ClipY-100.f*S,240.f*S,42.f*S,TEXT("Leave online"),TEXT("netleave"),0,PanelFill,Ink);Text(GS->EndReason,Canvas->ClipX*.5f,110.f*S,Warn,1.1f,1);}return;}
+	if(GS->MatchState!=ERobotMatchState::Menu && GS->Presentation()){auto* V=GS->Presentation();DrawBattle(V);DrawInspectionControls(V);if(GS->MatchState==ERobotMatchState::Over){TextButton(Canvas->ClipX*.5f-120.f*S,Canvas->ClipY-100.f*S,240.f*S,42.f*S,TEXT("Leave online"),TEXT("netleave"),0,PanelFill,Ink);Text(GS->EndReason,Canvas->ClipX*.5f,110.f*S,Warn,1.1f,1);
+		if(const float Xp=ExperienceHeight(V);Xp>0.f) // this person's own experience, added on their own PC
+		{
+			const float Pw=520.f*S,Ph=Xp+70.f*S,Px=Canvas->ClipX*.5f-Pw*.5f,Py=150.f*S;const ARobotPawn* Me=V->LocalRobot();
+			Panel(Px,Py,Pw,Ph,FLinearColor(0.04f,0.05f,0.06f,0.94f),PanelEdge);
+			Text(Me && V->WinningTeam==Me->Team?TEXT("VICTORY"):TEXT("DEFEAT"),Canvas->ClipX*.5f,Py+14.f*S,Ink,1.4f,1,true);
+			DrawExperience(V,Px+30.f*S,Py+62.f*S,Pw-60.f*S);
+		}}return;}
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	if (GS->MatchState == ERobotMatchState::Menu)
 	{

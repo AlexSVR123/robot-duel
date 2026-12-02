@@ -244,13 +244,14 @@ struct ROBOTDUEL_API FRobotNetHealth
 	UPROPERTY() uint16 TallyDrones = 0;
 	UPROPERTY() uint16 Kills = 0;
 	UPROPERTY() uint16 Deaths = 0;
+	UPROPERTY() uint16 Captures = 0;
 
 	bool operator==(const FRobotNetHealth& O) const
 	{
 		return PartHp == O.PartHp && PartFlags == O.PartFlags && TileHp == O.TileHp && TileFlags == O.TileFlags && GunHeat == O.GunHeat && GunFlags == O.GunFlags
 			&& PilotHp == O.PilotHp && PilotMax == O.PilotMax && Heat == O.Heat && Bits == O.Bits && SuperCd == O.SuperCd && SuperBusy == O.SuperBusy
 			&& ShieldHp == O.ShieldHp && FxTurn == O.FxTurn && TallyDmg == O.TallyDmg && TallyShots == O.TallyShots && TallyHits == O.TallyHits
-			&& TallyParts == O.TallyParts && TallyPlates == O.TallyPlates && TallyRics == O.TallyRics && TallyDrones == O.TallyDrones && Kills == O.Kills && Deaths == O.Deaths;
+			&& TallyParts == O.TallyParts && TallyPlates == O.TallyPlates && TallyRics == O.TallyRics && TallyDrones == O.TallyDrones && Kills == O.Kills && Deaths == O.Deaths && Captures == O.Captures;
 	}
 };
 

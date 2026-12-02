@@ -126,6 +126,9 @@ private:
 	void DrawBattle(ARobotDuelGameMode* G);
 	void DrawInspectionControls(ARobotDuelGameMode* G);
 	void DrawResults(ARobotDuelGameMode* G);
+	/** Experience gained, rank progress, and the codex / mastery lines later tasks add. Height comes from ExperienceHeight. */
+	void DrawExperience(const ARobotDuelGameMode* G, float X, float Y, float Width);
+	float ExperienceHeight(const ARobotDuelGameMode* G) const;
 	/** Video / sound settings screen over everything else (main menu button, Esc or O in a match). */
 	void DrawSettings(ARobotDuelGameMode* G, class ARobotPlayerController* PC);
 	float DrawRobotPanel(ARobotPawn* R, float X, float Y, float W);

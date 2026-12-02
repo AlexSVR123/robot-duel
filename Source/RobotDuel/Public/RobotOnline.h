@@ -46,6 +46,8 @@ struct FRobotNetEconomy
 	UPROPERTY() TMap<FString,int32> Wl;
 	UPROPERTY() TMap<FString,int32> Pmk;
 	UPROPERTY() float Credits = 0.f;
+	/** match total, for each person's own pilot experience */
+	UPROPERTY() float Earned = 0.f;
 	UPROPERTY() float Rate = 0.f;
 	UPROPERTY() float RespawnAt = -1.f;
 	UPROPERTY() float BoostUntil = -1.f;
@@ -167,6 +169,9 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UObject>> ArtRefs;
 	ERobotMatchState SeenState = ERobotMatchState::Menu;
 	bool bClientSetup = false;
+	/** Pilot experience: this person had a robot in the fight, and how long the result has been on screen. */
+	bool bClientFought = false;
+	float ClientOverFor = 0.f;
 	float Orbit = 0.f;
 	TWeakObjectPtr<AActor> LastView;
 };
