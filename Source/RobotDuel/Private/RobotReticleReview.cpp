@@ -1,4 +1,5 @@
 #include "RobotWeaponReticles.h"
+#include "RobotWeaponAim.h"
 #include "RobotDuelGameMode.h"
 #include "RobotPlayerController.h"
 #include "RobotPawn.h"
@@ -59,6 +60,15 @@ namespace
 			if(Phase==5){Shot(TEXT("03-cooling"));Phase=6;return true;}
 			if(Phase==6){Right->bThermalLocked=false;R()->Parts.FindChecked(TEXT("armR")).bDestroyed=true;Phase=7;return true;}
 			if(Phase==7){Shot(TEXT("04-broken-right"));Phase=8;return true;}
+			if(Phase==8)
+			{
+				R()->Parts.FindChecked(TEXT("armR")).bDestroyed=false;
+				auto* PC=Cast<ARobotPlayerController>(World->GetFirstPlayerController());PC->AimPoint=R()->TorsoPos()+FVector(4000,0,2200);PC->AimLabel.Reset();R()->Input.Aim=PC->AimPoint;
+				auto* Combat=URobotCombatSubsystem::Get(World.Get());Combat->bFighting=true;for(int32 I=0;I<240;++I)R()->Tick(1.f/120.f);Combat->bFighting=false;
+				Check(RobotWeaponAim::Solve(*R(),*Right,PC->AimPoint).Limited,TEXT("elevated camera target has an aim-limit cue for the right-hand laser"));
+				Phase=9;return true;
+			}
+			if(Phase==9){Shot(TEXT("05-aim-limit"));Phase=10;return true;}
 			return End();
 		}
 		bool End(){UE_LOG(LogTemp,Display,TEXT("RETICLE_TEST_COMPLETE passed=%d failed=%d"),Pass,Fail);if(Quit)FPlatformMisc::RequestExit(false);return false;}

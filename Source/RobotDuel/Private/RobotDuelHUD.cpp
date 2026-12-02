@@ -22,6 +22,7 @@
 #include "RobotAIController.h"
 #include "RobotHitFeedback.h"
 #include "RobotAimZoom.h"
+#include "RobotControlHints.h"
 #include "Components/SceneComponent.h"
 #include "Engine/Canvas.h"
 #include "Misc/ScopeExit.h"
@@ -420,8 +421,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 		if (!PC->AimLabel.IsEmpty()) Text(PC->AimLabel, Cx + 32.f * S, Cy + 12.f * S, FLinearColor(.92f,.95f,.97f,.9f), 0.85f);
 		if(auto* Robot=Cast<ARobotPawn>(PC->GetPawn()))RobotWeaponReticles::Draw(*this,*Canvas,*Robot,*PC,S,TextFontScale(.82f));
 
-		Text(FString(FRobotVideo::Get().bArcadeControls ? TEXT("WASD move   Mouse aim   Shift zoom") : TEXT("W/S drive   A/D turn   Q/E sidestep   Mouse aim   Shift zoom"))
-			+ (G->War ? TEXT("   LMB/RMB arms   Space shoulders   F power   B shop   1/2/3 perk   Tab menu") : TEXT("   LMB/RMB arms   Space shoulders   F power   Tab menu")), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
+		Text(RobotControlHints::Pilot(FRobotVideo::Get().bArcadeControls,G->War!=nullptr,false), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
 	}
 	else if (!bShop)
 	{
@@ -1268,7 +1268,7 @@ void ARobotDuelHUD::DrawNetBattle(ARobotNetGameState* GS)
 		DrawRect(FLinearColor(1,1,1,.26f),Cx-S,Cy-S,2*S,2*S);
 		if (!PC->AimLabel.IsEmpty()) Text(PC->AimLabel, Cx + 32.f * S, Cy + 12.f * S, FLinearColor(.92f,.95f,.97f,.9f), 0.85f);
 		RobotWeaponReticles::Draw(*this,*Canvas,*Mine,*PC,S,TextFontScale(.82f));
-		Text(TEXT("W/S drive   A/D turn   Q/E sidestep   Mouse aim   LMB/RMB arms   Space shoulders   F power   Esc settings"), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
+		Text(RobotControlHints::Pilot(FRobotVideo::Get().bArcadeControls,GS->bTeamMode,true), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
 	}
 	else if (GS->MatchState != ERobotMatchState::Over)
 		Text(Mine ? TEXT("Your robot is out: watching your team") : TEXT("Watching: you play from the next match"), W * 0.5f, H - 34.f * S, Mute, 0.9f, 1, false, W - 40.f);

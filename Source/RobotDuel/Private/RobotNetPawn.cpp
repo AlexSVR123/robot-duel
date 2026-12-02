@@ -116,7 +116,7 @@ void ARobotPawn::NetBuildFromSpawn()
 	// stand where the server says, then take the current damage
 	const FVector L = NetMove.Time > 0.f ? NetMove.Loc : GetActorLocation();
 	Place(FVector2D(L.X, L.Y), NetMove.Time > 0.f ? NetMove.HullYaw : FMath::DegreesToRadians(GetActorRotation().Yaw));
-	if (NetMove.Time > 0.f) { SetActorLocation(L); TorsoYaw = NetMove.TorsoYaw; Pitch = PitchWant = NetMove.Pitch; NetBuffer.Add(NetMove); }
+	if (NetMove.Time > 0.f) { SetActorLocation(L); TorsoYaw = NetMove.TorsoYaw; Pitch = PitchWant = NetMove.Pitch; NetVisualGuns=NetMove.Guns; NetBuffer.Add(NetMove); }
 	NetApplyHealth(FRobotNetHealth());
 }
 
@@ -128,14 +128,22 @@ void ARobotPawn::NetServerTick(float Dt)
 	// movement: only when something changed (or the pilot needs its acknowledgement), and at least twice a second
 	NetMoveT += Dt;
 	const FVector L = GetActorLocation();
+	TArray<FRobotNetGunPose> Guns;
+	for(const auto& W:Weapons)
+	{
+		if(Guns.Num()==FRobotNetGunPose::MaxGuns)break;
+		const auto* Mount=W.Muzzle?W.Muzzle->GetAttachParent():nullptr;
+		Guns.Add(FRobotNetGunPose::FromRotation(Mount?Mount->GetRelativeRotation():FRotator::ZeroRotator));
+	}
 	const bool bMoved = !L.Equals(NetMove.Loc, 0.5f) || FMath::Abs(FMath::FindDeltaAngleRadians(HullYaw, NetMove.HullYaw)) > 0.002f
-		|| FMath::Abs(FMath::FindDeltaAngleRadians(TorsoYaw, NetMove.TorsoYaw)) > 0.002f || FMath::Abs(Pitch - NetMove.Pitch) > 0.002f || NetLastAck != NetMove.Ack;
+		|| FMath::Abs(FMath::FindDeltaAngleRadians(TorsoYaw, NetMove.TorsoYaw)) > 0.002f || FMath::Abs(Pitch - NetMove.Pitch) > 0.002f || NetLastAck != NetMove.Ack || Guns!=NetMove.Guns;
 	if (bMoved || NetMoveT > 0.5f)
 	{
 		NetMoveT = 0.f;
 		FRobotNetMove M;
 		M.Loc = L; M.Vel = Vel; M.HullYaw = HullYaw; M.TorsoYaw = TorsoYaw; M.Pitch = Pitch;
 		M.Time = Now; M.Ack = NetLastAck; M.bForced = DashT > 0.f || PounceT > 0.f;
+		M.Guns=MoveTemp(Guns);
 		NetMove = M;
 	}
 
@@ -391,6 +399,8 @@ void ARobotPawn::NetInterpolate(float Dt)
 		S.HullYaw = A.HullYaw + FMath::FindDeltaAngleRadians(A.HullYaw, B.HullYaw) * K;
 		S.TorsoYaw = A.TorsoYaw + FMath::FindDeltaAngleRadians(A.TorsoYaw, B.TorsoYaw) * K;
 		S.Pitch = FMath::Lerp(A.Pitch, B.Pitch, K);
+		if(A.Guns.Num()==B.Guns.Num())for(int32 J=0;J<S.Guns.Num();++J)
+			S.Guns[J]=FRobotNetGunPose::FromRotation(FMath::Lerp(A.Guns[J].Rotation(),B.Guns[J].Rotation(),K));
 		// keep two states before the drawn time, drop older ones
 		if (i > 1) NetBuffer.RemoveAt(0, i - 1);
 	}
@@ -399,7 +409,8 @@ void ARobotPawn::NetInterpolate(float Dt)
 	Pitch = PitchWant = S.Pitch;
 	Vel = S.Vel;
 	SetActorLocationAndRotation(S.Loc, FRotator(0.f, FMath::RadiansToDegrees(HullYaw), 0.f));
-	Input.bHasAim = false; // the guns follow the torso pitch
+	NetVisualGuns=MoveTemp(S.Guns);
+	Input.bHasAim = false; // remote mount poses come from the same interpolated snapshot as the body
 }
 
 void ARobotPawn::OnRep_NetHealth(const FRobotNetHealth& Old)

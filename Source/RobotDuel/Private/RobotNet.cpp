@@ -147,6 +147,11 @@ bool FRobotNetMove::NetSerialize(FArchive& Ar, UPackageMap* Map, bool& bOutSucce
 	uint8 F = bForced ? 1 : 0;
 	Ar.SerializeBits(&F, 1);
 	if (Ar.IsLoading()) bForced = (F & 1) != 0;
+	uint32 Count=Ar.IsSaving()?FMath::Min(Guns.Num(),FRobotNetGunPose::MaxGuns):0;
+	Ar.SerializeInt(Count,FRobotNetGunPose::MaxGuns+1);
+	if(Ar.IsLoading())Guns.SetNum(Count);
+	for(uint32 I=0;I<Count;++I){Ar<<Guns[I].Pitch;Ar<<Guns[I].Yaw;}
+	bOutSuccess&=!Ar.IsError();
 	return true;
 }
 
