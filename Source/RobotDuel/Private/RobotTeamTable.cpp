@@ -1,4 +1,5 @@
 #include "RobotTeamTable.h"
+#include "RobotLocale.h"
 #include "RobotDuelHUD.h"
 #include "RobotHudLayout.h"
 #include "RobotPawn.h"
@@ -54,7 +55,7 @@ float ARobotDuelHUD::DrawTeamTable(ARobotDuelGameMode* G,float LeftTop,float Rig
 		const auto Color=Team==0?FLinearColor(.29f,.58f,.85f):FLinearColor(.84f,.35f,.25f);
 		const float Height=TitleH+HeadingH+Rows.Num()*RowH+7.f*S;Bottom=FMath::Max(Bottom,Top+Height);
 		Panel(X,Top,Cw,Height,FLinearColor(.02f,.03f,.045f,.93f),Color);
-		Text(FString::Printf(TEXT("%s  %d / %d"),Team==0?TEXT("BLUE"):TEXT("RED"),G->AliveOnTeam(Team),Rows.Num()),X+9.f*S,Top+5.f*S,Color,.85f,0,false,Cw-18.f*S);
+		Text(FString::Printf(TEXT("%s  %d / %d"),*FRobotLocale::Tr(Team==0?TEXT("BLUE"):TEXT("RED")),G->AliveOnTeam(Team),Rows.Num()),X+9.f*S,Top+5.f*S,Color,.85f,0,false,Cw-18.f*S);
 		if(Hovered(X,Top,Cw,TitleH))ItemTooltip=TEXT("Team rank: damage dealt, then kills, then fewer deaths. Exact ties keep their starting order. K/D = kills/deaths.");
 		auto WidthOf=[&](const FString& Value){float Tw=0,Th=0;GetTextSize(Value,Tw,Th,GEngine->GetMediumFont(),TextFontScale(.82f));return Tw;};
 		const float Pad=7.f*S,Gap=5.f*S,RankW=FMath::Max(WidthOf(TEXT("#")),WidthOf(TEXT("5")));

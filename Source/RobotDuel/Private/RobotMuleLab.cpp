@@ -1,4 +1,5 @@
 #include "RobotMuleLab.h"
+#include "RobotLocale.h"
 #include "RobotMule.h"
 #include "RobotCombat.h"
 #include "RobotArt.h"
@@ -158,11 +159,11 @@ void ARobotMuleLabHUD::DrawHUD()
 {
 	Super::DrawHUD();auto* G=GetWorld()->GetAuthGameMode<ARobotMuleLabMode>();if(!G || !Canvas || FParse::Param(FCommandLine::Get(),TEXT("RDMuleClean")))return;
 	const float W=Canvas->SizeX,H=Canvas->SizeY;DrawRect(FLinearColor(.012,.022,.03,.9),20,20,FMath::Min(740.f,W-40),110);
-	DrawText(TEXT("MULE-01 / INFANTRY DEVELOPMENT LAB"),FLinearColor(.8,.88,.94),36,30,GEngine->GetMediumFont(),1.05f);
+	DrawText(FRobotLocale::Tr(TEXT("MULE-01 / INFANTRY DEVELOPMENT LAB")),FLinearColor(.8,.88,.94),36,30,GEngine->GetMediumFont(),1.05f);
 	const FString State=G->Mule?FString::Printf(TEXT("Core %.0f / %.0f   |   Shots %d   |   Hits %d   |   Target %.0f HP"),G->Mule->Torso().Hp,G->Mule->Torso().MaxHp,G->Mule->Tally.Shots,G->Mule->Tally.Hits,G->Dummy?G->Dummy->Torso().Hp:0):FString();
-	DrawText(State,FLinearColor(.65,.85,.73),36,62,GEngine->GetSmallFont(),1.1f);DrawText(G->Status,FLinearColor(.8,.8,.75),36,89,GEngine->GetSmallFont(),1.f);
+	DrawText(FRobotLocale::Tr(State),FLinearColor(.65,.85,.73),36,62,GEngine->GetSmallFont(),1.1f);DrawText(FRobotLocale::Tr(G->Status),FLinearColor(.8,.8,.75),36,89,GEngine->GetSmallFont(),1.f);
 	Buttons.Reset();const float Bw=FMath::Min(175.f,(W-60)/6),X0=(W-Bw*6-25)*.5f,Y=H-91;
 	const TCHAR* Labels[]={TEXT("1  IDLE"),TEXT("2  WALK"),TEXT("3  FIRE"),TEXT("4  HIT"),TEXT("5  RESET"),TEXT("6  DESTROY")};
-	for(int I=0;I<6;++I){const float X=X0+I*(Bw+5);Buttons.Add(FBox2D(FVector2D(X,Y),FVector2D(X+Bw,Y+39)));DrawRect(FLinearColor(.035,.07,.09,.95),X,Y,Bw,39);DrawText(Labels[I],FLinearColor(.85,.9,.93),X+12,Y+10,GEngine->GetSmallFont(),1.05f);}
-	DrawText(TEXT("RMB drag: orbit   |   Wheel: distance   |   C: camera   |   Space: pause"),FLinearColor(.75,.8,.84),FMath::Max(20.f,W*.5f-330),H-34,GEngine->GetSmallFont(),1.f);
+	for(int I=0;I<6;++I){const float X=X0+I*(Bw+5);Buttons.Add(FBox2D(FVector2D(X,Y),FVector2D(X+Bw,Y+39)));DrawRect(FLinearColor(.035,.07,.09,.95),X,Y,Bw,39);DrawText(FRobotLocale::Tr(Labels[I]),FLinearColor(.85,.9,.93),X+12,Y+10,GEngine->GetSmallFont(),1.05f);}
+	DrawText(FRobotLocale::Tr(TEXT("RMB drag: orbit   |   Wheel: distance   |   C: camera   |   Space: pause")),FLinearColor(.75,.8,.84),FMath::Max(20.f,W*.5f-330),H-34,GEngine->GetSmallFont(),1.f);
 }

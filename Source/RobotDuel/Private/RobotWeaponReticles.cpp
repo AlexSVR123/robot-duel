@@ -1,4 +1,5 @@
 #include "RobotWeaponReticles.h"
+#include "RobotLocale.h"
 #include "RobotWeaponAim.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotPawn.h"
@@ -96,7 +97,7 @@ namespace RobotWeaponReticles
 				if(Marks[I].Limited)Limited+=(Limited.IsEmpty()?TEXT(""):TEXT("/"))+Hand;
 				else if(Marks[I].Converging)Aligning+=(Aligning.IsEmpty()?TEXT(""):TEXT("/"))+Hand;
 			}
-			const FString Status=Active.Blocked?TEXT("MUZZLE BLOCKED"):!Active.Solved?TEXT("NO BALLISTIC SOLUTION"):!Limited.IsEmpty()?Limited+TEXT(" AIM LIMIT"):!Aligning.IsEmpty()?Aligning+TEXT(" ALIGNING"):FString::Printf(TEXT("%.0f m  /  best use %.0f m"),Active.Distance,Active.Gun->Fit.Def.Range);
+			const FString Status=FRobotLocale::Tr(Active.Blocked?TEXT("MUZZLE BLOCKED"):!Active.Solved?TEXT("NO BALLISTIC SOLUTION"):!Limited.IsEmpty()?Limited+TEXT(" AIM LIMIT"):!Aligning.IsEmpty()?Aligning+TEXT(" ALIGNING"):FString::Printf(TEXT("%.0f m  /  best use %.0f m"),Active.Distance,Active.Gun->Fit.Def.Range));
 			float W=0,H=0;Hud.GetTextSize(Status,W,H,GEngine->GetMediumFont(),FontScale);
 			Hud.DrawText(Status,FLinearColor(.7f,.76f,.8f),Centre.X-W*.5f,Centre.Y+42*S,GEngine->GetMediumFont(),FontScale);
 		}

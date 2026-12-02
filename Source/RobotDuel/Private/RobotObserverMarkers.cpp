@@ -1,4 +1,5 @@
 #include "RobotDuelHUD.h"
+#include "RobotLocale.h"
 #include "RobotHudInput.h"
 #include "RobotPawn.h"
 #include "RobotCombat.h"
@@ -118,7 +119,7 @@ void ARobotDuelHUD::DrawObserverMarkers(ARobotDuelGameMode* G)
 		for(auto* C:{Head,Stem,Track,Fill})if(!C->IsVisible())C->SetVisibility(true);
 		if(Observer || (Pilot && Robot!=Pilot && Robot->Team==Pilot->Team))
 		{
-			const FString Name=RobotHudInput::PlayerName(*Robot);FVector2D Screen;
+			const FString Name=FRobotLocale::Tr(RobotHudInput::PlayerName(*Robot));FVector2D Screen;
 			if(!Name.IsEmpty() && PC->ProjectWorldLocationToScreen(HeadAt+FVector(0,0,42.f*Scale),Screen))
 			{
 				const float Font=.86f,Width=FMath::Min(260.f*S,Canvas->ClipX*.24f);

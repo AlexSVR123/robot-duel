@@ -14,6 +14,7 @@
 // only shrinks as a last resort. Buttons reuse the existing actions (mode, map, step, start, net*...) so the player
 // controller and the review commands keep working; page changes use "menu_*" actions handled in MenuAction.
 #include "RobotDuelHUD.h"
+#include "RobotLocale.h"
 #include "RobotDuelGameMode.h"
 #include "RobotDuelData.h"
 #include "RobotPlayerController.h"
@@ -145,14 +146,15 @@ float ARobotDuelHUD::MenuText(const FString& Str, float X, float Y, const FLinea
 	float Bw = 0.f, Bh = 0.f;
 	GetTextSize(TEXT("Ag"), Bw, Bh, F, 1.f);
 	float Sc = MenuFont(Px) * MU / FMath::Max(Bh, 1.f);
+	const FString Local = FRobotLocale::Tr(Str);
 	float Tw = 0.f, Th = 0.f;
-	GetTextSize(Str, Tw, Th, F, Sc);
-	if (MaxW > 0.f && Tw > MaxW * MU) { Sc *= MaxW * MU / Tw; GetTextSize(Str, Tw, Th, F, Sc); } // last resort: smaller, never cut
+	GetTextSize(Local, Tw, Th, F, Sc);
+	if (MaxW > 0.f && Tw > MaxW * MU) { Sc *= MaxW * MU / Tw; GetTextSize(Local, Tw, Th, F, Sc); } // last resort: smaller, never cut
 	float Sx = X * MU;
 	if (Align == 1) Sx -= Tw * 0.5f; else if (Align == 2) Sx -= Tw;
 	const float Sy = Y * MU, Off = FMath::Max(1.f, 1.5f * MU);
-	DrawText(Str, FLinearColor(0.f, 0.f, 0.f, 0.7f * Col.A), Sx + Off, Sy + Off, F, Sc);
-	DrawText(Str, Col, Sx, Sy, F, Sc);
+	DrawText(Local, FLinearColor(0.f, 0.f, 0.f, 0.7f * Col.A), Sx + Off, Sy + Off, F, Sc);
+	DrawText(Local, Col, Sx, Sy, F, Sc);
 	return Tw / MU;
 }
 
@@ -180,7 +182,7 @@ TArray<FString> ARobotDuelHUD::MenuWrapLines(const FString& Str, float Px, float
 float ARobotDuelHUD::MenuWrap(const FString& Str, float X, float Y, float W, const FLinearColor& Col, float Px, float LineH)
 {
 	LineH = MenuLine(Px, LineH > 0.f ? LineH : Px * 1.25f);
-	for (const FString& Line : MenuWrapLines(Str, Px, W)) { MenuText(Line, X, Y, Col, Px, 0, W); Y += LineH; }
+	for (const FString& Line : MenuWrapLines(FRobotLocale::Tr(Str), Px, W)) { MenuText(Line, X, Y, Col, Px, 0, W); Y += LineH; }
 	return Y;
 }
 

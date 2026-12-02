@@ -1,4 +1,5 @@
 #include "RobotDuelHUD.h"
+#include "RobotLocale.h"
 #include "RobotWeaponReticles.h"
 #include "RobotHudLayout.h"
 #include "RobotWeather.h"
@@ -94,21 +95,25 @@ float ARobotDuelHUD::TextFontScale(float Scale, bool bBig)
 
 float ARobotDuelHUD::Text(const FString& Str, float X, float Y, const FLinearColor& Col, float Scale, int32 Align, bool bBig, float MaxW)
 {
-	UFont* F = bBig ? GEngine->GetLargeFont() : GEngine->GetMediumFont();
+	const FString Full = FRobotLocale::Tr(Str);
+	// The large engine font is a bitmap and has no Cyrillic, so Russian titles use the medium font at the same scale.
+	bool bUnicode = false;
+	for (const TCHAR C : Full) if (C > 127) { bUnicode = true; break; }
+	UFont* F = (bBig && !bUnicode) ? GEngine->GetLargeFont() : GEngine->GetMediumFont();
 	float Sc = TextFontScale(Scale, bBig);
 	float Tw = 0.f, Th = 0.f;
-	FString Shown=Str;GetTextSize(Shown, Tw, Th, F, Sc);
+	FString Shown=Full;GetTextSize(Shown, Tw, Th, F, Sc);
 	if (MaxW > 0.f && Tw > MaxW)
 	{
 		if(bBig){Sc*=MaxW/Tw;GetTextSize(Shown,Tw,Th,F,Sc);}
 		else
 		{
-			int32 Lo=0,Hi=Str.Len();while(Lo<Hi){const int32 Mid=(Lo+Hi+1)/2;float TestW=0,TestH=0;GetTextSize(Str.Left(Mid)+TEXT("..."),TestW,TestH,F,Sc);if(TestW<=MaxW)Lo=Mid;else Hi=Mid-1;}Shown=Str.Left(Lo)+TEXT("...");GetTextSize(Shown,Tw,Th,F,Sc);
+			int32 Lo=0,Hi=Full.Len();while(Lo<Hi){const int32 Mid=(Lo+Hi+1)/2;float TestW=0,TestH=0;GetTextSize(Full.Left(Mid)+TEXT("..."),TestW,TestH,F,Sc);if(TestW<=MaxW)Lo=Mid;else Hi=Mid-1;}Shown=Full.Left(Lo)+TEXT("...");GetTextSize(Shown,Tw,Th,F,Sc);
 		}
 	}
 	if (Align == 1) X -= Tw * 0.5f;
 	else if (Align == 2) X -= Tw;
-	if(Shown!=Str && Hovered(X,Y,MaxW,Th))ItemTooltip=Str;
+	if(Shown!=Full && Hovered(X,Y,MaxW,Th))ItemTooltip=Full;
 	DrawText(Shown, FLinearColor(0, 0, 0, 0.75f * Col.A), X + 1.5f * S, Y + 1.5f * S, F, Sc);
 	DrawText(Shown, Col, X, Y, F, Sc);
 	return Th;
@@ -462,14 +467,15 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 
 TArray<FString> ARobotDuelHUD::Wrap(const FString& Str, float Scale, float MaxW)
 {
-	if(Str.Contains(TEXT("\n")))
+	const FString Local = FRobotLocale::Tr(Str);
+	if(Local.Contains(TEXT("\n")))
 	{
-		TArray<FString> Paragraphs,Lines;Str.ParseIntoArrayLines(Paragraphs,false);
+		TArray<FString> Paragraphs,Lines;Local.ParseIntoArrayLines(Paragraphs,false);
 		for(const FString& Paragraph:Paragraphs){if(Paragraph.IsEmpty())Lines.Add(TEXT(""));else Lines.Append(Wrap(Paragraph,Scale,MaxW));}
 		return Lines;
 	}
 	TArray<FString> Words, Lines;
-	Str.ParseIntoArray(Words, TEXT(" "));
+	Local.ParseIntoArray(Words, TEXT(" "));
 	UFont* F = GEngine->GetMediumFont();
 	const float Sc = TextFontScale(Scale);
 	FString Cur;
@@ -725,7 +731,7 @@ void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* 
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const int32 N = int32(ERobotVideoRow::Count);
 	const float RowH = 44.f;
-	const float Pw0 = 1040.f, Ph0 = 880.f;
+	const float Pw0 = 1040.f, Ph0 = 960.f;
 	const float S0 = S;
 	S = FMath::Min(FMath::Clamp(H / 1080.f, 0.85f, 1.4f), FMath::Min(W / (Pw0 + 40.f), H / (Ph0 + 40.f)));
 	ON_SCOPE_EXIT { S = S0; };
