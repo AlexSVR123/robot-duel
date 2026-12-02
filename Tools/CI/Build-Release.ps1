@@ -28,7 +28,7 @@ try {
     if(Test-Path -LiteralPath $buildRelease){throw 'Release output already exists; use a new build number.'}
     New-Item -ItemType Directory -Path 'D:\Dev\CI',$buildReleaseRoot -Force|Out-Null
     if(-not(Test-Path -LiteralPath (Join-Path $buildCheckout '.git'))){
-        & git clone --no-checkout --single-branch --branch main https://github.com/AlexSVR123/robot-duel.git $buildCheckout
+        & git clone --single-branch --branch main https://github.com/AlexSVR123/robot-duel.git $buildCheckout
         Assert-BuildExit 'Clone'
     }
     & git -C $buildCheckout fetch origin '+refs/heads/main:refs/remotes/origin/main'

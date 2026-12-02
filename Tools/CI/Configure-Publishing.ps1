@@ -30,24 +30,31 @@ try {
     Invoke-PublicationApi 'Post' '/projects/id:RobotDuelInfrastructure/parameters' @{name='env.ROBOTDUEL_RELEASE_TOKEN';type=@{rawValue='password'};value=$buildGhRaw}|Out-Null
     if($Activate){
         $buildGhHeaders=@{Authorization=('Bearer '+$buildGhRaw);Accept='application/vnd.github+json';'User-Agent'='RobotDuel-ASUS-Setup';'X-GitHub-Api-Version'='2022-11-28'}
-        $buildMainSettings=Invoke-RestMethod -Uri 'https://api.github.com/repos/AlexSVR123/robot-duel/contents/.teamcity/settings.kts?ref=main' -Headers $buildGhHeaders
+        $buildMainSettings=Invoke-RestMethod -Uri 'https://api.github.com/repos/AlexSVR123/robot-duel/contents/Tools/CI/Configure-TeamCityServer.ps1?ref=main' -Headers $buildGhHeaders
         $buildMainSource=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($buildMainSettings.content -replace '\s','')))
-        if($buildMainSource -notmatch 'enableMainBuilds' -or $buildMainSource -notmatch 'enablePublishing'){throw 'The reviewed CI configuration must be merged into main before activation.'}
-        Invoke-PublicationApi 'Put' '/vcs-roots/id:RobotDuel_Settings/properties/branch' 'refs/heads/main' 'text/plain'|Out-Null
-        $buildContext=Invoke-PublicationApi 'Get' '/projects/id:RobotDuel/versionedSettings/contextParameters'
-        $buildParameters=@($buildContext.versionedSettingsContextParameter|Where-Object{$_.name -notin @('enableMainBuilds','enablePublishing')})
-        $buildParameters+=@(@{name='enableMainBuilds';value='true'},@{name='enablePublishing';value='true'})
-        Invoke-PublicationApi 'Post' '/projects/id:RobotDuel/versionedSettings/contextParameters' @{versionedSettingsContextParameter=$buildParameters}|Out-Null
-        Invoke-PublicationApi 'Post' '/projects/id:RobotDuel/versionedSettings/checkForChanges'|Out-Null
-        Invoke-PublicationApi 'Post' '/projects/id:RobotDuel/versionedSettings/loadSettings'|Out-Null
-        $buildConfigs=Invoke-PublicationApi 'Get' '/projects/id:RobotDuel?fields=buildTypes(buildType(id,name))'
-        foreach($buildConfig in $buildConfigs.buildTypes.buildType){Invoke-PublicationApi 'Put' ('/buildTypes/id:'+$buildConfig.id+'/paused') 'false' 'text/plain'|Out-Null}
+        if($buildMainSource -notmatch 'robotduel.bootstrap.version'){throw 'The reviewed server bootstrap must be merged into main before activation.'}
+        $buildOwner=Invoke-PublicationApi 'Get' '/buildTypes/id:RobotDuel_RobotDuelRelease/parameters/robotduel.bootstrap.version'
+        if($buildOwner.value -ne '1'){throw 'The release configuration is not owned by the reviewed bootstrap.'}
+        $buildValidation=[IO.File]::ReadAllText('D:\Dev\BuildMachine\MainShippingValidation.json')|ConvertFrom-Json
+        if($buildValidation.State -ne 'Succeeded'){throw 'Complete the first main Shipping validation before activation.'}
+        Invoke-PublicationApi 'Post' '/buildTypes/id:RobotDuel_RobotDuelRelease/parameters' @{name='release.publish';value='true'}|Out-Null
+        Invoke-PublicationApi 'Put' '/buildTypes/id:RobotDuel_RobotDuelRelease/triggers' @{trigger=@(@{type='vcsTrigger';properties=@{property=@(@{name='branchFilter';value='+:<default>'},@{name='enableQueueOptimization';value='true'},@{name='quietPeriodMode';value='DO_NOT_USE'})}})}|Out-Null
+        Invoke-PublicationApi 'Put' '/buildTypes/id:RobotDuel_RobotDuelRelease/paused' 'false' 'text/plain'|Out-Null
     }
-    [ordered]@{State=($(if($Activate){'Activated'}else{'CredentialConfigured'}));Project='RobotDuel';CredentialProject='RobotDuelInfrastructure';PublicationEnabled=[bool]$Activate;Repository='AlexSVR123/robot-duel';UpdatedUtc=[DateTime]::UtcNow.ToString('o')}|ConvertTo-Json|Set-Content -LiteralPath $buildStatus -Encoding UTF8
+    $buildPublishEnabled=$false;$buildMainEnabled=$false
+    try{
+        $buildPublish=Invoke-PublicationApi 'Get' '/buildTypes/id:RobotDuel_RobotDuelRelease/parameters/release.publish'
+        $buildTriggers=Invoke-PublicationApi 'Get' '/buildTypes/id:RobotDuel_RobotDuelRelease/triggers'
+        $buildPaused=Invoke-PublicationApi 'Get' '/buildTypes/id:RobotDuel_RobotDuelRelease/paused' $null 'text/plain'
+        $buildPublishEnabled=($buildPublish.value -eq 'true')
+        $buildMainEnabled=(([string]$buildPaused).Trim() -eq 'false' -and @($buildTriggers.trigger|Where-Object{$_.type -eq 'vcsTrigger' -and -not$_.disabled}).Count -gt 0)
+    }catch{if($Activate){throw}}
+    if($Activate -and (-not$buildPublishEnabled -or -not$buildMainEnabled)){throw 'The main trigger and publication settings did not verify.'}
+    [ordered]@{State=($(if($Activate){'Activated'}else{'CredentialConfigured'}));Project='RobotDuel';CredentialProject='RobotDuelInfrastructure';PublicationEnabled=$buildPublishEnabled;MainTriggerEnabled=$buildMainEnabled;Repository='AlexSVR123/robot-duel';UpdatedUtc=[DateTime]::UtcNow.ToString('o')}|ConvertTo-Json|Set-Content -LiteralPath $buildStatus -Encoding UTF8
 }catch{
     $buildMessage=$_.Exception.Message
     if($buildTcRaw){$buildMessage=$buildMessage.Replace($buildTcRaw,'[redacted]')}
     if($buildGhRaw){$buildMessage=$buildMessage.Replace($buildGhRaw,'[redacted]')}
-    @{State='Failed';Detail=$buildMessage;PublicationEnabled=$false}|ConvertTo-Json|Set-Content -LiteralPath $buildStatus -Encoding UTF8
+    @{State='Failed';Detail=$buildMessage;ActivationRequested=[bool]$Activate;PublicationEnabled=($(if($Activate){$null}else{$false}))}|ConvertTo-Json|Set-Content -LiteralPath $buildStatus -Encoding UTF8
     exit 1
 }finally{$buildTc=$null;$buildGh=$null;$buildTcRaw=$null;$buildGhRaw=$null}
