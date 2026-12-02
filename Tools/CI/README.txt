@@ -14,15 +14,15 @@ used as CI output. CI has its own D:\Dev\CI\RobotDuel checkout.
 Build/publish scripts are versioned in Tools/CI and the launcher in Tools/Launcher.
 TeamCity runs them from the exact checkout. The local server bootstrap scripts
 live in D:\Dev\BuildMachine\CI. Kotlin DSL is supplied in teamcity-settings.kts
-(repository location .teamcity/settings.kts) for review/import; it has not yet
-been validated by a running TeamCity server. GitHub publication defaults to false.
+(repository location .teamcity/settings.kts). Kotlin/Maven generation has passed
+on ASUS; application to the live project still needs verification. GitHub
+publication defaults to false.
 
 TeamCity 2026.2.2 is prepared under D:\DevTools\TeamCity with a dedicated Java 21
 runtime. The server listens only on 127.0.0.1:8111. Its persistent data belongs
 in D:\Dev\BuildMachine\TeamCityData. Do not put the database in a disposable cache.
-Use an SSH tunnel from the command center:
-  ssh -N -L 8111:127.0.0.1:8111 buildbox
-Then open http://127.0.0.1:8111 in a browser.
+Open http://localhost:8111 directly on ASUS. Remote browser access has not been
+configured; the server remains bound to localhost.
 
 First-run setup requires the owner's TeamCity administrator account and license
 acceptance. Choose the free Professional edition and PostgreSQL. PostgreSQL 18.7
