@@ -154,6 +154,8 @@ struct FRobotTally
 	UPROPERTY(BlueprintReadOnly) int32 Rics = 0;
 	/** Enemy drones shot down. */
 	UPROPERTY(BlueprintReadOnly) int32 Drones = 0;
+	/** Control points this robot stood on when its team took them. */
+	UPROPERTY(BlueprintReadOnly) int32 Captures = 0;
 };
 
 struct FRobotBurn

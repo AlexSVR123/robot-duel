@@ -147,6 +147,16 @@ void ARobotNetGameState::ClientTick(float Dt)
   for(int32 I=0;I<CollapsedHouses.Num();++I)if(CollapsedHouses[I])ClientArena->NetCollapse(I,FVector::UpVector);
  }
  if(auto* C=URobotCombatSubsystem::Get(this))C->bFighting=MatchState==ERobotMatchState::Fight;
+ // Each person adds the match to their own profile on their own PC; the host never writes it. Only someone who
+ // had a robot in the fight is paid, and a second passes first so the final tallies have arrived.
+ if(MatchState==ERobotMatchState::Fight){if(ClientView->LocalRobot())bClientFought=true;}
+ if(MatchState==ERobotMatchState::Over){ClientOverFor+=Dt;if(bClientFought && ClientOverFor>1.f){bClientFought=false;ClientView->AwardLocalPlayer();}}
+ else
+ {
+  ClientOverFor=0.f;
+  if(MatchState!=ERobotMatchState::Fight)bClientFought=false;
+  if(ClientView->Summary.bValid){ClientView->Summary=FRobotMatchSummary();ClientView->Reward=0;}
+ }
  ClientView->TickPresentation(Dt);
 }
 

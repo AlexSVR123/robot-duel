@@ -427,14 +427,36 @@ struct FCritDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PilotDamage = 0.f;
 };
 
+/** Pilot experience for a large-map match (RobotRewards.h). The result bonus is paid by the minute up to MaxMinutes. */
+USTRUCT(BlueprintType)
+struct FWarRewardRules
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WinPerMinute = 150.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LossPerMinute = 50.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxMinutes = 20.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerKill = 150.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerCapture = 100.f;
+	/** per war credit the robot earned in the match */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerCredit = 0.25f;
+};
+
+/** Pilot experience per match and the rank ladder. Display only: nothing here reaches combat. */
 USTRUCT(BlueprintType)
 struct FRewardRules
 {
 	GENERATED_BODY()
+	// arena duel and arena team elimination
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Win = 350.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Loss = 120.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerDamage = 0.4f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerPartDestroyed = 30.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWarRewardRules SalvageWar;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWarRewardRules SectorControl;
+	/** Total experience at which each rank after the first begins; must rise. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<int32> RankThresholds;
+	/** One name per rank: RankThresholds.Num() + 1 entries. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> RankNames;
 };
 
 USTRUCT(BlueprintType)

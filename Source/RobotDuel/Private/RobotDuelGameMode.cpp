@@ -223,6 +223,7 @@ void ARobotDuelGameMode::ClearBattle()
 	WinningTeam = INDEX_NONE;
 	EndReason.Reset();
 	Reward = 0;
+	Summary = FRobotMatchSummary();
 	Perk = FRobotPerkPick();
 	for(FConstPlayerControllerIterator It=GetWorld()->GetPlayerControllerIterator();It;++It)if(auto* PC=Cast<ARobotPlayerController>(It->Get()))PC->NetPerk=FRobotPerkPick();
 	if (auto* MS = URobotModulesSubsystem::Get(this)) MS->Clear();
@@ -903,12 +904,6 @@ void ARobotDuelGameMode::EndMatch(ARobotPawn* Loser, const FString& Reason)
 		C->bFighting = false;
 		if (Winner) C->Log(FString::Printf(TEXT("%s wins: %s"), *Winner->RobotName, *Reason), FLinearColor(1.f, 0.88f, 0.54f));
 	}
-	// credits as in the prototype: win / loss + damage dealt + parts destroyed
-	if (Robots.Num() >= 2 && Robots[0] && !IsWatchMode())
-	{
-		const FRewardRules& RW = URobotDuelDataSubsystem::D(this).Rules.Rewards;
-		const ARobotPawn* Me = LocalRobot();
-		if(!Me)return;
-		Reward = FMath::RoundToInt(((IsTeamBattle()?WinningTeam==Me->Team:Winner==Me) ? RW.Win : RW.Loss) + Me->Tally.Dmg * RW.PerDamage + Me->Tally.Parts * RW.PerPartDestroyed);
-	}
+	// pilot experience for the person at this PC (offline or host); online clients award themselves from the replicated result
+	AwardLocalPlayer();
 }

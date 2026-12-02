@@ -1845,6 +1845,9 @@ void ARobotWar::TickPoints(float Dt)
 			PointProg[p] = FMath::Clamp(PointProg[p] + Sign * Speed * Dt, -1.f, 1.f);
 			if (OldOwner != INDEX_NONE && OldOwner != Team && PointProg[p]*Sign >= 0.f) PointOwner[p] = INDEX_NONE; // lost at the middle
 			if (FMath::Abs(PointProg[p]) >= 1.f) PointOwner[p] = Team;
+			if (PointOwner[p] == Team && OldOwner != Team && C) // pilot experience: everyone who stood on the point when it was taken
+				for (ARobotPawn* R : C->AllRobots())
+					if (IsValid(R) && !R->IsOut() && R->Team == Team && DistM(R, Cc) < Z.R) ++R->Tally.Captures;
 		}
 		if (PointOwner[p] != OldOwner && C)
 		{

@@ -171,7 +171,7 @@ void ARobotDuelGameMode::SyncNetState()
   for(int32 I=0;I<FMath::Min(6,Robots.Num());++I)
   {
    const auto& P=War->Economy(I);auto& S=GS->Economies.AddDefaulted_GetRef();
-   S.Lo=P.Lo;S.Mk=P.Mk;S.Salv=P.Salv;S.Wl=P.Wl;S.Pmk=P.Pmk;S.Credits=P.Credits;S.Rate=P.Rate;
+   S.Lo=P.Lo;S.Mk=P.Mk;S.Salv=P.Salv;S.Wl=P.Wl;S.Pmk=P.Pmk;S.Credits=P.Credits;S.Earned=P.Earned;S.Rate=P.Rate;
    S.RespawnAt=P.RespawnAt;S.BoostUntil=P.SpawnBoostUntil;S.GraceUntil=P.SpawnGraceUntil;S.Kills=P.Kills;S.Hired=P.Hired;
    for(const auto& N:P.Purchases){const float Age=float(Now-N.AtReal);if(Age<7.f){auto& Q=S.Purchases.AddDefaulted_GetRef();Q.Text=N.Text;Q.IconId=N.IconId;Q.bModule=N.bModule;Q.Age=Age;}}
   }

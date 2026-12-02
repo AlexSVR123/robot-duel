@@ -188,7 +188,7 @@ void ARobotPawn::NetServerTick(float Dt)
 	H.FxTurn = FxTurn;
 	H.TallyDmg = FMath::RoundToInt(Tally.Dmg); H.TallyShots = Tally.Shots; H.TallyHits = Tally.Hits;
 	H.TallyParts = uint16(Tally.Parts); H.TallyPlates = uint16(Tally.Plates); H.TallyRics = uint16(Tally.Rics); H.TallyDrones = uint16(Tally.Drones);
-	H.Kills = uint16(Tally.Kills); H.Deaths = uint16(Tally.Deaths);
+	H.Kills = uint16(Tally.Kills); H.Deaths = uint16(Tally.Deaths); H.Captures = uint16(Tally.Captures);
 	if (!(H == NetHealth)) NetHealth = MoveTemp(H);
 }
 
@@ -465,7 +465,7 @@ void ARobotPawn::NetApplyHealth(const FRobotNetHealth& Old)
 	if (ModuleComp && ModuleComp->HasShield()) ModuleComp->NetShield(H.ShieldHp, (H.Bits & (1u << 11)) != 0, (H.Bits & (1u << 12)) != 0);
 	Tally.Dmg = H.TallyDmg; Tally.Shots = H.TallyShots; Tally.Hits = H.TallyHits; Tally.Parts = H.TallyParts;
 	Tally.Plates = H.TallyPlates; Tally.Rics = H.TallyRics; Tally.Drones = H.TallyDrones;
-	Tally.Kills = H.Kills; Tally.Deaths = H.Deaths;
+	Tally.Kills = H.Kills; Tally.Deaths = H.Deaths; Tally.Captures = H.Captures;
 	if (bDead && !bWasDead) { Burns.Reset(); OnDestroyed(); }
 	else if (bKO && !bWasKO) { TArray<FName> Keys; Parts.GetKeys(Keys); for (const FName& K : Keys) TintPart(K); }
 }

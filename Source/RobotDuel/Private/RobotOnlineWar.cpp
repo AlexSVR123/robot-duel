@@ -39,7 +39,7 @@ namespace
 bool FRobotNetEconomy::NetSerialize(FArchive& Ar,UPackageMap*,bool& bSuccess)
 {
  NetLoadout(Ar,Lo);NetMap(Ar,Mk);NetMap(Ar,Salv);NetMap(Ar,Wl);NetMap(Ar,Pmk);
- Ar<<Credits;Ar<<Rate;Ar<<RespawnAt;Ar<<BoostUntil;Ar<<GraceUntil;Ar<<Kills;Ar<<Hired;
+ Ar<<Credits;Ar<<Earned;Ar<<Rate;Ar<<RespawnAt;Ar<<BoostUntil;Ar<<GraceUntil;Ar<<Kills;Ar<<Hired;
  uint8 N=uint8(FMath::Min(Purchases.Num(),16));Ar<<N;
  if(Ar.IsLoading())Purchases.SetNum(N);
  for(uint8 I=0;I<N;++I){auto& P=Purchases[I];Ar<<P.Text;Ar<<P.IconId;Ar<<P.bModule;Ar<<P.Age;}
@@ -128,7 +128,7 @@ void ARobotWar::ApplyClientState(const ARobotNetGameState* GS)
  {
   auto& P=Economy(I);const auto& S=GS->Economies[I];
   P.Lo=S.Lo;P.Mk=S.Mk;P.Salv=S.Salv;P.Wl=S.Wl;P.Pmk=S.Pmk;
-  P.Credits=S.Credits;P.Rate=S.Rate;P.RespawnAt=S.RespawnAt;
+  P.Credits=S.Credits;P.Earned=S.Earned;P.Rate=S.Rate;P.RespawnAt=S.RespawnAt;
   P.Kills=S.Kills;P.Hired=S.Hired;P.SpawnBoostUntil=S.BoostUntil;P.SpawnGraceUntil=S.GraceUntil;
   P.Purchases.Reset();
   for(const auto& N:S.Purchases){auto& Q=P.Purchases.AddDefaulted_GetRef();Q.Text=N.Text;Q.IconId=N.IconId;Q.bModule=N.bModule;Q.AtReal=GetWorld()->GetRealTimeSeconds()-N.Age;}

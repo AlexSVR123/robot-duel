@@ -9,6 +9,7 @@
 #include "GameFramework/GameModeBase.h"
 #include "RobotDuelTypes.h"
 #include "RobotDuelData.h"
+#include "RobotRewards.h"
 #include "RobotDuelGameMode.generated.h"
 
 class ARobotPawn;
@@ -64,6 +65,11 @@ struct FRobotPerkPick
 	UPROPERTY() TArray<FString> Ids;
 	UPROPERTY() int32 Picked = -1;
 };
+
+class ARobotDuelGameMode;
+struct FRobotProfile;
+/** Runs on the local player's PC after their experience is added and before the profile is saved. */
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FRobotMatchRewardHook, ARobotDuelGameMode*, FRobotProfile&, FRobotMatchSummary&);
 
 UCLASS()
 class ROBOTDUEL_API ARobotDuelGameMode : public AGameModeBase
@@ -208,8 +214,14 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") TObjectPtr<ARobotPawn> Winner;
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") int32 WinningTeam = INDEX_NONE;
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") FString EndReason;
-	/** Credits this match paid out (win/loss + damage + parts), as in the prototype. */
+	/** Pilot experience this match paid the local player (RobotRewards.h). */
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") int32 Reward = 0;
+	/** The local player's experience and rank for the results screen; not valid in watch mode, training or scripted runs. */
+	FRobotMatchSummary Summary;
+	/** Add the finished match to the local player's own profile, once. Host, offline and client views all call this for themselves. */
+	void AwardLocalPlayer();
+	/** Later tasks (codex, mastery) add to the profile and the summary here. */
+	static FRobotMatchRewardHook OnLocalReward;
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") float MatchTime = 0.f;
 	/** The Salvage war rules while a match runs on the large map (null in the arena). */
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") TObjectPtr<ARobotWar> War;
