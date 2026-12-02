@@ -30,9 +30,12 @@ try {
     Invoke-PublicationApi 'Post' '/projects/id:RobotDuelInfrastructure/parameters' @{name='env.ROBOTDUEL_RELEASE_TOKEN';type=@{rawValue='password'};value=$buildGhRaw}|Out-Null
     if($Activate){
         $buildGhHeaders=@{Authorization=('Bearer '+$buildGhRaw);Accept='application/vnd.github+json';'User-Agent'='RobotDuel-ASUS-Setup';'X-GitHub-Api-Version'='2022-11-28'}
-        $buildMainSettings=Invoke-RestMethod -Uri 'https://api.github.com/repos/AlexSVR123/robot-duel/contents/Tools/CI/Configure-TeamCityServer.ps1?ref=main' -Headers $buildGhHeaders
-        $buildMainSource=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($buildMainSettings.content -replace '\s','')))
-        if($buildMainSource -notmatch 'robotduel.bootstrap.version'){throw 'The reviewed server bootstrap must be merged into main before activation.'}
+        # Runtime commands must already be versioned on main. Setup helpers can be reviewed separately.
+        foreach($buildRuntimeScript in @(@{Name='Build-Release.ps1';Marker='ASUS_PLAYABLE_BUILD_READY'},@{Name='Publish-Release.ps1';Marker='GITHUB_RELEASE_PUBLISHED'})){
+            $buildMainSettings=Invoke-RestMethod -Uri ('https://api.github.com/repos/AlexSVR123/robot-duel/contents/Tools/CI/'+$buildRuntimeScript.Name+'?ref=main') -Headers $buildGhHeaders
+            $buildMainSource=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(($buildMainSettings.content -replace '\s','')))
+            if($buildMainSource -notmatch $buildRuntimeScript.Marker){throw 'The build and publication commands must be merged into main before activation.'}
+        }
         $buildOwner=Invoke-PublicationApi 'Get' '/buildTypes/id:RobotDuel_RobotDuelRelease/parameters/robotduel.bootstrap.version'
         if($buildOwner.value -ne '1'){throw 'The release configuration is not owned by the reviewed bootstrap.'}
         $buildValidation=[IO.File]::ReadAllText('D:\Builds\RobotDuel\latest.json')|ConvertFrom-Json
@@ -42,6 +45,8 @@ try {
         if($buildManifest.version -ne $buildValidation.Version -or $buildManifest.commit -ne $buildValidation.Commit){throw 'The verified Shipping package metadata does not match latest.json.'}
         $buildArchive=Join-Path $buildReleaseDirectory ([IO.Path]::GetFileName([string]$buildManifest.full.name))
         if((Get-FileHash -LiteralPath $buildArchive -Algorithm SHA256).Hash -ne $buildManifest.full.sha256){throw 'The verified Shipping archive has changed; rebuild before activation.'}
+        $buildSuccessful=Invoke-PublicationApi 'Get' '/builds?locator=buildType:(id:RobotDuel_RobotDuelRelease),state:finished,status:SUCCESS,count:1&fields=build(id,revisions(revision(version)))'
+        if(-not@($buildSuccessful.build|Where-Object{@($_.revisions.revision|Where-Object{$_.version -eq $buildValidation.Commit}).Count}).Count){throw 'A successful TeamCity run for the verified Shipping commit is required before activation.'}
         Invoke-PublicationApi 'Post' '/buildTypes/id:RobotDuel_RobotDuelRelease/parameters' @{name='release.publish';value='true'}|Out-Null
         Invoke-PublicationApi 'Put' '/buildTypes/id:RobotDuel_RobotDuelRelease/triggers' @{trigger=@(@{type='vcsTrigger';properties=@{property=@(@{name='branchFilter';value='+:<default>'},@{name='enableQueueOptimization';value='true'},@{name='quietPeriodMode';value='DO_NOT_USE'})}})}|Out-Null
         Invoke-PublicationApi 'Put' '/buildTypes/id:RobotDuel_RobotDuelRelease/paused' 'false' 'text/plain'|Out-Null

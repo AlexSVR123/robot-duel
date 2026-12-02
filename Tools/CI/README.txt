@@ -33,10 +33,13 @@ Configuration:
    hidden input. Never put tokens in chat, Git or script arguments.
 4. Run Configure-Publishing.ps1 in the same user context. It stores the token as a
    password parameter in the non-versioned RobotDuelInfrastructure parent project.
-5. Validate the main Shipping package and review/merge the bootstrap PR. Only then
-   run Configure-Publishing.ps1 -Activate. Activation checks the bootstrap exists
-   on main and the first full validation succeeded, enables the main VCS trigger
-   and publishing parameter, unpauses the build and reads back those settings.
+5. Validate the main Shipping package and a TeamCity run with publication disabled.
+   Run Configure-Publishing.ps1 -Activate once those pass and the runtime build and
+   publication scripts are on main. Activation verifies the archive hash and a
+   successful TeamCity run for its commit, enables the main VCS trigger and
+   publishing parameter, unpauses the build and reads back those settings.
+   The runtime scripts were merged in PR #28; follow-up setup helpers in PR #30
+   can be reviewed separately from executing the tested main pipeline.
 
 The Kotlin files in .teamcity are an optional configuration example. Their Maven
 configuration generation passed on ASUS, but TeamCity 2026.2.2 failed to apply its
