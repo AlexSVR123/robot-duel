@@ -353,11 +353,8 @@ namespace
 
 FString FRobotLocale::DefaultLanguage()
 {
-	if (FInternationalization::Get().GetCurrentCulture().IsValid())
-	{
-		const FString Iso = FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName();
-		if (Iso.Equals(TEXT("ru"), ESearchCase::IgnoreCase)) return TEXT("ru");
-	}
+	const FString Iso = FInternationalization::Get().GetCurrentCulture()->GetTwoLetterISOLanguageName();
+	if (Iso.Equals(TEXT("ru"), ESearchCase::IgnoreCase)) return TEXT("ru");
 	return TEXT("en");
 }
 
