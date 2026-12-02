@@ -27,6 +27,8 @@ The engine decides the Steam lobby type from the session flags (`BuildLobbyType`
 
 Play online shows every public lobby: host name and rank, map, mode and objective, open seats, and whether it is in the lobby or in a match. It searches when the page opens, every 20 seconds while it is open, and on Refresh.
 
+![The Play online page with sample lobbies from rd.LobbyPreview](images/online-list.jpg)
+
 - The search asks Steam for lobbies with `RDPUBLIC` = 1. The project still uses Valve's shared test App ID 480, so without that filter the list would be other developers' games.
 - The engine drops lobbies from a different build before the game sees them (`BuildUniqueId`), so only lobbies on the same game version are listed. The page says so.
 - Steam's default distance filter applies: nearby regions are searched first. The engine hardcodes it for lobby searches.
