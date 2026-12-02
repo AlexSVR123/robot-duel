@@ -1,6 +1,7 @@
 // Server-authoritative large maps, per-player transactions and a read-only client HUD.
 #include "RobotOnline.h"
 #include "RobotDuelGameMode.h"
+#include "RobotCodex.h"
 #include "RobotAimZoom.h"
 #include "RobotWar.h"
 #include "RobotWarAI.h"
@@ -89,6 +90,7 @@ ARobotPawn* ARobotDuelGameMode::LocalRobot() const
 void ARobotDuelGameMode::TickPresentation(float Dt)
 {
  if(!bClientPresentation)return;
+ FRobotCodex::Observe(this); // a client records its own fused guns in its own profile
  if(!SpecCam)
  {
   SpecCam=GetWorld()->SpawnActor<ACameraActor>();

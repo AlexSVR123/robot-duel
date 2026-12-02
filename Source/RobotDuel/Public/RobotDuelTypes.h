@@ -745,6 +745,27 @@ struct FFusionRules
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DpsShare = 0.82f;
 };
 
+/** One line of the fusion tree in the codex (RobotCodex.h): the fused guns that lead to one tier III gun. */
+USTRUCT(BlueprintType)
+struct FCodexBranch
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	/** Fused gun ids. Every fused gun belongs to exactly one branch. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> Guns;
+	/** Cosmetic reward id for building every gun of the branch. Display only: it never changes a robot's numbers. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Reward;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString RewardName;
+};
+
+USTRUCT(BlueprintType)
+struct FCodexDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCodexBranch> Branches;
+};
+
 USTRUCT(BlueprintType)
 struct FRobotDuelData
 {
@@ -780,6 +801,7 @@ struct FRobotDuelData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWarDef War;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FFusionRecipe> Fusions;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FFusionRules FusionRules;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCodexDef Codex;
 };
 
 // ---------------------------------------------------------------- computed stats

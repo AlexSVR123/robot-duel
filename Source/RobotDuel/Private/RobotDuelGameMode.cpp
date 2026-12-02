@@ -1,5 +1,6 @@
 #include "RobotDuelGameMode.h"
 #include "RobotMenuSession.h"
+#include "RobotCodex.h"
 #include "RobotDiagnostics.h"
 #include "RobotAimZoom.h"
 
@@ -821,6 +822,7 @@ void ARobotDuelGameMode::UpdateSpectator(float Dt, bool bSnap)
 void ARobotDuelGameMode::Tick(float Dt)
 {
 	Super::Tick(Dt);
+	FRobotCodex::Observe(this); // the local player's own fused guns, for their own profile
 	if (IsOnlineHost()) SyncNetState();
 	const float CameraDt = FMath::Clamp(float(FApp::GetDeltaTime()), 0.f, 0.1f);
 	const bool bPaused = IsSimulationPaused();

@@ -23,6 +23,8 @@
 #include "RobotHitFeedback.h"
 #include "RobotAimZoom.h"
 #include "RobotControlHints.h"
+#include "RobotCodex.h"
+#include "RobotWeaponIcons.h"
 #include "Components/SceneComponent.h"
 #include "Engine/Canvas.h"
 #include "Misc/ScopeExit.h"
@@ -544,7 +546,7 @@ void ARobotDuelHUD::DrawPerks(ARobotDuelGameMode* G)
 
 float ARobotDuelHUD::ExperienceHeight(const ARobotDuelGameMode* G) const
 {
-	return G && G->Summary.bValid ? (96.f + 22.f * (G->Summary.NewCodex.Num() + G->Summary.Mastery.Num())) * S : 0.f;
+	return G && G->Summary.bValid ? (96.f + 30.f * G->Summary.NewCodex.Num() + 22.f * G->Summary.Mastery.Num()) * S : 0.f;
 }
 
 void ARobotDuelHUD::DrawExperience(const ARobotDuelGameMode* G, float X, float Y, float Width)
@@ -568,7 +570,18 @@ void ARobotDuelHUD::DrawExperience(const ARobotDuelGameMode* G, float X, float Y
 	Text(bNext ? FString::Printf(TEXT("%s / %s XP"), *Num(M.After), *Num(To)) : FString::Printf(TEXT("%s XP"), *Num(M.After)), Cx, BarY + 14.f * S, Mute, 0.72f, 1);
 	if (bNext) Text(FRobotRewards::RankName(Rules, M.RankAfter + 1), X + Width, BarY + 14.f * S, Mute, 0.8f, 2);
 	float Ly = Y + 96.f * S;
-	for (const FString& Line : M.NewCodex) { Text(TEXT("Codex: ") + Line, Cx, Ly, Ink, 0.78f, 1, false, Width); Ly += 22.f * S; }
+	for (const FString& Entry : M.NewCodex)
+	{
+		// a new fused gun, or a finished branch, with its icon
+		FString Gun;
+		const FString Line = FRobotCodex::Describe(URobotDuelDataSubsystem::D(this), Entry, Gun);
+		const float Icon = 26.f * S; float Tw = 0.f, Th = 0.f;
+		GetTextSize(Line, Tw, Th, GEngine->GetMediumFont(), TextFontScale(0.78f));
+		Tw = FMath::Min(Tw, Width - Icon - 8.f * S);
+		Text(Line, Cx + (Gun.IsEmpty() ? 0.f : Icon * 0.5f + 4.f * S), Ly + 3.f * S, Entry.StartsWith(TEXT("branch:")) ? Warn : Ink, 0.78f, 1, false, Width - Icon - 8.f * S);
+		if (!Gun.IsEmpty()) FRobotWeaponIcons::Draw(Canvas, Gun, Cx - Tw * 0.5f - Icon * 0.5f - 4.f * S, Ly, Icon);
+		Ly += 30.f * S;
+	}
 	for (const FString& Line : M.Mastery) { Text(Line, Cx, Ly, Ink, 0.78f, 1, false, Width); Ly += 22.f * S; }
 }
 

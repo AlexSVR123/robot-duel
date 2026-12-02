@@ -68,7 +68,7 @@ public:
 	void MenuAction(FName Action,int32 Arg);
 	/** Keyboard navigation of the current menu page; called by the player controller every menu frame. */
 	void MenuKeys(class ARobotPlayerController* PC,ARobotDuelGameMode* G);
-	/** 0 home, 1 match setup, 2 play with friends, 3 workshop. */
+	/** 0 home, 1 match setup, 2 play with friends, 3 workshop, 4 codex. */
 	int32 MenuPage=0;
 	/** Right panel of the match setup: 0 loadouts, 1 gear and fusion, 2 online lobby. */
 	int32 MenuTab=0;
@@ -94,6 +94,10 @@ private:
 	void DrawMenuPlay(ARobotDuelGameMode* G);
 	void DrawMenuFriends(ARobotDuelGameMode* G);
 	void DrawMenuWorkshop(ARobotDuelGameMode* G);
+	/** The fusion codex page (RobotCodexHUD.cpp): the whole tree by branch and tier, filled in from the pilot profile. */
+	void DrawMenuCodex(ARobotDuelGameMode* G);
+	void CodexKeys(int32 DirX,int32 DirY);
+	FString CodexSelection;
 	void DrawMenuRobotTag(ARobotDuelGameMode* G,float CenterX,float Bottom);
 	/** Menu drawing works in design units (1920 x 1080 fitted inside the screen, MU pixels each) so no state can resize it. */
 	float MenuText(const FString& Str,float X,float Y,const FLinearColor& Col,float Px,int32 Align=0,float MaxW=0.f,bool bLarge=false);
@@ -144,7 +148,8 @@ private:
 	void DrawPartDamageFlash(const ARobotPawn& R,FName Part,float X,float Y,float W,float H,float SizeScale=1.f);
 	TMap<TWeakObjectPtr<const ARobotPawn>,TMap<FName,FRobotPartDamageFlash>> PartDamageFlashes;
 	TArray<FString> CombatFeedMessages;
-	void DrawLoadoutIcon(const FString& Id, bool bModule, float X, float Y, float Size, const FLinearColor& Color);
+	/** A gun or module icon. Guns are painted pictures (RobotWeaponIcons.h): Color sets their opacity and an MK bar, or tints them when bTintWeapon is set. */
+	void DrawLoadoutIcon(const FString& Id, bool bModule, float X, float Y, float Size, const FLinearColor& Color, bool bTintWeapon = false);
 	bool DrawIconGallery();
 	void DrawObserverMarkers(ARobotDuelGameMode* G);
 	/** Depth-tested overhead pins: colored head/stem and a camera-facing health halo. */
