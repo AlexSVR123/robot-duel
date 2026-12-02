@@ -17,6 +17,10 @@ namespace
 	TAutoConsoleVariable<int32> CVarTeamBrain(TEXT("rd.AI.TeamBrain"), 1, TEXT("Team brain for AI pilots: shared sightings, focus fire, plans and roles. 0 = off, 1 = both sides, 2 = blue only, 3 = red only."));
 	TAutoConsoleVariable<int32> CVarPlanBlue(TEXT("rd.AI.TeamPlan.Blue"), -1, TEXT("Make the blue side keep one plan while it has contact: 1 focus, 2 pincer, 3 hold, 4 skirmish. -1 = it chooses."));
 	TAutoConsoleVariable<int32> CVarPlanRed(TEXT("rd.AI.TeamPlan.Red"), -1, TEXT("Make the red side keep one plan while it has contact: 1 focus, 2 pincer, 3 hold, 4 skirmish. -1 = it chooses."));
+	// Which parts of the brain are in use (for finding out what each is worth): 1 focus target, 2 fall back when hurt,
+	// 4 guard a hurt ally, 8 range by plan, 16 pincer, 32 hold the line, 64 skirmish, 128 regroup.
+	TAutoConsoleVariable<int32> CVarParts(TEXT("rd.AI.TeamParts"), 255, TEXT("Bit mask of team-brain parts in use: 1 focus, 2 fallback, 4 guard, 8 range, 16 pincer, 32 hold, 64 skirmish, 128 regroup."));
+	enum { PartFocus = 1, PartFallback = 2, PartGuard = 4, PartRange = 8, PartPincer = 16, PartHold = 32, PartSkirmish = 64, PartRegroup = 128 };
 	bool BrainOn(int32 Team) { const int32 V = CVarTeamBrain.GetValueOnGameThread(); return V == 1 || (V == 2 && Team == 0) || (V == 3 && Team == 1); }
 	FRobotTeamBrain GBrains[2];
 	TWeakObjectPtr<UWorld> GBrainWorld;
@@ -214,6 +218,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 		if (ARobotAIController* P = Cast<ARobotAIController>(Mine[I]->GetController())) { Pilots[I] = P; ++NAI; Smart += P->L.Tactics; }
 	if (NAI == 0) return;
 	Smart /= NAI;
+	const int32 Parts = CVarParts.GetValueOnGameThread();
 
 	// ---- the plan ----
 	for (float& P : Penalty) P = FMath::Max(0.f, P - 0.02f);
@@ -229,11 +234,11 @@ void FRobotTeamBrain::Think(UWorld* W)
 		const bool bSeenNow = Now - FreshAt < 5.;
 		Score[PlanIdx(ERobotTeamPlan::Advance)] = -10.f;
 		Score[PlanIdx(ERobotTeamPlan::Focus)] = 1.f + 0.3f * FMath::Clamp(Ratio - 1.f, -1.f, 1.f);
-		Score[PlanIdx(ERobotTeamPlan::Pincer)] = bFancy && NAI >= 3 ? 0.75f + (Ratio >= 0.9f ? 0.25f : 0.f) + (OurSpeed > TheirSpeed * 1.05f ? 0.2f : 0.f) : -10.f;
-		Score[PlanIdx(ERobotTeamPlan::HoldLine)] = bFancy && N >= 2 && bSeenNow ? 0.55f + 0.6f * FMath::Clamp((OurReach - TheirReach) / 20.f, -0.5f, 1.f) + (Ratio < 0.85f ? 0.35f : 0.f) : -10.f;
-		Score[PlanIdx(ERobotTeamPlan::Skirmish)] = bFancy && N >= 2 ? 0.45f + (OurSpeed > TheirSpeed * 1.1f ? 0.5f : 0.f) + (Ratio < 0.8f ? 0.3f : 0.f) + (OurReach > TheirReach + 6.f ? 0.2f : 0.f) : -10.f;
+		Score[PlanIdx(ERobotTeamPlan::Pincer)] = bFancy && (Parts & PartPincer) && NAI >= 3 ? 0.75f + (Ratio >= 0.9f ? 0.25f : 0.f) + (OurSpeed > TheirSpeed * 1.05f ? 0.2f : 0.f) : -10.f;
+		Score[PlanIdx(ERobotTeamPlan::HoldLine)] = bFancy && (Parts & PartHold) && N >= 2 && bSeenNow ? 0.55f + 0.6f * FMath::Clamp((OurReach - TheirReach) / 20.f, -0.5f, 1.f) + (Ratio < 0.85f ? 0.35f : 0.f) : -10.f;
+		Score[PlanIdx(ERobotTeamPlan::Skirmish)] = bFancy && (Parts & PartSkirmish) && N >= 2 ? 0.45f + (OurSpeed > TheirSpeed * 1.1f ? 0.5f : 0.f) + (Ratio < 0.8f ? 0.3f : 0.f) + (OurReach > TheirReach + 6.f ? 0.2f : 0.f) : -10.f;
 		const bool bScattered = Spread > (Plan == ERobotTeamPlan::Regroup ? 22.f : 40.f);
-		Score[PlanIdx(ERobotTeamPlan::Regroup)] = N >= 2 && !bWarRules && Now - PlanSince < (Plan == ERobotTeamPlan::Regroup ? 14. : 1.e9)
+		Score[PlanIdx(ERobotTeamPlan::Regroup)] = N >= 2 && (Parts & PartRegroup) && !bWarRules && Now - PlanSince < (Plan == ERobotTeamPlan::Regroup ? 14. : 1.e9)
 			&& ((bScattered && Ratio < 1.4f) || (Now - LostAt < 4. && Ratio < 0.75f && Spread > 22.f)) ? 1.6f : -10.f;
 		if (bFancy) Score[Doctrine] += 0.3f;
 		for (int32 P = 0; P < int32(ERobotTeamPlan::Count); ++P) Score[P] -= Penalty[P];
@@ -333,7 +338,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 		const FFlanker* Fl = Flankers.FindByPredicate([M](const FFlanker& F) { return F.Robot.Get() == M; });
 
 		// Badly hurt with healthier friends about: get behind them and keep shooting from there.
-		if (N >= 2 && bFoeKnown && HealthyN > 0 && !M->IsImmobile() && NearD < 70.f && (M->Health01() < 0.35f || Core01(M) < 0.4f))
+		if ((Parts & PartFallback) && N >= 2 && bFoeKnown && HealthyN > 0 && !M->IsImmobile() && NearD < 70.f && (M->Health01() < 0.35f || Core01(M) < 0.4f))
 		{
 			O.Role = ERobotTeamRole::Fallback; O.RangeScale = 1.3f;
 			const FVector2D Spot = Inside(HealthyCentre - Axis * 1600.f + Perp * Lat * 0.5f);
@@ -372,21 +377,23 @@ void FRobotTeamBrain::Think(UWorld* W)
 		else
 		{
 			if (Plan == ERobotTeamPlan::Skirmish) O.RangeScale = 1.3f;
-			else if (Plan == ERobotTeamPlan::Focus && N >= 2) O.RangeScale = 0.9f; // a duel keeps its own range
 			if (!bSeesFocus) O.Move = Inside((FocusSight ? V2(FocusSight->Point) : FoeCentre) + Perp * Lat * 0.6f);
 		}
+		if (!(Parts & PartRange)) O.RangeScale = 1.f;
+		if (!(Parts & PartFocus)) O.Focus = nullptr;
 		Orders.Add(O);
 	}
 
 	// ---- cover a hurt ally: the nearest healthy pilot takes on whoever threatens it ----
 	{
 		int32 Guards = 0;
-		const int32 MaxGuards = NAI / 2;
+		const int32 MaxGuards = (Parts & PartGuard) ? NAI / 2 : 0;
 		for (int32 I = 0; I < N && Guards < MaxGuards; ++I)
 		{
 			ARobotPawn* Ward = Mine[I];
 			const FRobotTeamOrder* Wo = Order(Ward);
-			const bool bNeeds = Wo ? Wo->Role == ERobotTeamRole::Fallback : (!Pilots[I] && Ward->Health01() < 0.4f); // a person on the team counts too
+			// a pilot that fell back, any badly hurt pilot, a badly hurt person on the team
+			const bool bNeeds = (Wo && Wo->Role == ERobotTeamRole::Fallback) || (Ward->Health01() < 0.4f && (Wo || !Pilots[I]));
 			if (!bNeeds) continue;
 			const FVector2D Wp = V2(Ward->GetActorLocation());
 			const FRobotTeamSighting* Threat = nullptr; float Td = 60.f;
