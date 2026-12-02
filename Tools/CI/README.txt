@@ -46,7 +46,7 @@ Configuration:
    publication scripts are on main. Activation verifies the archive hash and a
    successful TeamCity run for its commit, enables the main VCS trigger and
    publishing parameter, unpauses the build and reads back those settings.
-The runtime scripts were merged in PR #28; follow-up setup helpers in PR #30
+   The runtime scripts were merged in PR #28; follow-up setup helpers in PR #30
    can be reviewed separately from executing the tested main pipeline.
 
 LAN access is opt-in during first installation. Run Check-TeamCityNetworkAuth.ps1
@@ -146,6 +146,28 @@ current Windows user SID access to the shared mutexes across elevated and limite
 sessions. It keeps handles open without acquiring the work locks, preserving
 serialization while avoiding logon-specific default permissions after a reboot.
 Its executable script is protected under ProgramData; build agents stay limited.
+
+Release performance:
+Optimize-ReleaseTriggers.ps1 updates only the existing main VCS trigger, retaining
+its other properties and backing up its previous settings. Root documentation,
+docs/, .github/, .teamcity/ and the CI README do not trigger a game release by
+themselves. A change containing game code, assets, configuration, launcher code
+or runtime build scripts still triggers the full release. Branch checks and their
+required GitHub status are unchanged. Configure-Publishing.ps1 uses the same
+rules when activating a fresh server.
+
+The main and Editor checkouts share the immutable Git LFS object cache at
+D:\BuildCache\GitLFS\robot-duel. Exact revision checks and dirty-source guards
+remain enabled. Build-Release.ps1 emits separate TeamCity statistics for queue
+wait, checkout, Editor, asset preparation, City tests, packaging and release
+assets. Python release preparation and individual uploads also log their timings.
+
+The full ZIP stores .ucas files directly because IoStore data is already
+compressed; other files retain Deflate compression. This is a standard ZIP that
+the existing launcher supports. SHA-256 inventories, previous-release checks and
+complete patch reconstruction remain mandatory. GitHub's 2 GiB asset limit is
+still checked. Published assets are immutable; test archives use a private
+benchmark directory rather than replacing any release.
 
 Official references:
 https://www.jetbrains.com/help/teamcity/licensing-policy.html

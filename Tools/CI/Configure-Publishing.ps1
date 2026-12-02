@@ -48,7 +48,8 @@ try {
         $buildSuccessful=Invoke-PublicationApi 'Get' '/builds?locator=buildType:(id:RobotDuel_RobotDuelRelease),state:finished,status:SUCCESS,count:1&fields=build(id,revisions(revision(version)))'
         if(-not@($buildSuccessful.build|Where-Object{@($_.revisions.revision|Where-Object{$_.version -eq $buildValidation.Commit}).Count}).Count){throw 'A successful TeamCity run for the verified Shipping commit is required before activation.'}
         Invoke-PublicationApi 'Post' '/buildTypes/id:RobotDuel_RobotDuelRelease/parameters' @{name='release.publish';value='true'}|Out-Null
-        Invoke-PublicationApi 'Put' '/buildTypes/id:RobotDuel_RobotDuelRelease/triggers' @{trigger=@(@{type='vcsTrigger';properties=@{property=@(@{name='branchFilter';value='+:<default>'},@{name='enableQueueOptimization';value='true'},@{name='quietPeriodMode';value='DO_NOT_USE'})}})}|Out-Null
+        $buildTriggerRules=@('-:/AGENTS.md','-:/CLAUDE.md','-:/README.md','-:/docs/**','-:/Docs/**','-:/.github/**','-:/.teamcity/**','-:/Tools/CI/README.txt') -join "`n"
+        Invoke-PublicationApi 'Put' '/buildTypes/id:RobotDuel_RobotDuelRelease/triggers' @{trigger=@(@{type='vcsTrigger';properties=@{property=@(@{name='branchFilter';value='+:<default>'},@{name='enableQueueOptimization';value='true'},@{name='quietPeriodMode';value='DO_NOT_USE'},@{name='triggerRules';value=$buildTriggerRules})}})}|Out-Null
         Invoke-PublicationApi 'Put' '/buildTypes/id:RobotDuel_RobotDuelRelease/paused' 'false' 'text/plain'|Out-Null
     }
     $buildPublishEnabled=$false;$buildMainEnabled=$false

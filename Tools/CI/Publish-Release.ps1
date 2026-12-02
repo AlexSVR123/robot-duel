@@ -25,7 +25,10 @@ if($buildManifest.patch){$buildAssets+=@($buildManifest.patch.name)}
 foreach($buildAsset in $buildAssets){
     $buildFile=Join-Path $buildRoot $buildAsset
     if((Get-Item -LiteralPath $buildFile).Length -ge 2GB){throw 'GitHub assets must each be under 2 GiB.'}
+    $buildUploadWatch=[Diagnostics.Stopwatch]::StartNew()
+    Write-Output ('GITHUB_UPLOAD_START '+$buildAsset+' bytes='+(Get-Item -LiteralPath $buildFile).Length)
     Invoke-RestMethod -Method Post -Uri ($buildUpload+'?name='+[Uri]::EscapeDataString($buildAsset)) -Headers $buildHeaders -ContentType 'application/octet-stream' -InFile $buildFile|Out-Null
+    Write-Output ('GITHUB_UPLOAD_COMPLETE '+$buildAsset+' seconds='+$buildUploadWatch.Elapsed.TotalSeconds.ToString('F3',[Globalization.CultureInfo]::InvariantCulture))
 }
 $buildPublished=Invoke-RestMethod -Method Patch -Uri ($buildApi+'/releases/'+$buildRelease.id) -Headers $buildHeaders -ContentType 'application/json' -Body '{"draft":false,"make_latest":"true"}'
 $buildMarker='D:\Builds\RobotDuel\published.json'
