@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-fA-F]{40}$')][string]$Commit,
-    [Parameter(Mandatory=$true)][ValidatePattern('^(feature|codex)/[A-Za-z0-9][A-Za-z0-9._/-]*$')][string]$Branch,
+    [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._/-]*$')][string]$Branch,
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9]+$')][string]$BuildNumber
 )
 $ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'

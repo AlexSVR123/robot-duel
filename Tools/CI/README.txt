@@ -8,8 +8,9 @@ Pipeline:
   -> publish complete release -> launcher sees the update.
 
 Release publication builds only trusted main. Public pull-request refs and forks
-are not run on ASUS. A separate check configuration handles feature/* and codex/*
-branches pushed to the owner's repository.
+are not run on ASUS. Separate check configurations handle branches pushed to the
+owner's repository. The bootstrap defaults to feature/* and codex/*; the live
+server also accepts the owner's other branch names, including cursor/*.
 The authoring checkout D:\Dev\RobotDuel is separate from D:\Dev\CI\RobotDuel.
 Build/publish commands are versioned in Tools/CI and the launcher in Tools/Launcher.
 TeamCity runs commands from the exact checked-out main commit.
@@ -45,7 +46,7 @@ Configuration:
    publication scripts are on main. Activation verifies the archive hash and a
    successful TeamCity run for its commit, enables the main VCS trigger and
    publishing parameter, unpauses the build and reads back those settings.
-   The runtime scripts were merged in PR #28; follow-up setup helpers in PR #30
+The runtime scripts were merged in PR #28; follow-up setup helpers in PR #30
    can be reviewed separately from executing the tested main pipeline.
 
 LAN access is opt-in during first installation. Run Check-TeamCityNetworkAuth.ps1
@@ -82,6 +83,9 @@ City runtime check passed on ASUS, including the game installed by the public la
 files exactly: 40,493,024 bytes versus the 1,955,611,963-byte full archive. The first
 public release is published, and anonymous launcher installation verified all 361
 game files and persisted state. TeamCity #2 published main commit 6bfabbe.
+The actual public launcher update from release #2 to #3 also passed: 7,632,873
+bytes downloaded instead of the 1,955,641,000-byte full archive. All 361 game files
+matched their target hashes and update/rollback state was persisted.
 Every generated game patch is reconstructed and all target hashes are verified
 before upload.
 The launcher prototype has no self-updater; replace its ZIP to upgrade the launcher.
@@ -109,8 +113,11 @@ D:\Dev\CI\RobotDuelChecks, and its Git LFS object cache is on D:\BuildCache.
 The initial codex/ci-check-smoke check succeeded at main commit 6bfabbe: six
 RobotDuel tests passed, with expected malformed-JSON warnings in the Cosmetics
 test. Automatic feature/* and codex/* branch triggers are now enabled.
-Push detection uses TeamCity VCS polling. GitHub commit-status publishing is not
-configured; the current Contents-only release token has no commit-status scope.
+Push detection uses TeamCity VCS polling. The live Editor configuration now
+publishes the GitHub status "ASUS Editor / RobotDuel tests" through a server-side
+integration. This bootstrap does not recreate that integration or
+branch protection. Do not reapply initial bootstrap settings over the live
+server without reviewing its branch filters and integrations.
 Include the TeamCity result link in the PR. Root AGENTS.md and CLAUDE.md document
 the command-center/build-host workflow for both coding agents.
 
