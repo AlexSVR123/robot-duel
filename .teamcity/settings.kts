@@ -19,7 +19,7 @@ object RobotDuelRelease : BuildType({
     name = "Main - build, test, playable, GitHub Release"
     maxRunningBuilds = 1
     params {
-        param("release.publish", "false")
+        param("release.publish", DslContext.getParameter("enablePublishing", "false"))
         // Set env.ROBOTDUEL_RELEASE_TOKEN as a password parameter in the TeamCity UI.
     }
     vcs {

@@ -8,7 +8,9 @@ try {
     $buildHeaders=@{Authorization=('Bearer '+$buildSecret.GetNetworkCredential().Password);Accept='application/json'}
     $buildBase='http://127.0.0.1:8111/app/rest'
     function Invoke-SetupApi([string]$Method,[string]$Path,$Data=$null,[string]$ContentType='application/json'){
-        $buildArgs=@{Method=$Method;Uri=($buildBase+$Path);Headers=$buildHeaders;TimeoutSec=90;ContentType=$ContentType}
+        $buildRequestHeaders=$buildHeaders.Clone()
+        if($ContentType -eq 'text/plain'){$buildRequestHeaders.Accept='text/plain'}
+        $buildArgs=@{Method=$Method;Uri=($buildBase+$Path);Headers=$buildRequestHeaders;TimeoutSec=90;ContentType=$ContentType}
         if($null -ne $Data){if($ContentType -eq 'application/json'){$buildArgs.Body=($Data|ConvertTo-Json -Depth 15 -Compress)}else{$buildArgs.Body=[string]$Data}}
         try{Invoke-RestMethod @buildArgs}catch{
             $buildFailure=$_.Exception.Message
