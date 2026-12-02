@@ -35,8 +35,13 @@ try {
         if($buildMainSource -notmatch 'robotduel.bootstrap.version'){throw 'The reviewed server bootstrap must be merged into main before activation.'}
         $buildOwner=Invoke-PublicationApi 'Get' '/buildTypes/id:RobotDuel_RobotDuelRelease/parameters/robotduel.bootstrap.version'
         if($buildOwner.value -ne '1'){throw 'The release configuration is not owned by the reviewed bootstrap.'}
-        $buildValidation=[IO.File]::ReadAllText('D:\Dev\BuildMachine\MainShippingValidation.json')|ConvertFrom-Json
-        if($buildValidation.State -ne 'Succeeded'){throw 'Complete the first main Shipping validation before activation.'}
+        $buildValidation=[IO.File]::ReadAllText('D:\Builds\RobotDuel\latest.json')|ConvertFrom-Json
+        $buildReleaseDirectory=[IO.Path]::GetFullPath([string]$buildValidation.ReleaseDirectory)
+        if(-not$buildReleaseDirectory.StartsWith('D:\Builds\RobotDuel\Releases\',[StringComparison]::OrdinalIgnoreCase)){throw 'Unexpected verified release directory.'}
+        $buildManifest=[IO.File]::ReadAllText((Join-Path $buildReleaseDirectory 'release-manifest.json'))|ConvertFrom-Json
+        if($buildManifest.version -ne $buildValidation.Version -or $buildManifest.commit -ne $buildValidation.Commit){throw 'The verified Shipping package metadata does not match latest.json.'}
+        $buildArchive=Join-Path $buildReleaseDirectory ([IO.Path]::GetFileName([string]$buildManifest.full.name))
+        if((Get-FileHash -LiteralPath $buildArchive -Algorithm SHA256).Hash -ne $buildManifest.full.sha256){throw 'The verified Shipping archive has changed; rebuild before activation.'}
         Invoke-PublicationApi 'Post' '/buildTypes/id:RobotDuel_RobotDuelRelease/parameters' @{name='release.publish';value='true'}|Out-Null
         Invoke-PublicationApi 'Put' '/buildTypes/id:RobotDuel_RobotDuelRelease/triggers' @{trigger=@(@{type='vcsTrigger';properties=@{property=@(@{name='branchFilter';value='+:<default>'},@{name='enableQueueOptimization';value='true'},@{name='quietPeriodMode';value='DO_NOT_USE'})}})}|Out-Null
         Invoke-PublicationApi 'Put' '/buildTypes/id:RobotDuel_RobotDuelRelease/paused' 'false' 'text/plain'|Out-Null
