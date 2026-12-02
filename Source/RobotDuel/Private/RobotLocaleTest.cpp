@@ -85,6 +85,26 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("floated credits stay english until drawn"), FRobotLocale::Source(TEXT("+%d credits"), 5), FString(TEXT("+5 credits")));
 	TestEqual(TEXT("floated credits translate at draw"), FRobotLocale::Tr(FRobotLocale::Source(TEXT("+%d credits"), 5)), FString(TEXT("+5 кр.")));
 
+	// Complete strings that are drawn as they are: mode names, zone names, ranks, match results.
+	TestEqual(TEXT("mode name"), FRobotLocale::Tr(TEXT("Elimination")), FString(TEXT("Уничтожение")));
+	TestEqual(TEXT("mode rules use the same name"),
+		FRobotLocale::Tr(TEXT("Elimination: the first side to 5 kills wins. Robots respawn. 12 minute limit.")),
+		FString(TEXT("Уничтожение: первая сторона до 5 убийств побеждает. Роботы возрождаются. Лимит 12 мин.")));
+	TestEqual(TEXT("match setting"), FRobotLocale::Tr(TEXT("Objective")), FString(TEXT("Цель боя")));
+	TestEqual(TEXT("fallback capture point"), FRobotLocale::Tr(TEXT("West relay")), FString(TEXT("Западный маяк")));
+	TestEqual(TEXT("contested capture point"), FRobotLocale::Tr(TEXT("West relay !")), FString(TEXT("Западный маяк !")));
+	TestEqual(TEXT("winter capture point"), FRobotLocale::Tr(TEXT("Avalanche Relay")), FString(TEXT("Лавинный маяк")));
+	TestEqual(TEXT("fusion tier"), FRobotLocale::Tr(TEXT("TIER II")), FString(TEXT("УРОВЕНЬ II")));
+	TestEqual(TEXT("pilot rank"), FRobotLocale::Tr(TEXT("Staff Sergeant")), FString(TEXT("Штаб-сержант")));
+	TestEqual(TEXT("sector result"), FRobotLocale::Tr(TEXT("Sector Control: enemy reserves exhausted")), FString(TEXT("Контроль секторов: резерв врага исчерпан")));
+	TestEqual(TEXT("duel result"), FRobotLocale::Tr(TEXT("Core destroyed")), FString(TEXT("Ядро уничтожено")));
+	TestEqual(TEXT("timed result keeps both scores"), FRobotLocale::Tr(TEXT("Time up: 5 kills to 3")), FString(TEXT("Время вышло: счёт убийств 5:3")));
+	TestEqual(TEXT("winner line keeps the name"), FRobotLocale::Tr(TEXT("Scout wins: Core destroyed")), FString(TEXT("Scout побеждает: ядро уничтожено")));
+	TestEqual(TEXT("a name that is a catalog word is copied"), FRobotLocale::Tr(TEXT("Core: core destroyed")), FString(TEXT("Core: ядро уничтожено")));
+	TestEqual(TEXT("shop button keeps the price"), FRobotLocale::Tr(TEXT("Buy / 120 cr")), FString(TEXT("Купить / 120 кр.")));
+	TestEqual(TEXT("storm line keeps both numbers"), FRobotLocale::Tr(TEXT("WHITEOUT  45 s  sight 20 m")), FString(TEXT("ПУРГА  45 с  видимость 20 м")));
+	TestEqual(TEXT("negative temperature"), FRobotLocale::Tr(TEXT("Clearing  -12 C  fresh snow")), FString(TEXT("Проясняется  -12 C  свежий снег")));
+
 	FString Long;
 	for (int32 i = 0; i < 801; ++i) Long.AppendChar(TEXT('x'));
 	TestEqual(TEXT("overlong line is not searched"), FRobotLocale::Tr(Long), Long);

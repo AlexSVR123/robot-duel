@@ -262,10 +262,148 @@ def format_display(table, pattern, args, language="ru"):
     return english if body is None else body
 
 
+def load_catalog(text):
+    """Parse the catalog; also return every key that is written more than once.
+
+    json.loads keeps the last of two equal keys and says nothing, so a second
+    entry would silently replace the first.
+    """
+    repeated = []
+
+    def pairs(items):
+        seen = {}
+        for key, value in items:
+            if key in seen:
+                repeated.append(key)
+            seen[key] = value
+        return seen
+
+    return json.loads(text, object_pairs_hook=pairs), repeated
+
+
+# Complete English strings that are drawn as they are. Each must have its own
+# catalog entry; the agreed terms are Уничтожение, Цель боя, Контроль секторов,
+# маяк for a capture point and Уровень for a fusion tier.
+STATIC_CASES = {
+    "Elimination": "Уничтожение",
+    "Elimination: no respawns. The last team standing wins.": "Уничтожение: без возрождений. Побеждает последняя команда.",
+    "Team elimination": "Уничтожение команды",
+    "Objective": "Цель боя",
+    "Sector Control": "Контроль секторов",
+    "West relay": "Западный маяк",
+    "Central relay": "Центральный маяк",
+    "East relay": "Восточный маяк",
+    "South relay": "Южный маяк",
+    "North relay": "Северный маяк",
+    "Avalanche Relay": "Лавинный маяк",
+    "AVALANCHE RELAY / 02": "ЛАВИННЫЙ МАЯК / 02",
+    "Frostpeak relay": "Маяк Фростпика",
+    "Relay market": "Рынок у маяка",
+    "Capture relays, shops, respawns": "Захват маяков, магазины, возрождения",
+    "TIER I": "УРОВЕНЬ I",
+    "TIER II": "УРОВЕНЬ II",
+    "TIER III": "УРОВЕНЬ III",
+    "FUSION TIERS I / II / III": "УРОВНИ СЛИЯНИЯ I / II / III",
+    "Sector Control: enemy reserves exhausted": "Контроль секторов: резерв врага исчерпан",
+    "Sector Control: more reserves at time limit": "Контроль секторов: больше резерва к концу времени",
+    "Sector Control: majority secured in overtime": "Контроль секторов: большинство удержано в добавочное время",
+    "Pilot knocked out": "Пилот выведен из строя",
+    "Core destroyed": "Ядро уничтожено",
+    "Core": "Ядро",
+    "Inner ring": "Внутреннее кольцо",
+    "Outer ring": "Внешнее кольцо",
+    "Glacier Works": "Ледниковый цех",
+    "Old Mine": "Старая шахта",
+    "Core breach": "Пролом ядра",
+    "Loading pad": "Погрузочная площадка",
+    "Tidal battery": "Приливная батарея",
+    "Main road": "Главная дорога",
+    "Recruit": "Рекрут",
+    "Pilot First Class": "Пилот первого класса",
+    "Staff Sergeant": "Штаб-сержант",
+    "Warrant Officer": "Уорент-офицер",
+    "Major": "Майор",
+    "Veteran Ace": "Ас-ветеран",
+    "Iron Legend": "Железная легенда",
+    "Ricochet": "Рикошет",
+    "Shop shield": "Щит магазина",
+    "On fire": "Горит",
+    "Overheated: cooling": "Перегрев: остывание",
+    "Kamikaze drone restocked": "Дрон-камикадзе пополнен",
+    "Robot hired": "Робот нанят",
+    "Purchase requires a living robot inside a shop dome.": "Для покупки нужен живой робот под куполом магазина.",
+    "Weather: The storm is passing. Fresh snow lies over the pass.": "Погода: буря уходит. На перевале лежит свежий снег.",
+    "Thin wind / -38 C / 7 mbar": "Разреженный ветер / -38 C / 7 мбар",
+    "Dry wind / 38 C": "Сухой ветер / 38 C",
+    "FUSION TECH TREE": "ДЕРЕВО СЛИЯНИЯ",
+    "Cannot assemble here": "Здесь собрать нельзя",
+    "LEFT / LMB": "ЛЕВАЯ / LMB",
+    "RIGHT / RMB": "ПРАВАЯ / RMB",
+    "Gun drone": "Стрелковый дрон",
+    "Kamikaze drone": "Дрон-камикадзе",
+    "Cockpit": "Кабина",
+    "Left track": "Левая гусеница",
+    "Core plate": "Плита ядра",
+    "Gun drone rebuilt": "Стрелковый дрон восстановлен",
+    "ROBOT": "РОБОТ",
+}
+
+# English sentences as the game builds them, with the numbers and names it
+# puts in. Numbers must come through unchanged and names must not be translated.
+DYNAMIC_CASES = [
+    ("Time up: 5 kills to 3", "Время вышло: счёт убийств 5:3"),
+    ("Time up: 4 kills each, more damage dealt", "Время вышло: убийств поровну (4), нанесено больше урона"),
+    ("Salvage war won 5 to 2", "Бой за утиль выигран со счётом 5:2"),
+    ("Scout wins: Core destroyed", "Scout побеждает: ядро уничтожено"),
+    ("Scout wins: Time up: 5 kills to 3", "Scout побеждает: время вышло, счёт убийств 5:3"),
+    ("Scout wins: Sector Control: enemy reserves exhausted", "Scout побеждает: контроль секторов, резерв врага исчерпан"),
+    ("Scout: core destroyed", "Scout: ядро уничтожено"),
+    ("Scout: pilot knocked out", "Scout: пилот выведен из строя"),
+    ("Core: core destroyed", "Core: ядро уничтожено"),
+    ("Major respawned", "Major: возрождение"),
+    ("Scout: gun drone shot down", "Scout: стрелковый дрон сбит"),
+    ("Scout: no perk taken, pilot health +15%", "Scout: перк не выбран, прочность пилота +15%"),
+    ("Pierced 42", "Пробито 42"),
+    ("Crash 17", "Столкновение 17"),
+    ("Perk round 2 (MK3)", "Раунд перков 2 (MK3)"),
+    ("Perk round 2: pick 1, 2 or 3 (MK3)", "Раунд перков 2: выберите 1, 2 или 3 (MK3)"),
+    ("Perk round 2: press 1, 2 or 3", "Раунд перков 2: нажмите 1, 2 или 3"),
+    ("3 vs 3: you + 2 allied AI. Eliminate the enemy team; no respawns.", "3 на 3: вы и союзные ИИ (2). Уничтожьте команду врага; без возрождений."),
+    ("5 vs 5 AI vs AI: 10 AI pilots. Team elimination; no respawns.", "5 на 5, ИИ против ИИ: пилотов ИИ — 10. Уничтожение команды; без возрождений."),
+    ("3 vs 3: you + 2 allied AI. Each robot earns credits and shops independently; all 6 respawn.",
+     "3 на 3: вы и союзные ИИ (2). Каждый робот сам зарабатывает кредиты и закупается; возрождаются все 6."),
+    ("Salvage war: earn credits near the centre, shop under the blue domes (B). First to 5 kills wins.",
+     "Бой за утиль: зарабатывайте кредиты у центра, закупайтесь под синими куполами (B). Побеждает тот, кто первым дойдёт до 5 убийств."),
+    ("WHITEOUT  45 s  sight 20 m", "ПУРГА  45 с  видимость 20 м"),
+    ("WHITEOUT  45 s", "ПУРГА  45 с"),
+    ("WHITEOUT in 30 s  from the west", "ПУРГА через 30 с  идёт с запада"),
+    ("Clearing  -12 C  fresh snow", "Проясняется  -12 C  свежий снег"),
+    ("Sandstorm / sight 35m", "Песчаная буря / видимость 35 м"),
+    ("Buy / 120 cr", "Купить / 120 кр."),
+    ("Buy L / 45 cr", "Купить Л / 45 кр."),
+    ("Assemble R / 410 cr", "Собрать П / 410 кр."),
+    ("Need 75 cr", "Нужно 75 кр."),
+    ("Result MK2 / 3.5 t", "Итог: MK2 / 3.5 т"),
+    ("Recipe 1 / 3  >", "Рецепт 1 / 3  >"),
+    ("Sockets  2 / 5", "Гнёзда  2 / 5"),
+    ("Best 120m / 2.5t", "Лучшая дист. 120 м / 2.5 т"),
+    ("RECIPES  7 / 48", "РЕЦЕПТЫ  7 / 48"),
+    ("60 fps", "60 к/с"),
+    ("Guard 4s", "Защита 4 с"),
+    ("Damage and HP +40%, 10% lighter, guns MK3, modules MK2", "Урон и прочность +40%, на 10% легче, орудия MK3, модули MK2"),
+    ("Connection lost: Timed out", "Соединение потеряно: Timed out"),
+    ("Joining 203.0.113.8 ...", "Подключение к 203.0.113.8 ..."),
+    ("Scout / team rank #2\nDamage dealt: 1250\nKills: 3 / Deaths: 1\nRank: damage, kills, then fewer deaths.",
+     "Scout / место в команде №2\nНанесённый урон: 1250\nУбийства: 3 / Потери: 1\nМесто: урон, убийства, затем меньше потерь."),
+]
+
+
 def main():
-    table = json.loads(CATALOG.read_text(encoding="utf-8"))
+    table, repeated = load_catalog(CATALOG.read_text(encoding="utf-8"))
     prepared = prepare(table)
     errors = []
+    for key in repeated:
+        errors.append(f"duplicate key: {key!r}")
 
     def check(label, got, wanted):
         if got != wanted:
@@ -323,11 +461,22 @@ def main():
     check("wallet zero", translate(table, prepared, "0 cr +0/s"), "0 кр. +0/с")
     check("wallet", translate(table, prepared, "12 cr +5/s"), "12 кр. +5/с")
     check("elimination", translate(table, prepared, "Elimination: the first side to 5 kills wins. Robots respawn. 12 minute limit."),
-          "Выбывание: первая сторона до 5 убийств побеждает. Роботы возрождаются. Лимит 12 мин.")
+          "Уничтожение: первая сторона до 5 убийств побеждает. Роботы возрождаются. Лимит 12 мин.")
     check("ip", translate(table, prepared, "Friends join by IP: 203.0.113.8  (UDP port 7777)"),
           "Друзья заходят по IP: 203.0.113.8  (порт UDP 7777)")
     check("hired", translate(table, prepared, "You hired Scout (12 credits)"), "Вы наняли Scout (12 кр.)")
     check("hired format keeps the name", format_display(table, "You hired %s (%d credits)", ["Goal", "1"]), "Вы наняли Goal (1 кр.)")
+
+    for source, wanted in STATIC_CASES.items():
+        check(f"static {source!r}", translate(table, prepared, source), wanted)
+    for source, wanted in DYNAMIC_CASES:
+        check(f"dynamic {source!r}", translate(table, prepared, source), wanted)
+    for key, value in table.items():
+        if key.startswith("Elimination") and not value.startswith("Уничтожение"):
+            errors.append(f"mode name: {key!r} must start with 'Уничтожение', got {value!r}")
+    both, repeated_sample = load_catalog('{"a": "1", "b": "2", "a": "3"}')
+    if repeated_sample != ["a"] or both != {"a": "3", "b": "2"}:
+        errors.append("a key written twice must be reported")
 
     tip = "%s - %s\n%s%s"
     check("adjacent format", format_display(table, tip, ["A", "West", "Blue", ""]), table[tip] % ("A", "West", "Blue", ""))
