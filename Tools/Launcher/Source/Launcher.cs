@@ -32,6 +32,7 @@ namespace RobotDuelLauncher {
         [DataMember(Name="schema")] public int Schema;
         [DataMember(Name="version")] public string Version;
         [DataMember(Name="commit")] public string Commit;
+        [DataMember(Name="branch",EmitDefaultValue=false)] public string Branch;
         [DataMember(Name="entryPoint")] public string EntryPoint;
         [DataMember(Name="previousManifestUrl")] public string PreviousManifestUrl;
         [DataMember(Name="files")] public List<GameFile> Files;
@@ -40,6 +41,7 @@ namespace RobotDuelLauncher {
         public string SourceUrl;
     }
     [DataContract] public class Installed {
+        [DataMember(Name="branch",EmitDefaultValue=false)] public string Branch;
         [DataMember(Name="current")] public string Current;
         [DataMember(Name="previous")] public string Previous;
         [DataMember(Name="currentDirectory")] public string CurrentDirectory;
@@ -52,6 +54,12 @@ namespace RobotDuelLauncher {
     }
     [DataContract] public class Release {
         [DataMember(Name="assets")] public List<ReleaseAsset> Assets;
+        [DataMember(Name="tag_name")] public string Tag;
+        [DataMember(Name="body")] public string Body;
+        [DataMember(Name="draft")] public bool Draft;
+        [DataMember(Name="prerelease")] public bool Prerelease;
+        [DataMember(Name="published_at")] public string PublishedAt;
+        [DataMember(Name="id")] public long Id;
     }
     public class UpdatePlan {
         public List<Manifest> Steps = new List<Manifest>();
@@ -72,26 +80,31 @@ namespace RobotDuelLauncher {
         }
     }
 
-    public class Updater : IDisposable {
+    public partial class Updater : IDisposable {
         public const string Repository = "AlexSVR123/robot-duel";
         public const string ReleasePrefix = "https://github.com/" + Repository + "/releases/download/";
         public readonly string Root;
+        public readonly string BaseRoot;
+        public readonly string Branch;
         public Installed State;
         readonly HttpClient http;
         readonly Action<string,int> report;
-        public Updater(string root, Action<string,int> progress) {
-            Root = System.IO.Path.GetFullPath(root);
+        public Updater(string root, Action<string,int> progress, string branch="main", HttpMessageHandler handler=null) {
+            Branch=Branches.Validate(branch);
+            BaseRoot=System.IO.Path.GetFullPath(root);
+            Root=Branches.InstallRoot(BaseRoot,Branch);
             Directory.CreateDirectory(Root);
             Directory.CreateDirectory(System.IO.Path.Combine(Root,"versions"));
             Directory.CreateDirectory(System.IO.Path.Combine(Root,"downloads"));
             report = progress ?? ((s,p) => {});
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-            http = new HttpClient();
+            http = handler == null ? new HttpClient() : new HttpClient(handler);
             http.Timeout = TimeSpan.FromMinutes(60);
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("RobotDuelLauncher/0.1");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("RobotDuelLauncher/0.2");
             http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
             string statePath = System.IO.Path.Combine(Root,"state.json");
-            State = File.Exists(statePath) ? Json.Read<Installed>(File.ReadAllText(statePath)) : new Installed();
+            State = File.Exists(statePath) ? Json.Read<Installed>(File.ReadAllText(statePath)) : new Installed {Branch=Branch,AutoUpdate=Branch=="main"};
+            if(Branches.Of(State.Branch) != Branch) throw new InvalidDataException("Installation belongs to a different branch.");
             if(State.Current != null) VersionPath(State.Current);
             if(State.Previous != null) VersionPath(State.Previous);
             if(State.CurrentDirectory != null) VersionPath(State.CurrentDirectory);
@@ -120,6 +133,7 @@ namespace RobotDuelLauncher {
         public static void CheckManifest(Manifest m) {
             if(m == null || m.Schema != 1 || m.Files == null || m.Files.Count == 0 || m.Full == null)
                 throw new InvalidDataException("Unsupported release manifest.");
+            Branches.Of(m.Branch);
             if(!Regex.IsMatch(m.Version ?? "",@"\A[A-Za-z0-9][A-Za-z0-9._-]{0,99}\z")) throw new InvalidDataException("Invalid release version.");
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach(var f in m.Files) {
@@ -170,14 +184,20 @@ namespace RobotDuelLauncher {
                 if(response.Content.Headers.ContentLength > 8 * 1024 * 1024) throw new InvalidDataException("Manifest too large.");
                 string body = await response.Content.ReadAsStringAsync();
                 if(body.Length > 8 * 1024 * 1024) throw new InvalidDataException("Manifest too large.");
-                var m = Json.Read<Manifest>(body); CheckManifest(m); m.SourceUrl = url; return m;
+                var m = Json.Read<Manifest>(body); CheckManifest(m); CheckBranch(m); m.SourceUrl = url; return m;
             }
         }
-        public async Task<Manifest> Latest(CancellationToken ct) {
+        public async Task<Manifest> Latest(CancellationToken ct, string manifestUrl=null) {
+            if(Branch != "main") {
+                if(manifestUrl!=null) return await GetManifest(manifestUrl,ct);
+                var selected=(await Channels(ct)).FirstOrDefault(c => c.Branch == Branch);
+                return selected == null || selected.ManifestUrl == null ? null : await GetManifest(selected.ManifestUrl,ct);
+            }
             using(var response = await http.GetAsync("https://api.github.com/repos/"+Repository+"/releases/latest",ct)) {
                 if(response.StatusCode == HttpStatusCode.NotFound) return null;
                 response.EnsureSuccessStatusCode();
                 var release = Json.Read<Release>(await response.Content.ReadAsStringAsync());
+                if(release.Draft || release.Prerelease) throw new InvalidDataException("Main cannot install a test release.");
                 var asset = (release.Assets ?? new List<ReleaseAsset>()).FirstOrDefault(a => a.Name == "release-manifest.json");
                 if(asset == null) throw new InvalidDataException("The latest release has no launcher manifest yet.");
                 return await GetManifest(asset.Url,ct);
@@ -191,7 +211,7 @@ namespace RobotDuelLauncher {
             var m = latest;
             var seen = new HashSet<string>();
             for(int i=0; i<256; i++) {
-                if(!seen.Add(m.Version) || m.Patch == null) return plan;
+                if(Branches.Of(m.Branch) != Branches.Of(latest.Branch) || !seen.Add(m.Version) || m.Patch == null) return plan;
                 steps.Add(m);
                 if(m.Patch.BaseVersion == current) {
                     long total = steps.Sum(s => s.Patch.Bytes);
@@ -204,6 +224,7 @@ namespace RobotDuelLauncher {
             return plan;
         }
         public async Task<UpdatePlan> MakePlan(Manifest latest, CancellationToken ct) {
+            CheckBranch(latest);
             var history = new List<Manifest>();
             var m = latest;
             var seen = new HashSet<string>();
@@ -247,12 +268,15 @@ namespace RobotDuelLauncher {
             if(File.Exists(state)) File.Replace(temp,state,state+".backup"); else File.Move(temp,state);
         }
         public async Task Install(Manifest latest, UpdatePlan plan, CancellationToken ct) {
+            CheckManifest(latest); CheckBranch(latest);
+            foreach(var step in plan.Steps) {CheckManifest(step);CheckBranch(step);}
             string initial=State.Current;
             string previousPath=initial == null ? null : VersionPath(State.CurrentDirectory ?? initial);
             if(plan.UsePatches) {
                 report("Checking installed files...",0);
                 try {
                     var old=Json.Read<Manifest>(File.ReadAllText(System.IO.Path.Combine(previousPath,"build-manifest.json")));
+                    CheckBranch(old);
                     if(old.Version != initial) throw new InvalidDataException("Installed version does not match.");
                     await Task.Run(() => VerifyTree(previousPath,old,ct),ct);
                 } catch(InvalidDataException) { plan = new UpdatePlan {Bytes=latest.Full.Bytes}; report("Installation needs repair; downloading full build.",0); }
@@ -284,26 +308,36 @@ namespace RobotDuelLauncher {
                 report("Verifying game files...",0);
                 await Task.Run(() => VerifyTree(stage,step,ct),ct);
                 var embedded=Json.Read<Manifest>(File.ReadAllText(System.IO.Path.Combine(stage,"build-manifest.json")));
-                if(embedded.Version != step.Version) throw new InvalidDataException("Packaged version does not match release.");
+                CheckBranch(embedded);
+                if(embedded.Version != step.Version || embedded.Commit != step.Commit) throw new InvalidDataException("Packaged version does not match release.");
                 Directory.Move(stage,final); previousPath=final;
             }
             // Commit only after every step has passed verification. Existing versions and saves remain intact.
             var before=State;
-            State=new Installed {Current=latest.Version,CurrentDirectory=System.IO.Path.GetFileName(previousPath),Previous=initial,PreviousDirectory=before.CurrentDirectory ?? initial,AutoUpdate=before.AutoUpdate};
+            State=new Installed {Branch=Branch,Current=latest.Version,CurrentDirectory=System.IO.Path.GetFileName(previousPath),Previous=initial,PreviousDirectory=before.CurrentDirectory ?? initial,AutoUpdate=before.AutoUpdate};
             try { SaveState(); } catch { State=before; throw; }
             report("Ready to play",100);
         }
         public void Rollback() {
             if(State.Previous == null || !Directory.Exists(VersionPath(State.PreviousDirectory ?? State.Previous))) throw new InvalidOperationException("No previous version is available.");
             var before=State;
-            State=new Installed {Current=before.Previous,CurrentDirectory=before.PreviousDirectory,Previous=before.Current,PreviousDirectory=before.CurrentDirectory,AutoUpdate=false};
+            State=new Installed {Branch=Branch,Current=before.Previous,CurrentDirectory=before.PreviousDirectory,Previous=before.Current,PreviousDirectory=before.CurrentDirectory,AutoUpdate=false};
             try { SaveState(); } catch {State=before;throw;}
         }
         public void Play() {
+            Process.Start(PlayCommand());
+        }
+        public ProcessStartInfo PlayCommand() {
             if(State.Current == null) throw new InvalidOperationException("Install the game first.");
             string path=VersionPath(State.CurrentDirectory ?? State.Current);
             var m=Json.Read<Manifest>(File.ReadAllText(System.IO.Path.Combine(path,"build-manifest.json")));
-            Process.Start(new ProcessStartInfo(SafePath(path,m.EntryPoint)){WorkingDirectory=path,UseShellExecute=true});
+            CheckBranch(m);
+            string arguments="";
+            if(Branch != "main") {
+                string userDirectory=System.IO.Path.Combine(Root,"userdata");Directory.CreateDirectory(userDirectory);
+                arguments="-UserDir=\""+userDirectory+"\"";
+            }
+            return new ProcessStartInfo(SafePath(path,m.EntryPoint)){WorkingDirectory=path,UseShellExecute=false,Arguments=arguments};
         }
         public void Dispose() {http.Dispose();}
     }
@@ -313,60 +347,96 @@ namespace RobotDuelLauncher {
         readonly Button update=new Button(), play=new Button(), check=new Button(), rollback=new Button(), repair=new Button();
         readonly CheckBox automatic=new CheckBox();
         readonly ProgressBar progress=new ProgressBar();
-        readonly Updater updater;
+        readonly ComboBox branches=new ComboBox();
+        readonly string dataRoot;
+        Updater updater;
+        bool binding;
         CancellationTokenSource cancellation;
         Manifest latest; UpdatePlan plan; bool busy;
         public LauncherForm(string dataRoot, bool preview = false) {
-            Text="Robot Duel Launcher"; ClientSize=new Size(640,442); FormBorderStyle=FormBorderStyle.FixedSingle;
+            this.dataRoot=dataRoot;
+            Text="Robot Duel Launcher"; ClientSize=new Size(720,510); FormBorderStyle=FormBorderStyle.FixedSingle;
             MaximizeBox=false; StartPosition=FormStartPosition.CenterScreen; BackColor=Color.FromArgb(19,24,35);
             ForeColor=Color.FromArgb(234,238,246); Font=new Font("Segoe UI",14,FontStyle.Regular,GraphicsUnit.Pixel); AutoScaleMode=AutoScaleMode.None;
             var title=new Label {Text="ROBOT DUEL",Font=new Font("Segoe UI Semibold",40,FontStyle.Regular,GraphicsUnit.Pixel),Location=new Point(28,22),Size=new Size(490,55)};
             Controls.Add(title);
-            description.Text="Your game. Always ready."; description.SetBounds(31,82,570,30); description.ForeColor=Color.FromArgb(157,170,191); Controls.Add(description);
-            installed.SetBounds(31,139,570,25); available.SetBounds(31,169,570,25); Controls.Add(installed); Controls.Add(available);
-            status.SetBounds(31,218,570,45); status.ForeColor=Color.FromArgb(188,199,217); Controls.Add(status);
-            progress.SetBounds(31,270,578,8); Controls.Add(progress);
-            Style(update,"Install",31,300,275,46,Color.FromArgb(249,183,55),Color.FromArgb(28,29,32));
-            Style(play,"Play",320,300,289,46,Color.FromArgb(57,85,123),Color.White);
-            Style(check,"Check for updates",31,366,175,30,Color.FromArgb(32,41,57),ForeColor);
-            Style(rollback,"Roll back",216,366,120,30,Color.FromArgb(32,41,57),ForeColor);
-            Style(repair,"Repair",346,366,100,30,Color.FromArgb(32,41,57),ForeColor);
-            automatic.Text="Auto update"; automatic.SetBounds(466,369,145,28); Controls.Add(automatic);
+            description.SetBounds(31,82,658,30); description.ForeColor=Color.FromArgb(157,170,191); Controls.Add(description);
+            var branchLabel=new Label {Text="Release branch",Location=new Point(31,126),Size=new Size(145,26)};Controls.Add(branchLabel);
+            branches.SetBounds(180,122,509,32);branches.DropDownStyle=ComboBoxStyle.DropDownList;branches.BackColor=Color.FromArgb(32,41,57);branches.ForeColor=ForeColor;Controls.Add(branches);
+            installed.SetBounds(31,184,658,25); available.SetBounds(31,214,658,25); Controls.Add(installed); Controls.Add(available);
+            status.SetBounds(31,265,658,49); status.ForeColor=Color.FromArgb(188,199,217); Controls.Add(status);
+            progress.SetBounds(31,326,658,8); Controls.Add(progress);
+            Style(update,"Install",31,355,319,48,Color.FromArgb(249,183,55),Color.FromArgb(28,29,32));
+            Style(play,"Play",365,355,324,48,Color.FromArgb(57,85,123),Color.White);
+            Style(check,"Refresh releases",31,427,175,32,Color.FromArgb(32,41,57),ForeColor);
+            Style(rollback,"Roll back",216,427,120,32,Color.FromArgb(32,41,57),ForeColor);
+            Style(repair,"Repair",346,427,100,32,Color.FromArgb(32,41,57),ForeColor);
+            automatic.Text="Auto update this branch"; automatic.SetBounds(466,429,224,30); Controls.Add(automatic);
             float dpiScale;using(var graphics=CreateGraphics())dpiScale=graphics.DpiX/96F;
             foreach(Control control in Controls) {
                 control.SetBounds((int)(control.Left*dpiScale),(int)(control.Top*dpiScale),(int)(control.Width*dpiScale),(int)(control.Height*dpiScale));
                 control.Font=new Font(control.Font.FontFamily,control.Font.Size*dpiScale,control.Font.Style,GraphicsUnit.Pixel);
             }
-            ClientSize=new Size((int)(640*dpiScale),(int)(442*dpiScale));
-            updater=new Updater(dataRoot,(s,p) => { if(IsHandleCreated) BeginInvoke((Action)(() => {status.Text=s;progress.Value=Math.Max(0,Math.Min(100,p));})); });
-            automatic.Checked=updater.State.AutoUpdate;
-            automatic.CheckedChanged += (s,e) => {updater.State.AutoUpdate=automatic.Checked;updater.SaveState();};
-            check.Click += async (s,e) => await Check(false);
+            ClientSize=new Size((int)(720*dpiScale),(int)(510*dpiScale));
+            SetUpdater(Branches.Selected(dataRoot));
+            BindBranches(new List<BranchChoice> {new BranchChoice {Branch="main"}},updater.Branch);
+            automatic.CheckedChanged += (s,e) => {if(!binding){updater.State.AutoUpdate=automatic.Checked;updater.SaveState();}};
+            branches.SelectedIndexChanged += async (s,e) => {
+                if(binding || busy)return;
+                var selected=branches.SelectedItem as BranchChoice;if(selected==null || selected.Branch==updater.Branch)return;
+                try {SetUpdater(selected.Branch);Branches.SaveSelected(dataRoot,selected.Branch);latest=null;plan=null;progress.Value=0;RefreshState();await Check(false,false);}
+                catch(Exception ex){status.Text="Could not select branch. "+ex.Message;BindBranches(branches.Items.Cast<BranchChoice>().ToList(),updater.Branch);}
+            };
+            check.Click += async (s,e) => await Check(false,true);
             update.Click += async (s,e) => {if(busy) cancellation.Cancel();else await Install(false);};
             repair.Click += async (s,e) => await Install(true);
             play.Click += (s,e) => {try{updater.Play();}catch(Exception ex){status.Text=ex.Message;}};
             rollback.Click += (s,e) => {try{updater.Rollback();automatic.Checked=false;RefreshState();status.Text="Previous version selected. Auto update is paused.";}catch(Exception ex){status.Text=ex.Message;}};
-            if(!preview) Shown += async (s,e) => await Check(true);
+            if(!preview) Shown += async (s,e) => await Check(true,true);
             FormClosing += (s,e) => {if(busy){cancellation.Cancel();e.Cancel=true;status.Text="Cancelling safely. Close again when the update stops.";}};
+            FormClosed += (s,e) => updater.Dispose();
             RefreshState();
+        }
+        void SetUpdater(string branch) {
+            var next=new Updater(dataRoot,(s,p) => {if(IsHandleCreated)BeginInvoke((Action)(() => {status.Text=s;progress.Value=Math.Max(0,Math.Min(100,p));}));},branch);
+            if(updater!=null)updater.Dispose();updater=next;
+            binding=true;automatic.Checked=updater.State.AutoUpdate;binding=false;
+        }
+        void BindBranches(List<BranchChoice> choices,string selected) {
+            foreach(var local in Branches.InstalledChoices(dataRoot))if(!choices.Any(c=>c.Branch==local.Branch))choices.Add(local);
+            if(!choices.Any(c=>c.Branch==selected))choices.Add(new BranchChoice {Branch=selected});
+            binding=true;branches.Items.Clear();foreach(var choice in choices)branches.Items.Add(choice);
+            branches.SelectedItem=choices.First(c=>c.Branch==selected);binding=false;
         }
         void Style(Button b,string text,int x,int y,int w,int h,Color bg,Color fg) {
             b.Text=text;b.SetBounds(x,y,w,h);b.BackColor=bg;b.ForeColor=fg;b.FlatStyle=FlatStyle.Flat;b.FlatAppearance.BorderSize=0;b.Cursor=Cursors.Hand;Controls.Add(b);
         }
         void RefreshState() {
-            installed.Text="Installed: " + (updater.State.Current ?? "not installed");
-            available.Text="Latest: " + (latest == null ? "checking..." : latest.Version);
+            description.Text=updater.Branch=="main" ? "Stable game releases." : "Test build · separate installation and saves · play with the same build.";
+            installed.Text="Installed: " + DisplayVersion(updater.State.Current);
+            available.Text="Latest: " + (latest == null ? "unavailable" : DisplayVersion(latest.Version));
             play.Enabled=!busy && updater.State.Current != null;
             rollback.Enabled=!busy && updater.State.Previous != null;
             repair.Enabled=!busy && latest != null;
-            check.Enabled=!busy; automatic.Enabled=!busy;
+            check.Enabled=!busy; automatic.Enabled=!busy;branches.Enabled=!busy;
             update.Enabled=busy || (latest != null && latest.Version != updater.State.Current);
             update.Text=busy ? "Cancel update" : updater.State.Current == null ? "Install" : latest != null && latest.Version == updater.State.Current ? "Up to date" : "Update";
         }
-        async Task Check(bool auto) {
+        string DisplayVersion(string version) {
+            if(version==null)return "not installed";
+            string prefix="preview-"+Branches.Id(updater.Branch)+"-";
+            return version.StartsWith(prefix,StringComparison.Ordinal) ? "test build "+version.Substring(prefix.Length) : version;
+        }
+        async Task Check(bool auto,bool refreshCatalog) {
             if(busy)return; busy=true; cancellation=new CancellationTokenSource();RefreshState();update.Enabled=false;status.Text="Checking GitHub Releases...";
+            latest=null;
             try {
-                latest=await updater.Latest(cancellation.Token);
+                if(refreshCatalog) {
+                    try{BindBranches(await updater.Channels(cancellation.Token),updater.Branch);}
+                    catch(HttpRequestException){/* Keep installed choices available offline. */}
+                }
+                var selected=branches.SelectedItem as BranchChoice;
+                latest=await updater.Latest(cancellation.Token,selected==null ? null : selected.ManifestUrl);
                 if(latest == null) {available.Text="Latest: no published build yet";status.Text="The first release is being prepared. Installed builds can still be played.";return;}
                 plan=await updater.MakePlan(latest,cancellation.Token);
                 status.Text=latest.Version == updater.State.Current ? "You have the latest version." :
@@ -387,9 +457,11 @@ namespace RobotDuelLauncher {
         }
         static string FormatBytes(long n) {return n >= 1073741824 ? (n/1073741824.0).ToString("0.00")+" GB" : (n/1048576.0).ToString("0.0")+" MB";}
         public void Preview(string output) {
-            installed.Text="Installed: main-41-a18fe21";available.Text="Latest: main-44-7c841fb";
-            status.Text="Patch update: 3 steps, 42.8 MB";update.Text="Update";update.Enabled=true;play.Enabled=true;rollback.Enabled=true;repair.Enabled=true;
-            automatic.Checked=true;ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;Location=new Point(-30000,-30000);Show();Application.DoEvents();
+            SetUpdater("feature/menu-war-audio");
+            BindBranches(new List<BranchChoice> {new BranchChoice {Branch="main"},new BranchChoice {Branch=updater.Branch}},updater.Branch);RefreshState();
+            installed.Text="Installed: not installed";available.Text="Latest: test build 1 · 55e17042a1eb";
+            status.Text="Full download available. Main stays installed with its own saves.";update.Text="Install test build";update.Enabled=true;play.Enabled=false;
+            ShowInTaskbar=false;StartPosition=FormStartPosition.Manual;Location=new Point(-30000,-30000);Show();Application.DoEvents();
             using(var bitmap=new Bitmap(Width,Height)){DrawToBitmap(bitmap,new Rectangle(0,0,Width,Height));bitmap.Save(output);}Close();
         }
     }
