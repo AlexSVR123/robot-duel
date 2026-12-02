@@ -1,5 +1,6 @@
 #include "RobotWar.h"
 #include "RobotDiagnostics.h"
+#include "RobotCodex.h"
 #include "RobotOnline.h"
 #include "RobotPlayerController.h"
 #include "RobotNet.h"
@@ -644,6 +645,14 @@ void ARobotWar::Give(int32 Team, float N)
 FWarQuote ARobotWar::Buy(int32 Idx, const FWarItem& Item)
 {
 	if(Idx<0 || Idx>=MaxEconomies){FWarQuote Rejected;Rejected.Why=TEXT("No player slot");return Rejected;}
+	if(Item.T==EWarItem::Fuse && Idx==LocalEconomyIndex())
+	{
+		// the codex wants to know which recipe the player asked for; it records nothing by itself
+		const FRobotDuelData& Data=URobotDuelDataSubsystem::D(this);const FWarSide& Side=Economy(Idx);
+		const FFusionRecipe* Pair=URobotDuelDataSubsystem::RecipeFor(Data,Side.Lo.Weapons.FindRef(TEXT("armL")),Side.Lo.Weapons.FindRef(TEXT("armR")));
+		const int32 Asked=Item.Id.StartsWith(TEXT("f:")) && Item.Id.Mid(2).IsNumeric()?FCString::Atoi(*Item.Id.Mid(2)):Pair?int32(Pair-Data.Fusions.GetData()):INDEX_NONE;
+		FRobotCodex::NoteRequest(this,Asked);
+	}
 	if(FRobotNet::IsClient(this)){FWarQuote Pending; if(Idx==LocalEconomyIndex())if(auto* PC=Cast<ARobotPlayerController>(GetWorld()->GetFirstPlayerController())){PC->ServerShop(uint8(Item.T),Item.Slot,Item.Id);Pending.Why=TEXT("Waiting for server");}return Pending;}
 	const FWarQuote Q = Quote(Idx, Item);
 	if (!Q.bOk) return Q;

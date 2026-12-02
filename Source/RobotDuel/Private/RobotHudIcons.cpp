@@ -9,6 +9,7 @@
 #include "RobotWarAI.h"
 #include "RobotBallistics.h"
 #include "RobotBlastModel.h"
+#include "RobotWeaponIcons.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "HAL/IConsoleManager.h"
@@ -16,28 +17,27 @@
 
 namespace
 {
-	enum class EGlyph { MG, Cannon, Scatter, Rocket, Rail, Laser, Rotary, Flame, Mortar, Arc, Needle, Grenade, Plasma };
-	struct FWeaponIcon { const TCHAR* Id; const TCHAR* Label; EGlyph Glyph; int32 Variant; };
-	// The variants are visible mechanical differences, not random ID decorations.
+	// Short names for the narrow weapon rows of the HUD. The pictures themselves are in RobotWeaponIconArt.cpp.
+	struct FWeaponIcon { const TCHAR* Id; const TCHAR* Label; };
 	const FWeaponIcon Weapons[] = {
-		{TEXT("mg"), TEXT("MG"), EGlyph::MG, 0}, {TEXT("autocannon"), TEXT("Autocannon"), EGlyph::Cannon, 0},
-		{TEXT("scatter"), TEXT("Scatter"), EGlyph::Scatter, 0}, {TEXT("rockets"), TEXT("Rocket pod"), EGlyph::Rocket, 0},
-		{TEXT("railgun"), TEXT("Railgun"), EGlyph::Rail, 0}, {TEXT("laser"), TEXT("Pulse laser"), EGlyph::Laser, 0}, {TEXT("cwLaser"), TEXT("Cutter"), EGlyph::Laser, 2},
-		{TEXT("minigun"), TEXT("Rotary gun"), EGlyph::Rotary, 0}, {TEXT("flamer"), TEXT("Flamer"), EGlyph::Flame, 0},
-		{TEXT("mortar"), TEXT("Mortar"), EGlyph::Mortar, 0}, {TEXT("arc"), TEXT("Arc"), EGlyph::Arc, 0},
-		{TEXT("needler"), TEXT("Needler"), EGlyph::Needle, 0}, {TEXT("grenade"), TEXT("Grenades"), EGlyph::Grenade, 0},
-		{TEXT("hmg"), TEXT("Heavy MG"), EGlyph::MG, 1}, {TEXT("atgm"), TEXT("ATGM"), EGlyph::Rocket, 1},
-		{TEXT("basicMg"), TEXT("Salvage MG"), EGlyph::MG, 2}, {TEXT("incMg"), TEXT("Inc. MG"), EGlyph::MG, 3},
-		{TEXT("incHmg"), TEXT("Inc. HMG"), EGlyph::MG, 4}, {TEXT("dragon"), TEXT("Dragon"), EGlyph::Scatter, 1},
-		{TEXT("napalm"), TEXT("Napalm"), EGlyph::Flame, 1}, {TEXT("plasmaL"), TEXT("Plasma L"), EGlyph::Plasma, 0},
-		{TEXT("plasmaH"), TEXT("Plasma H"), EGlyph::Plasma, 1}, {TEXT("lance"), TEXT("Lance"), EGlyph::Laser, 1},
-		{TEXT("tesla"), TEXT("Tesla"), EGlyph::Arc, 1}, {TEXT("coil"), TEXT("Coilgun"), EGlyph::Rail, 1},
-		{TEXT("flechette"), TEXT("Flechette"), EGlyph::Needle, 1}, {TEXT("vulcan"), TEXT("Vulcan"), EGlyph::Rotary, 1},
-		{TEXT("stormMg"), TEXT("Storm MG"), EGlyph::MG, 5}, {TEXT("battle"), TEXT("Battle gun"), EGlyph::Cannon, 1},
-		{TEXT("twinCannon"), TEXT("Twin AC"), EGlyph::Cannon, 2}, {TEXT("heavyMortar"), TEXT("Hvy mortar"), EGlyph::Mortar, 1},
-		{TEXT("cluster"), TEXT("Cluster"), EGlyph::Grenade, 1}, {TEXT("firebomb"), TEXT("Firebomb"), EGlyph::Grenade, 2},
-		{TEXT("rocketStorm"), TEXT("Rkt storm"), EGlyph::Rocket, 2}, {TEXT("swarm"), TEXT("Swarm"), EGlyph::Rocket, 3},
-		{TEXT("gauss"), TEXT("Gauss"), EGlyph::Rail, 2}, {TEXT("breacher"), TEXT("Breacher"), EGlyph::Scatter, 2}
+		{TEXT("mg"), TEXT("MG")}, {TEXT("autocannon"), TEXT("Autocannon")},
+		{TEXT("scatter"), TEXT("Scatter")}, {TEXT("rockets"), TEXT("Rocket pod")},
+		{TEXT("railgun"), TEXT("Railgun")}, {TEXT("laser"), TEXT("Pulse laser")}, {TEXT("cwLaser"), TEXT("Cutter")},
+		{TEXT("minigun"), TEXT("Rotary gun")}, {TEXT("flamer"), TEXT("Flamer")},
+		{TEXT("mortar"), TEXT("Mortar")}, {TEXT("arc"), TEXT("Arc")},
+		{TEXT("needler"), TEXT("Needler")}, {TEXT("grenade"), TEXT("Grenades")},
+		{TEXT("hmg"), TEXT("Heavy MG")}, {TEXT("atgm"), TEXT("ATGM")},
+		{TEXT("basicMg"), TEXT("Salvage MG")}, {TEXT("incMg"), TEXT("Inc. MG")},
+		{TEXT("incHmg"), TEXT("Inc. HMG")}, {TEXT("dragon"), TEXT("Dragon")},
+		{TEXT("napalm"), TEXT("Napalm")}, {TEXT("plasmaL"), TEXT("Plasma L")},
+		{TEXT("plasmaH"), TEXT("Plasma H")}, {TEXT("lance"), TEXT("Lance")},
+		{TEXT("tesla"), TEXT("Tesla")}, {TEXT("coil"), TEXT("Coilgun")},
+		{TEXT("flechette"), TEXT("Flechette")}, {TEXT("vulcan"), TEXT("Vulcan")},
+		{TEXT("stormMg"), TEXT("Storm MG")}, {TEXT("battle"), TEXT("Battle gun")},
+		{TEXT("twinCannon"), TEXT("Twin AC")}, {TEXT("heavyMortar"), TEXT("Hvy mortar")},
+		{TEXT("cluster"), TEXT("Cluster")}, {TEXT("firebomb"), TEXT("Firebomb")},
+		{TEXT("rocketStorm"), TEXT("Rkt storm")}, {TEXT("swarm"), TEXT("Swarm")},
+		{TEXT("gauss"), TEXT("Gauss")}, {TEXT("breacher"), TEXT("Breacher")}
 	};
 	const TCHAR* Modules[] = { TEXT("incendiary"), TEXT("guidance"), TEXT("apRounds"), TEXT("coolant"), TEXT("repairDrone"), TEXT("patchDrone"), TEXT("attackDrone"), TEXT("laserDrone"), TEXT("rocketDrone"), TEXT("kamikaze"), TEXT("smokeLauncher"), TEXT("reactiveArmor"), TEXT("shield"), TEXT("deflector"), TEXT("pointDefense") };
 	const FWeaponIcon* Weapon(const FString& Id) { for (const auto& W : Weapons) if (Id == W.Id) return &W; return nullptr; }
@@ -51,7 +51,7 @@ FLinearColor ARobotDuelHUD::MkColor(int32 Mk)
 	return Colors[FMath::Clamp(Mk - 1, 0, UE_ARRAY_COUNT(Colors) - 1)];
 }
 
-void ARobotDuelHUD::DrawLoadoutIcon(const FString& Id, bool bModule, float X, float Y, float Size, const FLinearColor& Color)
+void ARobotDuelHUD::DrawLoadoutIcon(const FString& Id, bool bModule, float X, float Y, float Size, const FLinearColor& Color, bool bTintWeapon)
 {
 	const float U = Size / 24.f, Stroke = FMath::Max(1.2f, Size / 16.f);
 	auto L = [&](float A, float B, float C, float D, float Weight = 1.f) { DrawLine(X + A * U, Y + B * U, X + C * U, Y + D * U, Color, Stroke * Weight); };
@@ -85,71 +85,15 @@ void ARobotDuelHUD::DrawLoadoutIcon(const FString& Id, bool bModule, float X, fl
 		else { Box(5,5,14,14); L(8,8,16,16); L(8,16,16,8); }
 		return;
 	}
-	const FWeaponIcon* Description = Weapon(Id);
-	if (!Description) { Box(3,9,12,6); L(15,11,23,11); L(7,15,5,21); return; }
-	const int32 V = Description->Variant;
-	switch(Description->Glyph)
+	// guns: the painted icon (RobotWeaponIcons.h). Colour tints it only for the mono style; otherwise it sets the
+	// opacity and, when it is an MK colour, a thin bar under the picture.
+	if (bTintWeapon) { if (FRobotWeaponIcons::Draw(Canvas, Id, X, Y, Size, Color, ERobotIconStyle::Mono)) return; }
+	else if (FRobotWeaponIcons::Draw(Canvas, Id, X, Y, Size, FLinearColor(1.f, 1.f, 1.f, Color.A)))
 	{
-	case EGlyph::MG:
-		Box(5,8,V==1||V==4 ? 12:10,V==1||V==4 ? 8:6); L(15,10,23,10); L(15,12,23,12); L(7,14,5,21); L(4,10,1,15);
-		if(V!=2) { L(10,15,10,20); L(10,20,14,20); L(14,20,14,15); }
-		if(V==1||V==4) { L(6,6,18,6); L(19,9,19,14); }
-		if(V==2) { L(2,8,6,8); L(18,10,18,14); }
-		if(V==3||V==4) Fire(18,14);
-		if(V==5) Bolt(17,14);
-		break;
-	case EGlyph::Cannon:
-		if(V==2) { Box(3,7,8,11); L(11,8,23,8,1.6f); L(11,15,23,15,1.6f); L(20,6,20,10); L(20,13,20,17); }
-		else { Box(2,10,9,8); L(11,11,22,11, V==1?2.f:1.3f); L(11,15,22,15,V==1?2.f:1.3f); L(6,18,4,22); L(18,8,18,17); if(V==1){ Box(20,7,3,12); L(3,8,10,8); } }
-		break;
-	case EGlyph::Scatter:
-		Box(2,11,10,6); L(12,12,18,10); L(12,16,18,18); L(6,17,4,21); L(20,7,23,5); L(20,14,24,14); L(20,21,23,23);
-		if(V==1) Fire(11,1); if(V==2){ L(3,7,14,7,1.8f); Box(16,10,3,9); }
-		break;
-	case EGlyph::Rocket:
-		if(V==1) { Missile(12,11,16); L(4,20,20,20); L(12,20,12,23); }
-		else if(V==3) { Missile(6,13,10); Missile(17,8,12); L(12,17,19,23); L(12,17,6,23); }
-		else { Box(3,5,18,14); for(int32 I=0;I<(V==2?6:3);++I) Ring(7+(I%3)*5, V==2?9+(I/3)*6:12,1.7f); L(7,20,17,20); }
-		break;
-	case EGlyph::Rail:
-		Box(2,12,7,7); L(8,7,23,7); L(8,14,23,14); L(4,19,3,22);
-		if(V==0){ L(10,9,20,9); L(10,12,20,12); }
-		else if(V==1) { for(int32 I=0;I<4;++I) {L(10+I*3,5,10+I*3,16);} }
-		else { Ring(13,10,5); Ring(19,10,4); L(1,10,8,10,2.f); }
-		break;
-	case EGlyph::Laser:
-		Box(3,9,8,9); Ring(12,11,4); L(16,11,24,11); L(4,18,3,22);
-		if(V==0) { L(19,7,23,5); L(19,15,23,17); }
-		else if(V==2) { L(16,11,27,11,2.f); Ring(26,11,2); } // continuous beam held on a hot spot
-		else { L(16,8,24,11); L(16,14,24,11); L(11,4,11,7); L(14,3,14,6); }
-		break;
-	case EGlyph::Rotary:
-		Ring(8,12,6); for(int32 I=0;I<(V?5:3);++I) L(9,7+I*(V?2:4),23,7+I*(V?2:4)); L(20,5,20,19); L(6,18,4,23); if(V) Ring(7,12,2);
-		break;
-	case EGlyph::Flame:
-		Box(2,5,6,15); Box(9,11,7,6); L(8,9,13,9); L(13,9,16,11); Fire(19,7);
-		if(V) { L(4,2,7,2); Ring(13,19,3); }
-		break;
-	case EGlyph::Mortar:
-		L(4,19,15,4,2.f); L(8,20,19,6,2.f); L(15,4,19,6); L(5,20,20,20); L(12,14,18,20);
-		if(V) { L(1,17,11,2,2.f); L(11,2,14,3); L(4,22,21,22); }
-		break;
-	case EGlyph::Arc:
-		Box(3,14,9,6); L(10,14,14,8); L(14,8,11,4); L(14,8,19,5); Bolt(17,9);
-		if(V) { Ring(9,10,4); Bolt(2,1); L(17,3,23,2); }
-		break;
-	case EGlyph::Needle:
-		Box(2,11,9,5); L(6,16,4,21); for(int32 I=0; I<(V?5:3);++I){float Yp=V?5+I*3:8+I*4; L(12,Yp,23,Yp); L(20,Yp-1,23,Yp);}
-		break;
-	case EGlyph::Grenade:
-		Ring(8,14,5); Box(4,7,9,5); L(13,9,21,9); L(13,12,21,12); L(3,15,1,21);
-		if(V==1) { Ring(18,3,1.5f); Ring(23,4,1.5f); Ring(21,18,1.5f); } if(V==2) Fire(18,14);
-		break;
-	case EGlyph::Plasma:
-		Box(2,11,7,8); Ring(14,11,V?6:4); L(19,8,23,6); L(19,14,23,16); L(6,19,4,23);
-		if(V){ Ring(14,11,2.5f); L(10,3,18,3); L(10,19,18,19); }
-		break;
+		if (Size >= 24.f && !Color.Equals(FLinearColor(1.f, 1.f, 1.f, Color.A), 0.02f)) DrawRect(Color, X + Size * 0.12f, Y + Size - FMath::Max(2.f, Size / 16.f), Size * 0.76f, FMath::Max(2.f, Size / 16.f));
+		return;
 	}
+	Box(3,9,12,6); L(15,11,23,11); L(7,15,5,21); // a gun the icon set does not know
 }
 
 FString ARobotDuelHUD::WeaponInfo(const ARobotPawn& R,const FRobotWeapon& Gun) const
@@ -339,13 +283,13 @@ bool ARobotDuelHUD::DrawIconGallery()
 	const float W=Canvas->ClipX,H=Canvas->ClipY;
 	DrawRect(FLinearColor(.025f,.035f,.05f,.98f),0,0,W,H);
 	TGuardValue<bool> Status(bStatusText,true); TGuardValue<float> Font(HudTextScale,.8f);
-	Text(Page==1?TEXT("WEAPONS — unique silhouettes, MK1 white"):TEXT("MODULES — unique silhouettes"),W*.5f,8.f,LabelColor,.9f,1);
-	const int32 Count=Page==1?UE_ARRAY_COUNT(Weapons):UE_ARRAY_COUNT(Modules), Columns=Page==1?6:5, Rows=FMath::DivideAndRoundUp(Count,Columns);
+	Text(Page==1?TEXT("WEAPONS: painted icons, every gun in the data"):TEXT("MODULES: unique silhouettes"),W*.5f,8.f,LabelColor,.9f,1);
+	const int32 Count=Page==1?FRobotWeaponIcons::Count():UE_ARRAY_COUNT(Modules), Columns=Page==1?9:5, Rows=FMath::DivideAndRoundUp(Count,Columns);
 	const float CellW=(W-24.f)/Columns, CellH=(H-88.f)/Rows;
 	for(int32 I=0;I<Count;++I)
 	{
 		const float X=12.f+(I%Columns)*CellW,Y=42.f+(I/Columns)*CellH, Size=FMath::Min(CellW*.4f,CellH*.66f);
-		const FString Id=Page==1?Weapons[I].Id:Modules[I];
+		const FString Id=Page==1?FRobotWeaponIcons::Id(I):FString(Modules[I]);
 		DrawLoadoutIcon(Id,Page!=1,X+(CellW-Size)*.5f,Y,Size,FLinearColor::White);
 		Text(Id,X+CellW*.5f,Y+Size+4.f,LabelColor,.82f,1,false,CellW-8.f);
 	}
@@ -354,7 +298,7 @@ bool ARobotDuelHUD::DrawIconGallery()
 	if(!Logged)
 	{
 		Logged=true; int32 Missing=0; const auto& Data=URobotDuelDataSubsystem::D(this);
-		for(const auto& Pair:Data.Weapons) if(!Weapon(Pair.Key)) ++Missing;
+		for(const auto& Pair:Data.Weapons) if(!FRobotWeaponIcons::Has(Pair.Key)) ++Missing;
 		for(const auto& Pair:Data.Modules) {bool Found=false; for(auto Id:Modules) Found|=Pair.Key==Id; if(!Found) ++Missing;}
 		UE_LOG(LogTemp,Display,TEXT("HUD_ICON_COVERAGE weapons=%d modules=%d missing=%d"),Data.Weapons.Num(),Data.Modules.Num(),Missing);
 	}

@@ -93,7 +93,7 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 	{
 		const float Y=Y0+(92.f+I*54.f)*S;const bool Sel=ShopTab==TabIds[I];
 		DrawRect(Sel?FLinearColor(.10f,.25f,.31f):ShopCard,X0+16.f*S,Y,164.f*S,46.f*S);if(Sel)DrawRect(ShopBlue,X0+16.f*S,Y,3.f*S,46.f*S);
-		DrawLoadoutIcon(TabIcons[I],I==1 || I>=3,X0+27.f*S,Y+11.f*S,25.f*S,Sel?ShopBlue:ShopMuted);Text(Tabs[I],X0+61.f*S,Y+13.f*S,Sel?ShopInk:ShopMuted,.88f,0,false,113.f*S);AddButton(X0+16.f*S,Y,164.f*S,46.f*S,TEXT("shop_tab"),TabIds[I]);
+		DrawLoadoutIcon(TabIcons[I],I==1 || I>=3,X0+27.f*S,Y+11.f*S,25.f*S,Sel?ShopBlue:ShopMuted,true);Text(Tabs[I],X0+61.f*S,Y+13.f*S,Sel?ShopInk:ShopMuted,.88f,0,false,113.f*S);AddButton(X0+16.f*S,Y,164.f*S,46.f*S,TEXT("shop_tab"),TabIds[I]);
 	}
 	Text(TEXT("YOUR FRAME"),X0+25.f*S,Y0+380.f*S,ShopMuted,.82f);
 	Text(Ch->Name,X0+25.f*S,Y0+409.f*S,ShopInk,.9f,0,false,150.f*S);

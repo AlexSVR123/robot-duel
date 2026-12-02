@@ -6696,6 +6696,121 @@
    "result": "earthshaker"
   }
  ],
+ "codex": {
+  "branches": [
+   {
+    "id": "rotary",
+    "name": "Rotary line",
+    "guns": [
+     "incMg",
+     "stormMg",
+     "incHmg",
+     "twinHmg",
+     "vulcan",
+     "hellfire",
+     "typhoon",
+     "shredder",
+     "reaper"
+    ],
+    "reward": "emblem.codex.rotary",
+    "rewardName": "Reaper emblem"
+   },
+   {
+    "id": "fire",
+    "name": "Fire line",
+    "guns": [
+     "dragon",
+     "breacher",
+     "napalm",
+     "dragonMaw",
+     "inferno",
+     "phoenix"
+    ],
+    "reward": "emblem.codex.fire",
+    "rewardName": "Phoenix emblem"
+   },
+   {
+    "id": "cannon",
+    "name": "Cannon line",
+    "guns": [
+     "battle",
+     "twinCannon",
+     "siege",
+     "warhammer"
+    ],
+    "reward": "emblem.codex.cannon",
+    "rewardName": "Warhammer emblem"
+   },
+   {
+    "id": "rail",
+    "name": "Rail line",
+    "guns": [
+     "coil",
+     "flechette",
+     "gauss",
+     "railCarbine",
+     "massDriver",
+     "starfall"
+    ],
+    "reward": "emblem.codex.rail",
+    "rewardName": "Starfall emblem"
+   },
+   {
+    "id": "beam",
+    "name": "Beam and plasma line",
+    "guns": [
+     "plasmaL",
+     "plasmaH",
+     "lance",
+     "twinCutter",
+     "plasmaRep",
+     "fusionLance",
+     "sunLance"
+    ],
+    "reward": "emblem.codex.beam",
+    "rewardName": "Sun lance emblem"
+   },
+   {
+    "id": "arc",
+    "name": "Arc line",
+    "guns": [
+     "tesla",
+     "stormCoil",
+     "tempest"
+    ],
+    "reward": "emblem.codex.arc",
+    "rewardName": "Tempest emblem"
+   },
+   {
+    "id": "missile",
+    "name": "Missile line",
+    "guns": [
+     "rocketStorm",
+     "swarm",
+     "tandem",
+     "hydra",
+     "hunter",
+     "doomsday"
+    ],
+    "reward": "emblem.codex.missile",
+    "rewardName": "Doomsday emblem"
+   },
+   {
+    "id": "artillery",
+    "name": "Artillery line",
+    "guns": [
+     "heavyMortar",
+     "cluster",
+     "firebomb",
+     "thunder",
+     "carpet",
+     "earthshaker"
+    ],
+    "reward": "emblem.codex.artillery",
+    "rewardName": "Earthshaker emblem"
+   }
+  ]
+ },
  "fusionRules": {
   "costRate": [
    0.4,
