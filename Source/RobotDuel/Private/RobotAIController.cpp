@@ -370,6 +370,7 @@ void ARobotAIController::RefreshTeamTarget()
 	ARobotPawn* R=Robot();auto* C=URobotCombatSubsystem::Get(this);if(!R || !C)return;
 	ARobotPawn* Previous=Target.Get();ARobotPawn* Best=nullptr;float Score=-1.f;
 	// The team's focus target and a guard's threat weigh more; so does an enemy that is nearly finished.
+	// Without a team brain (rd.AI.TeamBrain) the choice is exactly the old one: nearest, in plain view, the one already engaged.
 	const FRobotTeamBrain* Brain=FRobotTeamBrain::Peek(this,R->Team);const FRobotTeamOrder* Order=Brain?Brain->Order(R):nullptr;
 	ARobotPawn* Focus=Order?Order->Focus.Get():nullptr;const bool Guarding=Order && Order->Role==ERobotTeamRole::Guard;
 	float Nearest=1.e9f,FocusValue=-1.f,FocusDistance=0.f;
@@ -381,7 +382,7 @@ void ARobotAIController::RefreshTeamTarget()
 		float Value=1.f/(Distance+12.f);
 		Value*=VisiblePoint(R,Candidate,R->TorsoPos(),Candidate->TorsoPos())?1.5f:1.f;
 		if(Candidate==Previous)Value*=1.25f;
-		Value*=1.f+.5f*L.Tactics*(1.f-Candidate->Health01());
+		if(Brain)Value*=1.f+.5f*L.Tactics*(1.f-Candidate->Health01());
 		Nearest=FMath::Min(Nearest,Distance);
 		if(Candidate->CloakT>0.f && Distance>22.f)Value*=.25f;
 		if(Candidate==Focus){FocusValue=Value;FocusDistance=Distance;}

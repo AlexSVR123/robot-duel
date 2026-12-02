@@ -45,6 +45,8 @@ namespace
 		float FirstSight = -1.f, FirstDamage = -1.f, Stuck = 0.f;
 		TMap<FString, float> StuckBy;
 		float PlanTime[2][int32(ERobotTeamPlan::Count)] = {};
+		/** How much of a side shoots the same enemy, averaged over the fight (1 = everybody on one target). */
+		float ShareSum[2] = { 0.f, 0.f }, ShareTime[2] = { 0.f, 0.f };
 
 		ARobotDuelGameMode* G() const { return World.IsValid() ? World->GetAuthGameMode<ARobotDuelGameMode>() : nullptr; }
 
@@ -79,14 +81,15 @@ namespace
 			M->Countdown = 0.f;
 			T0 = -1.; Waited = 0; FirstSight = FirstDamage = -1.f; Stuck = 0.f; StuckBy.Reset(); bPictured = false;
 			FMemory::Memzero(PlanTime);
+			ShareSum[0] = ShareSum[1] = ShareTime[0] = ShareTime[1] = 0.f;
 		}
 
 		void Finish(const FString& Result, float T)
 		{
 			ARobotDuelGameMode* M = G();
 			const FBotMatchCase& Case = Cases[Index];
-			int32 Kills[2] = { 0, 0 };
-			for (ARobotPawn* R : M->Robots) if (R && R->Team >= 0 && R->Team < 2) Kills[R->Team] += R->Tally.Kills;
+			int32 Kills[2] = { 0, 0 }; float Dealt[2] = { 0.f, 0.f };
+			for (ARobotPawn* R : M->Robots) if (R && R->Team >= 0 && R->Team < 2) { Kills[R->Team] += R->Tally.Kills; Dealt[R->Team] += R->Tally.Dmg; }
 			float Worst = 0.f; FString WorstName;
 			for (const TPair<FString, float>& S : StuckBy) if (S.Value > Worst) { Worst = S.Value; WorstName = S.Key; }
 			FString Plans[2];
@@ -99,10 +102,11 @@ namespace
 			else if (!M->War) { Score[0] = float(M->AliveOnTeam(0)); Score[1] = float(M->AliveOnTeam(1)); }
 			const int32 Lead = FMath::IsNearlyEqual(Score[0], Score[1], 0.01f) ? INDEX_NONE : Score[0] > Score[1] ? 0 : 1;
 			if (Result == TEXT("blue")) ++Wins[0]; else if (Result == TEXT("red")) ++Wins[1]; else { ++Unfinished; if (Lead >= 0) ++Leads[Lead]; }
-			const FString Line = FString::Printf(TEXT("map=%d name=\"%s\" size=%d rule=%s skill=%s/%s robot=\"%s\" result=%s lead=%s score=%.0f/%.0f duration_s=%.0f first_sight_s=%.1f first_damage_s=%.1f stuck_s=%.1f worst_stuck_s=%.1f worst=\"%s\" kills=%d/%d alive=%d/%d plans_blue=[%s] plans_red=[%s]"),
+			const FString Line = FString::Printf(TEXT("map=%d name=\"%s\" size=%d rule=%s skill=%s/%s robot=\"%s\" result=%s lead=%s score=%.0f/%.0f duration_s=%.0f first_sight_s=%.1f first_damage_s=%.1f stuck_s=%.1f worst_stuck_s=%.1f worst=\"%s\" kills=%d/%d alive=%d/%d damage=%.0f/%.0f same_target=%.2f/%.2f plans_blue=[%s] plans_red=[%s]"),
 				Case.Map, *M->MapName(Case.Map), Case.Size, Case.Map == 0 ? TEXT("duel") : bSector ? TEXT("sector") : TEXT("elim"), *Blue, *Red, *M->PresetName(M->ShownA), *Result,
 				Lead == 0 ? TEXT("blue") : Lead == 1 ? TEXT("red") : TEXT("even"), Score[0], Score[1], T, FirstSight, FirstDamage, Stuck, Worst, *WorstName,
-				Kills[0], Kills[1], M->AliveOnTeam(0), M->AliveOnTeam(1), *Plans[0], *Plans[1]);
+				Kills[0], Kills[1], M->AliveOnTeam(0), M->AliveOnTeam(1), Dealt[0], Dealt[1],
+				ShareSum[0] / FMath::Max(0.01f, ShareTime[0]), ShareSum[1] / FMath::Max(0.01f, ShareTime[1]), *Plans[0], *Plans[1]);
 			UE_LOG(LogTemp, Display, TEXT("BOT_MATCH %s"), *Line);
 			FRobotDiagnostics::Event(World.Get(), TEXT("bot_match"), Line);
 			++Done;
@@ -150,6 +154,15 @@ namespace
 					}
 				for (int32 Team = 0; Team < 2; ++Team)
 					if (const FRobotTeamBrain* B = FRobotTeamBrain::Peek(W, Team)) PlanTime[Team][int32(B->Plan)] += Dt;
+				for (int32 Team = 0; Team < 2; ++Team)
+				{
+					TMap<const ARobotPawn*, int32> Shot; int32 Pilots = 0, Most = 0;
+					for (ARobotPawn* R : M->Robots)
+						if (R && R->Team == Team && !R->IsOut())
+							if (const ARobotAIController* AI = Cast<ARobotAIController>(R->GetController()))
+								if (const ARobotPawn* Tg = AI->Target.Get(); Tg && !Tg->IsOut()) { ++Pilots; Most = FMath::Max(Most, ++Shot.FindOrAdd(Tg)); }
+					if (Pilots >= 2) { ShareSum[Team] += Dt * Most / Pilots; ShareTime[Team] += Dt; }
+				}
 				// a rendered run keeps one picture of each match, taken once the sides have met (or after a while)
 				if (!bPictured && !FParse::Param(FCommandLine::Get(), TEXT("nullrhi")) && (T > 45.f || (FirstDamage >= 0.f && T > FirstDamage + 6.f)))
 				{
