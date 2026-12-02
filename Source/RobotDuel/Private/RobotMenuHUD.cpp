@@ -89,8 +89,12 @@ namespace
 	FString SetupSummary(const ARobotDuelGameMode* G)
 	{
 		const int32 N = G->TeamSize();
-		const TCHAR* Pattern = G->IsWatchMode() ? TEXT("%d vs %d AI   |   %s   |   %s") : TEXT("%d vs %d   |   %s   |   %s");
-		return FRobotLocale::Format(Pattern, N, N, *FRobotLocale::Tr(MapNames[FMath::Clamp(G->MapChoice(), 0, 7)]), *FRobotLocale::Tr(G->IsSectorControl() ? TEXT("Sector Control") : TEXT("Elimination")));
+		const FString Map = FRobotLocale::Tr(MapNames[FMath::Clamp(G->MapChoice(), 0, 7)]);
+		const FString Rule = FRobotLocale::Tr(G->IsSectorControl() ? TEXT("Sector Control") : TEXT("Elimination"));
+		const FRobotDisplay Line = G->IsWatchMode()
+			? FRobotLocale::Format(TEXT("%d vs %d AI   |   %s   |   %s"), N, N, *Map, *Rule)
+			: FRobotLocale::Format(TEXT("%d vs %d   |   %s   |   %s"), N, N, *Map, *Rule);
+		return Line.Text;
 	}
 
 	/** The Play page rows that can take the keyboard right now. */
@@ -141,13 +145,13 @@ FHudButton& ARobotDuelHUD::MenuHit(float X, float Y, float W, float H, FName Act
 	return AddButton(X * MU, Y * MU, W * MU, H * MU, Action, Arg, bEnabled);
 }
 
-float ARobotDuelHUD::MenuText(const FString& Str, float X, float Y, const FLinearColor& Col, float Px, int32 Align, float MaxW, bool bLarge)
+float ARobotDuelHUD::MenuText(const FRobotDisplay& Line, float X, float Y, const FLinearColor& Col, float Px, int32 Align, float MaxW, bool bLarge)
 {
 	UFont* F = GEngine->GetMediumFont(); // the large engine font is a bitmap and blurs when scaled up
 	float Bw = 0.f, Bh = 0.f;
 	GetTextSize(TEXT("Ag"), Bw, Bh, F, 1.f);
 	float Sc = MenuFont(Px) * MU / FMath::Max(Bh, 1.f);
-	const FString Local = FRobotLocale::StripLiteral(FRobotLocale::Tr(Str));
+	const FString Local = FRobotLocale::Shown(Line);
 	float Tw = 0.f, Th = 0.f;
 	GetTextSize(Local, Tw, Th, F, Sc);
 	if (MaxW > 0.f && Tw > MaxW * MU) { Sc *= MaxW * MU / Tw; GetTextSize(Local, Tw, Th, F, Sc); } // last resort: smaller, never cut
@@ -180,12 +184,11 @@ TArray<FString> ARobotDuelHUD::MenuWrapLines(const FString& Str, float Px, float
 	return Lines;
 }
 
-float ARobotDuelHUD::MenuWrap(const FString& Str, float X, float Y, float W, const FLinearColor& Col, float Px, float LineH)
+float ARobotDuelHUD::MenuWrap(const FRobotDisplay& Line, float X, float Y, float W, const FLinearColor& Col, float Px, float LineH)
 {
 	LineH = MenuLine(Px, LineH > 0.f ? LineH : Px * 1.25f);
-	const FString Local = FRobotLocale::Tr(Str);
-	const bool bLiteral = FRobotLocale::IsLiteral(Local);
-	for (const FString& Line : MenuWrapLines(Local, Px, W)) { MenuText(bLiteral ? FRobotLocale::StampLiteral(Line) : Line, X, Y, Col, Px, 0, W); Y += LineH; }
+	const FString Local = FRobotLocale::Shown(Line);
+	for (const FString& Row : MenuWrapLines(Local, Px, W)) { MenuText(FRobotDisplay::Ready(Row), X, Y, Col, Px, 0, W); Y += LineH; }
 	return Y;
 }
 
@@ -201,7 +204,7 @@ void ARobotDuelHUD::MenuButton(float X, float Y, float W, float H, const FString
 	MenuHit(X, Y, W, H, Action, Arg, bEnabled);
 }
 
-void ARobotDuelHUD::MenuCard(float X, float Y, float W, float H, const FString& Title, const FString& Sub, bool bSelected, bool bFocus, FName Action, int32 Arg, bool bEnabled)
+void ARobotDuelHUD::MenuCard(float X, float Y, float W, float H, const FString& Title, const FRobotDisplay& Sub, bool bSelected, bool bFocus, FName Action, int32 Arg, bool bEnabled)
 {
 	const bool bHot = bEnabled && MenuHot(X, Y, W, H);
 	FLinearColor Fill = bSelected ? MFillHi : MFill;
@@ -415,7 +418,7 @@ void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
 			Buttons.Last().Row = ERobotMenuRow::Mode;
 		}
 		const float Tx = L + 3.f * (Cw + Gap) + 14.f, Tw = (L + CW - Tx - Gap) * 0.5f;
-		MenuCard(Tx, Y, Tw, Ch, TEXT("Pilot"), Size == 0 ? TEXT("You pilot Blue") : FRobotLocale::Format(TEXT("You and %d AI allies"), G->TeamSize() - 1), !bWatch, Focus == FPilot, TEXT("mode"), int32(ModeOf(Size, false)));
+		MenuCard(Tx, Y, Tw, Ch, TEXT("Pilot"), Size == 0 ? FRobotDisplay(TEXT("You pilot Blue")) : FRobotLocale::Format(TEXT("You and %d AI allies"), G->TeamSize() - 1), !bWatch, Focus == FPilot, TEXT("mode"), int32(ModeOf(Size, false)));
 		MenuCard(Tx + Tw + Gap, Y, Tw, Ch, TEXT("Spectate"), TEXT("All pilots are AI"), bWatch, Focus == FPilot, TEXT("mode"), int32(ModeOf(Size, true)));
 		Y += Ch + 16.f;
 	}
@@ -477,8 +480,8 @@ void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
 		MenuStepper(L + Cw + Gap, Y, Cw, Ch, bWatch ? TEXT("Blue AI") : TEXT("Allied AI"), MBlue, bAlly ? G->SkillName(G->BlueDifficulty) : FString(TEXT("-")), FString(), ERobotMenuRow::BlueSkill, Focus == FAllyAI, bAlly, 150.f);
 		Y += Ch + 12.f;
 		FString Rule;
-		if (bSector) Rule = FRobotLocale::Format(TEXT("Sector Control: hold most of the %d beacons to drain the enemy's reserves. 12 minute limit."), G->SectorPointCount());
-		else if (bWar) Rule = FRobotLocale::Format(TEXT("Elimination: the first side to %d kills wins. Robots respawn. %d minute limit."), G->WarKillTarget(), FMath::RoundToInt(G->WarTimeLimit() / 60.f));
+		if (bSector) Rule = FRobotLocale::Source(TEXT("Sector Control: hold most of the %d beacons to drain the enemy's reserves. 12 minute limit."), G->SectorPointCount());
+		else if (bWar) Rule = FRobotLocale::Source(TEXT("Elimination: the first side to %d kills wins. Robots respawn. %d minute limit."), G->WarKillTarget(), FMath::RoundToInt(G->WarTimeLimit() / 60.f));
 		else Rule = bTeam ? TEXT("Elimination: no respawns. The last team standing wins.") : TEXT("Elimination: no respawns. The last robot standing wins.");
 		MenuWrap(Rule, L + 4.f, Y, CW - 8.f, MMute, 16.f, 20.f);
 	}
@@ -562,7 +565,7 @@ void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
 	{
 		URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this);
 		const FString Addr = On ? On->LocalAddresses() : FString();
-		Ry = MenuWrap(On && On->HasSteam() ? FString(TEXT("Hosting on Steam. Friends join from your invite.")) : FRobotLocale::Format(TEXT("Friends join by IP: %s  (UDP port 7777)"), Addr.IsEmpty() ? *FRobotLocale::Tr(TEXT("your public IP")) : *Addr), RX + 2.f, Ry, RW - 4.f, MInk, 17.f, 21.f) + 8.f;
+		Ry = MenuWrap(On && On->HasSteam() ? FRobotDisplay(TEXT("Hosting on Steam. Friends join from your invite.")) : FRobotLocale::Format(TEXT("Friends join by IP: %s  (UDP port 7777)"), Addr.IsEmpty() ? *FRobotLocale::Tr(TEXT("your public IP")) : *Addr), RX + 2.f, Ry, RW - 4.f, MInk, 17.f, 21.f) + 8.f;
 		{
 			TGuardValue<float> SlotScale(S, MU);
 			Ry = DrawNetSlots(GS, G, RX * MU, Ry * MU, RW * MU) / MU;
@@ -577,7 +580,7 @@ void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
 
 	// ---- start
 	const float Sy = MDH - 124.f;
-	MenuText(SetupSummary(G), RX + RW * 0.5f, Sy - 30.f, MMute, 16.f, 1, RW);
+	MenuText(FRobotDisplay::Ready(SetupSummary(G)), RX + RW * 0.5f, Sy - 30.f, MMute, 16.f, 1, RW);
 	MenuButton(RX, Sy, RW, 84.f, bWatch ? TEXT("WATCH MATCH") : TEXT("START MATCH"), TEXT("start"), 0, 1, Focus == FStart, true, 34.f);
 
 	// the robot on show stands in the gap between the columns

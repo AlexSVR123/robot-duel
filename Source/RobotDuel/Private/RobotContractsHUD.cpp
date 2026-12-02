@@ -110,7 +110,7 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	const TArray<FString> Desc = MenuWrapLines(Sel.Desc, 16.f, RW - 40.f);
 	for (int32 I = 0; I < FMath::Min(2, Desc.Num()); ++I) { MenuText(Desc[I], RX + 20.f, Y, KMute, 16.f, 0, RW - 40.f); Y += ContractFont(16.f) * 1.3f; }
 	Y += 8.f;
-	auto Fact = [&](const TCHAR* Label, const FString& Value, const FLinearColor& Col)
+	auto Fact = [&](const TCHAR* Label, const FRobotDisplay& Value, const FLinearColor& Col)
 	{
 		MenuText(Label, RX + 20.f, Y, KDim, 15.f);
 		MenuText(Value, RX + 190.f, Y, Col, 16.f, 0, RW - 210.f);
@@ -154,7 +154,7 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 		MenuPanel(RX + 20.f, Wy, RW - 40.f, WRow, FLinearColor(0.02f, 0.03f, 0.04f, 0.7f), Wk.bDone ? FLinearColor(KGreen.R, KGreen.G, KGreen.B, 0.5f) : KEdge);
 		const float Ty = Wy + (WRow - ContractFont(17.f) * 1.12f) * 0.5f, BarW = FMath::Min(220.f, RW * 0.24f), BarX = RX + RW - 30.f - BarW;
 		MenuText(Def.Name, RX + 32.f, Ty, Wk.bDone ? KMute : KInk, 17.f, 0, BarX - RX - 32.f - 250.f);
-		MenuText(Age == 0 ? FString(TEXT("this week")) : Age == 1 ? FString(TEXT("from last week")) : FRobotLocale::Format(TEXT("from %d weeks ago"), Age), BarX - 130.f, Ty + 2.f, Age == 0 ? KDim : KAccent, 13.f, 2);
+		MenuText(Age == 0 ? FRobotDisplay(TEXT("this week")) : Age == 1 ? FRobotDisplay(TEXT("from last week")) : FRobotLocale::Format(TEXT("from %d weeks ago"), Age), BarX - 130.f, Ty + 2.f, Age == 0 ? KDim : KAccent, 13.f, 2);
 		MenuText(FRobotLocale::Format(TEXT("+%s XP"), *Number(Def.Experience)), BarX - 18.f, Ty + 1.f, Wk.bDone ? KDim : KMute, 14.f, 2);
 		MenuRect(FLinearColor(1.f, 1.f, 1.f, 0.09f), BarX, Wy + WRow - 9.f, BarW, 4.f);
 		MenuRect(Wk.bDone ? KGreen : KAccent, BarX, Wy + WRow - 9.f, BarW * float(Wk.Have) / float(Wk.Target), 4.f);

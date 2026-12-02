@@ -78,9 +78,9 @@ void ARobotDuelHUD::DrawObjectives(ARobotDuelGameMode* G,ARobotWar* War)
 	if(Local>=0)
 	{
 		const auto& Wallet=War->Economy(Local);
-		Footer=FRobotLocale::Format(TEXT("%d cr"),FMath::FloorToInt(Wallet.Credits));
+		Footer=FRobotLocale::Source(TEXT("%d cr"),FMath::FloorToInt(Wallet.Credits));
 	}
-	else Footer=FRobotLocale::Format(TEXT("Hold %d / %d"),Majority,War->PointZones.Num());
+	else Footer=FRobotLocale::Source(TEXT("Hold %d / %d"),Majority,War->PointZones.Num());
 	Text(Footer,X+10*S,Y+82*S,Muted,.66f,0,false,(Width-War->PointZones.Num()*44*S)*.5f-14*S);
 	const int32 Held=R?War->PointsHeld(R->Team):War->PointsHeld(0);
 	Text(FRobotLocale::Format(TEXT("%d / %d held"),Held,War->PointZones.Num()),X+Width-10*S,Y+82*S,Held>=Majority?TeamColor(R?R->Team:0):Muted,.66f,2,false,100*S);

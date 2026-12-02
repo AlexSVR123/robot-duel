@@ -110,7 +110,7 @@ void ARobotDuelHUD::DrawFusionTree(ARobotWar* War,float X0,float Y0,float CX,flo
     Text(TEXT("BASE PARTS -> I -> II -> III"),CX,Y0+737*S,Muted,.76f);
     TextButton(CX+CW-205*S,Y0+729*S,44*S,32*S,TEXT("<"),TEXT("shop_page"),-1,Card,Ink,.82f);Text(FString::Printf(TEXT("%d / %d"),ShopPage+1,Pages),CX+CW-102*S,Y0+735*S,Muted,.82f,1);TextButton(CX+CW-44*S,Y0+729*S,44*S,32*S,TEXT(">"),TEXT("shop_page"),1,Card,Ink,.82f);
     Panel(RX,Y0+91*S,RW,665*S,FLinearColor(.045f,.065f,.082f,.98f),Edge);
-    const auto Title=Wrap(Name(D,F.Result),.98f,RW-28*S);for(int32 L=0;L<FMath::Min(2,Title.Num());++L)Text(Title[L],RX+14*S,Y0+(108+L*26)*S,Ink,.98f,0,false,RW-28*S);
+    const auto Title=Wrap(Name(D,F.Result),.98f,RW-28*S);for(int32 L=0;L<FMath::Min(2,Title.Num());++L)Text(FRobotDisplay::Ready(Title[L]),RX+14*S,Y0+(108+L*26)*S,Ink,.98f,0,false,RW-28*S);
     TArray<int32> Variants;for(int32 I=0;I<D.Fusions.Num();++I)if(D.Fusions[I].Result==F.Result)Variants.Add(I);
     if(Variants.Num()>1){const int32 Next=Variants[(Variants.Find(Pick)+1)%Variants.Num()];TextButton(RX+14*S,Y0+166*S,RW-28*S,28*S,FString::Printf(TEXT("Recipe %d / %d  >"),Variants.Find(Pick)+1,Variants.Num()),TEXT("shop_recipe_open"),Next,Card,Blue,.8f);}
     DrawLoadoutIcon(F.Result,false,RX+RW*.5f-25*S,Y0+207*S,50*S,MkColor(Plan?Plan->Level+1:1));
@@ -140,7 +140,7 @@ void ARobotDuelHUD::DrawFusionTree(ARobotWar* War,float X0,float Y0,float CX,flo
         TextButton(RX+14*S,Y0+627*S,RW-28*S,34*S,FString::Printf(TEXT("Fuse pair / %d cr"),Legacy.Cost),TEXT("buy"),Token,Legacy.bOk?FLinearColor(.25f,.29f,.31f):Card,Legacy.bOk?Ink:Muted,.81f);
         if(!Legacy.bOk)Buttons.Last().bEnabled=false;
     }
-    else if(!Q.bOk && !Q.bShort){const auto Lines=Wrap(Q.Why,.77f,RW-28*S);for(int32 I=0;I<FMath::Min(2,Lines.Num());++I)Text(Lines[I],RX+14*S,Y0+(613+I*28)*S,Gold,.77f,0,false,RW-28*S);}
+    else if(!Q.bOk && !Q.bShort){const auto Lines=Wrap(Q.Why,.77f,RW-28*S);for(int32 I=0;I<FMath::Min(2,Lines.Num());++I)Text(FRobotDisplay::Ready(Lines[I]),RX+14*S,Y0+(613+I*28)*S,Gold,.77f,0,false,RW-28*S);}
     const int32 Token=War->ShopItems.Add(Item);const FString Button=Q.bOk?FString::Printf(TEXT("%s %s / %d cr"),ReplaceBase?TEXT("Replace"):TEXT("Assemble"),Hand==TEXT("armL")?TEXT("L"):TEXT("R"),Q.Cost):Q.bShort?FString::Printf(TEXT("Need %d cr"),FMath::CeilToInt(Q.Cost-P.Credits)):TEXT("Cannot assemble here");
     if(Q.bOk)TextButton(RX+14*S,Y0+702*S,RW-28*S,42*S,Button,TEXT("buy"),Token,FLinearColor(.17f,.58f,.67f),FLinearColor(.02f,.04f,.05f),.84f);
     else{DrawRect(Card,RX+14*S,Y0+702*S,RW-28*S,42*S);Text(Button,RX+RW*.5f,Y0+713*S,Muted,.81f,1,false,RW-38*S);}

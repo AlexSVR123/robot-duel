@@ -12,9 +12,15 @@ namespace
 	FString GLanguage = TEXT("en");
 	bool bLoaded = false;
 	bool bWarned = false;
+	bool bTemplates = false;
 	TMap<FString, FString> GTable;
 	TArray<FString> GPhrases;
 	TMap<FString, FString> GCache;
+
+	constexpr int32 CacheMax = 256;
+	constexpr int32 SearchMax = 800;
+	constexpr int32 MatchTries = 64;
+	constexpr int32 SplitCap = 32;
 
 	// Whole-string translations still apply to these. They are not substituted
 	// inside a longer sentence, where "On" would damage "On the large maps...".
@@ -177,8 +183,6 @@ namespace
 		});
 	}
 
-	const TCHAR* Mark() { return TEXT("\u2060"); }
-
 	struct FTok
 	{
 		bool bSpec = false;
@@ -186,8 +190,10 @@ namespace
 		FString Text;
 	};
 
-	// % tokens, in order. An invalid % makes the whole string unsafe.
-	bool Tokenize(const FString& S, TArray<FTok>& Out)
+	// Space is prose, not a printf flag. "60% faster" keeps a literal percent.
+	// %% is an escaped percent. A % that is not a specifier is also literal,
+	// so one bad percent does not reject the whole sentence.
+	void Tokenize(const FString& S, TArray<FTok>& Out)
 	{
 		Out.Reset();
 		for (int32 i = 0; i < S.Len();)
@@ -205,8 +211,9 @@ namespace
 				i += 2;
 				continue;
 			}
-			const int32 Start = i++;
-			auto Flag = [](TCHAR C) { return C == '-' || C == '+' || C == ' ' || C == '#' || C == '0'; };
+			const int32 Start = i;
+			int32 j = i + 1;
+			auto Flag = [](TCHAR C) { return C == '-' || C == '+' || C == '#' || C == '0'; };
 			auto Digit = [](TCHAR C) { return C >= '0' && C <= '9'; };
 			auto Length = [](TCHAR C) { return C == 'h' || C == 'l' || C == 'j' || C == 'z' || C == 't' || C == 'L'; };
 			auto Conv = [](TCHAR C)
@@ -214,22 +221,43 @@ namespace
 				return C == 'a' || C == 'c' || (C >= 'd' && C <= 'g') || C == 'i' || C == 'n' || C == 'o' || C == 'p' || C == 's' || C == 'u' || C == 'x'
 					|| C == 'A' || (C >= 'E' && C <= 'G') || C == 'X';
 			};
-			while (i < S.Len() && Flag(S[i])) ++i;
-			if (i < S.Len() && S[i] == '*') ++i;
-			else while (i < S.Len() && Digit(S[i])) ++i;
-			if (i < S.Len() && S[i] == '.')
+			while (j < S.Len() && Flag(S[j])) ++j;
+			// A runtime width is not a specifier we will render. Keep the percent literal.
+			if (j < S.Len() && S[j] == '*')
 			{
-				++i;
-				if (i < S.Len() && S[i] == '*') ++i;
-				else while (i < S.Len() && Digit(S[i])) ++i;
+				FTok Lit; Lit.Text = TEXT("%"); Out.Add(Lit);
+				i = Start + 1;
+				continue;
 			}
-			if (i + 1 < S.Len() && (S[i] == 'h' || S[i] == 'l') && S[i + 1] == S[i]) i += 2;
-			else if (i < S.Len() && Length(S[i])) ++i;
-			if (i >= S.Len() || !Conv(S[i])) return false;
-			FTok Spec; Spec.bSpec = true; Spec.bArg = true; Spec.Text = S.Mid(Start, i - Start + 1); Out.Add(Spec);
-			++i;
+			while (j < S.Len() && Digit(S[j])) ++j;
+			if (j < S.Len() && S[j] == '.')
+			{
+				const int32 Dot = j++;
+				if (j < S.Len() && S[j] == '*')
+				{
+					FTok Lit; Lit.Text = TEXT("%"); Out.Add(Lit);
+					i = Start + 1;
+					continue;
+				}
+				while (j < S.Len() && Digit(S[j])) ++j;
+				if (j == Dot + 1)
+				{
+					FTok Lit; Lit.Text = TEXT("%"); Out.Add(Lit);
+					i = Start + 1;
+					continue;
+				}
+			}
+			if (j + 1 < S.Len() && (S[j] == 'h' || S[j] == 'l') && S[j + 1] == S[j]) j += 2;
+			else if (j < S.Len() && Length(S[j])) ++j;
+			if (j >= S.Len() || !Conv(S[j]))
+			{
+				FTok Lit; Lit.Text = TEXT("%"); Out.Add(Lit);
+				i = Start + 1;
+				continue;
+			}
+			FTok Spec; Spec.bSpec = true; Spec.bArg = true; Spec.Text = S.Mid(Start, j - Start + 1); Out.Add(Spec);
+			i = j + 1;
 		}
-		return true;
 	}
 
 	bool SameTokens(const TArray<FTok>& A, const TArray<FTok>& B)
@@ -264,38 +292,40 @@ namespace
 		return bDigit;
 	}
 
-	bool MatchTokens(const TArray<FTok>& Toks, int32 Ti, const FString& Text, int32 Pi, TArray<FString>& Caps)
+	// %s copies its capture and does not translate it. Two %s with nothing
+	// between them are ambiguous, so the search fails instead of trying every
+	// split. A %s before a literal tries the rightmost separator first, so a
+	// leading name that itself contains the separator is kept whole.
+	bool MatchTokens(const TArray<FTok>& Toks, int32 Ti, const FString& Text, int32 Pi, TArray<FString>& Caps, int32& Tries)
 	{
+		if (++Tries > MatchTries) return false;
 		if (Ti == Toks.Num()) return Pi == Text.Len();
 		const FTok& T = Toks[Ti];
 		if (!T.bArg)
 		{
 			const FString Lit = T.bSpec ? FString(TEXT("%")) : T.Text;
 			if (!Text.Mid(Pi).StartsWith(Lit)) return false;
-			return MatchTokens(Toks, Ti + 1, Text, Pi + Lit.Len(), Caps);
+			return MatchTokens(Toks, Ti + 1, Text, Pi + Lit.Len(), Caps, Tries);
 		}
 		if (T.Text.EndsWith(TEXT("s")))
 		{
 			if (Ti + 1 == Toks.Num()) { Caps.Add(Text.Mid(Pi)); return true; }
-			if (!Toks[Ti + 1].bArg)
+			if (Toks[Ti + 1].bArg) return false;
+			const FString Lit = Toks[Ti + 1].bSpec ? FString(TEXT("%")) : Toks[Ti + 1].Text;
+			TArray<int32> Ats;
+			for (int32 From = Pi; Ats.Num() < 256; )
 			{
-				const FString Lit = Toks[Ti + 1].bSpec ? FString(TEXT("%")) : Toks[Ti + 1].Text;
-				for (int32 From = Pi; ; )
-				{
-					const int32 At = Text.Find(Lit, ESearchCase::CaseSensitive, ESearchDir::FromStart, From);
-					if (At == INDEX_NONE) return false;
-					const int32 Saved = Caps.Num();
-					Caps.Add(Text.Mid(Pi, At - Pi));
-					if (MatchTokens(Toks, Ti + 2, Text, At + Lit.Len(), Caps)) return true;
-					Caps.SetNum(Saved);
-					From = At + 1;
-				}
+				const int32 At = Text.Find(Lit, ESearchCase::CaseSensitive, ESearchDir::FromStart, From);
+				if (At == INDEX_NONE) break;
+				Ats.Add(At);
+				if (Ats.Num() > SplitCap) Ats.RemoveAt(0);
+				From = At + 1;
 			}
-			for (int32 End = Pi; End <= Text.Len(); ++End)
+			for (int32 i = Ats.Num() - 1; i >= 0; --i)
 			{
 				const int32 Saved = Caps.Num();
-				Caps.Add(Text.Mid(Pi, End - Pi));
-				if (MatchTokens(Toks, Ti + 1, Text, End, Caps)) return true;
+				Caps.Add(Text.Mid(Pi, Ats[i] - Pi));
+				if (MatchTokens(Toks, Ti + 2, Text, Ats[i] + Lit.Len(), Caps, Tries)) return true;
 				Caps.SetNum(Saved);
 			}
 			return false;
@@ -303,23 +333,11 @@ namespace
 		int32 End = Pi;
 		if (!NumberAt(Text, Pi, T.Text[T.Text.Len() - 1], End)) return false;
 		Caps.Add(Text.Mid(Pi, End - Pi));
-		return MatchTokens(Toks, Ti + 1, Text, End, Caps);
+		return MatchTokens(Toks, Ti + 1, Text, End, Caps, Tries);
 	}
 
-	FString Exact(const FString& Source)
+	bool Fill(const TArray<FTok>& Dst, const TArray<FString>& Caps, FString& Out)
 	{
-		if (GLanguage != TEXT("ru") || Source.IsEmpty()) return Source;
-		Load();
-		if (const FString* Hit = GTable.Find(Source)) return *Hit;
-		return Source;
-	}
-
-	bool Splice(const FString& Pattern, const FString& Rendered, const FString& Translated, FString& Out)
-	{
-		TArray<FTok> Src, Dst;
-		if (!Tokenize(Pattern, Src) || !Tokenize(Translated, Dst) || !SameTokens(Src, Dst)) return false;
-		TArray<FString> Caps;
-		if (!MatchTokens(Src, 0, Rendered, 0, Caps)) return false;
 		Out.Reset();
 		int32 Arg = 0;
 		for (const FTok& T : Dst)
@@ -334,20 +352,76 @@ namespace
 		return Arg == Caps.Num();
 	}
 
-	bool ApplyTemplate(const FString& Source, FString& Out)
+	struct FPrepared
 	{
-		if (Source.Len() > 800) return false;
-		Load();
-		FString Best;
+		FString Key;
+		FString Value;
+		TArray<FTok> Src;
+		TArray<FTok> Dst;
+		int32 LiteralChars = 0;
+		FString Anchor;
+	};
+
+	TArray<FPrepared> GTemplates;
+
+	void PrepareTemplates()
+	{
+		GTemplates.Reset();
 		for (const TPair<FString, FString>& Pair : GTable)
 		{
 			if (!Pair.Key.Contains(TEXT("%"))) continue;
-			if (!Best.IsEmpty() && (Pair.Key.Len() < Best.Len() || (Pair.Key.Len() == Best.Len() && Pair.Key >= Best))) continue;
-			FString Trial;
-			if (Splice(Pair.Key, Source, Pair.Value, Trial)) Best = Pair.Key;
+			FPrepared Item;
+			Tokenize(Pair.Key, Item.Src);
+			Tokenize(Pair.Value, Item.Dst);
+			if (!SameTokens(Item.Src, Item.Dst)) continue;
+			bool bArg = false;
+			for (const FTok& T : Item.Src)
+			{
+				if (T.bArg) { bArg = true; continue; }
+				const FString Lit = T.bSpec ? FString(TEXT("%")) : T.Text;
+				Item.LiteralChars += Lit.Len();
+				if (Item.Anchor.IsEmpty() && !T.bSpec && Lit.Len() >= 4) Item.Anchor = Lit;
+			}
+			if (!bArg) continue;
+			Item.Key = Pair.Key;
+			Item.Value = Pair.Value;
+			GTemplates.Add(MoveTemp(Item));
 		}
-		if (Best.IsEmpty()) return false;
-		return Splice(Best, Source, GTable.FindChecked(Best), Out);
+		GTemplates.Sort([](const FPrepared& A, const FPrepared& B)
+		{
+			if (A.Key.Len() != B.Key.Len()) return A.Key.Len() > B.Key.Len();
+			return A.Key < B.Key;
+		});
+	}
+
+	void EnsureTemplates()
+	{
+		Load();
+		if (bTemplates) return;
+		bTemplates = true;
+		PrepareTemplates();
+	}
+
+	bool ApplyTemplate(const FString& Source, FString& Out)
+	{
+		if (Source.Len() > SearchMax) return false;
+		EnsureTemplates();
+		for (const FPrepared& Item : GTemplates)
+		{
+			if (Item.LiteralChars > Source.Len()) continue;
+			if (!Item.Anchor.IsEmpty() && !Source.Contains(Item.Anchor)) continue;
+			TArray<FString> Caps;
+			int32 Tries = 0;
+			if (!MatchTokens(Item.Src, 0, Source, 0, Caps, Tries)) continue;
+			if (Fill(Item.Dst, Caps, Out)) return true;
+		}
+		return false;
+	}
+
+	void Remember(const FString& Key, const FString& Value)
+	{
+		if (!GCache.Contains(Key) && GCache.Num() >= CacheMax) GCache.Reset();
+		GCache.Add(Key, Value);
 	}
 }
 
@@ -380,7 +454,6 @@ bool FRobotLocale::IsRussian()
 FString FRobotLocale::Tr(const FString& Source)
 {
 	if (GLanguage != TEXT("ru") || Source.IsEmpty()) return Source;
-	if (Source.Contains(Mark())) return Source;
 	if (const FString* Hit = GCache.Find(Source)) return *Hit;
 	Load();
 	FString Out;
@@ -389,36 +462,38 @@ FString FRobotLocale::Tr(const FString& Source)
 	{
 		// "Killer > Victim" is two names. Leave it untouched so a name that is
 		// also a catalog key is not replaced.
-		FString Same;
-		Out = (Splice(TEXT("%s > %s"), Source, TEXT("%s > %s"), Same)) ? Source : ApplyPhrases(Source);
+		TArray<FTok> Kill;
+		Tokenize(TEXT("%s > %s"), Kill);
+		TArray<FString> Caps;
+		int32 Tries = 0;
+		Out = MatchTokens(Kill, 0, Source, 0, Caps, Tries) ? Source : ApplyPhrases(Source);
 	}
-	GCache.Add(Source, Out);
+	Remember(Source, Out);
 	return Out;
 }
 
-FString FRobotLocale::FormatRendered(const TCHAR* Pattern, const FString& Rendered)
+bool FRobotLocale::ArgSpecs(const TCHAR* Pattern, TArray<FString>& Specs)
 {
-	if (GLanguage != TEXT("ru") || !Pattern) return Rendered;
-	const FString Source(Pattern);
+	Specs.Reset();
+	if (!Pattern) return false;
+	TArray<FTok> Toks;
+	Tokenize(Pattern, Toks);
+	for (const FTok& T : Toks) if (T.bArg) Specs.Add(T.Text);
+	return true;
+}
+
+FRobotDisplay FRobotLocale::Compose(const TCHAR* Pattern, const FString& English, const TArray<FString>& Pieces)
+{
+	EnsureTemplates();
+	const FString Key = Pattern ? FString(Pattern) : FString();
+	const FString* Hit = GTable.Find(Key);
+	const FString& Translated = Hit ? *Hit : Key;
+	TArray<FTok> Src, Dst;
+	Tokenize(Key, Src);
+	Tokenize(Translated, Dst);
 	FString Out;
-	// Exact catalog text only. Phrase substitution must not rewrite a template
-	// before its numbers and names are put in. A mismatched translation falls
-	// back to the English sentence; the translated text is never passed to Printf.
-	if (!Splice(Source, Rendered, Exact(Source), Out)) Out = Rendered;
-	return FString(Mark()) + Out;
-}
-
-bool FRobotLocale::IsLiteral(const FString& Text)
-{
-	return Text.Contains(Mark());
-}
-
-FString FRobotLocale::StripLiteral(const FString& Text)
-{
-	return Text.Replace(Mark(), TEXT(""));
-}
-
-FString FRobotLocale::StampLiteral(const FString& Text)
-{
-	return IsLiteral(Text) ? Text : FString(Mark()) + Text;
+	// The translated sentence is never passed to Printf. Pieces were rendered
+	// from the literal specifiers, so names are copied and not parsed again.
+	if (!SameTokens(Src, Dst) || !Fill(Dst, Pieces, Out)) return FRobotDisplay::Ready(English);
+	return FRobotDisplay::Ready(Out);
 }

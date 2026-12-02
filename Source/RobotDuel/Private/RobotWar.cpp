@@ -878,8 +878,12 @@ FWarQuote ARobotWar::Hire(int32 Team, int32 J)
 	MakePilot(R, Foe, Sides[Team].Skill, Team, false);
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 	{
-		const TCHAR* Hired = Team == 0 && !bWatch ? TEXT("You hired %s (%d credits)") : Team ? TEXT("Red side hired %s (%d credits)") : TEXT("Blue side hired %s (%d credits)");
-		C->Log(FRobotLocale::Source(Hired, *O.Name, Q.Cost), R->TeamColor, Team, true);
+		const FString Hired = Team == 0 && !bWatch
+			? FRobotLocale::Source(TEXT("You hired %s (%d credits)"), *O.Name, Q.Cost)
+			: Team
+				? FRobotLocale::Source(TEXT("Red side hired %s (%d credits)"), *O.Name, Q.Cost)
+				: FRobotLocale::Source(TEXT("Blue side hired %s (%d credits)"), *O.Name, Q.Cost);
+		C->Log(Hired, R->TeamColor, Team, true);
 	}
 	return Q;
 }
@@ -1104,13 +1108,13 @@ FString ARobotWar::PlayerHint() const
 	if (A->IsOut())
 	{
 		const int32 Sec = FMath::Max(0, FMath::CeilToInt(Economy(LocalEconomyIndex()).RespawnAt - T));
-		return HangarOpen() ? FRobotLocale::Format(TEXT("Respawning at your base in %d s   B: hire robots"), Sec) : FRobotLocale::Format(TEXT("Respawning at your base in %d s"), Sec);
+		return HangarOpen() ? FRobotLocale::Source(TEXT("Respawning at your base in %d s   B: hire robots"), Sec) : FRobotLocale::Source(TEXT("Respawning at your base in %d s"), Sec);
 	}
 	if (bShopOpen) return FString();
-	if (AtBase(A)) return HangarOpen() ? FString(TEXT("Base: free repairs here   B: hire robots")) : FRobotLocale::Format(TEXT("Base: free repairs here. The hangar opens at first blood or %s"), *MmSs(H.OpensAt));
+	if (AtBase(A)) return HangarOpen() ? FString(TEXT("Base: free repairs here   B: hire robots")) : FRobotLocale::Source(TEXT("Base: free repairs here. The hangar opens at first blood or %s"), *MmSs(H.OpensAt));
 	if (A->bSafe) return TEXT("Inside the shop dome nobody can shoot or be hurt   B: shop");
 	float D = 0.f; NearestShop(A, D);
-	return D < 30.f ? FRobotLocale::Format(TEXT("Shop %d m"), FMath::RoundToInt(D)) : FString();
+	return D < 30.f ? FRobotLocale::Source(TEXT("Shop %d m"), FMath::RoundToInt(D)) : FString();
 }
 
 // ------------------------------------------------------------------ markers (loot, scrap, drops)
