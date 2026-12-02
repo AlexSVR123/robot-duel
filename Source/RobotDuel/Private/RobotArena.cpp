@@ -390,8 +390,9 @@ void ARobotArena::Build(const FMapDef& Map, bool bWar)
 	static TAutoConsoleVariable<int32> CVarRouteGrid(TEXT("rd.AI.RouteGrid"), 1, TEXT("Build a route grid for AI pilots on every map. 0 = only maps that build their own (takes effect when a map is next built)."));
 	if (!FRobotNav::Has(this) && CVarRouteGrid.GetValueOnGameThread() != 0)
 	{
-		const float Edge = R + 3.f;
-		FRobotNav::Build(this, -Edge, Edge, -Edge, Edge, 3.f, [R](float X, float Z, float Pad) { return X * X + Z * Z > FMath::Square(FMath::Max(1.f, R - Pad)); });
+		const float Edge = R + 2.5f;
+		FRobotNav::Build(this, -Edge, Edge, -Edge, Edge, 2.5f, [R](float X, float Z, float Pad) { return X * X + Z * Z > FMath::Square(FMath::Max(1.f, R - Pad)); }, false);
+		FRobotNav::RefineFromCollision(); // buildings, rubble, ramps, rocks: whatever really stands there
 	}
 }
 

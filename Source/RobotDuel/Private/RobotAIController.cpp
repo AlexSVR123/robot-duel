@@ -532,7 +532,9 @@ void ARobotAIController::Tick(float Dt)
 			const float Off = WrapAng(float(FMath::Atan2(Xp.Y - Tp.Y, Xp.X - Tp.X)) - Mine);
 			if (FMath::Abs(Off) < FMath::Abs(Gap)) Gap = Off;
 		}
-		if (FMath::Abs(Gap) < 1.2f) { OrbitDir = Gap > 0.f ? 1.f : -1.f; OrbitT = FMath::Max(OrbitT, 1.f); OrbitK = FMath::Max(OrbitK, 1.4f); }
+		// Only the direction is chosen, and only while a teammate is close on the circle: a pilot that kept
+		// circling faster lost sight of its target behind cover more often than it gained a side shot.
+		if (FMath::Abs(Gap) < 0.8f) { OrbitDir = Gap > 0.f ? 1.f : -1.f; OrbitT = FMath::Max(OrbitT, 1.f); }
 	}
 	if (Hid > 2.5f && Tactic != TEXT("heal")) { WantR = 7.f; OrbitK = 1.6f; } // the enemy is hiding: go round the cover after it
 	const float Radial = FMath::Clamp((Dist - WantR) / FMath::Max(4.f, WantR), -1.f, 1.f);

@@ -17,6 +17,7 @@
 #include "RobotDuelData.h"
 #include "RobotWar.h"
 #include "RobotWarAI.h"
+#include "RobotNav.h"
 #include "RobotPawn.h"
 #include "RobotPerception.h"
 #include "RobotTeamBrain.h"
@@ -210,7 +211,8 @@ namespace
 						const ARobotPawn* Tg = AI ? AI->Target.Get() : nullptr;
 						const FVector P = R->GetActorLocation();
 						FString Goal = TEXT("none");
-						if (AI && AI->Goal.IsSet()) Goal = FString::Printf(TEXT("(%.0f,%.0f) %.0fm"), AI->Goal->X / RD_M, AI->Goal->Y / RD_M, FVector2D::Distance(AI->Goal.GetValue(), FVector2D(P)) / RD_M);
+						if (AI && AI->Goal.IsSet()) Goal = FString::Printf(TEXT("(%.0f,%.0f) %.0fm route=%.0fm"), AI->Goal->X / RD_M, AI->Goal->Y / RD_M, FVector2D::Distance(AI->Goal.GetValue(), FVector2D(P)) / RD_M,
+							FRobotNav::PathLength(World.Get(), FVector2D(P), AI->Goal.GetValue()));
 						UE_LOG(LogTemp, Display, TEXT("BOT_TRACE t=%.0f %s%s pos=(%.0f,%.0f) v=%.1f hp=%.0f%% mode=%s tactic=%s goal=%s target=%s %.0fm sees=%d fire=%d safe=%d guns=%d reach=%.0f credits=%.0f"),
 							T, *R->RobotName, R->IsOut() ? TEXT(" OUT") : TEXT(""), P.X / RD_M, P.Y / RD_M, R->Vel.Size2D(), R->Health01() * 100.f,
 							WarAI ? Modes[FMath::Clamp(int32(WarAI->Mode), 0, 7)] : TEXT("-"), AI ? *AI->Tactic : TEXT("-"), *Goal,

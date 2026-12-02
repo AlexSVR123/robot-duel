@@ -89,18 +89,91 @@ namespace
 		}
 	};
 	FNavGrid GNav;
+	bool GRefinePending = false;
+	TWeakObjectPtr<const ARobotArena> GNavArena;
+
+	// the map's solid pieces (buildings, rocks, barriers): every cell whose centre is within a robot's half width of one
+	void RasterBlocks(const ARobotArena* Arena)
+	{
+		if (!Arena) return;
+		for (const FArenaBlock& B : Arena->Blocks)
+		{
+			if (B.bRingWall || FMath::Max(B.Half.X, B.Half.Y) > 20000.f || B.C.SizeSquared() > 1.e12f) continue;
+			const float Pad = 250.f, Rr = B.Half.Size() + Pad + GNav.Cell;
+			const FIntPoint Lo = GNav.CellOf(B.C - FVector2D(Rr, Rr)), Hi = GNav.CellOf(B.C + FVector2D(Rr, Rr));
+			const float Co = FMath::Cos(B.Yaw), Sn = FMath::Sin(B.Yaw);
+			for (int32 J = FMath::Max(0, Lo.Y); J <= FMath::Min(GNav.NJ - 1, Hi.Y); ++J)
+				for (int32 I = FMath::Max(0, Lo.X); I <= FMath::Min(GNav.NI - 1, Hi.X); ++I)
+				{
+					const FVector2D D = GNav.Centre(I, J) - B.C;
+					const float Lx = D.X * Co + D.Y * Sn, Ly = -D.X * Sn + D.Y * Co;
+					if (FMath::Abs(Lx) < B.Half.X + Pad && FMath::Abs(Ly) < B.Half.Y + Pad) GNav.Cost[GNav.Idx(I, J)] = 255;
+				}
+		}
+	}
+
+	// keep off the walls: cells next to a solid one cost more
+	void MarkNear()
+	{
+		TArray<uint8> Near = GNav.Cost;
+		for (int32 J = 0; J < GNav.NJ; ++J)
+			for (int32 I = 0; I < GNav.NI; ++I)
+			{
+				if (GNav.Cost[GNav.Idx(I, J)] == 255) continue;
+				int32 Best = 3;
+				for (int32 Dj = -2; Dj <= 2 && Best > 1; ++Dj)
+					for (int32 Di = -2; Di <= 2; ++Di)
+						if (GNav.Solid(I + Di, J + Dj)) Best = FMath::Min(Best, FMath::Max(FMath::Abs(Di), FMath::Abs(Dj)));
+				Near[GNav.Idx(I, J)] = Best == 1 ? 4 : Best == 2 ? 1 : 0;
+			}
+		GNav.Cost = MoveTemp(Near);
+	}
+
+	// See FRobotNav::RefineFromCollision. Runs once, at the first question asked of the grid.
+	void EnsureRefined(const UObject* Asker)
+	{
+		if (!GRefinePending || !GNav.Valid(Asker)) return;
+		GRefinePending = false;
+		UWorld* W = GNav.World.Get();
+		// What a robot's own body stops at: static things that block pawns. It walks through physics props and
+		// other moving things, and it rides over the terrain by height (FRobotGround), so none of those count.
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(RobotNavRefine), false);
+		FRobotGround::IgnoreTerrain(Q);
+		FCollisionResponseParams Rp(ECR_Block);
+		Rp.CollisionResponse.SetResponse(ECC_Pawn, ECR_Ignore);
+		Rp.CollisionResponse.SetResponse(ECC_PhysicsBody, ECR_Ignore);
+		Rp.CollisionResponse.SetResponse(ECC_WorldDynamic, ECR_Ignore);
+		Rp.CollisionResponse.SetResponse(ECC_Vehicle, ECR_Ignore);
+		// the cell and a little more, from knee height to head height above the ground there
+		const FCollisionShape Box = FCollisionShape::MakeBox(FVector(GNav.Cell * 0.5f + 65.f, GNav.Cell * 0.5f + 65.f, 115.f));
+		int32 Before = 0, Found = 0;
+		for (int32 J = 0; J < GNav.NJ; ++J)
+			for (int32 I = 0; I < GNav.NI; ++I)
+			{
+				uint8& C = GNav.Cost[GNav.Idx(I, J)];
+				if (C == 255) { ++Before; continue; }
+				const FVector2D P = GNav.Centre(I, J);
+				if (W->OverlapBlockingTestByChannel(FVector(P.X, P.Y, FRobotGround::Z(P.X, P.Y) + 175.f), FQuat::Identity, ECC_Pawn, Box, Q, Rp)) { C = 255; ++Found; }
+			}
+		// Nothing found at all means the question could not be asked properly: fall back to the block list.
+		if (Found == 0) RasterBlocks(GNavArena.Get());
+		MarkNear();
+		UE_LOG(LogTemp, Display, TEXT("ROUTE_GRID cells=%dx%d cell_m=%.1f closed_by_bounds=%d closed_by_collision=%d%s"), GNav.NI, GNav.NJ, GNav.Cell / 100.f, Before, Found, Found ? TEXT("") : TEXT(" (none: used the block list)"));
+	}
 
 	struct FNavCache { double At = -1e9, ProgressAt = -1e9, DetourUntil = 0; FVector2D Goal = FVector2D::ZeroVector, ProgressPos = FVector2D::ZeroVector, Detour = FVector2D::ZeroVector; TArray<FVector2D> Path; int32 Next = 0; };
 	TMap<TWeakObjectPtr<const UObject>, FNavCache> GCache;
 }
 
-void FRobotNav::Clear() { GNav = FNavGrid(); GCache.Reset(); }
+void FRobotNav::Clear() { GNav = FNavGrid(); GCache.Reset(); GRefinePending = false; GNavArena.Reset(); }
+void FRobotNav::RefineFromCollision() { GRefinePending = GNav.NI > 0; }
 bool FRobotNav::Has(const UObject* World) { return GNav.Valid(World); }
 
-void FRobotNav::Build(const ARobotArena* Arena, float MinX, float MaxX, float MinZ, float MaxZ, float CellM, TFunctionRef<bool(float, float, float)> Blocked)
+void FRobotNav::Build(const ARobotArena* Arena, float MinX, float MaxX, float MinZ, float MaxZ, float CellM, TFunctionRef<bool(float, float, float)> Blocked, bool bRasterBlocks)
 {
 	Clear();
 	if (!Arena) return;
+	GNavArena = Arena;
 	GNav.World = Arena->GetWorld();
 	GNav.Cell = CellM * 100.f;
 	GNav.Origin = FVector2D(MinZ * 100.f, MinX * 100.f);
@@ -113,21 +186,7 @@ void FRobotNav::Build(const ARobotArena* Arena, float MinX, float MaxX, float Mi
 			const FVector2D C = GNav.Centre(I, J);
 			if (Blocked(C.Y * 0.01f, C.X * 0.01f, 2.5f)) GNav.Cost[GNav.Idx(I, J)] = 255;
 		}
-	// the map's solid pieces (buildings, rocks, barriers): every cell whose centre is within a robot's half width of one
-	for (const FArenaBlock& B : Arena->Blocks)
-	{
-		if (B.bRingWall || FMath::Max(B.Half.X, B.Half.Y) > 20000.f || B.C.SizeSquared() > 1.e12f) continue;
-		const float Pad = 250.f, Rr = B.Half.Size() + Pad + GNav.Cell;
-		const FIntPoint Lo = GNav.CellOf(B.C - FVector2D(Rr, Rr)), Hi = GNav.CellOf(B.C + FVector2D(Rr, Rr));
-		const float Co = FMath::Cos(B.Yaw), Sn = FMath::Sin(B.Yaw);
-		for (int32 J = FMath::Max(0, Lo.Y); J <= FMath::Min(GNav.NJ - 1, Hi.Y); ++J)
-			for (int32 I = FMath::Max(0, Lo.X); I <= FMath::Min(GNav.NI - 1, Hi.X); ++I)
-			{
-				const FVector2D D = GNav.Centre(I, J) - B.C;
-				const float Lx = D.X * Co + D.Y * Sn, Ly = -D.X * Sn + D.Y * Co;
-				if (FMath::Abs(Lx) < B.Half.X + Pad && FMath::Abs(Ly) < B.Half.Y + Pad) GNav.Cost[GNav.Idx(I, J)] = 255;
-			}
-	}
+	if (bRasterBlocks) RasterBlocks(Arena);
 	// Instanced forest trunks are physical obstacles too. Arena block lists do not
 	// contain scenery instances; omitting them makes a valid route run through a tree.
 	if(auto* Sc=ARobotVillageScenery::Get())if(Sc->GetWorld()==Arena->GetWorld()){
@@ -140,26 +199,15 @@ void FRobotNav::Build(const ARobotArena* Arena, float MinX, float MaxX, float Mi
 	 }
 	 UE_LOG(LogTemp,Display,TEXT("FROST_NAV static_trunks=%d hull_clearance_m=2.5"),Count);
 	}
-	// keep off the walls: cells next to a solid one cost more
-	TArray<uint8> Near = GNav.Cost;
-	for (int32 J = 0; J < GNav.NJ; ++J)
-		for (int32 I = 0; I < GNav.NI; ++I)
-		{
-			if (GNav.Cost[GNav.Idx(I, J)] == 255) continue;
-			int32 Best = 3;
-			for (int32 Dj = -2; Dj <= 2 && Best > 1; ++Dj)
-				for (int32 Di = -2; Di <= 2; ++Di)
-					if (GNav.Solid(I + Di, J + Dj)) Best = FMath::Min(Best, FMath::Max(FMath::Abs(Di), FMath::Abs(Dj)));
-			Near[GNav.Idx(I, J)] = Best == 1 ? 4 : Best == 2 ? 1 : 0;
-		}
-	GNav.Cost = MoveTemp(Near);
+	MarkNear();
 }
 
-bool FRobotNav::IsBlocked(const UObject* World, const FVector2D& Cm) { return GNav.Valid(World) && GNav.SolidAt(Cm); }
-bool FRobotNav::Walkable(const UObject* World, const FVector2D& A, const FVector2D& B) { return !GNav.Valid(World) || GNav.Line(A, B); }
+bool FRobotNav::IsBlocked(const UObject* World, const FVector2D& Cm) { EnsureRefined(World); return GNav.Valid(World) && GNav.SolidAt(Cm); }
+bool FRobotNav::Walkable(const UObject* World, const FVector2D& A, const FVector2D& B) { EnsureRefined(World); return !GNav.Valid(World) || GNav.Line(A, B); }
 
 float FRobotNav::PathLength(const UObject* World, const FVector2D& FromCm, const FVector2D& ToCm, TArray<FVector2D>* OutPath)
 {
+	EnsureRefined(World);
 	if (!GNav.Valid(World)) return -1.f;
 	TArray<FVector2D> P;
 	if (!GNav.Find(FromCm, ToCm, P) || P.Num() == 0) return -1.f;
@@ -181,6 +229,7 @@ float FRobotNav::PathLength(const UObject* World, const FVector2D& FromCm, const
 
 bool FRobotNav::Steer(const UObject* Asker, const FVector2D& FromCm, const FVector2D& ToCm, FVector2D& OutCm)
 {
+	EnsureRefined(Asker);
 	if (!GNav.Valid(Asker)) return false;
 	const double Now = Asker->GetWorld()->GetTimeSeconds();
 	if (GCache.Num() > 64) for (auto It = GCache.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
