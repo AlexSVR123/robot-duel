@@ -25,7 +25,7 @@ New entries of a match are shown on its results screen through `FRobotMatchSumma
 
 ### Branches and rewards
 
-`codex.branches` in `Content/Data/RobotDuelData.json` groups the 47 fused guns into eight lines, each ending in one tier III gun. Every fused gun must be in exactly one branch (the test checks it). Each branch has a `reward` (a cosmetic reward id such as `emblem.codex.rotary`) and a `rewardName` for display. The cosmetics themselves arrive with the mastery and cosmetics task; until then the page shows the reward as earned when the branch is complete, which is derived from the codex and not stored separately.
+`codex.branches` in `Content/Data/RobotDuelData.json` groups the 47 fused guns into eight lines, each ending in one tier III gun. Every fused gun must be in exactly one branch (the test checks it). Each branch has a `reward` (a cosmetic reward id such as `emblem.codex.rotary`) and a `rewardName` for display. Each reward is a banner emblem in `cosmetics.items` with the same id, earned by finishing its branch and worn from the Hangar (see [COSMETICS.md](COSMETICS.md)). Whether it is earned is derived from the codex each time and not stored separately.
 
 ### Reviewing the page
 

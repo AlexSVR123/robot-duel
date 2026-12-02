@@ -1,6 +1,8 @@
 #include "RobotRewards.h"
+#include "RobotContracts.h"
 #include "RobotDuelGameMode.h"
 #include "RobotDuelData.h"
+#include "RobotMastery.h"
 #include "RobotMenuSession.h"
 #include "RobotPawn.h"
 #include "RobotProfile.h"
@@ -116,6 +118,9 @@ void ARobotDuelGameMode::AwardLocalPlayer()
 	Summary.bValid = true;
 	Profile.Experience = Summary.After;
 	Profile.Rank = Summary.RankAfter;
+	FRobotMastery::Award(this, Profile, Summary); // career damage and kills per gun and per frame
+	FRobotContracts::Award(this, Profile, Summary, Result); // contract ladder and weekly contracts: experience and looks only
+	Reward = Summary.Gained;
 	OnLocalReward.Broadcast(this, Profile, Summary);
 	ProfileSystem->Save();
 }

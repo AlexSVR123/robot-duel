@@ -1,7 +1,9 @@
 #include "RobotDuelData.h"
+#include "RobotContracts.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "HAL/FileManager.h"
 #include "JsonObjectConverter.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -32,6 +34,7 @@ bool URobotDuelDataSubsystem::ReloadData()
 		return false;
 	}
 	Data = MoveTemp(Fresh);
+	LoadCosmeticPacks(Data, FPaths::ProjectContentDir() / TEXT("Data/Cosmetics"));
 	Data.CityMap = MakeCityMap(Data);
 	Data.VillageMap = MakeVillageMap(Data);
 	Data.WinterMap = MakeWinterMap(Data);
@@ -39,9 +42,51 @@ bool URobotDuelDataSubsystem::ReloadData()
 	Data.TropicalMap = MakeTropicalMap(Data);
 	Data.MarsMap = MakeMarsMap(Data);
 	bLoaded = true;
+	if (FString Why; !FRobotContracts::Validate(Data, &Why)) UE_LOG(LogRobotData, Warning, TEXT("Contracts data: %s"), *Why);
 	UE_LOG(LogRobotData, Log, TEXT("Robot Duel data v%d: %d frames, %d legs, %d weapons, %d modules, %d fusions"),
 		Data.Version, Data.Chassis.Num(), Data.Legs.Num(), Data.Weapons.Num(), Data.Modules.Num(), Data.Fusions.Num());
 	return true;
+}
+
+int32 URobotDuelDataSubsystem::LoadCosmeticPacks(FRobotDuelData& Data, const FString& Folder)
+{
+	// One file per pack, so a new pack is a new file and no code. A pack's items can only be worn when Steam reports
+	// its add-on as owned (RobotCosmetics.h), whatever the file says about how they unlock.
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *(Folder / TEXT("*.json")), true, false);
+	Files.Sort();
+	int32 Loaded = 0;
+	for (const FString& File : Files)
+	{
+		FString Json;
+		FCosmeticPack Pack;
+		if (!FFileHelper::LoadFileToString(Json, *(Folder / File)) || !FJsonObjectConverter::JsonObjectStringToUStruct(Json, &Pack, 0, 0) || Pack.Id.IsEmpty())
+		{
+			UE_LOG(LogRobotData, Warning, TEXT("Cosmetic pack %s could not be read"), *File);
+			continue;
+		}
+		if (Data.Cosmetics.Packs.ContainsByPredicate([&](const FCosmeticPack& P) { return P.Id == Pack.Id; }))
+		{
+			UE_LOG(LogRobotData, Warning, TEXT("Cosmetic pack %s repeats the pack id %s"), *File, *Pack.Id);
+			continue;
+		}
+		for (FCosmeticItem& Item : Pack.Items)
+		{
+			Item.Pack = Pack.Id;
+			Item.Unlock = FCosmeticUnlock();
+			Item.Unlock.Type = TEXT("pack");
+			Item.Unlock.Key = Pack.Id;
+			if (Item.Id.IsEmpty() || Data.Cosmetics.Items.ContainsByPredicate([&](const FCosmeticItem& I) { return I.Id == Item.Id; }))
+			{
+				UE_LOG(LogRobotData, Warning, TEXT("Cosmetic pack %s: item id '%s' is empty or already used"), *File, *Item.Id);
+				continue;
+			}
+			Data.Cosmetics.Items.Add(Item);
+		}
+		Data.Cosmetics.Packs.Add(MoveTemp(Pack));
+		++Loaded;
+	}
+	return Loaded;
 }
 
 URobotDuelDataSubsystem* URobotDuelDataSubsystem::Get(const UObject* WorldContext)

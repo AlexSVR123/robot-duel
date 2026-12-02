@@ -140,7 +140,10 @@ FString FRobotProfile::ToJson() const
 	O->SetArrayField(TEXT("codex"), IdValues(Codex));
 	O->SetObjectField(TEXT("gunMastery"), CountObject(GunMastery));
 	O->SetObjectField(TEXT("frameMastery"), CountObject(FrameMastery));
+	O->SetObjectField(TEXT("gunKills"), CountObject(GunKills));
+	O->SetObjectField(TEXT("frameKills"), CountObject(FrameKills));
 	O->SetObjectField(TEXT("contracts"), CountObject(Contracts));
+	O->SetArrayField(TEXT("unlocked"), IdValues(Unlocked));
 	TSharedRef<FJsonObject> Worn = MakeShared<FJsonObject>();
 	for (const TPair<FString, FString>& P : Cosmetics) Worn->SetStringField(P.Key, P.Value);
 	O->SetObjectField(TEXT("cosmetics"), Worn);
@@ -176,7 +179,10 @@ bool FRobotProfile::FromJson(const FString& Text, FRobotProfile& Out, bool* bOut
 	Out.Codex = TakeIds(*Root, TEXT("codex"));
 	Out.GunMastery = TakeCounts(*Root, TEXT("gunMastery"));
 	Out.FrameMastery = TakeCounts(*Root, TEXT("frameMastery"));
+	Out.GunKills = TakeCounts(*Root, TEXT("gunKills"));
+	Out.FrameKills = TakeCounts(*Root, TEXT("frameKills"));
 	Out.Contracts = TakeCounts(*Root, TEXT("contracts"));
+	Out.Unlocked = TakeIds(*Root, TEXT("unlocked"));
 	Out.Cosmetics = TakeNames(*Root, TEXT("cosmetics"));
 	Out.Created = TakeString(*Root, TEXT("created"));
 	Out.Saved = TakeString(*Root, TEXT("saved"));

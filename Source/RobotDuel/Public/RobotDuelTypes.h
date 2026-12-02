@@ -766,6 +766,187 @@ struct FCodexDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCodexBranch> Branches;
 };
 
+/** Career mastery of one gun or one frame (RobotMastery.h). A long-term goal and nothing else: it never changes a robot's numbers. */
+USTRUCT(BlueprintType)
+struct FMasteryRules
+{
+	GENERATED_BODY()
+	/** One point of damage dealt is one mastery point; a kill adds this many. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float KillPoints = 500.f;
+	/** Points where levels 1, 2, 3... start. The number of entries is the top level. They must rise. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<int32> Gun;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<int32> Frame;
+	/** Display names of levels 1, 2, 3... */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> LevelNames;
+};
+
+/** How a cosmetic item is obtained. */
+USTRUCT(BlueprintType)
+struct FCosmeticUnlock
+{
+	GENERATED_BODY()
+	/** free    everyone has it
+	 *  mastery Key "frame" / "gun": mastery Level with the frame or gun it is worn on;
+	 *          Key "anyFrame" / "anyGun": that Level with any one frame or gun (banners and titles)
+	 *  codex   Key is a codex branch id: every gun of the branch built
+	 *  rank    pilot rank Level (0 = the first rank)
+	 *  grant   only when the profile lists the item (contracts and events)
+	 *  pack    Key is a pack id: Steam must report the pack's add-on as owned. Set by the game for every item of a pack. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Type = TEXT("free");
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Key;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Level = 0;
+};
+
+/** One cosmetic item (RobotCosmetics.h). Looks only: colours and surface finish on the existing meshes, a banner
+ *  and a title. An item can never change a silhouette, a hit zone, a stat or an effect. */
+USTRUCT(BlueprintType)
+struct FCosmeticItem
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	/** paint (frame colours), finish (frame surface), gunSkin, banner or title */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Kind;
+	/** Frame ids (paint, finish) or gun ids (gunSkin) it fits. Empty = all of them. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> For;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCosmeticUnlock Unlock;
+	/** The pack the item came from (set when a pack file is loaded). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Pack;
+
+	// ---- paint: hex colours; an empty one keeps the team's own. The team colour stays the main colour of the
+	//      robot: Primary only tints it, by at most cosmetics.rules.maxPrimaryMix.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Primary;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PrimaryMix = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Dark;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Accent;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Tile;
+
+	// ---- finish and gunSkin: surface values, below 0 = keep the material's own
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Metallic = -1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Roughness = -1.f;
+	/** Generated texture name (FRobotArt::Tex: Grain, Panels, Ribs) laid over the painted surfaces of the sculpted frames. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Detail;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DetailTiling = 3.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DetailAmount = 0.f;
+
+	// ---- gunSkin: Color of the gun body. banner: Color and Color2, Pattern (solid, split, stripe, chevron, bars)
+	//      and Emblem (a gun id: its icon is the emblem).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Color;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Color2;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Pattern;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Emblem;
+	/** title: the words shown under the pilot's name */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Text;
+};
+
+/** A set of cosmetics sold as one Steam add-on. One JSON file per pack in Content/Data/Cosmetics; no code is needed for a new one. */
+USTRUCT(BlueprintType)
+struct FCosmeticPack
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	/** The add-on's Steam App ID. 0 = not on sale yet: nobody owns the pack. The price lives on Steam, never here. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 SteamAppId = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCosmeticItem> Items;
+};
+
+/** Readability limits every cosmetic must keep (checked by the RobotDuel.Profile.Cosmetics test for all data). */
+USTRUCT(BlueprintType)
+struct FCosmeticRules
+{
+	GENERATED_BODY()
+	/** The most a paint may tint the team colour (0..1). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxPrimaryMix = 0.25f;
+	/** A colour more saturated than GuardSaturation must stay at least this many degrees of hue away from both team colours. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TeamHueGuard = 25.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GuardSaturation = 0.35f;
+};
+
+USTRUCT(BlueprintType)
+struct FCosmeticsDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCosmeticRules Rules;
+	/** Earned and free items from RobotDuelData.json, then every pack's items. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCosmeticItem> Items;
+	/** Filled from Content/Data/Cosmetics/*.json when the data loads. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCosmeticPack> Packs;
+};
+
+/** One set fight against bots on the contract ladder (RobotContracts.h). The person's own robot always starts on
+ *  basic gear; only the enemy side can be given a higher gear step, and only on the arena map (a large map has its
+ *  own in-match economy and ignores gear). */
+USTRUCT(BlueprintType)
+struct FContractRung
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	/** Map card: 0 arena, 1 salvage yard, 2 city, 3 village, 4 Frostpeak, 5 Cinderwake, 6 Coral Cove, 7 MARS 2230. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Map = 0;
+	/** elimination (the arena), salvageWar or sectorControl (large maps). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Rule = TEXT("elimination");
+	/** Robots per side: 1, 3 or 5. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 TeamSize = 1;
+	/** Enemy bot skill, a key of "ai": easy, normal or hard. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Skill = TEXT("easy");
+	/** Skill of the person's AI wingmen in a team fight. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString AllySkill = TEXT("normal");
+	/** Enemy gear step, 0 = Common +0 ... 9 = Legendary +5 (ARobotDuelGameMode::GearItem). Arena only. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 EnemyGear = 0;
+	/** Name of the preset the enemy flies; empty = a random one. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Enemy;
+	/** Salvage war: kills to win (0 = the data file's kill target). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Rounds = 0;
+	/** Pilot experience for the first clear. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Experience = 0;
+	/** Cosmetic ids granted by the first clear (items whose unlock type is "grant"). Looks only. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> Rewards;
+};
+
+/** One weekly contract of the pool. Progress is counted in matches against bots only. */
+USTRUCT(BlueprintType)
+struct FWeeklyContractDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	/** wins, matches, damage, kills, parts, captures, or contracts (contract ladder fights won). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Metric = TEXT("wins");
+	/** Which matches count: empty = all, arena, war (any large map), salvage or sector. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Mode;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Target = 1;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Experience = 0;
+};
+
+/** A cosmetic granted when this many weekly contracts have been finished over the whole career. */
+USTRUCT(BlueprintType)
+struct FContractMilestone
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Count = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Reward;
+};
+
+/** Contracts against bots (RobotContracts.h): the ladder and the weekly pool. Rewards are experience and looks only. */
+USTRUCT(BlueprintType)
+struct FContractsDef
+{
+	GENERATED_BODY()
+	/** Rungs in the order they are cleared. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FContractRung> Ladder;
+	/** The weekly pool; PerWeek of them are offered each week, in rotation. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FWeeklyContractDef> Weekly;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 PerWeek = 3;
+	/** How many weeks an unfinished weekly contract stays open, the week it was offered included. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 StackWeeks = 3;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FContractMilestone> WeeklyMilestones;
+};
+
 USTRUCT(BlueprintType)
 struct FRobotDuelData
 {
@@ -802,6 +983,9 @@ struct FRobotDuelData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FFusionRecipe> Fusions;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FFusionRules FusionRules;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCodexDef Codex;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMasteryRules Mastery;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCosmeticsDef Cosmetics;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FContractsDef Contracts;
 };
 
 // ---------------------------------------------------------------- computed stats

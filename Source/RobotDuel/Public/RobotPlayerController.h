@@ -116,6 +116,15 @@ public:
 	void TickNetPerk(float Dt);
 	UFUNCTION(Server, Reliable) void ServerPickPerk(int32 Choice);
 	UFUNCTION(Client, Unreliable) void ClientConfirmedHit(ARobotPawn* Victim, float Amount, bool bShield);
+	/** Cosmetics (RobotCosmetics.h). A client tells the host which slots it wears; the host checks every id against
+	 *  its own data before any robot is dressed in them. Looks only: nothing here reaches a robot's numbers. */
+	UFUNCTION(Server, Reliable) void ServerSetCosmetics(const TArray<FString>& Slots, const TArray<FString>& Items);
+	/** The slots this controller's person wears: the local profile for the person at this PC, else what their game sent. */
+	TMap<FString, FString> PilotCosmetics() const;
+	/** Host: a remote person's slots, already checked. */
+	TMap<FString, FString> NetCosmetics;
+	/** Client: the cosmetics revision last sent to the host (-1 = nothing sent yet). */
+	int32 SentCosmetics = -1;
 	/** The Join box in the menu has the keyboard. */
 	bool bTypingAddress = false;
 	/** Online buttons (host menu, client lobby, results). Returns true when it handled the action. */

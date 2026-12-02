@@ -22,6 +22,8 @@ validation of uncommitted local changes. Preserve other agents' edits.
 ## ASUS build host: LAPTOP-PJ3JQKN4
 
 Use separate worktrees under D:\Dev\Worktrees for independent authoring work.
+Fetch origin and start new feature worktrees from origin/main. D:\Dev\RobotDuel
+contains the private migration checkpoint; its local main is not current main.
 Finish and record the input changes before compiling. Submit authoring jobs with
 D:\Dev\BuildMachine\Start-BuildJob.ps1 and the appropriate ProjectRoot.
 Heavy tasks share Global\BuildboxHeavyWork. Start with four C++ compiler actions

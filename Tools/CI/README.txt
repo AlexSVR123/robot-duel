@@ -78,11 +78,17 @@ Builds and launcher caches currently accumulate; retention is manual during setu
 Validation at setup: migrated ASUS Editor compilation and 9 rendered City checks
 passed; 22 launcher integration checks passed locally and in hosted Windows CI.
 Main Shipping compilation, all 9 rendered City checks, and the packaged Shipping
-City runtime check passed on ASUS. A real game patch reconstructed all 362 target
+City runtime check passed on ASUS, including the game installed by the public launcher. A real game patch reconstructed all 362 target
 files exactly: 40,493,024 bytes versus the 1,955,611,963-byte full archive. The first
-public release and anonymous launcher installation are undergoing verification.
+public release is published, and anonymous launcher installation verified all 361
+game files and persisted state. TeamCity #2 published main commit 6bfabbe.
 An update between two published game releases remains a subsequent check.
 The launcher prototype has no self-updater; replace its ZIP to upgrade the launcher.
+Public releases: https://github.com/AlexSVR123/robot-duel/releases
+Launcher: https://github.com/AlexSVR123/robot-duel/releases/latest/download/RobotDuelLauncher-Windows.zip
+Extract the complete launcher ZIP into one directory, then run RobotDuelLauncher.exe.
+The first installation downloads the full game. Later releases use verified binary
+patches when the available patch chain is smaller than a full download.
 
 Pre-merge workflow:
   edit on ALEX -> focused commit on feature/* or codex/* -> push -> draft PR
@@ -95,7 +101,9 @@ the exact commit, builds RobotDuelEditor and runs RobotDuel automation tests wit
 NullRHI. It fails on missing reports, failures, incomplete tests or zero successes.
 It does not cook, package or publish a game. The separate manual checkout is
 D:\Dev\CI\RobotDuelChecks, and its Git LFS object cache is on D:\BuildCache.
-The branch check is initially being validated against codex/ci-check-smoke.
+The initial codex/ci-check-smoke check succeeded at main commit 6bfabbe: six
+RobotDuel tests passed, with expected malformed-JSON warnings in the Cosmetics
+test. Automatic feature/* and codex/* branch triggers are now enabled.
 Push detection uses TeamCity VCS polling. GitHub commit-status publishing is not
 configured; the current Contents-only release token has no commit-status scope.
 Include the TeamCity result link in the PR. Root AGENTS.md and CLAUDE.md document

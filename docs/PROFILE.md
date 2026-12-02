@@ -4,6 +4,8 @@ The game keeps one profile per player: experience and rank, unlocked frames and 
 
 Nothing in the profile may change a robot's numbers in a match. It is loaded and saved only on the player's own PC, is never replicated, and a host cannot write a client's profile.
 
+Mastery (`gunMastery`, `frameMastery`, `gunKills`, `frameKills`), equipped cosmetics (`cosmetics`) and granted items (`unlocked`) are described in [COSMETICS.md](COSMETICS.md). The profile never decides whether a paid cosmetic is owned: Steam does.
+
 ## Where it is
 
 `%LOCALAPPDATA%\RobotDuel\Profiles\<account>\`

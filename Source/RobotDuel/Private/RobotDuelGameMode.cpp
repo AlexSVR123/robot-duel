@@ -423,12 +423,14 @@ void ARobotDuelGameMode::SpawnPreview()
 		RobotMenuPreview::Place(A,B,bLargeMap?WarMapDef():D.Arena);
 		A->Enemy = B; B->Enemy = A;
 	}
+	RefreshPreviewLook();
 }
 
 void ARobotDuelGameMode::EnterMenu()
 {
 	FRobotDiagnostics::Event(this,TEXT("menu_begin"),TEXT("retiring match actors"));
 	if (bClientPresentation) return;
+	EndContract(); // a contract fight borrowed the match setup: put the person's own choices back
 	const bool bReturnFromTraining=RobotMenuSession::Restore(this);
 	ResetSimulationClock(false);
 	ClearBattle();

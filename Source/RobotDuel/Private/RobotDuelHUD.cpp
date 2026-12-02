@@ -193,9 +193,12 @@ float ARobotDuelHUD::DrawRobotPanel(ARobotPawn* R, float X, float Y, float W)
 	const float HeaderH = FMath::Max(26.f * S, BodyPixels + 6.f * S);
 	const float H = Lines * Lh + ModuleHeight + R->Weapons.Num() * WeaponRowHeight + DollH + HeaderH + 14.f * S;
 	Panel(X, Y, W, H, FLinearColor(0.025f, 0.035f, 0.045f, 0.95f), PanelEdge);
+	// the pilot's banner sits under the team bar, which stays the first thing read; their title follows the name
+	DrawBanner(RobotBanner(*R), X, Y + 4.f * S, W, HeaderH - 2.f * S, 0.8f);
 	DrawRect(R->TeamColor, X, Y, W, 4.f * S);
 	float Yy = Y + 7.f * S;
-	Text(R->RobotName, X + Pad, Yy, Ink, 1.05f, 0, false, W * 0.55f);
+	const FString PilotTitle = RobotTitle(*R);
+	Text(PilotTitle.IsEmpty() ? R->RobotName : R->RobotName + TEXT("  |  ") + PilotTitle, X + Pad, Yy, Ink, 1.05f, 0, false, W * 0.55f);
 	Text(FString::Printf(TEXT("%.0f t"), R->Stats.Mass), X + W - Pad, Yy, Mute, 0.85f, 2);
 	if (R->JamT > 0.f) Text(TEXT("JAMMED"), X + W * 0.62f, Yy, FLinearColor(0.62f, 0.85f, 1.f), 0.85f, 1);
 	Yy += HeaderH;
@@ -546,7 +549,7 @@ void ARobotDuelHUD::DrawPerks(ARobotDuelGameMode* G)
 
 float ARobotDuelHUD::ExperienceHeight(const ARobotDuelGameMode* G) const
 {
-	return G && G->Summary.bValid ? (96.f + 30.f * G->Summary.NewCodex.Num() + 22.f * G->Summary.Mastery.Num()) * S : 0.f;
+	return G && G->Summary.bValid ? (96.f + 30.f * G->Summary.NewCodex.Num() + 22.f * (G->Summary.Mastery.Num() + G->Summary.Contracts.Num())) * S : 0.f;
 }
 
 void ARobotDuelHUD::DrawExperience(const ARobotDuelGameMode* G, float X, float Y, float Width)
@@ -570,6 +573,8 @@ void ARobotDuelHUD::DrawExperience(const ARobotDuelGameMode* G, float X, float Y
 	Text(bNext ? FString::Printf(TEXT("%s / %s XP"), *Num(M.After), *Num(To)) : FString::Printf(TEXT("%s XP"), *Num(M.After)), Cx, BarY + 14.f * S, Mute, 0.72f, 1);
 	if (bNext) Text(FRobotRewards::RankName(Rules, M.RankAfter + 1), X + Width, BarY + 14.f * S, Mute, 0.8f, 2);
 	float Ly = Y + 96.f * S;
+	// contract ladder and weekly contracts: what was cleared or unlocked stands out, plain progress is quiet
+	for (const FString& Line : M.Contracts) { Text(Line, Cx, Ly, Line.StartsWith(TEXT("Weekly: ")) || Line.StartsWith(TEXT("and ")) || Line.StartsWith(TEXT("Next ")) ? Mute : Warn, 0.78f, 1, false, Width); Ly += 22.f * S; }
 	for (const FString& Entry : M.NewCodex)
 	{
 		// a new fused gun, or a finished branch, with its icon
@@ -1361,7 +1366,8 @@ void ARobotDuelHUD::DrawNetResults(ARobotNetGameState* GS)
 	for (const ARobotPawn* R : All)
 	{
 		const FLinearColor Col = R->Team == 0 ? TeamBlue : TeamRed;
-		Text(R->RobotName + (R == Mine ? TEXT("  (you)") : TEXT("")), X + 24.f * S, Ry, Col, 0.82f, 0, false, Pw * 0.45f);
+		const FString Title = RobotTitle(*R);
+		Text(R->RobotName + (Title.IsEmpty() ? FString() : TEXT("  |  ") + Title) + (R == Mine ? TEXT("  (you)") : TEXT("")), X + 24.f * S, Ry, Col, 0.82f, 0, false, Pw * 0.45f);
 		Text(FString::FromInt(FMath::RoundToInt(R->Tally.Dmg)), X + Pw * 0.62f, Ry, Ink, 0.82f, 2);
 		Text(FString::FromInt(R->Tally.Parts), X + Pw * 0.78f, Ry, Ink, 0.82f, 2);
 		Text(FString::Printf(TEXT("%d / %d"), R->Tally.Hits, R->Tally.Shots), X + Pw - 24.f * S, Ry, Ink, 0.82f, 2);
