@@ -6871,7 +6871,58 @@
    { "id": "title.legend", "kind": "title", "name": "Legend", "unlock": { "type": "rank", "level": 19 }, "text": "Legend" },
    { "id": "title.gunsmith", "kind": "title", "name": "Gunsmith", "unlock": { "type": "mastery", "key": "anyGun", "level": 3 }, "text": "Gunsmith" },
    { "id": "title.weaponmaster", "kind": "title", "name": "Weapon master", "unlock": { "type": "mastery", "key": "anyGun", "level": 5 }, "text": "Weapon master" },
-   { "id": "title.framemaster", "kind": "title", "name": "Frame master", "unlock": { "type": "mastery", "key": "anyFrame", "level": 5 }, "text": "Frame master" }
+   { "id": "title.framemaster", "kind": "title", "name": "Frame master", "unlock": { "type": "mastery", "key": "anyFrame", "level": 5 }, "text": "Frame master" },
+
+   { "id": "paint.contract", "kind": "paint", "name": "Contractor's graphite", "desc": "Graphite frame with a green trim line.", "unlock": { "type": "grant" }, "dark": "#1c1f22", "accent": "#9fd67a", "tile": "#5c6660" },
+   { "id": "paint.legendbreaker", "kind": "paint", "name": "Legend breaker", "desc": "Burnt black with the gold of the top contract.", "unlock": { "type": "grant" }, "dark": "#17150f", "accent": "#e2b93b", "tile": "#3a3528" },
+   { "id": "finish.contract", "kind": "finish", "name": "Field worn", "desc": "A dull working surface with the grain showing.", "unlock": { "type": "grant" }, "metallic": 0.45, "roughness": 0.6, "detail": "Grain", "detailTiling": 4, "detailAmount": 0.3 },
+   { "id": "gun.contract", "kind": "gunSkin", "name": "Verdigris", "desc": "Weathered green bronze.", "unlock": { "type": "grant" }, "color": "#4f7f73", "metallic": 0.75, "roughness": 0.45 },
+   { "id": "gun.weekly", "kind": "gunSkin", "name": "Paymaster's gold", "desc": "Pale gold for steady work.", "unlock": { "type": "grant" }, "color": "#cdb968", "metallic": 0.95, "roughness": 0.3 },
+   { "id": "banner.contract", "kind": "banner", "name": "Contract stripes", "unlock": { "type": "grant" }, "color": "#1f2420", "color2": "#8fbf6a", "pattern": "stripe" },
+   { "id": "banner.headhunter", "kind": "banner", "name": "Headhunter bars", "unlock": { "type": "grant" }, "color": "#1c1a22", "color2": "#b48cff", "pattern": "bars" },
+   { "id": "banner.weekly", "kind": "banner", "name": "Weekly service", "unlock": { "type": "grant" }, "color": "#22201a", "color2": "#cdb968", "pattern": "chevron" },
+   { "id": "title.contractor", "kind": "title", "name": "Contractor", "unlock": { "type": "grant" }, "text": "Contractor" },
+   { "id": "title.headhunter", "kind": "title", "name": "Headhunter", "unlock": { "type": "grant" }, "text": "Headhunter" },
+   { "id": "title.giantslayer", "kind": "title", "name": "Giant slayer", "unlock": { "type": "grant" }, "text": "Giant slayer" },
+   { "id": "title.legendbreaker", "kind": "title", "name": "Legend breaker", "unlock": { "type": "grant" }, "text": "Legend breaker" },
+   { "id": "title.regular", "kind": "title", "name": "Regular", "unlock": { "type": "grant" }, "text": "Regular" }
+  ]
+ },
+ "contracts": {
+  "perWeek": 3,
+  "stackWeeks": 3,
+  "ladder": [
+   { "id": "r01", "name": "Shakedown", "desc": "A rookie bot in a light frame. Learn the ring.", "map": 0, "rule": "elimination", "teamSize": 1, "skill": "easy", "enemy": "Skirmisher", "experience": 300, "rewards": ["title.contractor"] },
+   { "id": "r02", "name": "Hold the line", "desc": "A veteran bot that leads its shots and watches its heat.", "map": 0, "rule": "elimination", "teamSize": 1, "skill": "normal", "enemy": "Line holder", "experience": 400 },
+   { "id": "r03", "name": "Wing work", "desc": "Three against three. Your wingmen are veterans; so are theirs.", "map": 0, "rule": "elimination", "teamSize": 3, "skill": "normal", "allySkill": "normal", "enemy": "Duelist", "experience": 500, "rewards": ["banner.contract"] },
+   { "id": "r04", "name": "Yard rights", "desc": "A Salvage war in the yard: earn credits, shop, and be first to five kills.", "map": 1, "rule": "salvageWar", "teamSize": 1, "skill": "normal", "enemy": "Bastion", "rounds": 5, "experience": 700 },
+   { "id": "r05", "name": "Ace in the ring", "desc": "An ace bot: it aims for weak zones and does not miss much.", "map": 0, "rule": "elimination", "teamSize": 1, "skill": "hard", "enemy": "Panther", "experience": 600, "rewards": ["gun.contract"] },
+   { "id": "r06", "name": "Three aces", "desc": "Three ace bots against you and two veteran wingmen.", "map": 0, "rule": "elimination", "teamSize": 3, "skill": "hard", "allySkill": "normal", "enemy": "Storm", "experience": 750, "rewards": ["title.headhunter"] },
+   { "id": "r07", "name": "Frostpeak relay", "desc": "Sector Control on Frostpeak Pass against an ace team. Hold the points through the whiteouts.", "map": 4, "rule": "sectorControl", "teamSize": 3, "skill": "hard", "allySkill": "normal", "experience": 1000, "rewards": ["finish.contract"] },
+   { "id": "r08", "name": "Tuned up", "desc": "From here the bots bring better gear than you. An ace on Uncommon parts.", "map": 0, "rule": "elimination", "teamSize": 1, "skill": "hard", "enemyGear": 2, "enemy": "Duelist", "experience": 800, "rewards": ["banner.headhunter"] },
+   { "id": "r09", "name": "Factory fresh", "desc": "An ace team on fully levelled Uncommon gear. Your wingmen are still veterans on basic parts.", "map": 0, "rule": "elimination", "teamSize": 3, "skill": "hard", "allySkill": "normal", "enemyGear": 3, "enemy": "Duelist", "experience": 900 },
+   { "id": "r10", "name": "Rare metal", "desc": "A siege frame on Rare gear. It hits harder and takes more than yours.", "map": 0, "rule": "elimination", "teamSize": 1, "skill": "hard", "enemyGear": 4, "enemy": "Siege tank", "experience": 1000, "rewards": ["title.giantslayer"] },
+   { "id": "r11", "name": "Purple storm", "desc": "Five against five. Every enemy robot is an ace on Epic gear; your wingmen are veterans on basic parts.", "map": 0, "rule": "elimination", "teamSize": 5, "skill": "hard", "allySkill": "normal", "enemyGear": 6, "enemy": "Line holder", "experience": 1200, "rewards": ["paint.contract"] },
+   { "id": "r12", "name": "Legend breaker", "desc": "One ace on Legendary gear against your basic robot. Out-think it.", "map": 0, "rule": "elimination", "teamSize": 1, "skill": "hard", "enemyGear": 8, "enemy": "Aegis", "experience": 1500, "rewards": ["title.legendbreaker", "paint.legendbreaker"] }
+  ],
+  "weekly": [
+   { "id": "wins3", "name": "Win 3 matches", "metric": "wins", "target": 3, "experience": 500 },
+   { "id": "damage", "name": "Deal 10,000 damage", "metric": "damage", "target": 10000, "experience": 500 },
+   { "id": "contract2", "name": "Win 2 contract fights", "metric": "contracts", "target": 2, "experience": 600 },
+   { "id": "arena5", "name": "Finish 5 arena matches", "metric": "matches", "mode": "arena", "target": 5, "experience": 400 },
+   { "id": "kills", "name": "Destroy 10 robots", "metric": "kills", "target": 10, "experience": 500 },
+   { "id": "warwin", "name": "Win a match on a large map", "metric": "wins", "mode": "war", "target": 1, "experience": 600 },
+   { "id": "arenawins", "name": "Win 4 arena matches", "metric": "wins", "mode": "arena", "target": 4, "experience": 550 },
+   { "id": "parts", "name": "Destroy 12 robot parts", "metric": "parts", "target": 12, "experience": 450 },
+   { "id": "captures", "name": "Capture 4 control points", "metric": "captures", "mode": "sector", "target": 4, "experience": 500 },
+   { "id": "matches", "name": "Finish 6 matches", "metric": "matches", "target": 6, "experience": 400 },
+   { "id": "wardamage", "name": "Deal 8,000 damage on large maps", "metric": "damage", "mode": "war", "target": 8000, "experience": 500 },
+   { "id": "sectorwin", "name": "Win a Sector Control match", "metric": "wins", "mode": "sector", "target": 1, "experience": 600 }
+  ],
+  "weeklyMilestones": [
+   { "count": 3, "reward": "title.regular" },
+   { "count": 9, "reward": "banner.weekly" },
+   { "count": 24, "reward": "gun.weekly" }
   ]
  }
 }

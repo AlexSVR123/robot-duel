@@ -68,7 +68,7 @@ public:
 	void MenuAction(FName Action,int32 Arg);
 	/** Keyboard navigation of the current menu page; called by the player controller every menu frame. */
 	void MenuKeys(class ARobotPlayerController* PC,ARobotDuelGameMode* G);
-	/** 0 home, 1 match setup, 2 play with friends, 3 workshop, 4 codex, 5 hangar. */
+	/** 0 home, 1 match setup, 2 play with friends, 3 workshop, 4 codex, 5 hangar, 6 contracts. */
 	int32 MenuPage=0;
 	/** Hangar page: 0 frames, 1 guns, 2 pilot. */
 	int32 HangarTab=0;
@@ -100,6 +100,10 @@ private:
 	void DrawMenuCodex(ARobotDuelGameMode* G);
 	void CodexKeys(int32 DirX,int32 DirY);
 	FString CodexSelection;
+	/** The contracts page (RobotContractsHUD.cpp): the ladder of bot fights and the weekly contracts. */
+	void DrawMenuContracts(ARobotDuelGameMode* G);
+	void ContractKeys(ARobotDuelGameMode* G,int32 DirX,int32 DirY,bool bGo);
+	int32 ContractSelection=-1;
 	/** The hangar page (RobotHangarHUD.cpp): mastery of every frame and gun, and the cosmetics worn on each. */
 	void DrawMenuHangar(ARobotDuelGameMode* G);
 	void HangarAction(FName Action,int32 Arg);

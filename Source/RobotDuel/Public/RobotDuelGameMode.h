@@ -224,6 +224,17 @@ public:
 	void AwardLocalPlayer();
 	/** Later tasks (codex, mastery) add to the profile and the summary here. */
 	static FRobotMatchRewardHook OnLocalReward;
+	// ---- contracts against bots (RobotContracts.h) ----
+	/** The contract ladder rung being fought (an index into contracts.ladder), or INDEX_NONE for an ordinary match. */
+	int32 ContractRung = INDEX_NONE;
+	/** Set up and start a rung from the menu: its map, rules, team size, bot skill and enemy gear; the person's robot
+	 *  stays on basic gear. Offline only. The menu's own setup is put back by EnterMenu. */
+	bool StartContract(int32 Rung, bool bIgnoreLock = false);
+	void EndContract();
+	/** The running match still has the rung's settings (console commands did not change them). */
+	bool ContractIntact() const;
+	/** The menu should open on the contracts page: the last match was a contract. Cleared by the HUD. */
+	bool bMenuOpenContracts = false;
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") float MatchTime = 0.f;
 	/** The Salvage war rules while a match runs on the large map (null in the arena). */
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") TObjectPtr<ARobotWar> War;
