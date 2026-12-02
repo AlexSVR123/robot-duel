@@ -288,8 +288,8 @@ float ARobotDuelHUD::DrawRobotPanel(ARobotPawn* R, float X, float Y, float W)
 	// Armour and pilot share one row, with separate tracks underneath.
 	int32 Alive = 0; for (const FArmorTile& T : R->Tiles) if (T.bAlive) ++Alive;
 	const float Half=(W-2.f*Pad-10.f*S)*.5f;
-	Text(R->Tiles.Num()?FString::Printf(TEXT("Plates %d/%d"),Alive,R->Tiles.Num()):TEXT("No plates"),X+Pad,Yy,Ink,.82f);
-	Text(FString::Printf(TEXT("Pilot %d"),FMath::RoundToInt(R->PilotHp)),X+W-Pad,Yy,Ink,.82f,2);
+	Text(R->Tiles.Num()?FString::Printf(TEXT("%s %d/%d"),*FRobotLocale::Tr(TEXT("Plates")),Alive,R->Tiles.Num()):TEXT("No plates"),X+Pad,Yy,Ink,.82f);
+	Text(FString::Printf(TEXT("%s %d"),*FRobotLocale::Tr(TEXT("Pilot")),FMath::RoundToInt(R->PilotHp)),X+W-Pad,Yy,Ink,.82f,2);
 	Bar(X+Pad,Yy+Lh-4.f*S,Half,2.f*S,R->Tiles.Num()?float(Alive)/R->Tiles.Num():0.f,FLinearColor(.62f,.7f,.76f));
 	Bar(X+W-Pad-Half,Yy+Lh-4.f*S,Half,2.f*S,R->PilotHp/FMath::Max(1.f,R->PilotMax),FLinearColor(1.f,.88f,.54f));
 	Yy+=Lh;
@@ -625,7 +625,7 @@ void ARobotDuelHUD::DrawResults(ARobotDuelGameMode* G)
 		TeamLine(TEXT("Parts destroyed"),FString::FromInt(Totals[0].Parts),FString::FromInt(Totals[1].Parts));
 		TeamLine(TEXT("Plates broken"),FString::FromInt(Totals[0].Plates),FString::FromInt(Totals[1].Plates));
 		TeamLine(TEXT("Match time"),FString::Printf(TEXT("%d:%02d"),FMath::FloorToInt(G->MatchTime/60.f),FMath::FloorToInt(G->MatchTime)%60),TEXT(""));
-		if(!G->IsWatchMode() && G->LocalRobot())Text(FString::Printf(TEXT("You: %.0f damage | %s"),G->LocalRobot()->Tally.Dmg,G->LocalRobot()->IsOut()?TEXT("robot destroyed"):TEXT("survived")),W*.5f,Ry+8.f*S,Mute,.85f,1);
+		if(!G->IsWatchMode() && G->LocalRobot())Text(FString::Printf(TEXT("%s %.0f %s | %s"),*FRobotLocale::Tr(TEXT("You:")),G->LocalRobot()->Tally.Dmg,*FRobotLocale::Tr(TEXT("damage")),*FRobotLocale::Tr(G->LocalRobot()->IsOut()?TEXT("robot destroyed"):TEXT("survived"))),W*.5f,Ry+8.f*S,Mute,.85f,1);
 	}
 	if (!G->IsTeamBattle() && G->Robots.Num() >= 2 && G->Robots[0] && G->Robots[1])
 	{
