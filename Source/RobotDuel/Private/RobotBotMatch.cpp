@@ -16,6 +16,7 @@
 #include "RobotDiagnostics.h"
 #include "RobotDuelData.h"
 #include "RobotWar.h"
+#include "RobotWarAI.h"
 #include "RobotPawn.h"
 #include "RobotPerception.h"
 #include "RobotTeamBrain.h"
@@ -37,6 +38,8 @@ namespace
 		TWeakObjectPtr<UWorld> World; FTimerHandle Timer;
 		TArray<FBotMatchCase> Cases; int32 Index = -1, Waited = 0, Done = 0;
 		bool bQuit = false, bSector = true, bPending = true, bPictured = false;
+		/** trace: every ten seconds one BOT_TRACE line per robot (where it is, what it is doing, what it shoots at). */
+		bool bTrace = false; float NextTrace = 0.f;
 		/** -1: the same random robot on both sides, -2: whatever the menu has, else that preset on both sides. */
 		int32 Preset = -1, Wins[2] = { 0, 0 }, Leads[2] = { 0, 0 }, Unfinished = 0;
 		float Limit = 240.f, Speed = 4.f;
@@ -83,7 +86,7 @@ namespace
 			M->StartMatch();
 			M->FinishPerks();
 			M->Countdown = 0.f;
-			T0 = -1.; Waited = 0; FirstSight = FirstDamage = -1.f; Stuck = 0.f; StuckBy.Reset(); bPictured = false;
+			T0 = -1.; Waited = 0; FirstSight = FirstDamage = -1.f; Stuck = 0.f; StuckBy.Reset(); bPictured = false; NextTrace = 0.f;
 			FMemory::Memzero(PlanTime);
 			ShareSum[0] = ShareSum[1] = ShareTime[0] = ShareTime[1] = 0.f;
 			for (int32 Team = 0; Team < 2; ++Team) { PilotTime[Team] = Firing[Team] = Sight[Team] = 0.f; Retargets[Team] = 0; }
@@ -182,6 +185,40 @@ namespace
 					if (Was.IsValid() && AI->Target.IsValid() && Was.Get() != AI->Target.Get()) ++Retargets[R->Team];
 					Was = AI->Target.Get();
 				}
+				if (bTrace && T >= NextTrace)
+				{
+					NextTrace = T + 10.f;
+					static const TCHAR* Modes[] = { TEXT("farm"), TEXT("fight"), TEXT("shop"), TEXT("base"), TEXT("retreat"), TEXT("loot"), TEXT("drop"), TEXT("squad") };
+					if (const ARobotWar* War = M->War)
+					{
+						FString Points;
+						const TArray<FWarZone>& Zones = War->ZoneList();
+						for (int32 I = 0; I < War->PointZones.Num(); ++I)
+							if (Zones.IsValidIndex(War->PointZones[I]) && War->PointOwner.IsValidIndex(I) && War->PointCount.IsValidIndex(I))
+							{
+								const FWarZone& Z = Zones[War->PointZones[I]];
+								Points += FString::Printf(TEXT(" %s(%.0f,%.0f r%.0f owner=%d on=%d/%d)"), *Z.Name, Z.CZ, Z.CX, Z.R, War->PointOwner[I], War->PointCount[I].X, War->PointCount[I].Y);
+							}
+						UE_LOG(LogTemp, Display, TEXT("BOT_TRACE t=%.0f points:%s"), T, *Points);
+					}
+					for (int32 I = 0; I < M->Robots.Num(); ++I)
+					{
+						const ARobotPawn* R = M->Robots[I];
+						if (!R) continue;
+						const ARobotAIController* AI = Cast<ARobotAIController>(R->GetController());
+						const ARobotWarAI* WarAI = Cast<ARobotWarAI>(AI);
+						const ARobotPawn* Tg = AI ? AI->Target.Get() : nullptr;
+						const FVector P = R->GetActorLocation();
+						FString Goal = TEXT("none");
+						if (AI && AI->Goal.IsSet()) Goal = FString::Printf(TEXT("(%.0f,%.0f) %.0fm"), AI->Goal->X / RD_M, AI->Goal->Y / RD_M, FVector2D::Distance(AI->Goal.GetValue(), FVector2D(P)) / RD_M);
+						UE_LOG(LogTemp, Display, TEXT("BOT_TRACE t=%.0f %s%s pos=(%.0f,%.0f) v=%.1f hp=%.0f%% mode=%s tactic=%s goal=%s target=%s %.0fm sees=%d fire=%d safe=%d guns=%d reach=%.0f credits=%.0f"),
+							T, *R->RobotName, R->IsOut() ? TEXT(" OUT") : TEXT(""), P.X / RD_M, P.Y / RD_M, R->Vel.Size2D(), R->Health01() * 100.f,
+							WarAI ? Modes[FMath::Clamp(int32(WarAI->Mode), 0, 7)] : TEXT("-"), AI ? *AI->Tactic : TEXT("-"), *Goal,
+							Tg ? *Tg->RobotName : TEXT("none"), Tg ? FVector::Dist2D(P, Tg->GetActorLocation()) / RD_M : 0.f, AI && AI->HasCurrentVisual() ? 1 : 0,
+							R->Input.bFireL || R->Input.bFireR || R->Input.bFireS ? 1 : 0, R->bSafe ? 1 : 0, R->Weapons.Num(), R->Reach(),
+							M->War && M->War->EconomyIndex(R) != INDEX_NONE ? M->War->Economy(M->War->EconomyIndex(R)).Credits : 0.f);
+					}
+				}
 				// a rendered run keeps one picture of each match, taken once the sides have met (or after a while)
 				if (!bPictured && !FParse::Param(FCommandLine::Get(), TEXT("nullrhi")) && (T > 45.f || (FirstDamage >= 0.f && T > FirstDamage + 6.f)))
 				{
@@ -221,6 +258,7 @@ namespace
 		FParse::Value(*Line, TEXT("repeat="), Repeat);
 		if (FParse::Value(*Line, TEXT("preset="), PresetArg)) Run->Preset = PresetArg == TEXT("menu") ? -2 : PresetArg.IsNumeric() ? FCString::Atoi(*PresetArg) : -1;
 		Run->bQuit = bQuit;
+		Run->bTrace = Line.Contains(TEXT("trace"));
 		if (Maps == TEXT("all")) Maps = TEXT("0,1,2,3,4,5,6,7");
 		TArray<FString> MapList, SizeList;
 		Maps.ParseIntoArray(MapList, TEXT(","));
