@@ -7,6 +7,7 @@ import random
 import shutil
 import subprocess
 import tempfile
+import zipfile
 
 
 def run(validation):
@@ -23,6 +24,9 @@ def run(validation):
         (game / "RobotDuel.exe").write_bytes(b"MZ fixture v1 - do not execute")
         tools = launcher / "ThirdParty/HDiffPatch/windows64"
         a = release.prepare(game, fixtures / "v1", "v1", "a" * 40, tools)
+        with zipfile.ZipFile(fixtures / "v1" / a["full"]["name"]) as archive:
+            assert archive.getinfo("Content/Paks/game.ucas").compress_type == zipfile.ZIP_STORED
+            assert archive.getinfo("RobotDuel.exe").compress_type == zipfile.ZIP_DEFLATED
         data[100000:101024] = b"x" * 1024
         (game / "Content/Paks/game.ucas").write_bytes(data)
         (game / "RobotDuel.exe").write_bytes(b"MZ fixture v2 - do not execute")
