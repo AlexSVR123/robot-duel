@@ -1,0 +1,78 @@
+param(
+    [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-fA-F]{40}$')][string]$Commit,
+    [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')][string]$Version
+)
+$ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
+$buildMutex=New-Object Threading.Mutex($false,'Global\BuildboxHeavyWork')
+$buildOwned=$false
+function Assert-BuildExit([string]$Step) { if($LASTEXITCODE -ne 0){throw "$Step failed with exit code $LASTEXITCODE"} }
+function Write-BuildJson([string]$Path,$Value) {
+    $buildTemp=$Path+'.next'
+    [IO.File]::WriteAllText($buildTemp,($Value|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
+    if(Test-Path -LiteralPath $Path){[IO.File]::Replace($buildTemp,$Path,($Path+'.previous'))}else{[IO.File]::Move($buildTemp,$Path)}
+}
+try {
+    try{$buildOwned=$buildMutex.WaitOne([TimeSpan]::FromHours(8))}catch [Threading.AbandonedMutexException]{$buildOwned=$true}
+    if(-not$buildOwned){throw 'ASUS build queue timed out.'}
+    if(-not(Test-Path -LiteralPath 'D:\Dev\BuildMachine\EngineReady.json')){throw 'The Unreal installation has not been verified.'}
+    if([Diagnostics.Process]::GetCurrentProcess().SessionId -eq 0){throw 'Run the TeamCity agent in the signed-in desktop session; generated effects require the GPU.'}
+    $env:UE_ROOT='D:\Unreal\UE_5.8'
+    $env:TEMP='D:\BuildCache\Temp';$env:TMP=$env:TEMP
+    [Environment]::SetEnvironmentVariable('UE-LocalDataCachePath','D:\BuildCache\UnrealDDC','Process')
+    [Environment]::SetEnvironmentVariable('UE-ZenDataPath','D:\BuildCache\Zen','Process')
+    $env:GIT_LFS_SKIP_SMUDGE='1'
+    $buildCheckout='D:\Dev\CI\RobotDuel'
+    $buildReleaseRoot='D:\Builds\RobotDuel\Releases'
+    $buildRelease=Join-Path $buildReleaseRoot $Version
+    if(Test-Path -LiteralPath $buildRelease){throw 'Release output already exists; use a new build number.'}
+    New-Item -ItemType Directory -Path 'D:\Dev\CI',$buildReleaseRoot -Force|Out-Null
+    if(-not(Test-Path -LiteralPath (Join-Path $buildCheckout '.git'))){
+        & git clone --no-checkout --single-branch --branch main https://github.com/AlexSVR123/robot-duel.git $buildCheckout
+        Assert-BuildExit 'Clone'
+    }
+    & git -C $buildCheckout fetch origin '+refs/heads/main:refs/remotes/origin/main'
+    Assert-BuildExit 'Fetch main'
+    & git -C $buildCheckout merge-base --is-ancestor $Commit origin/main
+    Assert-BuildExit 'Trusted main commit check'
+    $buildDirty=@(& git -C $buildCheckout status --porcelain --untracked-files=no)
+    if($buildDirty.Count){throw 'The isolated CI checkout has tracked edits; inspect them before rebuilding.'}
+    & git -C $buildCheckout checkout --detach $Commit
+    Assert-BuildExit 'Checkout exact commit'
+    & git -C $buildCheckout lfs pull
+    Assert-BuildExit 'Git LFS checkout'
+    $buildActual=(& git -C $buildCheckout rev-parse HEAD).Trim()
+    if($buildActual -ne $Commit){throw 'Checked-out commit does not match TeamCity revision.'}
+    $buildProject=Join-Path $buildCheckout 'RobotDuel.uproject'
+    & (Join-Path $buildCheckout 'Tools\Build.ps1') -Target RobotDuelEditor -Configuration Development -MaxParallelActions 4
+    & (Join-Path $buildCheckout 'Tools\PrepareAssets.ps1')
+    # The test command must be merged with the game changes before enabling this pipeline.
+    $buildSmokeLog=Join-Path $buildCheckout 'Saved\Logs\CI-CityPhysics.log'
+    New-Item -ItemType Directory -Path (Split-Path $buildSmokeLog -Parent) -Force|Out-Null
+    $buildSmokeArgs=@(('"{0}"' -f $buildProject),'/Game/Maps/Arena','-game','-Multiprocess','-RenderOffscreen','-windowed','-ResX=1280','-ResY=720','-unattended','-nosound','-nosteam','-NoLiveCoding',('-abslog="{0}"' -f $buildSmokeLog),'-ExecCmds="rd.CityPhysics quit"')
+    $buildSmoke=Start-Process -FilePath (Join-Path $env:UE_ROOT 'Engine\Binaries\Win64\UnrealEditor.exe') -ArgumentList $buildSmokeArgs -WorkingDirectory $buildCheckout -WindowStyle Hidden -PassThru
+    if(-not$buildSmoke.WaitForExit(1800000)){Stop-Process -Id $buildSmoke.Id;throw 'City physics test timed out.'}
+    if($buildSmoke.ExitCode -ne 0 -or ([IO.File]::ReadAllText($buildSmokeLog) -notmatch 'CITY_PHYSICS_COMPLETE passed=9 failed=0')){throw 'City physics test failed; release was not created.'}
+    $buildPackage=Join-Path 'D:\Builds\RobotDuel\Staging' $Version
+    & (Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\RunUAT.bat') BuildCookRun "-project=$buildProject" -noP4 -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -prereqs -archive "-archivedirectory=$buildPackage" -unattended -utf8output -nocompileeditor -nodebuginfo '-ubtargs=-MaxParallelActions=4 -WaitMutex'
+    Assert-BuildExit 'Shipping package'
+    $buildLauncher=Join-Path $buildCheckout 'Tools\Launcher'
+    & (Join-Path $buildLauncher 'Build-Launcher.ps1')
+    $buildPython='C:\Users\Admin\AppData\Local\Python\pythoncore-3.14-64\python.exe'
+    $buildPrepareArgs=@((Join-Path $buildLauncher 'Source\prepare_release.py'),'--game',(Join-Path $buildPackage 'Windows'),'--output',$buildRelease,'--version',$Version,'--commit',$Commit,'--tools',(Join-Path $buildLauncher 'ThirdParty\HDiffPatch\windows64'))
+    $buildPublishedFile='D:\Builds\RobotDuel\published.json'
+    if(Test-Path -LiteralPath $buildPublishedFile){
+        $buildPublished=[IO.File]::ReadAllText($buildPublishedFile)|ConvertFrom-Json
+        $buildPrevious=[IO.Path]::GetFullPath([string]$buildPublished.ReleaseDirectory)
+        if(-not$buildPrevious.StartsWith(($buildReleaseRoot+'\'),[StringComparison]::OrdinalIgnoreCase)){throw 'Unexpected published baseline directory.'}
+        $buildPrepareArgs+=@('--previous',$buildPrevious)
+    }
+    & $buildPython @buildPrepareArgs
+    Assert-BuildExit 'Release and patch verification'
+    Compress-Archive -Path (Join-Path $buildLauncher 'Windows\RobotDuelLauncher.exe'),(Join-Path $buildLauncher 'Windows\hpatchz.exe'),(Join-Path $buildLauncher 'Windows\THIRD-PARTY-NOTICES.txt'),(Join-Path $buildLauncher 'Windows\Licenses') -DestinationPath (Join-Path $buildRelease 'RobotDuelLauncher-Windows.zip')
+    Write-BuildJson 'D:\Builds\RobotDuel\latest.json' ([ordered]@{Version=$Version;Commit=$Commit;ReleaseDirectory=$buildRelease;Executable=(Join-Path $buildRelease 'game\RobotDuel.exe');BuiltUtc=[DateTime]::UtcNow.ToString('o')})
+    Write-Output "ASUS_PLAYABLE_BUILD_READY $Version $Commit"
+} finally {
+    if($buildOwned){$buildMutex.ReleaseMutex()}
+    $buildMutex.Dispose()
+}

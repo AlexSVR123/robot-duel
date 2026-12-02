@@ -1,0 +1,26 @@
+name: Launcher checks
+on:
+  push:
+    paths:
+      - 'Tools/Launcher/**'
+      - '.github/workflows/launcher-checks.yml'
+  pull_request:
+    paths:
+      - 'Tools/Launcher/**'
+      - '.github/workflows/launcher-checks.yml'
+permissions:
+  contents: read
+jobs:
+  launcher:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          lfs: false
+          persist-credentials: false
+      - name: Build the Windows launcher
+        shell: powershell
+        run: ./Tools/Launcher/Build-Launcher.ps1
+      - name: Test install, patch chains, rollback and repair
+        shell: powershell
+        run: python ./Tools/Launcher/Source/test_launcher.py
