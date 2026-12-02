@@ -1,0 +1,8 @@
+HDiffPatch-LICENSE.txt: https://raw.githubusercontent.com/sisong/HDiffPatch/v5.1.3/LICENSE
+xxHash-LICENSE.txt: https://raw.githubusercontent.com/sisong/xxHash/master/LICENSE
+zstd-LICENSE.txt: https://raw.githubusercontent.com/sisong/zstd/master/LICENSE
+lzma-sdk.txt: https://raw.githubusercontent.com/sisong/lzma/master/DOC/lzma-sdk.txt
+bzip2-LICENSE.txt: https://raw.githubusercontent.com/sisong/bzip2/master/LICENSE
+libdeflate-COPYING.txt: https://raw.githubusercontent.com/sisong/libdeflate/master/COPYING
+zlib-README.txt: https://raw.githubusercontent.com/sisong/zlib/master/README
+libmd5-md5.h.txt: https://raw.githubusercontent.com/sisong/libmd5/master/md5.h

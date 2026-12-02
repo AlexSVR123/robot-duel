@@ -1,0 +1,4 @@
+Windows/
+ThirdParty/
+__pycache__/
+*.pyc
