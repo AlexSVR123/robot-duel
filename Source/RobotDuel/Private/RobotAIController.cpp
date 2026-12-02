@@ -12,7 +12,9 @@
 #include "RobotModules.h"
 #include "RobotDuelGameMode.h"
 #include "RobotWar.h"
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
 
 namespace
@@ -27,6 +29,18 @@ namespace
 		return FMath::Sqrt(-2.f * FMath::Loge(U)) * FMath::Cos(2.f * PI * V);
 	}
 	FVector2D V2(const FVector& V) { return FVector2D(V.X, V.Y); }
+	// A gun's authored range is where it is meant to be used, not where its rounds stop. Beyond it a pilot fires
+	// when enough of them can still hit, and turns to fight while walking somewhere when one of its guns can.
+	// 0 = the old behaviour: fire at any distance once lined up, face the enemy while walking only inside 40 m.
+	TAutoConsoleVariable<int32> CVarLongShots(TEXT("rd.AI.LongShots"), 1, TEXT("AI fire and facing by hit chance. 0 = off (old), 1 = both sides, 2 = blue only, 3 = red only."));
+	TAutoConsoleVariable<float> CVarMinHit(TEXT("rd.AI.MinHitChance"), 0.2f, TEXT("Beyond a gun's authored range an AI pilot fires it only when at least this share of its rounds is expected to hit."));
+	/** Abramowitz and Stegun 7.1.26, good to 1e-7. */
+	float Erf(float X)
+	{
+		const float S = X < 0.f ? -1.f : 1.f; X = FMath::Abs(X);
+		const float T = 1.f / (1.f + 0.3275911f * X);
+		return S * (1.f - (((((1.061405429f * T - 1.453152027f) * T) + 1.421413741f) * T - 0.284496736f) * T + 0.254829592f) * T * FMath::Exp(-X * X));
+	}
 	bool VisiblePoint(const ARobotPawn* R,const ARobotPawn* T,const FVector& O,const FVector& P)
 	{return RobotPerception::VisiblePoint(R,T,O,P);}
 
@@ -647,7 +661,17 @@ void ARobotAIController::Tick(float Dt)
 	const FVector AimTo=DroneTarget.IsValid()?DroneTarget->GetActorLocation()-P:FVector(To.X,To.Y,0);
 	const float EnemyYaw = FMath::Atan2(AimTo.Y,AimTo.X), MoveYaw = FMath::Atan2(Mv.Y, Mv.X), Lim = R->Stats.TwistLimit * DEG * 0.7f;
 	float Face = FMath::Abs(WrapAng(MoveYaw - EnemyYaw)) <= PI / 2.f ? MoveYaw : MoveYaw + PI;
-	if (Travel.IsSet() && !DroneTarget.IsValid() && (bFlee || !(bLos && Dist < 40.f))) Face = Ml < 0.25f ? R->HullYaw : MoveYaw; // travelling: face the way we go
+	// Travelling: face the way we go, unless the enemy in sight is close or one of our guns can hit it from here
+	// (then the legs keep walking to the goal, forwards or backwards, and the torso fights).
+	bool bEngage = false;
+	if (bLos && Travel.IsSet() && Dist >= 40.f && LongShots())
+		for (const FRobotWeapon& W : R->Weapons)
+		{
+			const FRobotPart* Gun = R->Part(W.PartKey);
+			if (!Gun || !Gun->IsAlive()) continue;
+			if ((Dist <= W.Fit.Def.Range && W.Fit.Def.Kind != TEXT("flame")) || HitChance(W, T, Dist) >= CVarMinHit.GetValueOnGameThread()) { bEngage = true; break; }
+		}
+	if (Travel.IsSet() && !DroneTarget.IsValid() && (bFlee || !(bLos && (Dist < 40.f || bEngage)))) Face = Ml < 0.25f ? R->HullYaw : MoveYaw;
 	else Face = EnemyYaw + FMath::Clamp(WrapAng(Face - EnemyYaw), -Lim, Lim);
 	const float Diff = WrapAng(Face - R->HullYaw), MRel = WrapAng(MoveYaw - R->HullYaw), Fwd = FMath::Cos(MRel);
 	const FLegsDef* Lg = DD.Legs.Find(R->Loadout.Legs);
@@ -682,7 +706,12 @@ void ARobotAIController::Tick(float Dt)
 			if (W.Group != G) continue;
 			const FRobotPart* Pt = R->Part(W.PartKey);
 			FVector GunAim; FName GunZone;
-			if (Pt && Pt->IsAlive() && GetWeaponAim(W, GunAim, GunZone)) return true;
+			if (!Pt || !Pt->IsAlive() || !GetWeaponAim(W, GunAim, GunZone)) continue;
+			// Beyond its authored range a gun is fired only when enough rounds can still hit: no spraying at a
+			// target that every round will miss, while heat builds that the next close fight needs.
+			if (DroneTarget.IsValid() || !LongShots()) return true;
+			const float Far = float(FVector::Dist(W.Muzzle->GetComponentLocation(), T->TorsoPos()) / RD_M);
+			if (Far <= W.Fit.Def.Range || HitChance(W, T, Far) >= CVarMinHit.GetValueOnGameThread()) return true;
 		}
 		return false;
 	};
@@ -744,4 +773,34 @@ FVector ARobotAIController::KnownTargetPoint(bool& bKnown) const
 	}
 	bKnown = false;
 	return R->GetActorLocation() + R->GetActorForwardVector() * 1200.f;
+}
+
+bool ARobotAIController::LongShots() const
+{
+	const int32 V = CVarLongShots.GetValueOnGameThread();
+	const ARobotPawn* R = Robot();
+	return V == 1 || (R && ((V == 2 && R->Team == 0) || (V == 3 && R->Team == 1)));
+}
+
+float ARobotAIController::HitChance(const FRobotWeapon& W, const ARobotPawn* T, float DistM) const
+{
+	const ARobotPawn* R = Robot();
+	if (!R || !T || !T->Body) return 0.f;
+	const FWeaponDef& D = W.Fit.Def;
+	if (D.Kind == TEXT("flame")) return DistM <= D.Range ? 1.f : 0.f;
+	// what can be hit: the robot's box, and for a blast also the ground round it
+	const FVector Ext = T->Body->GetScaledBoxExtent() / RD_M;
+	float HalfW = FMath::Max(0.5f, float(Ext.X + Ext.Y) * 0.5f), HalfH = FMath::Max(0.5f, float(Ext.Z));
+	if (D.IsSplashy() && D.Splash > 0.f) { HalfW += D.Splash * 0.5f; HalfH += D.Splash * 0.5f; }
+	// The gun's scatter as ARobotPawn::Fire draws it (a half-normal angle of 0.6 times the graded cone):
+	// about 0.42 of the cone per axis.
+	const float Cone = D.Spread * FMath::Max(0.7f, 1.45f - 0.15f * W.Fit.Grade - 0.06f * W.Fit.Level) * DEG;
+	const float Scatter = 0.42f * Cone * DistM;
+	// The pilot's own aim error, as it is drawn in Tick (the vertical part a quarter of it).
+	const float Skill = L.AimError * FMath::Max(0.5f, DistM / 30.f) * (T->CloakT > 0.f ? 3.f : 1.f);
+	// The part of the target's movement this pilot does not lead.
+	const float Miss = !D.IsHitscan() && D.Speed > 0.f ? (1.f - FMath::Clamp(L.Lead, 0.f, 1.f)) * float(T->Vel.Size2D()) * DistM / D.Speed : 0.f;
+	float Sx = FMath::Sqrt(Skill * Skill + Scatter * Scatter + Miss * Miss), Sz = FMath::Sqrt(FMath::Square(Skill * 0.25f) + Scatter * Scatter);
+	if (D.bGuided || R->Stats.Mod(TEXT("guidance"))) { Sx *= 0.5f; Sz *= 0.5f; } // the seeker takes up much of the error
+	return FMath::Clamp(Erf(HalfW / (Sx * UE_SQRT_2 + 1.e-3f)) * Erf(HalfH / (Sz * UE_SQRT_2 + 1.e-3f)), 0.f, 1.f);
 }

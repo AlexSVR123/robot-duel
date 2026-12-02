@@ -60,6 +60,11 @@ public:
 	/** Where this pilot believes its target is: seen now, its own memory, or a teammate's report (RobotTeamBrain.h).
 	 *  bKnown is false when nobody on the team has seen it lately; the point is then only a heading. */
 	FVector KnownTargetPoint(bool& bKnown) const;
+	/** The share of this gun's rounds expected to hit Target at DistM metres: its spread, this pilot's aim error,
+	 *  the lead it misses on a moving target and the target's size. 0..1, an estimate for deciding, not a roll. */
+	float HitChance(const FRobotWeapon& Weapon, const ARobotPawn* Target, float DistM) const;
+	/** Long shots (rd.AI.LongShots) apply to this pilot's side. */
+	bool LongShots() const;
 
 protected:
 	FName PickZone() const;

@@ -95,13 +95,24 @@ teammates in the line of fire, and getting that wrong cost matches on the way (w
 switching target too often, going passive when behind, five pilots on one enemy). The clear gains are on the
 larger maps: pilots get where they are going and the sides meet. See pull request 35 for the numbers.
 
-Tried and not kept: in the team wars the war AI and the pilot both pick the target and overrule each other.
-Handing the choice to the pilot alone more than halved target changes (11 to 4.5 a minute per pilot) but
-trigger time only moved from 35% to 38% and damage did not go up, so the change was left out. The low
-trigger time is mostly range, not the AI: war pilots start with the Salvage MG (40 m) and see across the map.
-In per-robot traces of three Sunshine City matches the median distance to a target in sight was 83 m, 61 of 79
-"sees it but holds fire" samples had the target out of range, and with the target in range pilots were
-shooting 53% of the time, about as in the arena.
+## Long shots
+
+A gun's authored range is where it is meant to be used, not where its rounds stop: bullets, shells, rockets
+and beams fly on (flamers do stop at their range). Two rules decide whether a pilot uses that:
+
+- Beyond its authored range a gun is fired only when at least 20% of its rounds are expected to hit
+  (`rd.AI.MinHitChance`). The estimate (`ARobotAIController::HitChance`) combines the gun's scatter, the
+  pilot's own aim error, the lead it misses on a moving target, and the target's size (plus blast radius).
+  For a Veteran with the starter MG against a medium robot that is about 40% at 40 m, 20% at 60 m, 13% at 85 m.
+- A pilot walking somewhere (a beacon, a shop, a team order) used to face the way it walks whenever the enemy
+  was more than 40 m away, so its guns never lined up. It now keeps facing the enemy while any of its guns is
+  within range or has that hit chance; the legs walk on towards the goal, forwards or backwards.
+
+`rd.AI.LongShots 0` restores the old behaviour, `2` and `3` give the new one to one side only.
+
+Found on the way: in the team wars the war AI and the pilot both pick the target and overrule each other.
+Handing the choice to the pilot alone more than halved target changes (11 to 4.5 a minute) but did not raise
+trigger time or damage, so that change was left out.
 
 ## Not covered
 
