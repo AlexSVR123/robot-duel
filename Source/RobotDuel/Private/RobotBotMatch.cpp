@@ -1,0 +1,305 @@
+// Unattended AI vs AI matches for looking at what the bots do, not only who wins.
+//   Editor / development builds, console:
+//     rd.BotMatch [map=0+2+5|all] [size=1+3+5] [rule=sector|elim] [skill=normal] [blue=normal] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [quit]
+//   preset=same (the default) gives both sides the same random robot each match, so a result says something
+//   about the pilots; with rd.AI.TeamBrain 2 or 3 only one side has the team brain.
+//   Any build, including the packaged Shipping game, command line (the game quits when the matches are done):
+//     -RDBotMatch=map=2+5,size=3,time=240
+// One line per match: time to the first sighting and the first damage, time spent pushing against something,
+// the plans each side used, the result. The lines go to the game log (BOT_MATCH) and to the session's
+// diagnostics log (event=bot_match), which a Shipping build writes too. A rendered run also saves a picture
+// of each match under Saved/BotMatch. Maps: 0 arena, 1 salvage yard, 2 Sunshine City, 3 village, 4 Frostpeak,
+// 5 Cinderwake, 6 Coral Cove, 7 Mars.
+#include "RobotDuelGameMode.h"
+#include "RobotAIController.h"
+#include "RobotCombat.h"
+#include "RobotDiagnostics.h"
+#include "RobotDuelData.h"
+#include "RobotWar.h"
+#include "RobotWarAI.h"
+#include "RobotNav.h"
+#include "RobotPawn.h"
+#include "RobotPerception.h"
+#include "RobotTeamBrain.h"
+#include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "TimerManager.h"
+#include "UnrealClient.h"
+
+namespace
+{
+	struct FBotMatchCase { int32 Map = 0, Size = 1; };
+	struct FBotMatchRun
+	{
+		TWeakObjectPtr<UWorld> World; FTimerHandle Timer;
+		TArray<FBotMatchCase> Cases; int32 Index = -1, Waited = 0, Done = 0;
+		bool bQuit = false, bSector = true, bPending = true, bPictured = false;
+		/** trace: every ten seconds one BOT_TRACE line per robot (where it is, what it is doing, what it shoots at). */
+		bool bTrace = false; float NextTrace = 0.f;
+		/** -1: the same random robot on both sides, -2: whatever the menu has, else that preset on both sides. */
+		int32 Preset = -1, Wins[2] = { 0, 0 }, Leads[2] = { 0, 0 }, Unfinished = 0;
+		float Limit = 240.f, Speed = 4.f;
+		FString Blue = TEXT("normal"), Red = TEXT("normal");
+		double T0 = -1., Last = 0.;
+		float FirstSight = -1.f, FirstDamage = -1.f, Stuck = 0.f;
+		TMap<FString, float> StuckBy;
+		float PlanTime[2][int32(ERobotTeamPlan::Count)] = {};
+		/** How much of a side shoots the same enemy, averaged over the fight (1 = everybody on one target). */
+		float ShareSum[2] = { 0.f, 0.f }, ShareTime[2] = { 0.f, 0.f };
+		/** Per side, in pilot-seconds: alive, with a trigger down, with the target in sight; and how often pilots changed target. */
+		float PilotTime[2] = { 0.f, 0.f }, Firing[2] = { 0.f, 0.f }, Sight[2] = { 0.f, 0.f };
+		int32 Retargets[2] = { 0, 0 };
+		TMap<TWeakObjectPtr<const ARobotAIController>, TWeakObjectPtr<const ARobotPawn>> LastTarget;
+
+		ARobotDuelGameMode* G() const { return World.IsValid() ? World->GetAuthGameMode<ARobotDuelGameMode>() : nullptr; }
+
+		void Next()
+		{
+			bPending = false;
+			ARobotDuelGameMode* M = G();
+			if (!M) return;
+			if (++Index >= Cases.Num())
+			{
+				World->GetTimerManager().ClearTimer(Timer);
+				const FString Sum = FString::Printf(TEXT("matches=%d blue_wins=%d red_wins=%d unfinished=%d blue_ahead=%d red_ahead=%d"), Done, Wins[0], Wins[1], Unfinished, Leads[0], Leads[1]);
+				UE_LOG(LogTemp, Display, TEXT("BOT_MATCH_COMPLETE %s"), *Sum);
+				FRobotDiagnostics::Event(World.Get(), TEXT("bot_match_complete"), Sum);
+				if (bQuit) { FTimerHandle Exit; World->GetTimerManager().SetTimer(Exit, [] { FPlatformMisc::RequestExit(false); }, .35f, false); }
+				return;
+			}
+			const FBotMatchCase& Case = Cases[Index];
+			M->EnterMenu();
+			M->SetMode(Case.Size >= 5 ? ERobotMatchMode::Team5v5Watch : Case.Size >= 3 ? ERobotMatchMode::Team3v3Watch : ERobotMatchMode::Watch);
+			M->SetMapChoice(Case.Map);
+			M->BattleRule = bSector ? ERobotBattleRule::SectorControl : ERobotBattleRule::Elimination;
+			M->Difficulty = Red; M->BlueDifficulty = Blue;
+			if (const int32 Count = URobotDuelDataSubsystem::D(World.Get()).Presets.Num(); Preset != -2 && Count > 0)
+			{
+				const int32 Pick = Preset >= 0 ? FMath::Min(Preset, Count - 1) : FMath::RandRange(0, Count - 1);
+				M->bUseCustomLoadouts = false;
+				M->PlayerPreset = M->EnemyPreset = M->ShownA = M->ShownB = Pick;
+			}
+			M->StartMatch();
+			M->FinishPerks();
+			M->Countdown = 0.f;
+			T0 = -1.; Waited = 0; FirstSight = FirstDamage = -1.f; Stuck = 0.f; StuckBy.Reset(); bPictured = false; NextTrace = 0.f;
+			FMemory::Memzero(PlanTime);
+			ShareSum[0] = ShareSum[1] = ShareTime[0] = ShareTime[1] = 0.f;
+			for (int32 Team = 0; Team < 2; ++Team) { PilotTime[Team] = Firing[Team] = Sight[Team] = 0.f; Retargets[Team] = 0; }
+			LastTarget.Reset();
+		}
+
+		void Finish(const FString& Result, float T)
+		{
+			ARobotDuelGameMode* M = G();
+			const FBotMatchCase& Case = Cases[Index];
+			int32 Kills[2] = { 0, 0 }; float Dealt[2] = { 0.f, 0.f };
+			for (ARobotPawn* R : M->Robots) if (R && R->Team >= 0 && R->Team < 2) { Kills[R->Team] += R->Tally.Kills; Dealt[R->Team] += R->Tally.Dmg; }
+			float Worst = 0.f; FString WorstName;
+			for (const TPair<FString, float>& S : StuckBy) if (S.Value > Worst) { Worst = S.Value; WorstName = S.Key; }
+			FString Plans[2];
+			for (int32 Team = 0; Team < 2; ++Team)
+				for (int32 P = 0; P < int32(ERobotTeamPlan::Count); ++P)
+					if (PlanTime[Team][P] > 0.5f) Plans[Team] += FString::Printf(TEXT("%s%s:%.0f"), Plans[Team].IsEmpty() ? TEXT("") : TEXT(","), FRobotTeamBrain::PlanName(ERobotTeamPlan(P)), PlanTime[Team][P]);
+			// who is ahead when the clock stops a match: beacons' reserves, then kills, then robots left
+			float Score[2] = { float(Kills[0]), float(Kills[1]) };
+			if (M->War && M->IsSectorControl()) { Score[0] = M->War->Reserves[0]; Score[1] = M->War->Reserves[1]; }
+			else if (!M->War) { Score[0] = float(M->AliveOnTeam(0)); Score[1] = float(M->AliveOnTeam(1)); }
+			const int32 Lead = FMath::IsNearlyEqual(Score[0], Score[1], 0.01f) ? INDEX_NONE : Score[0] > Score[1] ? 0 : 1;
+			if (Result == TEXT("blue")) ++Wins[0]; else if (Result == TEXT("red")) ++Wins[1]; else { ++Unfinished; if (Lead >= 0) ++Leads[Lead]; }
+			const FString Line = FString::Printf(TEXT("map=%d name=\"%s\" size=%d rule=%s skill=%s/%s robot=\"%s\" result=%s lead=%s score=%.0f/%.0f duration_s=%.0f first_sight_s=%.1f first_damage_s=%.1f stuck_s=%.1f worst_stuck_s=%.1f worst=\"%s\" kills=%d/%d alive=%d/%d damage=%.0f/%.0f same_target=%.2f/%.2f firing=%.2f/%.2f in_sight=%.2f/%.2f retargets_min=%.1f/%.1f plans_blue=[%s] plans_red=[%s]"),
+				Case.Map, *M->MapName(Case.Map), Case.Size, Case.Map == 0 ? TEXT("duel") : bSector ? TEXT("sector") : TEXT("elim"), *Blue, *Red, *M->PresetName(M->ShownA), *Result,
+				Lead == 0 ? TEXT("blue") : Lead == 1 ? TEXT("red") : TEXT("even"), Score[0], Score[1], T, FirstSight, FirstDamage, Stuck, Worst, *WorstName,
+				Kills[0], Kills[1], M->AliveOnTeam(0), M->AliveOnTeam(1), Dealt[0], Dealt[1],
+				ShareSum[0] / FMath::Max(0.01f, ShareTime[0]), ShareSum[1] / FMath::Max(0.01f, ShareTime[1]),
+				Firing[0] / FMath::Max(0.01f, PilotTime[0]), Firing[1] / FMath::Max(0.01f, PilotTime[1]), Sight[0] / FMath::Max(0.01f, PilotTime[0]), Sight[1] / FMath::Max(0.01f, PilotTime[1]),
+				Retargets[0] * 60.f / FMath::Max(0.01f, PilotTime[0]), Retargets[1] * 60.f / FMath::Max(0.01f, PilotTime[1]), *Plans[0], *Plans[1]);
+			UE_LOG(LogTemp, Display, TEXT("BOT_MATCH %s"), *Line);
+			FRobotDiagnostics::Event(World.Get(), TEXT("bot_match"), Line);
+			++Done;
+			UGameplayStatics::SetGlobalTimeDilation(World.Get(), 1.f);
+			M->EnterMenu();
+			bPending = true;
+		}
+
+		void Step()
+		{
+			ARobotDuelGameMode* M = G();
+			if (!M) return;
+			if (bPending) { Next(); return; }
+			UWorld* W = World.Get();
+			const double Now = W->GetTimeSeconds();
+			if (T0 < 0.)
+			{
+				if (M->State == ERobotMatchState::Countdown) M->Countdown = 0.f;
+				if (M->State == ERobotMatchState::Fight) { T0 = Last = Now; UGameplayStatics::SetGlobalTimeDilation(W, Speed); }
+				else if (++Waited > 400) Finish(TEXT("no_start"), 0.f);
+				return;
+			}
+			const float Dt = float(Now - Last), T = float(Now - T0);
+			Last = Now;
+			if (M->State == ERobotMatchState::Fight)
+			{
+				float Dmg = 0.f;
+				for (ARobotPawn* R : M->Robots)
+				{
+					if (!R) continue;
+					Dmg += R->Tally.Dmg;
+					if (!R->IsOut() && !R->bSafe && Cast<ARobotAIController>(R->GetController()) && FMath::Abs(R->Input.Throttle) > 0.5f && R->Vel.Size2D() < 0.6f)
+					{
+						Stuck += Dt; StuckBy.FindOrAdd(R->RobotName) += Dt;
+					}
+				}
+				if (FirstDamage < 0.f && Dmg > 0.f) FirstDamage = T;
+				if (FirstSight < 0.f)
+					for (ARobotPawn* A : M->Robots)
+					{
+						if (!A || A->IsOut()) continue;
+						for (ARobotPawn* B : M->Robots)
+							if (B && B->Team != A->Team && !B->IsOut() && RobotPerception::VisibleTarget(A, B)) { FirstSight = T; break; }
+						if (FirstSight >= 0.f) break;
+					}
+				for (int32 Team = 0; Team < 2; ++Team)
+					if (const FRobotTeamBrain* B = FRobotTeamBrain::Peek(W, Team)) PlanTime[Team][int32(B->Plan)] += Dt;
+				for (int32 Team = 0; Team < 2; ++Team)
+				{
+					TMap<const ARobotPawn*, int32> Shot; int32 Pilots = 0, Most = 0;
+					for (ARobotPawn* R : M->Robots)
+						if (R && R->Team == Team && !R->IsOut())
+							if (const ARobotAIController* AI = Cast<ARobotAIController>(R->GetController()))
+								if (const ARobotPawn* Tg = AI->Target.Get(); Tg && !Tg->IsOut()) { ++Pilots; Most = FMath::Max(Most, ++Shot.FindOrAdd(Tg)); }
+					if (Pilots >= 2) { ShareSum[Team] += Dt * Most / Pilots; ShareTime[Team] += Dt; }
+				}
+				for (ARobotPawn* R : M->Robots)
+				{
+					const ARobotAIController* AI = R && !R->IsOut() && !R->bSafe && R->Team >= 0 && R->Team < 2 ? Cast<ARobotAIController>(R->GetController()) : nullptr;
+					if (!AI) continue;
+					PilotTime[R->Team] += Dt;
+					if (R->Input.bFireL || R->Input.bFireR || R->Input.bFireS) Firing[R->Team] += Dt;
+					if (AI->HasCurrentVisual()) Sight[R->Team] += Dt;
+					TWeakObjectPtr<const ARobotPawn>& Was = LastTarget.FindOrAdd(AI);
+					if (Was.IsValid() && AI->Target.IsValid() && Was.Get() != AI->Target.Get()) ++Retargets[R->Team];
+					Was = AI->Target.Get();
+				}
+				if (bTrace && T >= NextTrace)
+				{
+					NextTrace = T + 10.f;
+					static const TCHAR* Modes[] = { TEXT("farm"), TEXT("fight"), TEXT("shop"), TEXT("base"), TEXT("retreat"), TEXT("loot"), TEXT("drop"), TEXT("squad") };
+					if (const ARobotWar* War = M->War)
+					{
+						FString Points;
+						const TArray<FWarZone>& Zones = War->ZoneList();
+						for (int32 I = 0; I < War->PointZones.Num(); ++I)
+							if (Zones.IsValidIndex(War->PointZones[I]) && War->PointOwner.IsValidIndex(I) && War->PointCount.IsValidIndex(I))
+							{
+								const FWarZone& Z = Zones[War->PointZones[I]];
+								Points += FString::Printf(TEXT(" %s(%.0f,%.0f r%.0f owner=%d on=%d/%d)"), *Z.Name, Z.CZ, Z.CX, Z.R, War->PointOwner[I], War->PointCount[I].X, War->PointCount[I].Y);
+							}
+						UE_LOG(LogTemp, Display, TEXT("BOT_TRACE t=%.0f points:%s"), T, *Points);
+					}
+					for (int32 I = 0; I < M->Robots.Num(); ++I)
+					{
+						const ARobotPawn* R = M->Robots[I];
+						if (!R) continue;
+						const ARobotAIController* AI = Cast<ARobotAIController>(R->GetController());
+						const ARobotWarAI* WarAI = Cast<ARobotWarAI>(AI);
+						const ARobotPawn* Tg = AI ? AI->Target.Get() : nullptr;
+						const FVector P = R->GetActorLocation();
+						FString Goal = TEXT("none");
+						if (AI && AI->Goal.IsSet()) Goal = FString::Printf(TEXT("(%.0f,%.0f) %.0fm route=%.0fm"), AI->Goal->X / RD_M, AI->Goal->Y / RD_M, FVector2D::Distance(AI->Goal.GetValue(), FVector2D(P)) / RD_M,
+							FRobotNav::PathLength(World.Get(), FVector2D(P), AI->Goal.GetValue()));
+						UE_LOG(LogTemp, Display, TEXT("BOT_TRACE t=%.0f %s%s pos=(%.0f,%.0f) v=%.1f hp=%.0f%% mode=%s tactic=%s goal=%s target=%s %.0fm sees=%d fire=%d safe=%d guns=%d reach=%.0f credits=%.0f"),
+							T, *R->RobotName, R->IsOut() ? TEXT(" OUT") : TEXT(""), P.X / RD_M, P.Y / RD_M, R->Vel.Size2D(), R->Health01() * 100.f,
+							WarAI ? Modes[FMath::Clamp(int32(WarAI->Mode), 0, 7)] : TEXT("-"), AI ? *AI->Tactic : TEXT("-"), *Goal,
+							Tg ? *Tg->RobotName : TEXT("none"), Tg ? FVector::Dist2D(P, Tg->GetActorLocation()) / RD_M : 0.f, AI && AI->HasCurrentVisual() ? 1 : 0,
+							R->Input.bFireL || R->Input.bFireR || R->Input.bFireS ? 1 : 0, R->bSafe ? 1 : 0, R->Weapons.Num(), R->Reach(),
+							M->War && M->War->EconomyIndex(R) != INDEX_NONE ? M->War->Economy(M->War->EconomyIndex(R)).Credits : 0.f);
+					}
+				}
+				// a rendered run keeps one picture of each match, taken once the sides have met (or after a while)
+				if (!bPictured && !FParse::Param(FCommandLine::Get(), TEXT("nullrhi")) && (T > 45.f || (FirstDamage >= 0.f && T > FirstDamage + 6.f)))
+				{
+					bPictured = true;
+					const FString Dir = FPaths::ProjectSavedDir() / TEXT("BotMatch");
+					IFileManager::Get().MakeDirectory(*Dir, true);
+					FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("map-%d-size-%d.png"), Cases[Index].Map, Cases[Index].Size), false, false);
+				}
+			}
+			if (M->State == ERobotMatchState::Over)
+			{
+				const int32 Won = M->WinningTeam >= 0 ? M->WinningTeam : M->Winner ? M->Winner->Team : INDEX_NONE;
+				Finish(Won == 0 ? TEXT("blue") : Won == 1 ? TEXT("red") : TEXT("draw"), T);
+			}
+			else if (M->State == ERobotMatchState::Menu) Finish(TEXT("aborted"), T);
+			else if (T > Limit) Finish(TEXT("timeout"), T);
+		}
+	};
+	TSharedPtr<FBotMatchRun> BotRun;
+
+	void StartBotMatches(UWorld* W, const FString& Line, bool bQuit)
+	{
+		if (!W || !W->GetAuthGameMode<ARobotDuelGameMode>()) return;
+		if (BotRun.IsValid() && BotRun->World.IsValid()) BotRun->World->GetTimerManager().ClearTimer(BotRun->Timer);
+		TSharedRef<FBotMatchRun> Run = MakeShared<FBotMatchRun>();
+		Run->World = W;
+		FString Maps = TEXT("0"), Sizes = TEXT("3"), Rule, Skill, PresetArg;
+		int32 Seed = 1, Repeat = 1;
+		// -ExecCmds splits on commas, so lists are written with +: map=0+2+5
+		FParse::Value(*Line, TEXT("map="), Maps, false); FParse::Value(*Line, TEXT("size="), Sizes, false);
+		Maps.ReplaceInline(TEXT("+"), TEXT(",")); Sizes.ReplaceInline(TEXT("+"), TEXT(","));
+		if (FParse::Value(*Line, TEXT("rule="), Rule)) Run->bSector = !Rule.StartsWith(TEXT("elim"));
+		if (FParse::Value(*Line, TEXT("skill="), Skill)) Run->Blue = Run->Red = Skill;
+		FParse::Value(*Line, TEXT("blue="), Run->Blue);
+		FParse::Value(*Line, TEXT("time="), Run->Limit); FParse::Value(*Line, TEXT("speed="), Run->Speed); FParse::Value(*Line, TEXT("seed="), Seed);
+		Run->Speed = FMath::Clamp(Run->Speed, 0.25f, 8.f);
+		FParse::Value(*Line, TEXT("repeat="), Repeat);
+		if (FParse::Value(*Line, TEXT("preset="), PresetArg)) Run->Preset = PresetArg == TEXT("menu") ? -2 : PresetArg.IsNumeric() ? FCString::Atoi(*PresetArg) : -1;
+		Run->bQuit = bQuit;
+		Run->bTrace = Line.Contains(TEXT("trace"));
+		if (Maps == TEXT("all")) Maps = TEXT("0,1,2,3,4,5,6,7");
+		TArray<FString> MapList, SizeList;
+		Maps.ParseIntoArray(MapList, TEXT(","));
+		Sizes.ParseIntoArray(SizeList, TEXT(","));
+		for (int32 Pass = 0; Pass < FMath::Clamp(Repeat, 1, 100); ++Pass) for (const FString& Map : MapList) for (const FString& Size : SizeList)
+		{
+			FBotMatchCase Case; Case.Map = FMath::Clamp(FCString::Atoi(*Map), 0, 7); Case.Size = FCString::Atoi(*Size);
+			Run->Cases.Add(Case);
+		}
+		FMath::RandInit(Seed); FMath::SRandInit(Seed);
+		BotRun = Run;
+		W->GetTimerManager().SetTimer(Run->Timer, [Run] { Run->Step(); }, .2f, true);
+	}
+}
+
+// Called every frame by the packaged-build checks (RobotDiagnostics.cpp). True: -RDBotMatch= was given, and this run belongs to it.
+bool RobotBotMatchPackageRun(UWorld* World)
+{
+	static int32 Asked = -1; static FString Spec; static bool bStarted = false; static double At = 0.;
+	if (Asked < 0) Asked = FParse::Value(FCommandLine::Get(), TEXT("RDBotMatch="), Spec, false) ? 1 : 0;
+	if (Asked != 1) return false;
+	if (!bStarted && World)
+	{
+		const double Now = FPlatformTime::Seconds();
+		if (At == 0.) At = Now;
+		if (Now - At > 1. && World->GetAuthGameMode<ARobotDuelGameMode>())
+		{
+			bStarted = true;
+			Spec.ReplaceInline(TEXT(","), TEXT(" "));
+			StartBotMatches(World, Spec, true);
+		}
+	}
+	return true;
+}
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+	FAutoConsoleCommandWithWorldAndArgs BotMatch(TEXT("rd.BotMatch"), TEXT("Unattended AI vs AI matches with behaviour counters. [map=0+2|all] [size=1+3+5] [rule=sector|elim] [skill=..] [blue=..] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [quit]"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) { StartBotMatches(W, FString::Join(Args, TEXT(" ")), Args.Contains(TEXT("quit"))); }));
+}
+#endif

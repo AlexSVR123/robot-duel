@@ -53,6 +53,13 @@ public:
 	bool bFlee = false;
 	float InWave = 0.f;
 	FString Tactic = TEXT("hold");
+	/** Hold ground: fight inside this circle (centre and radius in Unreal cm) instead of following the enemy out of it.
+	 *  The war AI sets it while it contests a beacon. */
+	TOptional<FVector2D> Leash;
+	float LeashR = 0.f;
+	/** Where this pilot believes its target is: seen now, its own memory, or a teammate's report (RobotTeamBrain.h).
+	 *  bKnown is false when nobody on the team has seen it lately; the point is then only a heading. */
+	FVector KnownTargetPoint(bool& bKnown) const;
 
 protected:
 	FName PickZone() const;
@@ -75,6 +82,8 @@ protected:
 	float RangeM = 25.f;
 	float TacT = 0.f, HealCd = 0.f, HealT = 0.f;
 	float RetargetT = 0.f;
+	/** World seconds when the target last changed: a pilot under a team brain stays on a target it can see for a few seconds. */
+	double TargetSince = -1.e9;
 	bool bMemoryFire=false;
 	TWeakObjectPtr<ARobotPawn> MemoryTarget;
 	FVector LastSeenPoint=FVector::ZeroVector,LastSeenVelocity=FVector::ZeroVector;
