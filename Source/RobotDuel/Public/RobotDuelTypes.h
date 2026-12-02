@@ -623,6 +623,9 @@ struct FMapDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FWarZone> Zones;
 	/** Sector Control beacons on this map; 0 = the default (3, or 5 for 5v5). See ARobotDuelGameMode::SectorPointCount. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 SectorPoints = 0;
+	/** Beacons that exist in Sector Control only (taken before the bCapture zones). A map whose other war modes have
+	 *  no control points lists its beacons here instead of in Zones. See ARobotWar::BuildSectorZones. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FWarZone> SectorBeacons;
 };
 
 // ---------------------------------------------------------------- salvage war
