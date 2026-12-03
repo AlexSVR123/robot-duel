@@ -100,15 +100,23 @@ FString Tooltip(UWorld* World, const FString& Source)
 {
 	if (!FRobotLocale::IsRussian()) return Source;
 	CollectNames(World);
-	// A weapon tooltip names the weapon first and its robot on the next line.
-	// Those lines, and each stat line after them, are translated on their own,
-	// so a stat line can be one template. "Heat" and "Fire" are not substituted
-	// inside a longer line. A line that starts with a robot's name still keeps
-	// a name a person typed. Any other tooltip is one sentence: a teammate's
-	// card is a single template of several lines.
+	// A weapon tooltip is several sentences: the gun, the robot on the next
+	// line, then each stat line. "Heat" and "Fire" are not substituted inside
+	// a longer line, so each stat line is one template. The first line is the
+	// gun even when a person in the match is called the same thing; that name
+	// is kept as typed only on the robot's line. A teammate card is one
+	// sentence of several lines ("Damage dealt:", not "Damage 12.0").
 	int32 Break = INDEX_NONE;
-	if (Source.FindChar(TEXT('\n'), Break) && !FRobotLocale::LedByName(Source, SeenPeople, SeenLabels)
-		&& FRobotLocale::LedByName(Source.Mid(Break + 1), SeenPeople, SeenLabels))
+	const bool bWeapon = Source.Contains(TEXT("\nHeat "), ESearchCase::CaseSensitive)
+		|| Source.Contains(TEXT("\nFire "), ESearchCase::CaseSensitive)
+		|| (Source.Contains(TEXT("\nDamage "), ESearchCase::CaseSensitive)
+			&& !Source.Contains(TEXT("\nDamage dealt:"), ESearchCase::CaseSensitive))
+		|| Source.Contains(TEXT("\nBest use "), ESearchCase::CaseSensitive)
+		|| Source.Contains(TEXT("\nFuel jet"), ESearchCase::CaseSensitive)
+		|| Source.Contains(TEXT("\nBlast core"), ESearchCase::CaseSensitive);
+	const bool bSplit = bWeapon
+		|| (Source.FindChar(TEXT('\n'), Break) && FRobotLocale::LedByName(Source.Mid(Break + 1), SeenPeople, SeenLabels));
+	if (bSplit)
 	{
 		TArray<FString> Lines;
 		Source.ParseIntoArrayLines(Lines, false);
@@ -116,7 +124,7 @@ FString Tooltip(UWorld* World, const FString& Source)
 		for (int32 i = 0; i < Lines.Num(); ++i)
 		{
 			if (i > 0) Out += TEXT("\n");
-			Out += FRobotLocale::LedByName(Lines[i], SeenPeople, SeenLabels)
+			Out += (i > 0 && FRobotLocale::LedByName(Lines[i], SeenPeople, SeenLabels))
 				? FRobotLocale::TrLine(Lines[i], SeenPeople, SeenLabels)
 				: FRobotLocale::Tr(Lines[i]);
 		}

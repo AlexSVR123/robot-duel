@@ -120,7 +120,7 @@ private:
 	/** Put a preset robot with the selected frame or gun on show; HangarLeave puts the match's robot back. */
 	void HangarShow(ARobotDuelGameMode* G);
 	void HangarLeave(ARobotDuelGameMode* G);
-	FString HangarFrame,HangarGun,HangarNote;
+	FString HangarFrame,HangarGun,HangarNote; // HangarNote is the English reason; it is translated when drawn.
 	double HangarNoteAt=-100.;
 	int32 HangarSavedPreset=MIN_int32;
 	/** A pilot's banner in a rectangle (pixels); nothing is drawn for null. The banner and title a robot wears. */

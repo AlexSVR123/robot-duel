@@ -234,11 +234,46 @@ def gear_template_keys():
     return found
 
 
+def gear_lower_keys():
+    """Gear sentences that write a catalog name after a colon, in lower case."""
+    found = getattr(gear_lower_keys, "cache", None)
+    if found is None:
+        text = LOCALE_CPP.read_text(encoding="utf-8")
+        block = re.search(r"bool GearLower\(const FString& Key\)\s*\{.*?Keys\[\]\s*=\s*\{(.*?)\};", text, re.S)
+        found = tuple(re.findall(r'TEXT\("((?:[^"\\]|\\.)*)"\)', block.group(1))) if block else ()
+        gear_lower_keys.cache = found
+    return found
+
+
+def lower_start(text):
+    """The dictionary form starts with a capital; after a colon it is written lower-case."""
+    if not text:
+        return text
+    char = text[0]
+    if "A" <= char <= "Z":
+        return chr(ord(char) - ord("A") + ord("a")) + text[1:]
+    if "\u0410" <= char <= "\u042f":
+        return chr(ord(char) + 0x20) + text[1:]
+    if char == "\u0401":
+        return "\u0451" + text[1:]
+    return text
+
+
 def localize_gear(table, pattern, caps):
-    """An exact catalog entry in a gear sentence is a system name. Anything else is copied."""
+    """Only a %s that is an exact catalog entry is a system name. Numbers stay as printed."""
     if pattern not in gear_template_keys():
         return caps
-    return [table.get(cap, cap) for cap in caps]
+    args = [(kind, spec) for kind, spec in tokenize(pattern) if kind == "arg"]
+    shown = list(caps)
+    lower = pattern in gear_lower_keys()
+    for i, (_kind, spec) in enumerate(args):
+        if i >= len(shown) or not spec.endswith("s"):
+            continue
+        hit = table.get(shown[i])
+        if hit is None:
+            continue
+        shown[i] = lower_start(hit) if lower else hit
+    return shown
 
 
 def apply_template(prepared, source, not_name_led=False, table=None):
@@ -428,26 +463,40 @@ def led_by_name(table, prepared, source, people=(), labels=()):
     return name_at(table, prepared, source, 0, people, labels) is not None
 
 
+def weapon_stat_lines(source):
+    """True when the text is a weapon tooltip, not a teammate card."""
+    return (
+        "\nHeat " in source
+        or "\nFire " in source
+        or ("\nDamage " in source and "\nDamage dealt:" not in source)
+        or "\nBest use " in source
+        or "\nFuel jet" in source
+        or "\nBlast core" in source
+    )
+
+
 def translate_tooltip(table, prepared, source, people=(), labels=(), language="ru"):
     """RobotNames::Tooltip.
 
-    A weapon tooltip names the weapon first and its robot on the next line.
-    Those lines, and each stat line after them, are translated on their own,
-    so a stat line can be one template. Any other tooltip is one sentence:
-    a teammate's card is a single template of several lines.
+    A weapon tooltip is several sentences: the gun, the robot, then each stat
+    line. The first line is the gun even when a person is called the same
+    thing. A teammate card is one sentence of several lines.
     """
     if language != "ru":
         return source
     cut = source.find("\n")
-    if cut >= 0 and not led_by_name(table, prepared, source, people, labels):
-        if led_by_name(table, prepared, source[cut + 1:], people, labels):
-            shown = []
-            for line in source.split("\n"):
-                if led_by_name(table, prepared, line, people, labels):
-                    shown.append(translate_line(table, prepared, line, people, labels))
-                else:
-                    shown.append(translate(table, prepared, line))
-            return "\n".join(shown)
+    b_split = cut >= 0 and (
+        weapon_stat_lines(source)
+        or led_by_name(table, prepared, source[cut + 1 :], people, labels)
+    )
+    if b_split:
+        shown = []
+        for i, line in enumerate(source.split("\n")):
+            if i > 0 and led_by_name(table, prepared, line, people, labels):
+                shown.append(translate_line(table, prepared, line, people, labels))
+            else:
+                shown.append(translate(table, prepared, line))
+        return "\n".join(shown)
     return translate_line(table, prepared, source, people, labels)
 
 
@@ -662,7 +711,7 @@ def case_groups(table):
 
 # Names typed by people. Several are catalog words: a rank, a part of the
 # robot, a mastery grade. They are shown exactly as typed.
-PEOPLE = ["Major", "General", "Core", "Commander", "Recruit", "Иван Петров", "Ann Lee"]
+PEOPLE = ["Major", "General", "Core", "Commander", "Recruit", "Иван Петров", "Ann Lee", "Machine gun"]
 # Labels the game gives to its own robots. They are translated.
 LABELS = ["You", "Red 2", "Blue AI 1", "Red 3"]
 
@@ -846,7 +895,10 @@ TOOLTIP_CASES = {
     "Rotary cannon  MK2\nCore / Left arm\nDamage 12.0 / hit | Penetration 3.0\nHeat 45% | Ready to fire":
         "Роторная пушка  MK2\nCore / Левая рука\nУрон 12.0 / попадание | Пробитие 3.0\nНагрев 45% | Готов стрелять",
     "Machine gun  MK2 / FUSION  II\nRed 2 / Right arm\nFire 2.50/s x3 burst | Nominal DPS 90.0":
-        "Пулемёт  MK2 / СЛИЯНИЕ  II\nКрасный 2 / Правая рука\nСкорострельность 2.50 выстр./с x3 в очереди | Номинальный урон/с 90.0",
+        "Пулемёт  MK2 / СЛИЯНИЕ  II\nКрасный 2 / Правая рука\nСкорострельность 2.50 выстр./с x3 в очереди | 90.0 ед. урона/с",
+    # The first line is the gun even when a person in the match is called the same thing.
+    "Machine gun  MK2\nMachine gun / Right arm\nHeat 45% | Ready to fire":
+        "Пулемёт  MK2\nMachine gun / Правая рука\nНагрев 45% | Готов стрелять",
     # A teammate's card: the robot, then the item under the pointer.
     "Major: Rotary cannon MK2": "Major: Роторная пушка MK2",
     "Commander / team rank #1\nDamage dealt: 120\nKills: 2 / Deaths: 1\nRank: damage, kills, then fewer deaths.":
@@ -1049,27 +1101,29 @@ DYNAMIC_CASES = [
     # A gear sentence translates a name that is a catalog entry. A person's name does not.
     ("Machine gun joined", "Machine gun подключился"),
     ("Machine gun + Flamethrower = Incendiary MG (tier I), 45 dps in the right hand, one MK lower",
-     "Пулемёт + Огнемёт = Зажигательный пулемёт (уровень I), 45 урон/с в правой руке, на один MK ниже"),
-    ("Other hand kept: Machine gun", "Сохраняется оружие в другой руке: Пулемёт"),
+     "Пулемёт + Огнемёт = Зажигательный пулемёт (уровень I), 45 ед. урона/с в правой руке, на один MK ниже"),
+    ("Other hand kept: Machine gun", "Оружие в другой руке сохранено: пулемёт"),
     ("Tier II: Shredder", "Уровень II: Измельчитель"),
-    ("Fit in empty Left arm", "Поставить в пустую Левая рука"),
-    ("Fits EMPTY Right arm", "Встаёт в ПУСТУЮ Правая рука"),
-    ("REPLACES Machine gun", "ЗАМЕНЯЕТ Пулемёт"),
-    ("Assemble: Shredder (LMB)", "Собрать: Измельчитель (ЛКМ)"),
-    ("Assemble: Shredder (RMB)", "Собрать: Измельчитель (ПКМ)"),
+    ("Fit in empty Left arm", "Установить в свободный слот: левая рука"),
+    ("Fits EMPTY Right arm", "Свободный слот: правая рука"),
+    ("REPLACES Machine gun", "ЗАМЕНЯЕТ: пулемёт"),
+    ("Assemble: Shredder (LMB)", "Собрать: Измельчитель (LMB)"),
+    ("Assemble: Shredder (RMB)", "Собрать: Измельчитель (RMB)"),
     ("Replace Left arm: Machine gun", "Заменить Левая рука: Пулемёт"),
     ("New in the codex: Shredder (tier II)", "Новое в кодексе: Измельчитель (уровень II)"),
-    ("Reward: Reaper emblem", "Награда: Эмблема «Жнец»"),
-    ("Reward earned: Sun lance emblem", "Награда получена: Эмблема «Солнечное копьё»"),
+    ("Reward: Reaper emblem", "Награда: эмблема «Жнец»"),
+    ("Reward earned: Sun lance emblem", "Награда получена: эмблема «Солнечное копьё»"),
     ("Trade-in: Machine gun / -40 cr", "Зачёт: Пулемёт / -40 кр."),
     ("Reuses: Machine gun", "Снова используется: Пулемёт"),
-    ("Not yours yet: Unknown slot", "Пока не ваше: Неизвестная точка"),
-    ("Not yours yet: Does not fit here", "Пока не ваше: Сюда не встаёт"),
+    ("Not yours yet: Unknown slot", "Пока недоступно: неизвестный слот"),
+    ("Not yours yet: Does not fit here", "Пока недоступно: сюда не встаёт"),
+    ("Unknown slot", "Неизвестный слот"),
     ("Damage 12.0 x6 / hit | Penetration 3.0", "Урон 12.0 x6 / попадание | Пробитие 3.0"),
     ("Damage 12.0 / hit | Penetration 3.0", "Урон 12.0 / попадание | Пробитие 3.0"),
-    ("Fire 2.50/s x3 burst | Nominal DPS 90.0", "Скорострельность 2.50 выстр./с x3 в очереди | Номинальный урон/с 90.0"),
-    ("Fire 2.50/s | Nominal DPS 90.0", "Скорострельность 2.50 выстр./с | Номинальный урон/с 90.0"),
+    ("Fire 2.50/s x3 burst | Nominal DPS 90.0", "Скорострельность 2.50 выстр./с x3 в очереди | 90.0 ед. урона/с"),
+    ("Fire 2.50/s | Nominal DPS 90.0", "Скорострельность 2.50 выстр./с | 90.0 ед. урона/с"),
     ("Heat 45% | Ready to fire", "Нагрев 45% | Готов стрелять"),
+    ("HEAT 45% | Ready to fire", "HEAT 45% | Готов стрелять"),
     ("Heat 45% | Destroyed", "Нагрев 45% | Уничтожено"),
     ("Heat 45% | Core cooling for next shot", "Нагрев 45% | Ядро остывает перед следующим выстрелом"),
     ("Heat 45% | Cooling for next shot: 1.25 s", "Нагрев 45% | Остывание перед следующим выстрелом: 1.25 с"),
@@ -1079,7 +1133,7 @@ DYNAMIC_CASES = [
     ("Fuel jet reach 30 m", "Дальность струи 30 м"),
     ("Fuel jet reach 30 m | 80 m/s", "Дальность струи 30 м | 80 м/с"),
     ("Blast core 2.0 m | light splash to 6.0 m", "Ядро взрыва 2.0 м | лёгкие брызги до 6.0 м"),
-    ("Kinetic   |   90 dps   |   40 m", "Кинетика   |   90 урон/с   |   40 м"),
+    ("Kinetic   |   90 dps   |   40 m", "Кинетический урон   |   90 ед. урона/с   |   40 м"),
     ("not yet", "Не собрано"),
     ("Sun lance emblem", "Эмблема «Солнечное копьё»"),
     ("Base DPS", "Базовый урон/с"),
@@ -1238,12 +1292,31 @@ def main():
         errors.append("contracts: a description must be translated before the lines are split")
     reason = translate(table, prepared, "Mastery 3 (Veteran) with this frame")
     check("a hangar reason is translated, then placed in the sentence",
-          format_display(table, "Not yours yet: %s", [reason]), "Пока не ваше: " + reason)
+          format_display(table, "Not yours yet: %s", [reason]), "Пока недоступно: " + reason)
+    hangar = sources.get("RobotHangarHUD.cpp", "")
+    if "HangarNote = Why" not in hangar or "FRobotDisplay::Ready(HangarNote)" in hangar:
+        errors.append("hangar: store the English reason and translate it when drawing")
+    if 'Format(TEXT("Not yours yet: %s"), *FRobotLocale::Tr(HangarNote))' not in hangar:
+        errors.append("hangar: draw the stored English reason through the sentence, so a language switch retranslates it")
+    locale_cpp = sources.get("RobotLocale.cpp", "")
+    if "StartsWith(Lit)" in locale_cpp and "StartsWith(Lit, ESearchCase::CaseSensitive)" not in locale_cpp:
+        errors.append("templates: a literal match must be case-sensitive, as in the Python model")
+    if "Contains(Item.Anchor)" in locale_cpp and "Contains(Item.Anchor, ESearchCase::CaseSensitive)" not in locale_cpp:
+        errors.append("templates: an anchor match must be case-sensitive, as in the Python model")
+    lower = gear_lower_keys()
+    if "Other hand kept: %s" not in lower or "%s joined" in lower:
+        errors.append("gear lower-case: a name after a colon is lowered; a person's name is not")
+    check("a number in a gear sentence is not looked up",
+          translate(table, prepared, "Machine gun + Flamethrower = Incendiary MG (tier I), 45 dps in the right hand, one MK lower"),
+          "Пулемёт + Огнемёт = Зажигательный пулемёт (уровень I), 45 ед. урона/с в правой руке, на один MK ниже")
     check("english shop sentence stays english", translate(table, prepared, "Tier II: Shredder", "en"), "Tier II: Shredder")
     check("english format does not translate a gear name",
           format_display(table, "Tier %s: %s", ["II", "Shredder"], "en"), "Tier II: Shredder")
     check("format translates a gear name and keeps the tier",
           format_display(table, "Tier %s: %s", ["II", "Shredder"]), "Уровень II: Измельчитель")
+    check("compare-card dps unit",
+          format_display(table, "%s   %.0f dps, core %.0f", [table["Machine gun"], "90", "12"]),
+          "Пулемёт   90 ед. урона/с, ядро 12")
     twins = dict(table)
     twins["Bulwark"] = twins["Bastion"]
     if len(gear_twin_errors(twins, gear)) != 1:
