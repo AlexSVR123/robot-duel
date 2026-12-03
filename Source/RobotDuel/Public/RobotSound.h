@@ -46,8 +46,21 @@ struct ROBOTDUEL_API FRobotSound
 	static void StopRotary(const void* Key);
 	static void StopAllRotary(const UObject* WorldContext = nullptr);
 	static void Impact(const UObject* WorldContext, ERobotSurface Surface, float Damage, bool bRicochet, const FVector& Pos);
-	/** Blast: "plasma" / "fire" / anything else = high explosive, sized by radius. */
-	static void Explosion(const UObject* WorldContext, float RadiusM, const FString& Blast, const FVector& Pos);
+	/** Blast: "plasma" / "fire" / anything else = high explosive. Family is the gun family that delivered it
+	 *  (GunFamily: rocket, grenade, mortar, plasma); empty for blasts no gun made (barrels, drones), sized by radius. */
+	static void Explosion(const UObject* WorldContext, float RadiusM, const FString& Blast, const FVector& Pos, const FString& Family = FString());
+	/** The bank a blast plays from: expl_rocket, expl_grenade, expl_plasma(heavy), expl_fire, or expl_small/medium/large. */
+	static FString BlastSound(float RadiusM, const FString& Blast, const FString& Family);
+	/** A held beam (the Cutter): call on every shot while the trigger is held, on each machine that draws the shot.
+	 *  Owner and Slot (the gun's index on it) name one emitter. Spot is where the beam ends, bSpot when it touches
+	 *  something, bMetal when that is armour or steel. Heat01 is the spot's dwell heat (0..1); below 0 it is estimated
+	 *  here from how still the spot stays over HoldTime. The emitter hum plays at the muzzle and the burn at the spot
+	 *  as continuous loops; when the calls stop the beam powers down by itself with its own cut-off sound. */
+	static void Beam(const UObject* Owner, int32 Slot, int32 Level, float HoldTime, bool bTwin, const FVector& Muzzle, const FVector& Spot, bool bSpot, bool bMetal, float Heat01 = -1.f);
+	/** Silence held beams at once (no power-down sound): all of them, or only those of one world. */
+	static void StopAllBeams(const UObject* WorldContext = nullptr);
+	/** Held beams sounding right now. */
+	static int32 Beams();
 	static void PartDestroyed(const UObject* WorldContext, const FVector& Pos);
 	static void RobotDestroyed(const UObject* WorldContext, const FVector& Pos);
 	/** Flight noise of a rocket: move it with the rocket, FadeOut when it ends. */
