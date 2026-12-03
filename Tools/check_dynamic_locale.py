@@ -531,6 +531,14 @@ STATIC_CASES = {
     "South relay": "Южный маяк",
     "North relay": "Северный маяк",
     "Avalanche Relay": "Лавинный маяк",
+    # The beacons of the City in Sector Control.
+    "West yard": "Западный двор",
+    "Skybridge crossing": "Переход по надземному мосту",
+    "East yard": "Восточный двор",
+    # The frame and the energy wall of another frame are two things.
+    "Bastion": "Бастион",
+    "Bulwark": "Оплот",
+    "Bulwark: READY (F)": "Оплот: ГОТОВ (F)",
     "AVALANCHE RELAY / 02": "ЛАВИННЫЙ МАЯК / 02",
     "Frostpeak relay": "Маяк Ледяного перевала",
     "Relay market": "Рынок у маяка",
@@ -717,6 +725,20 @@ SOURCE_DIR = ROOT / "Source" / "RobotDuel" / "Private"
 BARE_NAME = re.compile(r"\b(?:Text|MenuText)\(\s*[\w.>*-]*(?:GetPlayerName\(\)|\bRow\.Host|\bSl\.Name|NetSpawn\.Pilot)\s*,")
 
 
+# The name of a capture point spliced into a sentence as the data spells it.
+RAW_ZONE = re.compile(r"FRobotLocale::Format\([^;]*\*\s*Z\.Name\b")
+
+
+def raw_zone_errors(sources):
+    """A capture point's name is game text: it goes into FRobotLocale::Format translated."""
+    errors = []
+    for name, text in sorted(sources.items()):
+        for number, line in enumerate(text.splitlines(), 1):
+            if RAW_ZONE.search(line):
+                errors.append(f"zone: {name}:{number} puts a capture point's name into a sentence untranslated; pass FRobotLocale::Tr(Z.Name)")
+    return errors
+
+
 def person_tails_of(cpp):
     """The PersonTails array of RobotLocale.cpp."""
     block = re.search(r"PersonTails\[\]\s*=\s*\{(.*?)\};", cpp, re.S)
@@ -764,6 +786,20 @@ def person_sentence_errors(table, prepared, sources, cpp_tails):
                     errors.append(f"person sentence {source!r}, {label}\n  got {got!r}\n  want {wanted.replace('%s', name)!r}")
                 if translate_line(table, prepared, source, people, labels, "en") != source:
                     errors.append(f"person sentence {source!r}, {label}: the English line must stay as written")
+    return errors
+
+
+def gear_twin_errors(table, gear):
+    """Two different things of the game must not share one Russian name."""
+    errors = []
+    seen = {}
+    for name in gear:
+        value = table.get(name)
+        if value is None:
+            continue
+        other = seen.setdefault(value, name)
+        if other != name:
+            errors.append(f"wording: {other!r} and {name!r} are both called {value!r}")
     return errors
 
 
@@ -1099,11 +1135,20 @@ def main():
     }
     if len(bare_name_errors(careless)) != 2:
         errors.append("a person's name drawn through the catalog must be reported")
+    errors.extend(raw_zone_errors(sources))
+    if len(raw_zone_errors({"A.cpp": 'Text(FRobotLocale::Format(TEXT("%s  /  %s"),*War->PointLetter(Here),*Z.Name),X,Y);\n'
+                                     'Text(FRobotLocale::Format(TEXT("%s  /  %s"),*War->PointLetter(Here),*FRobotLocale::Tr(Z.Name)),X,Y);\n'})) != 1:
+        errors.append("a capture point's name spliced in untranslated must be reported")
     errors.extend(map_name_errors(table))
     gear = gear_names()
     if len(gear) < 100:
         errors.append("the data file is expected to name the gear of the game")
     errors.extend(style_errors(table, gear))
+    errors.extend(gear_twin_errors(table, gear))
+    twins = dict(table)
+    twins["Bulwark"] = twins["Bastion"]
+    if len(gear_twin_errors(twins, gear)) != 1:
+        errors.append("two things of the game under one Russian name must be reported")
     spoiled = dict(table)
     spoiled.update({"%.0f m": "%.0f m", "Sockets  %d / %d": "Гнёзда  %d / %d", "FIT TO MOUNT": "Установить", "Payload": "масса", "Hover pods": "подвесные подушки"})
     if len(style_errors(spoiled, gear)) != 7:

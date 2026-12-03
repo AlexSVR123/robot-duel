@@ -94,6 +94,12 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("fallback capture point"), FRobotLocale::Tr(TEXT("West relay")), FString(TEXT("Западный маяк")));
 	TestEqual(TEXT("contested capture point"), FRobotLocale::Tr(TEXT("West relay !")), FString(TEXT("Западный маяк !")));
 	TestEqual(TEXT("winter capture point"), FRobotLocale::Tr(TEXT("Avalanche Relay")), FString(TEXT("Лавинный маяк")));
+	TestEqual(TEXT("city beacon"), FRobotLocale::Tr(TEXT("West yard")), FString(TEXT("Западный двор")));
+	TestEqual(TEXT("city beacon in the capture panel"), FRobotLocale::Format(TEXT("%s  /  %s"), TEXT("B"), *FRobotLocale::Tr(TEXT("Skybridge crossing"))).Text, FString(TEXT("B  /  Переход по надземному мосту")));
+	TestEqual(TEXT("city beacon in the badge tooltip"), FRobotLocale::Format(TEXT("%s - %s\n%s%s"), TEXT("A"), *FRobotLocale::Tr(TEXT("East yard")), *FRobotLocale::Tr(TEXT("Blue control")), TEXT("")).Text, FString(TEXT("A — Восточный двор\nКонтроль синих")));
+	TestEqual(TEXT("the frame"), FRobotLocale::Tr(TEXT("Bastion")), FString(TEXT("Бастион")));
+	TestEqual(TEXT("the energy wall of another frame"), FRobotLocale::Tr(TEXT("Bulwark")), FString(TEXT("Оплот")));
+	TestEqual(TEXT("the energy wall, ready"), FRobotLocale::Tr(TEXT("Bulwark: READY (F)")), FString(TEXT("Оплот: ГОТОВ (F)")));
 	TestEqual(TEXT("fusion tier"), FRobotLocale::Tr(TEXT("TIER II")), FString(TEXT("УРОВЕНЬ II")));
 	TestEqual(TEXT("pilot rank"), FRobotLocale::Tr(TEXT("Staff Sergeant")), FString(TEXT("Штаб-сержант")));
 	TestEqual(TEXT("sector result"), FRobotLocale::Tr(TEXT("Sector Control: enemy reserves exhausted")), FString(TEXT("Контроль секторов: резерв врага исчерпан")));
