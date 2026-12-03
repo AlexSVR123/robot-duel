@@ -60,6 +60,11 @@ public:
 	/** Where this pilot believes its target is: seen now, its own memory, or a teammate's report (RobotTeamBrain.h).
 	 *  bKnown is false when nobody on the team has seen it lately; the point is then only a heading. */
 	FVector KnownTargetPoint(bool& bKnown) const;
+	/** The share of this gun's rounds expected to hit Target at DistM metres: its spread, this pilot's aim error,
+	 *  the lead it misses on a moving target and the target's size. 0..1, an estimate for deciding, not a roll. */
+	float HitChance(const FRobotWeapon& Weapon, const ARobotPawn* Target, float DistM) const;
+	/** Long shots (rd.AI.LongShots) apply to this pilot's side. */
+	bool LongShots() const;
 
 protected:
 	FName PickZone() const;
@@ -86,6 +91,15 @@ protected:
 	double TargetSince = -1.e9;
 	bool bMemoryFire=false;
 	TWeakObjectPtr<ARobotPawn> MemoryTarget;
+	/** rd.AI.Vision: the target this pilot noticed and is tracking, and when it last had it in sight. */
+	TWeakObjectPtr<const ARobotPawn> TrackedTarget;
+	double TrackedAt = -1.e9;
+	/** rd.AI.Vision: an enemy heard but not seen (steps, motor, gunfire). Only a rough place to look at for a moment:
+	 *  never a target, never fired at, not passed to the team. */
+	TWeakObjectPtr<const ARobotPawn> HeardWho;
+	FVector HeardPoint = FVector::ZeroVector;
+	double HeardUntil = -1.e9;
+	float HearT = 0.f;
 	FVector LastSeenPoint=FVector::ZeroVector,LastSeenVelocity=FVector::ZeroVector;
 	double LastSeenAt=-1.e9;
 	float SlideSide = 0.f, SlideT = -9.f, ProgT = 0.f, ProgD = -1.f, LastThr = 1.f;

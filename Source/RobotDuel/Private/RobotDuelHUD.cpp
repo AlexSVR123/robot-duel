@@ -401,6 +401,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 			Text(F.Text, P.X, P.Y, Col, F.Size * 1.1f, 1);
 		}
 
+	DrawIncomingArcs(G); // where incoming fire comes from
 	const auto* Local=G->LocalRobot();
 	const int32 FeedTeam=Local?Local->Team:G->IsWatchMode() && G->ViewedRobot()?G->ViewedRobot()->Team:0;
 	DrawCombatFeed(G,FeedTeam);
