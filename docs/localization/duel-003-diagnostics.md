@@ -30,3 +30,9 @@ TeamCity build **551** SUCCESS. Fusion is not the hang.
 ## Mount tests (`feature/duel-003-diagnostics-mount-tests`)
 
 Parent: `f1ad740`. Other hand, Fit/Fits, REPLACES, Assemble LMB/RMB.
+
+TeamCity build **553** SUCCESS.
+
+## Reward/hangar tests (`feature/duel-003-diagnostics-reward-tests`)
+
+Parent: `522e4dd`. Codex, rewards, trade-in, reuses, hangar sentence, `Machine gun  MK2`.
