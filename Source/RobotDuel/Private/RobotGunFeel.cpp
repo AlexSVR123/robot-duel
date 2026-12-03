@@ -10,6 +10,7 @@
 #include "RobotPawn.h"
 #include "RobotSound.h"
 #include "RobotWeaponFx.h"
+#include "RobotWeaponHeatLook.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -56,6 +57,7 @@ namespace
 	};
 	TArray<FGun> Guns;
 	float ShimmerT = 0.f;
+	TMap<TWeakObjectPtr<USceneComponent>, float> LastHeatPulse;
 
 	/** A gun whose barrel is hot enough to see. */
 	struct FHot
@@ -90,7 +92,7 @@ namespace
 		if (Robot.IsOut() || Robot.CloakT > 0.f || W.Fit.Def.Kind == TEXT("rocket")) return 0.f;
 		const FRobotPart* Part = Robot.Part(W.PartKey);
 		if (!Part || Part->bDestroyed || Part->bDetached) return 0.f;
-		return FRobotGunFeel::HeatGlow(W.HeatFraction());
+		return FRobotWeaponHeatLook::Sample(W.Fit.Def, W.HeatFraction()).Glow;
 	}
 
 	float R(float A, float B) { return FMath::FRandRange(A, B); }
@@ -402,9 +404,25 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 			H->Flash(O - Dir * 60.f, Fire, 1.2f, 6.f, 0.08f);
 		}
 	}
-	// hot gas in front of the muzzle bends the picture for a moment: every heavy shot, one light shot in four
-	if (bClose && (K > 0.12f || FMath::FRand() < 0.25f * Fine))
-		FRobotFx::Haze(W, O + Dir * (30.f + 60.f * K), 0.35f + 0.9f * Sq, 0.35f + 0.5f * K, 0.5f + 0.5f * Sq, Dir * (1.f + 3.f * K) + FVector(0.f, 0.f, 0.7f));
+	// A thin gas pulse, separate from the slower plume over hot metal. Cap each
+	// muzzle's pulse rate so rapid fire cannot stack opaque-looking lens bubbles.
+	if (bClose && Def)
+	{
+		bool Pulse = false;
+		if (Gun && Gun->Muzzle)
+		{
+			float& Last = LastHeatPulse.FindOrAdd(TWeakObjectPtr<USceneComponent>(Gun->Muzzle.Get()), -10.f);
+			if (NowGas - Last >= .14f) { Last = NowGas; Pulse = true; }
+		}
+		else Pulse = FMath::FRand() < .2f * Fine;
+		if (Pulse)
+		{
+			const auto HeatLook = FRobotWeaponHeatLook::Sample(*Def, Gun ? Gun->HeatFraction() : .3f);
+			FRobotFx::Haze(W, O + Dir * (25.f + 35.f * K), .55f + .5f * Sq,
+				.18f + .12f * HeatLook.SourceHeat, .018f + .025f * HeatLook.SourceHeat,
+				(Owner ? Owner->Vel : FVector::ZeroVector) + Dir * (1.f + 2.f * K) + FVector(0.f, 0.f, .4f));
+		}
+	}
 }
 
 void FRobotGunFeel::Tick(UWorld* World, float Dt)
@@ -412,6 +430,7 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 	if (!World) return;
 	const bool bOn = CVarGunFeel.GetValueOnGameThread() > 0;
 	const float Now = float(World->GetTimeSeconds());
+	for (auto It = LastHeatPulse.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
 	FVector Eye = FVector::ZeroVector;
 	const bool bViewer = Viewer(World, Eye);
 	ARobotFxHost* H = nullptr;
@@ -487,7 +506,7 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 	// ---- hot barrels shimmer: lasers and flame throwers as much as cannon
 	ShimmerT -= Dt;
 	if (!bOn || Dt <= 0.f || ShimmerT > 0.f || !bViewer) return;
-	ShimmerT = 0.09f;
+	ShimmerT = 0.16f;
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(World);
 	if (!C) return;
 	UMaterialInterface* HotMetal = CVarHotBarrels.GetValueOnGameThread() > 0 ? FRobotArt::HotMetalMaterial() : nullptr;
@@ -510,7 +529,8 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 					if (!Mat) continue;
 					// A standalone tube's local cylinder axis differs from an imported gun's X.
 					// Heat its metal uniformly; the receiver/clamps are deliberately not tagged.
-					const bool Tube = Mesh->ComponentHasTag(TEXT("RotaryBarrel")) || Mesh->ComponentHasTag(TEXT("PhysicalBarrel"));
+					const bool Tube = !Mesh->ComponentHasTag(TEXT("RDGunArt")) &&
+						(Mesh->ComponentHasTag(TEXT("RotaryBarrel")) || Mesh->ComponentHasTag(TEXT("PhysicalBarrel")));
 					const float Front = float(Mesh->GetComponentTransform().InverseTransformPosition(Gun.Muzzle->GetComponentLocation()).X);
 					Mat->SetScalarParameterValue(TEXT("HotFrom"), Tube ? -100.f : Front * 0.45f);
 					Mat->SetScalarParameterValue(TEXT("HotTo"), Tube ? -99.f : Front);
@@ -523,18 +543,22 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 		if (!bHaze || Away > FMath::Square(60.f * RD_M)) continue;
 		for (const FRobotWeapon& Gun : Robot->Weapons)
 		{
-			const float Heat = Gun.HeatFraction();
-			if (Heat < 0.3f || !Gun.Muzzle || FMath::FRand() > (Heat - 0.3f) / 0.7f) continue;
+			const auto HeatLook = FRobotWeaponHeatLook::Sample(Gun.Fit.Def, Gun.HeatFraction());
+			if (HeatLook.Strength <= .01f || !Gun.Muzzle) continue;
 			const FRobotPart* Part = Robot->Part(Gun.PartKey);
 			if (!Part || Part->bDestroyed || Part->bDetached) continue;
-			FRobotFx::Haze(World, Gun.Muzzle->GetComponentLocation() - Gun.Muzzle->GetForwardVector() * R(0.f, 70.f) + FVector(0.f, 0.f, 12.f),
-				R(0.3f, 0.55f), R(0.6f, 0.9f), FMath::Clamp(Heat * 1.1f - 0.1f, 0.f, 1.f), FVector(0.f, 0.f, R(0.7f, 1.2f)));
+			const FVector Up = Gun.Muzzle->GetUpVector(), Side = Gun.Muzzle->GetRightVector();
+			FRobotFx::Haze(World, Gun.Muzzle->GetComponentLocation() - Gun.Muzzle->GetForwardVector() * R(12.f, 80.f)
+				+ Side * R(-15.f, 15.f) + Up * R(8.f, 22.f), HeatLook.SizeM * R(.9f, 1.1f),
+				HeatLook.Life, HeatLook.Strength, Robot->Vel * .7f + FVector(0.f, 0.f, HeatLook.RiseMs));
 		}
 	}
 }
 
 void FRobotGunFeel::Clear(UWorld* World)
 {
+	for (auto It = LastHeatPulse.CreateIterator(); It; ++It)
+		if (!It.Key().IsValid() || It.Key()->GetWorld() == World) It.RemoveCurrent();
 	for (int32 I = HotGuns.Num() - 1; I >= 0; --I)
 	{
 		UStaticMeshComponent* Mesh = HotGuns[I].Mesh.Get();

@@ -50,7 +50,7 @@ struct FRotaryReview : TSharedFromThis<FRotaryReview>
 	FString Dir;
 	int32 Gun = 0, Frame = 0, Marker = 0, Passed = 0, Failed = 0;
 	float Time = 0.f, SampleAt = 0.f, FrameAt = 0.f;
-	double Began = 0., AudioStarted = 0.;
+	double Began = 0., AudioStarted = 0., AudioSimulationSeconds = 0.;
 	bool Capture = false, Video = false, Quit = false, bSpawned = false, bFinished = false;
 	bool bAudioAttempted = false, bRecording = false, bAudioPreferences = false;
 	float PreviousGameVolume = 1.f, PreviousAppVolume = 1.f, PreviousUnfocusedVolume = 0.f;
@@ -67,8 +67,8 @@ struct FRotaryReview : TSharedFromThis<FRotaryReview>
 		PreviousGameVolume = FRobotSound::Volume; PreviousAppVolume = FApp::GetVolumeMultiplier(); PreviousUnfocusedVolume = FApp::GetUnfocusedVolumeMultiplier();
 		if (auto* Variable = IConsoleManager::Get().FindConsoleVariable(TEXT("au.DisableAppVolume"))) { PreviousDisableAppVolume = Variable->GetInt(); Variable->Set(1, ECVF_SetByConsole); }
 		bAudioPreferences = true; FRobotSound::Volume = .65f; FApp::SetUnfocusedVolumeMultiplier(1.f); FApp::SetVolumeMultiplier(1.f);
-		AudioStarted = FPlatformTime::Seconds(); RecordingDevice->StartRecording(nullptr, 90.f); bRecording = true;
-		UE_LOG(LogTemp, Display, TEXT("ROTARY_REVIEW_AUDIO_BEGIN real_start=%.6f game_volume=%.2f"), AudioStarted, FRobotSound::Volume);
+		AudioStarted = FPlatformTime::Seconds(); AudioSimulationSeconds = 0.; RecordingDevice->StartRecording(nullptr, 90.f); bRecording = true;
+		UE_LOG(LogTemp, Display, TEXT("ROTARY_REVIEW_AUDIO_BEGIN real_start=%.6f game_volume=%.2f app_step=%.6f fixed_step=%d"), AudioStarted, FRobotSound::Volume, FApp::GetDeltaTime(), FApp::UseFixedTimeStep());
 	}
 	void StopAudio()
 	{
@@ -79,8 +79,11 @@ struct FRotaryReview : TSharedFromThis<FRotaryReview>
 			const int32 Samples = Buffer.Num();
 			const bool Saved = Samples > 0 && Channels > 0.f && Rate > 0.f && SaveRotaryWav(Dir / TEXT("film.wav"), TArrayView<const float>(Buffer.GetData(), Samples), FMath::Max(1, FMath::RoundToInt(Channels)), FMath::RoundToInt(Rate));
 			Check(Saved, TEXT("actual game mix saved to film.wav"));
-			UE_LOG(LogTemp, Display, TEXT("ROTARY_REVIEW_AUDIO samples=%d channels=%.0f rate=%.0f seconds=%.3f real_seconds=%.3f path=%s"), Samples, Channels, Rate, Channels > 0.f && Rate > 0.f ? Samples / (Channels * Rate) : 0.f, FPlatformTime::Seconds() - AudioStarted, *(Dir / TEXT("film.wav")));
+			const double AudioSeconds = Channels > 0.f && Rate > 0.f ? Samples / (Channels * Rate) : 0.;
+			if (FApp::UseFixedTimeStep()) Check(Saved && FMath::Abs(AudioSeconds - AudioSimulationSeconds) < .15, TEXT("native recorded duration agrees with the fixed simulation clock"));
+			UE_LOG(LogTemp, Display, TEXT("ROTARY_REVIEW_AUDIO samples=%d channels=%.0f rate=%.0f seconds=%.3f sim_seconds=%.3f real_seconds=%.3f path=%s"), Samples, Channels, Rate, AudioSeconds, AudioSimulationSeconds, FPlatformTime::Seconds() - AudioStarted, *(Dir / TEXT("film.wav")));
 		}
+		bRecording = false; RecordingDevice = FAudioDeviceHandle();
 		if (bAudioPreferences)
 		{
 			bAudioPreferences = false; FRobotSound::Volume = PreviousGameVolume; FApp::SetVolumeMultiplier(PreviousAppVolume); FApp::SetUnfocusedVolumeMultiplier(PreviousUnfocusedVolume);
@@ -123,6 +126,10 @@ struct FRotaryReview : TSharedFromThis<FRotaryReview>
 	bool Tick(float)
 	{
 		if (!World.IsValid()) { StopAudio(); return false; }
+		// Deterministic audio consumes FApp time. Keep this global clock advancing
+		// during every recorded frame, including material/shader waits between guns.
+		const double AppStep = FMath::Max(0., FApp::GetDeltaTime());
+		if (bRecording && FMath::IsFinite(AppStep)) AudioSimulationSeconds += AppStep;
 		if (FPlatformTime::Seconds() - Began > 240.) { Check(false, TEXT("review timed out")); return Finish(); }
 		if (!bSpawned) SpawnGun();
 		auto* R = Robot.Get(); if (!R || R->Weapons.IsEmpty()) { Check(false, TEXT("fixture missing")); return Finish(); }
@@ -155,7 +162,7 @@ struct FRotaryReview : TSharedFromThis<FRotaryReview>
 		{
 			FrameAt = Time + .1f; const FString Filename = FString::Printf(TEXT("frames/f%05d.png"), Frame++);
 			FScreenshotRequest::RequestScreenshot(Dir / Filename, false, false);
-			FFileHelper::SaveStringToFile(FString::Printf(TEXT("%s\t%.6f\t%s\t%.4f\t%s\n"), *Filename, FPlatformTime::Seconds() - AudioStarted, Id(), Time, Stage()), *(Dir / TEXT("frames.tsv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
+			FFileHelper::SaveStringToFile(FString::Printf(TEXT("%s\t%.6f\t%.6f\t%s\t%.4f\t%s\n"), *Filename, AudioSimulationSeconds, FPlatformTime::Seconds() - AudioStarted, Id(), Time, Stage()), *(Dir / TEXT("frames.tsv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 		}
 		Time += Dt;
 		if (Time < 8.f) return true;
@@ -173,7 +180,7 @@ struct FRotaryReview : TSharedFromThis<FRotaryReview>
 		World = W; Began = FPlatformTime::Seconds(); Capture = Args.Contains(TEXT("capture")); Video = Args.Contains(TEXT("video")); Quit = Args.Contains(TEXT("quit"));
 		Dir = FPaths::ProjectSavedDir() / TEXT("RotaryReview"); IFileManager::Get().MakeDirectory(*(Dir / TEXT("frames")), true);
 		FFileHelper::SaveStringToFile(TEXT("gun\ttime\tstage\ttrigger\tspeed01\tphase_deg\tshot_sequence\tshots\tnext_tip_x\tnext_tip_y\tnext_tip_z\taxis_dot\tfx_live\n"), *(Dir / TEXT("samples.tsv")));
-		FFileHelper::SaveStringToFile(TEXT("filename\telapsed_real_seconds\tgun\tgun_sim_seconds\tstage\n"), *(Dir / TEXT("frames.tsv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		FFileHelper::SaveStringToFile(TEXT("filename\telapsed_sim_seconds\telapsed_real_seconds\tgun\tgun_sim_seconds\tstage\n"), *(Dir / TEXT("frames.tsv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		auto* G = W->GetAuthGameMode<ARobotDuelGameMode>(); if (!G) { Check(false, TEXT("game mode required")); Finish(); return; }
 		G->EnterMenu(); G->SetMode(ERobotMatchMode::Watch); G->SetMapChoice(0); G->StartMatch(); G->FinishPerks(); G->State = ERobotMatchState::Fight; G->Countdown = 0.f; G->SetActorTickEnabled(false);
 		for (ARobotPawn* Other : G->Robots) if (Other) { Other->SetActorTickEnabled(false); Other->SetActorHiddenInGame(true); Other->Place(FVector2D(-20000.f, 20000.f), 0.f); if (auto* C = Other->GetController()) C->SetActorTickEnabled(false); if (auto* M = URobotModuleComponent::Of(Other)) M->SetComponentTickEnabled(false); }
@@ -185,6 +192,6 @@ struct FRotaryReview : TSharedFromThis<FRotaryReview>
 };
 TSharedPtr<FRotaryReview> ActiveRotaryReview;
 void RunRotaryReview(const TArray<FString>& Args, UWorld* W) { if (W) { ActiveRotaryReview = MakeShared<FRotaryReview>(); ActiveRotaryReview->Start(W, Args); } }
-FAutoConsoleCommandWithWorldAndArgs RotaryReview(TEXT("rd.RotaryReview"), TEXT("Six actual rotary guns with native film.wav audio, real-time frames.tsv, and physical telemetry. [capture] [video] [quit]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RunRotaryReview));
+FAutoConsoleCommandWithWorldAndArgs RotaryReview(TEXT("rd.RotaryReview"), TEXT("Six rotary guns with native film.wav and simulation/real frames.tsv clocks. Film flags: -deterministicaudio -UseFixedTimeStep -FPS=30. [capture] [video] [quit]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RunRotaryReview));
 }
 #endif
