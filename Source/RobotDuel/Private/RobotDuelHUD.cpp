@@ -749,7 +749,7 @@ void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* 
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const int32 N = int32(ERobotVideoRow::Count);
 	const float RowH = 44.f;
-	const float Pw0 = 1040.f, Ph0 = 960.f;
+	const float Pw0 = 1040.f, Ph0 = 1048.f;
 	const float S0 = S;
 	S = FMath::Min(FMath::Clamp(H / 1080.f, 0.85f, 1.4f), FMath::Min(W / (Pw0 + 40.f), H / (Ph0 + 40.f)));
 	ON_SCOPE_EXIT { S = S0; };

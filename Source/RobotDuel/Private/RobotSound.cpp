@@ -20,6 +20,8 @@
 #endif
 
 float FRobotSound::Volume = 1.f;
+float FRobotSound::CabinMuffle = 0.f;
+FVector FRobotSound::CabinPos = FVector::ZeroVector;
 
 namespace
 {
@@ -185,8 +187,17 @@ UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& N
 	Wave->QueueAudio(C.Pcm.GetData(), C.Pcm.Num());
 
 	const float Pitch = 1.f + FMath::FRandRange(-PitchJitter, PitchJitter);
-	UAudioComponent* AC = UGameplayStatics::SpawnSoundAtLocation(World, Wave, Pos, FRotator::ZeroRotator, Vol * Volume, Pitch, 0.f, Atten(RangeM), nullptr, true);
+	// cockpit view: the robot's own guns and feet come through its frame, the rest of the fight through armour
+	float CabinGain = 1.f, CabinLowPass = 0.f;
+	if (CabinMuffle > 0.f && !Name.StartsWith(TEXT("ui_")))
+	{
+		const bool bAmbient = Name.StartsWith(TEXT("al_")) || Name.StartsWith(TEXT("wind_"));
+		if (!bAmbient && FVector::DistSquared(Pos, CabinPos) < FMath::Square(700.f)) CabinGain = 1.f + 0.25f * CabinMuffle;
+		else { CabinGain = 1.f - 0.3f * CabinMuffle; CabinLowPass = FMath::Lerp(16000.f, 2400.f, CabinMuffle); }
+	}
+	UAudioComponent* AC = UGameplayStatics::SpawnSoundAtLocation(World, Wave, Pos, FRotator::ZeroRotator, Vol * Volume * CabinGain, Pitch, 0.f, Atten(RangeM), nullptr, true);
 	if (!AC) return nullptr;
+	if (CabinLowPass > 0.f) { AC->SetLowPassFilterEnabled(true); AC->SetLowPassFilterFrequency(CabinLowPass); }
 	// a procedural wave never reports its end by itself: stop it when the clip is done
 	const float Len = C.Dur / FMath::Max(0.5f, Pitch) + 0.1f;
 	K.Ends.Add(Now + Len);
