@@ -337,6 +337,8 @@ FString ARobotAIController::Decide()
 	if (bCanHeal && Tactic == TEXT("heal") && (bFixer || bShieldDown) && (Core < 0.8f || Me < 0.75f) && Dist > 9.f) return TEXT("heal"); // stay until patched up
 	if (bCanHeal && ((bHurt && bFixer && Me < Them + 0.15f && Dist > 9.f) || (bShieldDown && Me < Them && Dist > 12.f))) return TEXT("heal");
 	if(!Visible)return TEXT("hold");
+	// a ready Ground slam only works up close: go in for the stamp while healthy
+	if (R->SuperId == TEXT("slam") && R->SuperReady() && Me > 0.45f && Dist < 45.f && !R->IsImmobile()) return TEXT("rush");
 	const float MyReach = R->Reach(), TheirReach = T->Reach();
 	const bool bFaster = R->Stats.Speed > T->Stats.Speed * 1.12f;
 	if (MyReach <= 24.f) return TEXT("rush");
@@ -829,11 +831,18 @@ void ARobotAIController::Tick(float Dt)
 			const FSuperDef* Sp = DD.Supers.Find(TEXT("spotter"));
 			if (Dist < (Sp ? Sp->Range : 120.f) * 0.8f && (T->CloakT > 0.f || (bLos && Dist < Reach * 1.1f))) I.bSuper = true;
 		}
+		else if (Id == TEXT("bulwark") && !bFlee && bLos && Dist > 8.f && Dist < FMath::Max(Reach * 1.3f, 45.f)) I.bSuper = true; // the wall goes up between it and the enemy it aims at
+		else if (Id == TEXT("decoy") && (bFlee || H < 0.75f || (bLos && Dist < FMath::Max(Reach * 1.5f, 50.f) && FMath::FRand() < 0.4f)))
+		{
+			// send the copy off sideways, so it draws fire away from where the robot really goes
+			R->DashWant = FVector(-To.Y, To.X, 0.f) * (FMath::RandBool() ? 1.f : -1.f);
+			I.bSuper = true;
+		}
 		else if (Id == TEXT("slam"))
 		{
 			// stamp when the enemy is close enough to be thrown back
 			const FSuperDef* Sl = DD.Supers.Find(TEXT("slam"));
-			if (Dist < (Sl ? Sl->Radius : 10.f) * 0.8f && !R->IsImmobile()) I.bSuper = true;
+			if (Dist < (Sl ? Sl->Radius : 10.f) * 0.95f && !R->IsImmobile()) I.bSuper = true;
 		}
 	}
 	// Spotter out of sight: find the enemy the team has lost track of (at its last known place)

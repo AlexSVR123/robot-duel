@@ -1,4 +1,5 @@
 #include "RobotPerception.h"
+#include "RobotSuperActors.h"
 #include "RobotVillageScenery.h"
 #include "RobotPawn.h"
 #include "RobotCombat.h"
@@ -76,6 +77,8 @@ namespace RobotPerception
 	bool VisibleTarget(const ARobotPawn* R,const ARobotPawn* T,FVector* SeenPoint)
 	{
 		if(!R || !T)return false;
+		// a pilot a Corvid's decoy fooled watches the copy instead, unless the real robot is right on top of it
+		if(ARobotDecoy::Fooling(R,T) && FVector::Dist2D(R->GetActorLocation(),T->GetActorLocation())>12.f*RD_M)return false;
 		for(const FName Key:{FName(TEXT("torso")),FName(TEXT("cockpit")),FName(TEXT("armL")),FName(TEXT("armR"))})
 		{
 			const auto* Part=T->Part(Key);if(!Part || !Part->IsAlive())continue;const FVector P=T->PartPos(Key);

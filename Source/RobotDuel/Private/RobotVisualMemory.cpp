@@ -1,6 +1,7 @@
 #include "RobotAIController.h"
 #include "RobotPerception.h"
 #include "RobotPawn.h"
+#include "RobotSuperActors.h"
 #include "Engine/World.h"
 
 namespace
@@ -39,6 +40,11 @@ void ARobotAIController::ObserveTarget()
 	{
 		// a teammate's Spotter shows where it is, through cover, while the reveal lasts
 		MemoryTarget=T;LastSeenPoint=T->TorsoPos();LastSeenVelocity=T->Vel;LastSeenAt=GetWorld()->GetTimeSeconds();
+	}
+	else if(const ARobotDecoy* Decoy=R && T?ARobotDecoy::Fooling(R,T):nullptr;Decoy && Decoy->SeenBy(R))
+	{
+		// fooled: what it "sees" is the copy, and that is where it remembers the robot
+		MemoryTarget=T;LastSeenPoint=Decoy->Centre();LastSeenVelocity=Decoy->Velocity();LastSeenAt=GetWorld()->GetTimeSeconds();
 	}
 }
 
