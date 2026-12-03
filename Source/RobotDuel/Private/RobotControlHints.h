@@ -17,10 +17,11 @@ namespace RobotControlHints
   }
   return Labels.IsEmpty()?TEXT("Zoom unbound"):FString::Join(Labels,TEXT("/"))+TEXT(" zoom");
  }
- inline FString Pilot(bool Arcade,bool War,bool Online)
+ /** CockpitOnly: the host locked the cockpit view, so V does nothing and is left out. */
+ inline FString Pilot(bool Arcade,bool War,bool Online,bool CockpitOnly=false)
  {
   return FString(Arcade?TEXT("WASD move"):TEXT("W/S drive   A/D turn   Q/E sidestep"))+TEXT("   Mouse aim   ")+Zoom()
-   +TEXT("   LMB/RMB arms   Space shoulders   F power   V cockpit   C look around")+(War?TEXT("   B shop   1/2/3 perk"):TEXT(""))
+   +TEXT("   LMB/RMB arms   Space shoulders   F power")+(CockpitOnly?TEXT(""):TEXT("   V cockpit"))+TEXT("   C look around")+(War?TEXT("   B shop   1/2/3 perk"):TEXT(""))
    +(Online?TEXT("   Esc settings"):TEXT("   Tab menu"));
  }
 }

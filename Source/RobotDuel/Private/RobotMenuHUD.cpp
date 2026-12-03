@@ -601,6 +601,9 @@ void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
 		MenuButton(RX, Ry, Hw, 40.f, bPublic ? TEXT("Public lobby: on") : TEXT("Public lobby: off"), TEXT("netpublic"), bPublic ? 0 : 1, bPublic ? 1 : 0, false, bSteamLobby, 17.f);
 		MenuButton(RX + Hw + Gap, Ry, Hw, 40.f, G->bBalanceTeams ? TEXT("Seats by rank: on") : TEXT("Seats by rank: off"), TEXT("netbalance"), G->bBalanceTeams ? 0 : 1, G->bBalanceTeams ? 1 : 0, false, true, 17.f);
 		Ry += 48.f;
+		// one view for everyone: nobody gets the wider look from behind the robot. Locked once a match starts.
+		MenuButton(RX, Ry, RW, 40.f, G->bCockpitOnly ? TEXT("Cockpit view only: on") : TEXT("Cockpit view only: off"), TEXT("netcockpit"), G->bCockpitOnly ? 0 : 1, G->bCockpitOnly ? 1 : 0, false, G->State == ERobotMatchState::Menu, 17.f);
+		Ry += 48.f;
 		MenuButton(RX, Ry, Hw, 44.f, TEXT("Invite Steam friend"), TEXT("netinvite"), 0, 0, false, On && On->HasSteam(), 18.f);
 		MenuButton(RX + Hw + Gap, Ry, Hw, 44.f, TEXT("Stop hosting"), TEXT("netleave"), 0, 0, false, true, 18.f);
 		Ry += 54.f;
@@ -728,7 +731,7 @@ void ARobotDuelHUD::DrawMenuLobbyList(URobotOnlineSubsystem* On, float X, float 
 		MenuText(MapNames[FMath::Clamp(I.Map, 0, 7)], C1, Ty + 9.f, MInk, 18.f, 0, C2 - C1 - 12.f);
 		MenuText(I.bInMatch ? TEXT("Match in progress") : TEXT("In the lobby"), C1, Ty + 34.f, I.bInMatch ? MWarn : MMute, 14.f, 0, C2 - C1 - 12.f);
 		MenuText(I.bTeam ? TEXT("3 vs 3") : TEXT("1 vs 1"), C2, Ty + 9.f, MInk, 18.f, 0, C3 - C2 - 12.f);
-		MenuText(I.bSector ? TEXT("Sector Control") : TEXT("Elimination"), C2, Ty + 34.f, MMute, 14.f, 0, C3 - C2 - 12.f);
+		MenuText(FRobotDisplay::Ready(FRobotLocale::Tr(I.bSector ? TEXT("Sector Control") : TEXT("Elimination")) + (I.bCockpitOnly ? FString(TEXT(" \u00b7 ")) + FRobotLocale::Tr(TEXT("Cockpit only")) : FString())), C2, Ty + 34.f, I.bCockpitOnly ? MWarn : MMute, 14.f, 0, C3 - C2 - 12.f);
 		MenuText(FString::Printf(TEXT("%d / %d"), Open, I.Seats), C3, Ty + 9.f, Open > 0 ? MInk : MDim, 18.f);
 		MenuText(Open > 0 ? TEXT("the AI holds the rest") : TEXT("no free seat"), C3, Ty + 34.f, MMute, 14.f, 0, Ix + Iw - JoinW - 20.f - C3);
 		MenuButton(Ix + Iw - JoinW - 8.f, Ty + 8.f, JoinW, Rh - 16.f, Open > 0 ? TEXT("Join") : TEXT("Lobby full"), TEXT("netjoinlobby"), i, Open > 0 ? 1 : 0, false, Open > 0, 19.f);

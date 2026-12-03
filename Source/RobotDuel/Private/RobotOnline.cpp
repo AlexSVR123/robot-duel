@@ -68,6 +68,7 @@ void ARobotNetGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(ARobotNetGameState, bWaitingForPerk);
 	DOREPLIFETIME(ARobotNetGameState, bPublicLobby);
 	DOREPLIFETIME(ARobotNetGameState, bBalanced);
+	DOREPLIFETIME(ARobotNetGameState, bCockpitOnly);
 }
 
 ARobotNetGameState* ARobotNetGameState::Get(const UObject* W)
