@@ -53,6 +53,11 @@ public:
 	/** Damage multiplier of a gun: like ItemMult, but low-DPS guns (Upgrades.LowDps) gain more per MK level. */
 	static float WeaponDamageMult(const FRobotDuelData& Data, const FWeaponDef& Def, const FItemState& S);
 	static bool IsLowDps(const FRobotDuelData& Data, const FWeaponDef& Def);
+	/** Direct damage per second: damage x pellets x salvo x fire rate (no fire, bomblets or chain jumps). */
+	static float WeaponDps(const FWeaponDef& Def);
+	/** Balance (docs/BALANCE.md): shrinks each fusion's damage gain to FusionRules.GainKeep, keeping every fusion at or above its inputs.
+	 *  ReloadData runs it once; code that reads the JSON itself (tests, tools) runs it too to see the game's numbers. */
+	static void CompressFusionGains(FRobotDuelData& Data);
 	static float ItemWeightMult(const FRobotDuelData& Data, const FItemState& S);
 
 	/** Fusion recipe for two hand guns (order does not matter), or nullptr. */

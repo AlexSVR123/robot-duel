@@ -209,6 +209,7 @@ void ARobotDuelGameMode::NetSpectate(APlayerState* PS)
  PS->SetIsOnlyASpectator(true);
  if(auto* Host=GetWorld()->GetFirstPlayerController();Host && Host->PlayerState==PS)
   Mode=IsTeamBattle()?ERobotMatchMode::Team3v3Watch:ERobotMatchMode::Watch;
+ if(bBalanceTeams)BalanceSeats();
 }
 
 void ARobotPlayerController::ServerShop_Implementation(uint8 Kind,const FString& Slot,const FString& Id)

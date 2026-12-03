@@ -4,20 +4,39 @@
 #include "RobotSuperActors.h"
 #include "Engine/World.h"
 
+namespace
+{
+	/** A noticed target stays tracked through a gap in the line of sight this short (a post, a passing robot). */
+	constexpr double TrackGap = 0.6;
+}
+
 bool ARobotAIController::HasCurrentVisual() const
 {
-	return RobotPerception::VisibleTarget(Robot(),Target.Get());
+	const ARobotPawn* R = Robot(); const ARobotPawn* T = Target.Get();
+	FVector Point;
+	if (!RobotPerception::VisibleTarget(R, T, &Point)) return false;
+	if (!RobotPerception::UsesCone(R)) return true;
+	// Seen, and either already being tracked or noticed now (in the view cone, close, or firing nearby).
+	// An enemy behind the pilot that nobody pointed out does not count, whatever the line of sight.
+	return (TrackedTarget.Get() == T && GetWorld()->GetTimeSeconds() - TrackedAt < TrackGap) || RobotPerception::NoticeRule(R, T, Point);
 }
 
 void ARobotAIController::ObserveTarget()
 {
-	FVector Point;const auto* R=Robot();auto* T=Target.Get();
-	if(MemoryTarget.IsValid() && MemoryTarget.Get()!=T){MemoryTarget.Reset();LastSeenAt=-1.e9;}
-	if(R && T && RobotPerception::VisibleTarget(R,T,&Point))
+	FVector Point; const auto* R = Robot(); auto* T = Target.Get();
+	if (MemoryTarget.IsValid() && MemoryTarget.Get() != T) { MemoryTarget.Reset(); LastSeenAt = -1.e9; }
+	if (R && T && RobotPerception::VisibleTarget(R, T, &Point))
 	{
-		MemoryTarget=T;LastSeenPoint=Point;LastSeenVelocity=T->Vel;LastSeenAt=GetWorld()->GetTimeSeconds();
+		const double Now = GetWorld()->GetTimeSeconds();
+		const bool bTracked = !RobotPerception::UsesCone(R) || (TrackedTarget.Get() == T && Now - TrackedAt < TrackGap) || RobotPerception::NoticeRule(R, T, Point);
+		if (bTracked)
+		{
+			TrackedTarget = T; TrackedAt = Now;
+			MemoryTarget = T; LastSeenPoint = Point; LastSeenVelocity = T->Vel; LastSeenAt = Now;
+			return;
+		}
 	}
-	else if(R && T && T->SpotT>0.f && !T->IsOut())
+	if(R && T && T->SpotT>0.f && !T->IsOut())
 	{
 		// a teammate's Spotter shows where it is, through cover, while the reveal lasts
 		MemoryTarget=T;LastSeenPoint=T->TorsoPos();LastSeenVelocity=T->Vel;LastSeenAt=GetWorld()->GetTimeSeconds();

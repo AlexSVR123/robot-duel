@@ -2,6 +2,7 @@
 #include "RobotMenuSession.h"
 #include "RobotBallistics.h"
 #include "RobotAimZoom.h"
+#include "RobotCockpit.h"
 #include "RobotModules.h"
 
 #include "RobotPawn.h"
@@ -244,7 +245,7 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	else if (B.Action == TEXT("step")) { G->MenuFocus = B.Row; G->MenuStep(B.Row, B.Arg); }
 	else if (B.Action == TEXT("start") || B.Action == TEXT("rematch")) G->StartMatch();
 	else if (B.Action == TEXT("menu")) G->EnterMenu();
-	else if (B.Action == TEXT("quit")) ConsoleCommand(TEXT("quit"));
+	else if (B.Action == TEXT("quit")) { if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) On->HostClosing(); ConsoleCommand(TEXT("quit")); }
 	else if (B.Action == TEXT("closeshop")) { if (G->War) G->War->CloseShop(); }
 	else if(B.Action.ToString().StartsWith(TEXT("shop_"))){if(auto* H=Cast<ARobotDuelHUD>(GetHUD()))H->ShopAction(B.Action,B.Arg);}
 	else if (B.Action == TEXT("buy") && G->War && G->War->ShopItems.IsValidIndex(B.Arg))
@@ -325,9 +326,13 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		for (const TPair<FString, FString>& Worn : FRobotCosmetics::LocalWorn(this)) { Slots.Add(Worn.Key); Items.Add(Worn.Value); }
 		ServerSetCosmetics(Slots, Items);
 	}
+	// and its pilot rank, for the lobby: once after joining, and again when a match raises it
+	if (GetNetMode() == NM_Client)
+		if (const int32 Rank = PilotRank(); Rank != SentRank) { SentRank = Rank; ServerSetPilotRank(Rank); }
 	RefreshPilotInputContext();
 	ON_SCOPE_EXIT { RefreshPilotInputContext(); }; // actions can change context during this frame
 	FRobotAimZoom::Update(*this,float(FApp::GetDeltaTime()));
+	FRobotCockpit::Update(*this);
 	if (auto* Lab = ARobotWeaponRange::Find(this)) { SetUIMode(true); Lab->HandleInput(this, float(FApp::GetDeltaTime())); return; }
 	ARobotDuelGameMode* G = GM();
 	if (bSettingsOpen) { TickSettings(G); return; }
@@ -403,6 +408,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		TickWatch(G, FMath::Clamp(float(FApp::GetDeltaTime()), 0.f, 0.1f)); return;
 	}
 	if (bCursor) { if (ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn())) Pilot->Input = FRobotInput(); return; }
+	if (IsPilotKeyDown(EKeys::V) && WasInputKeyJustPressed(EKeys::V)) FRobotCockpit::Toggle(*this); // from behind the robot into its cabin and back
 
 	// mouse look: turns the camera; the torso follows the camera's aim point
 	float Mx = 0.f, My = 0.f;
@@ -416,7 +422,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	// camera shake from big hits and blasts
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 	{
-		if (C->Shake > 0.01f)
+		if (C->Shake > 0.01f && !FRobotCockpit::Active(*this)) // in the cabin a blast throws the pilot's head about and leaves the aim alone
 		{
 			R.Yaw += FMath::FRandRange(-1.f, 1.f) * C->Shake * 0.5f * ZoomLook;
 			R.Pitch += FMath::FRandRange(-1.f, 1.f) * C->Shake * 0.5f * ZoomLook;
@@ -436,7 +442,8 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	Q.AddIgnoredActor(P);
 	if (const URobotModuleComponent* MC = URobotModuleComponent::Of(P)) for (const ARobotDrone* D : MC->Drones) if (IsValid(D)) Q.AddIgnoredActor(D); // your own drones do not catch the crosshair
 	const FVector Far=CamLoc+CamDir*FRobotBallistics::SceneReachM(this,CamLoc)*RD_M;
-	AimPoint = GetWorld()->LineTraceSingleByChannel(Hit, CamLoc + CamDir * 300.f, Far, ECC_Visibility, Q) ? FVector(Hit.ImpactPoint) : Far;
+	const float AimFrom = FRobotCockpit::Active(*this) ? 60.f : 300.f; // the cabin camera already sits at the front of the robot
+	AimPoint = GetWorld()->LineTraceSingleByChannel(Hit, CamLoc + CamDir * AimFrom, Far, ECC_Visibility, Q) ? FVector(Hit.ImpactPoint) : Far;
 	bAimOnEnemy = false;
 	CrosshairRobot.Reset(); // Hold Alt keeps this target available while inspecting its panel.
 	AimLabel.Reset();
@@ -600,6 +607,20 @@ bool ARobotPlayerController::DoNetButton(const FHudButton& B)
 	else if (A == TEXT("netleave")) { if (On) On->Leave(this); }
 	else if (A == TEXT("netslot")) { if (G && !FRobotNet::IsClient(this)) G->NetTakeSlot(PlayerState, B.Arg); else ServerTakeSlot(B.Arg); }
 	else if (A == TEXT("netspectate")) { ServerSpectate(); } else if (A == TEXT("netpreset")) { if (G && !FRobotNet::IsClient(this)) G->NetStepPreset(PlayerState, B.Arg); else ServerStepPreset(B.Arg); }
+	// public lobbies: the list, the host's switches and tools, and closing a notice
+	else if (A == TEXT("netfind")) { if (On) On->FindLobbies(); }
+	else if (A == TEXT("netjoinlobby")) { if (On) On->JoinLobby(B.Arg); }
+	else if (A == TEXT("netpublic")) { if (On) On->SetPublicLobby(B.Arg != 0); }
+	else if (A == TEXT("netbalance")) { if (G && G->IsOnlineHost()) G->SetBalanceTeams(B.Arg != 0); }
+	else if (A == TEXT("netnotice")) { if (On) On->Notice.Reset(); }
+	else if (A == TEXT("netkick"))
+	{
+		// the host only, and only on the second press within four seconds: a slip of the mouse removes nobody
+		const double Now = GetWorld()->GetRealTimeSeconds();
+		if (!G || !G->IsOnlineHost()) {}
+		else if (RemoveAsk == B.Arg && Now - RemoveAskAt < 4.) { RemoveAsk = INDEX_NONE; G->NetRemovePlayer(B.Arg); }
+		else { RemoveAsk = B.Arg; RemoveAskAt = Now; }
+	}
 	return true;
 }
 
