@@ -31,7 +31,7 @@ struct ROBOTDUEL_API FRobotArenaLayout
 	/** A kit robot by id ("kit_scout_close") or by number ("2"), INDEX_NONE if neither fits. */
 	static int32 KitIndex(const FRobotDuelData& D, const FString& IdOrIndex);
 	/** A named place of a layout (FMapDef::Marks), or nullptr. */
-	static const FWarZone* Mark(const FMapDef& M, const FString& Name);
+	static const FWarZone* Mark(const FMapDef& M, const FString& MarkName);
 
 	/** A solid piece: centre, half size along its own X and Y (ARobotArena::Solid's size axes), yaw in degrees, and the
 	 *  heights it fills. Its own X axis points along (sin yaw, cos yaw) in (x, z): Unreal X is the prototype's z. */
@@ -47,11 +47,11 @@ struct ROBOTDUEL_API FRobotArenaLayout
 	 *  that robots push about, so they are left out. Keep in step with ARobotArena::Build. */
 	static TArray<FBlock> Blocks(const FMapDef& M);
 	/** Does the straight line A - B pass through a block? A and B are (x, z, height above the floor). */
-	static bool SightBlocked(const TArray<FBlock>& Blocks, const FVector& A, const FVector& B);
+	static bool SightBlocked(const TArray<FBlock>& Solids, const FVector& A, const FVector& B);
 	/** Is (x, z) within Pad metres of a block whose top is above MinHeight? */
-	static bool NearBlock(const TArray<FBlock>& Blocks, const FVector2D& P, float Pad, float MinHeight = 0.5f);
+	static bool NearBlock(const TArray<FBlock>& Solids, const FVector2D& P, float Pad, float MinHeight = 0.5f);
 	/** Length in metres of the AI's route from A to B, < 0 when there is none. The grid is the one FRobotNav builds for
 	 *  the arena (2.5 m cells from the ring's edge, closed outside the ring less 2.5 m and wherever a box 1.9 m to each
 	 *  side, from knee to head height, touches a solid piece), searched in eight directions without cutting corners. */
-	static float RouteLength(const FMapDef& M, const TArray<FBlock>& Blocks, const FVector2D& A, const FVector2D& B);
+	static float RouteLength(const FMapDef& M, const TArray<FBlock>& Solids, const FVector2D& A, const FVector2D& B);
 };

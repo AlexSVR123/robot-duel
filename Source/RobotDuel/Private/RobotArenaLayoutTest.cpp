@@ -29,7 +29,7 @@ namespace RobotArenaLayoutTest
 	float HalfAlongX(const FBlock& K)
 	{
 		const float Y = FMath::DegreesToRadians(K.YawDeg);
-		return FMath::Abs(FMath::Sin(Y)) * K.Half.X + FMath::Abs(FMath::Cos(Y)) * K.Half.Y;
+		return float(FMath::Abs(FMath::Sin(Y)) * K.Half.X + FMath::Abs(FMath::Cos(Y)) * K.Half.Y);
 	}
 	/** Two yaws that are mirror images across the x axis (z -> -z) for a box that looks the same turned 180 degrees. */
 	bool MirrorYaw(float A, float B) { const float S = FMath::Fmod(FMath::Abs(A + B), 180.f); return S < 0.01f || S > 179.99f; }
@@ -79,7 +79,7 @@ bool FRobotArenaLayoutTest::RunTest(const FString&)
 	auto Mark = [&](const TCHAR* Name) -> FVector2D
 	{
 		const FWarZone* Z = FRobotArenaLayout::Mark(M, Name);
-		TestNotNull(FString::Printf(TEXT("proving marks %s"), Name), Z);
+		TestNotNull(*FString::Printf(TEXT("proving marks %s"), Name), Z);
 		return Z ? At(*Z) : FVector2D::ZeroVector;
 	};
 
@@ -110,7 +110,7 @@ bool FRobotArenaLayoutTest::RunTest(const FString&)
 	for (const TCHAR* Id : { TEXT("scout"), TEXT("brawler"), TEXT("juggernaut") })
 	{
 		const FChassisDef* Ch = D.Chassis.Find(Id);
-		if (!TestNotNull(FString::Printf(TEXT("frame %s exists"), Id), Ch)) return false;
+		if (!TestNotNull(*FString::Printf(TEXT("frame %s exists"), Id), Ch)) return false;
 		Frames.Add({ Id, Ch->Size.W * 0.5f + 0.55f, Ch->Hip * WalkerHip + Ch->Size.H + 0.6f });
 	}
 	const float HeavyWidth = 2.f * Frames.Last().HalfW;
@@ -206,7 +206,7 @@ bool FRobotArenaLayoutTest::RunTest(const FString&)
 	for (const TCHAR* Name : { TEXT("cq_blue"), TEXT("cq_red") })
 	{
 		const FWarZone* Z = FRobotArenaLayout::Mark(M, Name);
-		if (!TestNotNull(FString::Printf(TEXT("proving marks %s"), Name), Z)) continue;
+		if (!TestNotNull(*FString::Printf(TEXT("proving marks %s"), Name), Z)) continue;
 		TArray<float> Lines;
 		for (int32 X = FMath::FloorToInt(Z->CX - Z->R); X <= FMath::CeilToInt(Z->CX + Z->R); ++X)
 			for (int32 Zz = FMath::FloorToInt(Z->CZ - Z->R); Zz <= FMath::CeilToInt(Z->CZ + Z->R); ++Zz)

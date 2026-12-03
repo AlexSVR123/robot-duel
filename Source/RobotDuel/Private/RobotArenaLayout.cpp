@@ -42,9 +42,9 @@ int32 FRobotArenaLayout::KitIndex(const FRobotDuelData& D, const FString& IdOrIn
 	return INDEX_NONE;
 }
 
-const FWarZone* FRobotArenaLayout::Mark(const FMapDef& M, const FString& Name)
+const FWarZone* FRobotArenaLayout::Mark(const FMapDef& M, const FString& MarkName)
 {
-	for (const FWarZone& Z : M.Marks) if (Z.Name == Name) return &Z;
+	for (const FWarZone& Z : M.Marks) if (Z.Name == MarkName) return &Z;
 	return nullptr;
 }
 
@@ -110,9 +110,9 @@ TArray<FRobotArenaLayout::FBlock> FRobotArenaLayout::Blocks(const FMapDef& M)
 	return Out;
 }
 
-bool FRobotArenaLayout::SightBlocked(const TArray<FBlock>& Blocks, const FVector& A, const FVector& B)
+bool FRobotArenaLayout::SightBlocked(const TArray<FBlock>& Solids, const FVector& A, const FVector& B)
 {
-	for (const FBlock& K : Blocks)
+	for (const FBlock& K : Solids)
 	{
 		// slab test in the block's own frame: two ground axes and the height
 		const FVector2D La = Local(K, FVector2D(A.X, A.Y)), Lb = Local(K, FVector2D(B.X, B.Y));
@@ -134,9 +134,9 @@ bool FRobotArenaLayout::SightBlocked(const TArray<FBlock>& Blocks, const FVector
 	return false;
 }
 
-bool FRobotArenaLayout::NearBlock(const TArray<FBlock>& Blocks, const FVector2D& P, float Pad, float MinHeight)
+bool FRobotArenaLayout::NearBlock(const TArray<FBlock>& Solids, const FVector2D& P, float Pad, float MinHeight)
 {
-	for (const FBlock& K : Blocks)
+	for (const FBlock& K : Solids)
 	{
 		if (K.Hi <= MinHeight) continue;
 		const FVector2D L = Local(K, P);
@@ -146,7 +146,7 @@ bool FRobotArenaLayout::NearBlock(const TArray<FBlock>& Blocks, const FVector2D&
 	return false;
 }
 
-float FRobotArenaLayout::RouteLength(const FMapDef& M, const TArray<FBlock>& Blocks, const FVector2D& A, const FVector2D& B)
+float FRobotArenaLayout::RouteLength(const FMapDef& M, const TArray<FBlock>& Solids, const FVector2D& A, const FVector2D& B)
 {
 	// as ARobotArena::Build asks FRobotNav for it: Edge = radius + 2.5 m, 2.5 m cells, closed outside radius - 2.5 m,
 	// then RefineFromCollision closes a cell when a box of cell / 2 + 0.65 m to each side, 0.6 - 2.9 m above the floor, meets a solid
@@ -160,8 +160,8 @@ float FRobotArenaLayout::RouteLength(const FMapDef& M, const TArray<FBlock>& Blo
 		{
 			const FVector2D P = Centre(I, J);
 			bool bSolid = P.SizeSquared() > Ring * Ring;
-			for (int32 K = 0; K < Blocks.Num() && !bSolid; ++K)
-				bSolid = Blocks[K].Hi > 0.6f && Blocks[K].Lo < 2.9f && OverlapsSquare(Blocks[K], P, Box);
+			for (int32 K = 0; K < Solids.Num() && !bSolid; ++K)
+				bSolid = Solids[K].Hi > 0.6f && Solids[K].Lo < 2.9f && OverlapsSquare(Solids[K], P, Box);
 			Solid[J * N + I] = bSolid ? 1 : 0;
 		}
 	auto CellOf = [&](const FVector2D& P) { return FIntPoint(FMath::FloorToInt((P.Y + Edge) / Cell), FMath::FloorToInt((P.X + Edge) / Cell)); };
