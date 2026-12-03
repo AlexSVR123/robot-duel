@@ -297,6 +297,13 @@ void ARobotDuelGameMode::SetBalanceTeams(bool bOn)
 	if (bOn) BalanceSeats();
 }
 
+void ARobotDuelGameMode::SetCockpitOnly(bool bOn)
+{
+	if (State != ERobotMatchState::Menu) return; // a match keeps the rule it started with
+	bCockpitOnly = bOn;
+	if (ARobotNetGameState* GS = GetGameState<ARobotNetGameState>()) GS->bCockpitOnly = bOn;
+}
+
 void ARobotDuelGameMode::BalanceSeats(const APlayerState* Leaving, bool bStarting)
 {
 	ARobotNetGameState* GS = GetGameState<ARobotNetGameState>();
@@ -354,6 +361,7 @@ void ARobotDuelGameMode::SyncLobbyAdvert()
 	if (!GS || !On) return;
 	GS->bPublicLobby = On->bPublicLobby && On->bSteamTransport;
 	GS->bBalanced = bBalanceTeams;
+	GS->bCockpitOnly = bCockpitOnly;
 	if (bBalanceTeams && bSeatsDirty && State == ERobotMatchState::Menu) BalanceSeats(); // back in the lobby: the deal that waited
 	if (!On->bSteamTransport) return;
 	FRobotLobbyInfo I;
@@ -368,6 +376,7 @@ void ARobotDuelGameMode::SyncLobbyAdvert()
 	const APlayerController* Host = GetWorld()->GetFirstPlayerController();
 	I.HostRank = Host ? PilotRankOf(Host->PlayerState) : 0;
 	I.bInMatch = State != ERobotMatchState::Menu;
+	I.bCockpitOnly = bCockpitOnly;
 	On->Advertise(I);
 }
 
@@ -398,6 +407,7 @@ namespace
 			Row.Info.Humans = FMath::Min(Row.Info.Seats, 1 + i % 6);
 			Row.Info.HostRank = (i * 3) % 12;
 			Row.Info.bInMatch = i % 4 == 3;
+			Row.Info.bCockpitOnly = i % 3 == 1;
 			Row.Host = FRobotLobbyInfo::CleanName(Names[i % UE_ARRAY_COUNT(Names)]);
 			On->Lobbies.Add(MoveTemp(Row));
 		}
@@ -419,6 +429,12 @@ namespace
 	{
 		if (ARobotDuelGameMode* G = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr) if (G->IsOnlineHost()) G->SetBalanceTeams(!Args.Num() || FCString::Atoi(*Args[0]) != 0);
 	}
+	/** rd.LobbyCockpit <0|1>: host only, in the lobby: lock every pilot into the cockpit view (the lobby tab's switch). */
+	void LobbyCockpitCmd(const TArray<FString>& Args, UWorld* W)
+	{
+		if (ARobotDuelGameMode* G = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr) if (G->IsOnlineHost()) G->SetCockpitOnly(!Args.Num() || FCString::Atoi(*Args[0]) != 0);
+	}
+	FAutoConsoleCommandWithWorldAndArgs LobbyCockpitCommand(TEXT("rd.LobbyCockpit"), TEXT("Host, in the lobby: cockpit view only for everyone, 0 off or 1 on."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&LobbyCockpitCmd));
 	FAutoConsoleCommandWithWorldAndArgs LobbyBalanceCommand(TEXT("rd.LobbyBalance"), TEXT("Host: seat people by rank, 0 off or 1 on."), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&LobbyBalanceCmd));
 }
 #endif

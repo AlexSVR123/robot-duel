@@ -5,6 +5,7 @@
 #include "RobotCabinShell.h"
 #include "RobotPawn.h"
 #include "RobotPlayerController.h"
+#include "RobotOnline.h"
 #include "RobotVideoSettings.h"
 #include "RobotCombat.h"
 #include "RobotCoreArmor.h"
@@ -136,7 +137,7 @@ float FRobotCockpit::Motion() { return FMath::Clamp(FRobotVideo::Get().CockpitMo
 
 void FRobotCockpit::Update(ARobotPlayerController& PC)
 {
-	if (!PC.IsLocalController() || !FRobotVideo::Get().bCockpitView) return; // a cockpit that exists switches itself off
+	if (!PC.IsLocalController() || !Wanted(PC)) return; // a cockpit that exists switches itself off
 	ARobotPawn* P = Cast<ARobotPawn>(PC.GetPawn());
 	if (!P || P->Parts.Num() == 0 || !P->TorsoPivot || P->FindComponentByClass<URobotCockpitComponent>()) return;
 	// a refit or respawn hands the player a new robot: each gets its own cockpit the first frame it is flown
@@ -147,11 +148,20 @@ void FRobotCockpit::Update(ARobotPlayerController& PC)
 
 void FRobotCockpit::Toggle(ARobotPlayerController& PC)
 {
+	if (Forced(PC)) return; // the host's rule: the cabin stays, and the saved choice is left as it was
 	FRobotVideo& V = FRobotVideo::Get();
 	V.bCockpitView = !V.bCockpitView;
 	FRobotVideo::Save();
 	Update(PC);
 }
+
+bool FRobotCockpit::Forced(const APlayerController& PC)
+{
+	const ARobotNetGameState* GS = ARobotNetGameState::Get(&PC);
+	return GS && GS->bCockpitOnly;
+}
+
+bool FRobotCockpit::Wanted(const APlayerController& PC) { return FRobotVideo::Get().bCockpitView || Forced(PC); }
 
 bool FRobotCockpit::Active(const APlayerController& PC)
 {
@@ -510,7 +520,7 @@ void URobotCockpitComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	const APlayerCameraManager* Cam = PC ? PC->PlayerCameraManager.Get() : nullptr;
 	// only once the picture has settled on this robot: while the camera still flies in from the overview, the
 	// robot is shown whole from outside
-	const bool bWant = P && P->Parts.Num() > 0 && P->TorsoPivot && FRobotVideo::Get().bCockpitView && PC && PC->IsLocalController()
+	const bool bWant = P && P->Parts.Num() > 0 && P->TorsoPivot && PC && FRobotCockpit::Wanted(*PC) && PC->IsLocalController()
 		&& Cam && Cam->ViewTarget.Target == P && Cam->PendingViewTarget.Target == nullptr;
 	if (bWant != bEngaged) { if (bWant) Engage(); else Disengage(); }
 	if (!bEngaged) return;
