@@ -611,7 +611,7 @@ int32 FRobotSound::Voices()
 {
 	FBank& K = Bank();
 	const double Now = FPlatformTime::Seconds();
-	K.Ends.RemoveAll([Now](double E) { return E < Now; });
+	K.Ends.RemoveAll([Now](const FPlayingVoice& V) { return V.End < Now; });
 	return K.Ends.Num();
 }
 
