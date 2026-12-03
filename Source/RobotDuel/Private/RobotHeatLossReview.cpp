@@ -450,7 +450,7 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		Check(Arm && Arm->bDestroyed && (!ArmGun || !R->GunIntact(*ArmGun)), Chassis + TEXT(": the right arm and its gun are out"));
 		const FRobotLossNotice N = A ? FRobotLossFeedback::Latest(A) : FRobotLossNotice();
 		Check(A && N.Serial != Before && N.Victim == R->RobotName && N.Gun == GunLabel && !N.Arm.IsEmpty() && N.bMainGun == bMain,
-			FString::Printf(TEXT("%s: the attacker is told: %s, %s with its %s (main gun: %s)"), *Chassis, N.bMainGun ? TEXT("main gun destroyed") : TEXT("arm and gun destroyed"),
+			FString::Printf(TEXT("%s: the attacker is told: %s: %s, %s with its %s (main gun: %s)"), *Chassis, N.bMainGun ? TEXT("main gun destroyed") : TEXT("arm and gun destroyed"),
 				*N.Victim, *N.Arm.ToLower(), *N.Gun, bMain ? TEXT("yes") : TEXT("no")));
 		Row(TEXT("loss.tsv"), FString::Printf(TEXT("%s\t%s\tlost\t%s\t%d\t%s"), *Chassis, *R->RobotName, *GunLabel, bMain ? 1 : 0, N.bMainGun ? TEXT("MAIN GUN DESTROYED") : TEXT("ARM AND GUN DESTROYED")));
 	}

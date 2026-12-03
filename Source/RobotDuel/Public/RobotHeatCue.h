@@ -77,5 +77,6 @@ struct ROBOTDUEL_API FRobotHeatCue
 	/** rd.HeatCues (RobotHeatCues.cpp): 1 = the cues above, steam and sound; 0 = only what the game showed before. */
 	static bool Enabled();
 	/** Vent and ready events seen on this machine since start (all robots; for reviews and bot-match counters). */
-	static uint32 VentEvents, ReadyEvents;
+	static uint32 VentEvents;
+	static uint32 ReadyEvents;
 };

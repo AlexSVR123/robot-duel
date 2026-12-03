@@ -89,7 +89,8 @@ namespace
 }
 
 bool FRobotHeatCue::Enabled() { return CVarHeatCues.GetValueOnGameThread() > 0; }
-uint32 FRobotHeatCue::VentEvents = 0, FRobotHeatCue::ReadyEvents = 0;
+uint32 FRobotHeatCue::VentEvents = 0;
+uint32 FRobotHeatCue::ReadyEvents = 0;
 
 ERobotTargetPanel FRobotTargetPanel::Mode(const UObject* WorldContext)
 {

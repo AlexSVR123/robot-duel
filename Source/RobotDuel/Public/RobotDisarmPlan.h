@@ -39,10 +39,13 @@ struct ROBOTDUEL_API FRobotDisarmRules
 	/** A gun this short-ranged is one to close in with. */
 	static constexpr float CloseGunRangeM = 30.f;
 	/** Close in only while this healthy, and only from this near: further off it would be shot to pieces on the way. */
-	static constexpr float CloseHealth = .45f, CloseKeepHealth = .3f;
-	static constexpr float CloseFromM = 45.f, CloseKeepFromM = 60.f;
+	static constexpr float CloseHealth = .45f;
+	static constexpr float CloseKeepHealth = .3f;
+	static constexpr float CloseFromM = 45.f;
+	static constexpr float CloseKeepFromM = 60.f;
 	/** An ally this near is worth guarding (and stays so out to the keep distance). */
-	static constexpr float GuardAllyM = 60.f, GuardKeepAllyM = 85.f;
+	static constexpr float GuardAllyM = 60.f;
+	static constexpr float GuardKeepAllyM = 85.f;
 
 	static bool CanClose(const FRobotDisarmFacts& F, bool bKeep)
 	{
