@@ -3,6 +3,7 @@
 
 #include "RobotCoreShapes.h"
 
+#include <algorithm>
 #include <cstring>
 #include <deque>
 #include <map>
@@ -106,16 +107,20 @@ namespace
 				S.Add(P, ELayer::Dark).Block(V3(0.15, Y, 0.11), V3(0.5, 0.325, 0.11), 0.04, 0.78, 0.55, -0.04);
 				S.Box(P, ELayer::Plate, Thigh, V3(0.34, 0, -Hip * 0.02), V3(0.08, 0.5, Hip * 0.35), 0.03);
 				S.Box(P, ELayer::Plate, Thigh, V3(0, Sg * 0.31, -Hip * 0.02), V3(0.5, 0.08, Hip * 0.35), 0.03);
+				// below the knee nothing comes lower than 0.72 m, clear of the foot: the numbers of RobotLegFit::Shells
+				const double ShinFloor = 0.72;
 				if (!bStrider)
 				{
-					S.Box(P, ELayer::Plate, Shin, V3(0.3, 0, Hip * 0.02), V3(0.08, 0.45, Hip * 0.35), 0.03);
-					S.Box(P, ELayer::Plate, Shin, V3(0, Sg * 0.27, Hip * 0.02), V3(0.45, 0.08, Hip * 0.35), 0.03);
+					const double Lo = std::max(Hip * 0.125, ShinFloor), Hi = std::max(Hip * 0.475, Lo + 0.16);
+					S.Box(P, ELayer::Plate, Shin, V3(0.3, 0, (Lo + Hi) * 0.5 - Hip * 0.28), V3(0.08, 0.45, Hi - Lo), 0.03);
+					S.Box(P, ELayer::Plate, Shin, V3(0, Sg * 0.27, (Lo + Hi) * 0.5 - Hip * 0.28), V3(0.45, 0.08, Hi - Lo), 0.03);
 				}
 				else S.Tube(P, ELayer::Steel, Frame(), V3(-0.3, Y, Hip * 0.78), V3(-0.22, Y, Hip * 0.3), 0.05, 0.05, 8); // the piston behind the reversed knee
 				if (Is(Q.Chassis, "aegis"))
 				{
 					S.Box(P, ELayer::Paint, Frame::At(0.17, Y, Hip * 0.48) * Frame::Pitch(-12.0), V3(), V3(0.48, 0.75, 0.40), 0.08);
-					S.Box(P, ELayer::Paint, Frame(), V3(0.32, Y, Hip * 0.20), V3(0.18, 0.56, Hip * 0.24), 0.04);
+					const double Lo = std::max(Hip * 0.08, ShinFloor), Hi = std::max(Hip * 0.32, Lo + 0.16);
+					S.Box(P, ELayer::Paint, Frame(), V3(0.32, Y, (Lo + Hi) * 0.5), V3(0.18, 0.56, Hi - Lo), 0.04);
 				}
 			}
 		}

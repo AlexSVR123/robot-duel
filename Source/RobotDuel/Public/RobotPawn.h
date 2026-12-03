@@ -11,6 +11,7 @@
 #include "RobotMastery.h"
 #include "RobotRotary.h"
 #include "RobotGait.h"
+#include "RobotLegFit.h"
 #include "RobotPawn.generated.h"
 
 class UBoxComponent;
@@ -440,6 +441,8 @@ protected:
 	UStaticMeshComponent* AddCyl(USceneComponent* Parent, const FVector& LocM, float RadiusM, float LengthM, const FLinearColor& Color, FName Zone, bool bAlongX = true);
 	USceneComponent* AddPivot(USceneComponent* Parent, const FVector& LocM, FName Name);
 	void AddPlate(USceneComponent* Parent, FName Zone, const FVector& LocM, const FVector& SizeM, bool bFront);
+	/** The plates and guards of one stepping leg (RobotLegFit::Shells: proven clear of the foot by RobotLegFitTest). */
+	void AddLegShells(USceneComponent* Leg, FName Zone, RobotLegFit::ELegs Legs, bool bAegis, float LegHipM, float Side);
 	void BuildWeapon(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Scale);
 	/** Tier II/III fusion guns (RobotWeaponLook.cpp): rotary barrel clusters, muzzle brakes, coil rings, tesla stacks,
 	 *  fuel tanks, missile tubes... on top of the gun body, Front = the muzzle (m, before scale). */
