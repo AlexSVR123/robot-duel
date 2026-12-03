@@ -2,6 +2,7 @@
 //   Editor / development builds, console:
 //     rd.BotMatch [map=0+2+5|all] [size=1+3+5] [rule=sector|elim] [skill=normal] [blue=normal] [red=normal] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [quit]
 //   skill, blue, red: easy, normal, hard, expert (blue=expert red=hard sets one level against another).
+//   bp=N rp=N: that preset for the blue / the red side (a flamethrower robot against one without, for example).
 //   player: the first robot is the local player's, standing still (for looking at the HUD while it is shot at:
 //   a rendered run saves pictures while incoming-fire arcs are up).
 //   preset=same (the default) gives both sides the same random robot each match, so a result says something
@@ -52,6 +53,8 @@ namespace
 		bool bPlayer = false; int32 ArcShots = 0; double ArcShotAt = -1.e9;
 		/** -1: the same random robot on both sides, -2: whatever the menu has, else that preset on both sides. */
 		int32 Preset = -1, Wins[2] = { 0, 0 }, Leads[2] = { 0, 0 }, Unfinished = 0;
+		/** bp= / rp=: a fixed preset for one side, over Preset. */
+		int32 SidePreset[2] = { -1, -1 };
 		float Limit = 240.f, Speed = 4.f;
 		FString Blue = TEXT("normal"), Red = TEXT("normal");
 		double T0 = -1., Last = 0.;
@@ -172,6 +175,8 @@ namespace
 				const int32 Pick = Preset >= 0 ? FMath::Min(Preset, Count - 1) : FMath::RandRange(0, Count - 1);
 				M->bUseCustomLoadouts = false;
 				M->PlayerPreset = M->EnemyPreset = M->ShownA = M->ShownB = Pick;
+				if (SidePreset[0] >= 0) M->PlayerPreset = M->ShownA = FMath::Min(SidePreset[0], Count - 1);
+				if (SidePreset[1] >= 0) M->EnemyPreset = M->ShownB = FMath::Min(SidePreset[1], Count - 1);
 			}
 			M->StartMatch();
 			M->FinishPerks();
@@ -207,7 +212,8 @@ namespace
 			const int32 Lead = FMath::IsNearlyEqual(Score[0], Score[1], 0.01f) ? INDEX_NONE : Score[0] > Score[1] ? 0 : 1;
 			if (Result == TEXT("blue")) ++Wins[0]; else if (Result == TEXT("red")) ++Wins[1]; else { ++Unfinished; if (Lead >= 0) ++Leads[Lead]; }
 			FString Line = FString::Printf(TEXT("map=%d name=\"%s\" size=%d rule=%s skill=%s/%s robot=\"%s\" result=%s lead=%s score=%.0f/%.0f duration_s=%.0f first_sight_s=%.1f first_damage_s=%.1f stuck_s=%.1f worst_stuck_s=%.1f worst=\"%s\" kills=%d/%d alive=%d/%d damage=%.0f/%.0f shots=%d/%d hit_share=%.2f/%.2f same_target=%.2f/%.2f firing=%.2f/%.2f in_sight=%.2f/%.2f retargets_min=%.1f/%.1f plans_blue=[%s] plans_red=[%s] beacons_taken=%d/%d beacon_flips=%d majority_changes=%d"),
-				Case.Map, *M->MapName(Case.Map), Case.Size, Case.Map == 0 ? TEXT("duel") : bSector ? TEXT("sector") : TEXT("elim"), *Blue, *Red, *M->PresetName(M->ShownA), *Result,
+				Case.Map, *M->MapName(Case.Map), Case.Size, Case.Map == 0 ? TEXT("duel") : bSector ? TEXT("sector") : TEXT("elim"), *Blue, *Red,
+				M->ShownA == M->ShownB ? *M->PresetName(M->ShownA) : *(M->PresetName(M->ShownA) + TEXT(" / ") + M->PresetName(M->ShownB)), *Result,
 				Lead == 0 ? TEXT("blue") : Lead == 1 ? TEXT("red") : TEXT("even"), Score[0], Score[1], T, FirstSight, FirstDamage, Stuck, Worst, *WorstName,
 				Kills[0], Kills[1], M->AliveOnTeam(0), M->AliveOnTeam(1), Dealt[0], Dealt[1], Shots[0], Shots[1],
 				float(Hits[0]) / FMath::Max(1, Shots[0]), float(Hits[1]) / FMath::Max(1, Shots[1]),
@@ -442,6 +448,7 @@ namespace
 		Run->Speed = FMath::Clamp(Run->Speed, 0.25f, 8.f);
 		FParse::Value(*Line, TEXT("repeat="), Repeat);
 		if (FParse::Value(*Line, TEXT("preset="), PresetArg)) Run->Preset = PresetArg == TEXT("menu") ? -2 : PresetArg.IsNumeric() ? FCString::Atoi(*PresetArg) : -1;
+		FParse::Value(*Line, TEXT("bp="), Run->SidePreset[0]); FParse::Value(*Line, TEXT("rp="), Run->SidePreset[1]);
 		Run->bQuit = bQuit;
 		Run->bTrace = Line.Contains(TEXT("trace"));
 		Run->bPlayer = Line.Contains(TEXT("player"));

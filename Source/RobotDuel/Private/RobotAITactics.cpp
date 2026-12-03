@@ -441,4 +441,11 @@ void ARobotAIController::ApplyTactics(FVector2D& Mv, const FVector2D& To, bool b
 		Mv = To * FMath::Clamp(float(Mv | To), -0.9f, 0.9f) + Side * (JinkDir * FMath::Max(0.9f, FMath::Abs(float(Mv | Side))));
 	}
 	Mv += LaneStep + FlamePush * (Leash.IsSet() ? 0.5f : 1.f);
+	if (Leash.IsSet())
+	{
+		// holding a place (a beacon): none of the above takes the robot out of its circle
+		const FVector2D Off = P2 - Leash.GetValue();
+		const float Od = float(Off.Size()), Soft = LeashR * 0.7f;
+		if (Od > Soft) Mv -= Off.GetSafeNormal() * (FMath::Clamp((Od - Soft) / FMath::Max(100.f, LeashR - Soft), 0.f, 2.f) * 1.6f);
+	}
 }

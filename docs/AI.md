@@ -137,6 +137,76 @@ Found on the way: in the team wars the war AI and the pilot both pick the target
 Handing the choice to the pilot alone more than halved target changes (11 to 4.5 a minute) but did not raise
 trigger time or damage, so that change was left out.
 
+## Fighting tricks by level
+
+Four levels: Rookie (`easy`), Veteran (`normal`), Ace (`hard`) and Legend (`expert`), picked in the menu before
+a match for the enemy side and for the allies. Every level has every trick. What differs is how often a pilot
+uses it: each trick has a chance per level in `DATA.ai`, and a pilot decides again every four to eight seconds
+whether it uses the trick for the next stretch (`ARobotAIController::Uses`). A Rookie does the clever thing
+now and then; a Legend always does. The code is in `RobotAITactics.cpp`; `ThinkTactics` reads the situation
+twice a second and `ApplyTactics` blends the result into the movement the pilot had worked out.
+
+| Trick (`ERobotTrick`) | Rookie | Veteran | Ace | Legend |
+| --- | --- | --- | --- | --- |
+| `cover`: fighting several enemies, stand where only one has a line of fire | 10% | 40% | 75% | always |
+| `lanes`: keep out of a teammate's line of fire, step clear of a teammate in one's own | 15% | 50% | 80% | always |
+| `dodge`: move across the line of fire and change direction when shot at | 15% | 50% | 80% | always |
+| `flameCare`: keep out of a flamethrower's reach | 15% | 50% | 85% | always |
+| `keepRange`: fight from the distance where one's guns do best | 20% | 55% | 85% | always |
+| `threat`: weigh enemies by what their working guns can do | 10% | 40% | 75% | always |
+| `disarm`: shoot the most dangerous gun off | 5% | 25% | 60% | always |
+| `discipline`: no spraying beyond a gun's range (see Long shots) | 30% | 80% | 95% | always |
+
+What was already set by level stays so: aim error, lead, reaction time, heat limit, weak-zone aiming, shooting
+drones, how closely a pilot follows the team's focus target, and (Ace and Legend) a short burst at the place
+an enemy was last seen. A Legend aims about as well as an Ace; it differs in what it does, not in how straight
+it shoots.
+
+How each trick works:
+
+- **Cover.** The pilot counts the armed enemies it knows of that have a line of sight to it and can hurt it from
+  where they stand. With two or more, it looks at 36 places within 13 m (and its own) and takes the one from
+  which its target is in view and the fewest others are, behind something solid (a robot in the way does not
+  count as cover). When it already stands in such a place it stays, and shuffles sideways only where both
+  sides are covered too.
+- **Lanes.** A pilot standing in the line from a teammate to that teammate's target steps out of it, to the
+  nearer side. A pilot whose own line to its target has a teammate in it steps to the side away from the
+  teammate, which opens the line soonest. In a passage with no room on either side, the one behind keeps a gap
+  of 9 m instead of pushing into the other's back, and takes a place with a clear line as soon as the cover
+  search finds one; after four seconds it moves as usual again.
+- **Dodge.** Hit or narrowly missed in the last two seconds, or with an armed enemy's torso pointed at it, the
+  pilot moves at least as much across the line of fire as along it, and changes side every 0.7 to 1.7 s. A
+  rocket or a shell seen coming was led for the way the robot was going, so it turns the other way at once.
+  The legs keep the side they are on and drive forwards or backwards, instead of swinging round at each
+  change. While walking to a goal it weaves where there is room.
+- **Flame care.** Against a flamethrower at least as strong as its own, the pilot keeps 5 m beyond the flame's
+  reach and backs away from other flamethrowers that come closer than that. It does not when nothing it
+  carries does a quarter of its damage from out there: keeping away would then only be giving up.
+- **Keep range.** Twice a second the pilot works out, for the guns both robots still have, its expected damage
+  and the enemy's at each distance. Among the distances from which it still does 85% of its best, it takes the
+  one with the best exchange, and with nothing to choose between two, the one it is at. It never stands off at
+  a distance from which it cannot hurt the enemy, and it does not walk up to an enemy behind cover before it
+  has tried to work round at its own range. Walking to a beacon or a team objective is not affected.
+- **Threat.** In a team fight each enemy's worth as a target is scaled by what its working guns can do to this
+  robot from where it stands. A robot with no gun left counts for an eighth, so it is finished last, and the
+  team's shared focus target avoids it as well. A pilot normally stays on a target for three seconds; one
+  that weighs threats lets go at once of a robot that has lost its guns, or for one more than twice as
+  dangerous.
+- **Disarm.** When one gun is at least 40% of the enemy's firepower, the pilot's aim is fine enough from where
+  it stands, and the gun (or the arm that carries it) is much less work than the core, it aims there.
+
+Switches for measuring: `rd.AI.Tricks 0|1|2|3` (off, both sides, blue only, red only) and `rd.AI.TrickMask`
+(one bit per trick in the order of the table: 1, 2, 4, ... 128). The tricks are live only in a match that is
+being fought, so tests that drive a pilot by hand see its plain behaviour. The bot-match line reports, for
+each side: `exposed` (share of time with two or more armed enemies holding a line of fire on a robot),
+`lane_blocked` (share of in-sight time with a teammate in the pilot's line of fire), `sideways` (speed across
+the line to the target, m/s), `range` (distance fought from, m), `flame_s` (seconds inside an enemy
+flamethrower's reach) and `parts` (parts shot off). `blue=` and `red=` set a level per side, `bp=` and `rp=` a
+robot per side.
+
+The contract ladder still tops out at Ace: its rungs are checked against three skills, and raising the top
+rungs to Legend is a difficulty change of its own.
+
 ## Not covered
 
 Numbers are tuned by unattended matches, not by people playing against the bots. Online matches use the
