@@ -34,6 +34,7 @@ namespace
 	// 0 = the old behaviour: fire at any distance once lined up, face the enemy while walking only inside 40 m.
 	TAutoConsoleVariable<int32> CVarLongShots(TEXT("rd.AI.LongShots"), 1, TEXT("AI fire and facing by hit chance. 0 = off (old), 1 = both sides, 2 = blue only, 3 = red only."));
 	TAutoConsoleVariable<float> CVarMinHit(TEXT("rd.AI.MinHitChance"), 0.2f, TEXT("Beyond a gun's authored range an AI pilot fires it only when at least this share of its rounds is expected to hit."));
+	TAutoConsoleVariable<int32> CVarDisarmPlan(TEXT("rd.AI.DisarmPlan"), 1, TEXT("An AI pilot that lost its main gun backs off to cover, stays by an ally, or closes in with a short-range gun it still has (RobotDisarmPlan.h). 0 = as before: it only notices through its reach, so with nothing left it rushes."));
 	/** Abramowitz and Stegun 7.1.26, good to 1e-7. */
 	float Erf(float X)
 	{
@@ -74,6 +75,7 @@ void ARobotAIController::Setup(ARobotPawn* InTarget, const FString& Level)
 	}
 	RangeM = R->Weapons.Num() ? MinRange * 0.4f + R->Stats.Range * 0.35f : 25.f;
 	Zone = TEXT("torso"); ZoneT = Seen = ErrT = 0.f;
+	DisarmPlan = ERobotDisarmPlan::None;
 	DroneTarget.Reset();DroneRetargetT=DroneSeen=0.f;
 	Err = ErrWant = FVector::ZeroVector;
 }
@@ -311,12 +313,34 @@ void ARobotAIController::RefreshDroneTarget()
 	if(Previous!=DroneTarget)DroneSeen=0.f;
 }
 
+FRobotDisarmFacts ARobotAIController::DisarmFacts(float EnemyDistM) const
+{
+	FRobotDisarmFacts F;
+	const ARobotPawn* R = Robot();
+	if (!R) return F;
+	const int32 Main = R->MainGunIndex();
+	F.bMainGunLost = R->Weapons.IsValidIndex(Main) && !R->GunIntact(R->Weapons[Main]);
+	for (const FRobotWeapon& W : R->Weapons)
+		if (R->GunIntact(W) && W.Fit.Def.Range > 0.f && W.Fit.Def.Range <= FRobotDisarmRules::CloseGunRangeM) F.ShortGunRangeM = FMath::Max(F.ShortGunRangeM, W.Fit.Def.Range);
+	F.Health01 = R->Health01();
+	F.EnemyDistM = EnemyDistM;
+	if (const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
+		for (ARobotPawn* X : C->AllRobots())
+			if (X && X != R && X->Team == R->Team && !X->IsOut() && !X->bSafe)
+				F.AllyDistM = FMath::Min(F.AllyDistM, float(FVector::Dist2D(X->GetActorLocation(), R->GetActorLocation()) / RD_M));
+	return F;
+}
+
 /* Tactics, re-thought twice a second:
    heal  - hurt, and has a way to patch up: back off behind a pillar
    kite  - faster and out-ranges the enemy: stay just outside its guns
    flank - nimble against a slow-turning enemy: circle round to its back
    rush  - short-range guns: close in fast, weaving
-   hold  - otherwise: hold the best range and circle */
+   hold  - otherwise: hold the best range and circle
+   Lost the main gun (RobotDisarmPlan.h), whatever the level:
+   cover - back off behind a pillar, as heal does
+   guard - stay by the nearest ally, behind it from the enemy
+   close - close in with the short-range gun it still has, as rush does */
 FString ARobotAIController::Decide()
 {
 	ARobotPawn* R = Robot();
@@ -325,6 +349,14 @@ FString ARobotAIController::Decide()
 	const bool Visible=HasCurrentVisual();
 	bool bKnown=false;const FVector Known=KnownTargetPoint(bKnown);
 	const float Dist = FVector::Dist(R->GetActorLocation(),Known) / RD_M;
+	const ERobotDisarmPlan WasPlan = DisarmPlan;
+	DisarmPlan = CVarDisarmPlan.GetValueOnGameThread() > 0 ? FRobotDisarmRules::Choose(DisarmFacts(Dist), DisarmPlan) : ERobotDisarmPlan::None;
+	if (DisarmPlan != ERobotDisarmPlan::None)
+	{
+		if (DisarmPlan != WasPlan)
+			UE_LOG(LogTemp, Display, TEXT("AI_DISARMED %s: main gun lost, now %s (tactic was %s, enemy %.0f m)"), *R->RobotName, FRobotDisarmRules::Tactic(DisarmPlan), *Tactic, Dist);
+		return FRobotDisarmRules::Tactic(DisarmPlan);
+	}
 	if (FMath::FRand() > L.Tactics) return TEXT("hold");
 	const float Me = R->Health01(), Them = Visible?T->Health01():1.f;
 	const float Core = R->Torso().Hp / R->Torso().MaxHp;
@@ -462,7 +494,7 @@ void ARobotAIController::Tick(float Dt)
 		if (InWave > 0.f && (Tactic == TEXT("heal") || Tactic == TEXT("kite")) && R->Health01() > 0.3f) Tactic = TEXT("hold"); // in a group attack: stay in the fight
 	}
 	const FRobotTeamOrder* Ord = Brain ? Brain->Order(R) : nullptr;
-	if (Ord && Tactic != TEXT("heal"))
+	if (Ord && Tactic != TEXT("heal") && DisarmPlan == ERobotDisarmPlan::None)
 	{
 		if (Ord->Role == ERobotTeamRole::Flank) Tactic = TEXT("flank"); // the team's flanker goes for the enemy's back
 		else if (Ord->Role == ERobotTeamRole::Guard && Tactic == TEXT("kite")) Tactic = TEXT("hold"); // covering an ally: stay by it
@@ -565,7 +597,7 @@ void ARobotAIController::Tick(float Dt)
 	float WantR = InWave > 0.f ? FMath::Min(RangeM, InWave) : RangeM, OrbitK = 1.f;
 	if (Ord) WantR = FMath::Min(WantR * FMath::Clamp(Ord->RangeScale, 0.7f, 1.5f), FMath::Max(WantR, R->Reach() * 0.9f)); // the team plan: closer for a push, further for a line
 	if (Tactic == TEXT("kite") && CurrentVisual) { WantR = FMath::Min(R->Reach() * 0.9f, T->Reach() + 5.f); OrbitK = 1.5f; }
-	else if (Tactic == TEXT("rush")) { WantR = FMath::Min(RangeM, 7.f); OrbitK = 0.6f; }
+	else if (Tactic == TEXT("rush") || Tactic == TEXT("close")) { WantR = FMath::Min(RangeM, 7.f); OrbitK = 0.6f; }
 	else if (Tactic == TEXT("flank") && CurrentVisual)
 	{
 		// circle the way that gets behind the enemy's torso
@@ -575,7 +607,9 @@ void ARobotAIController::Tick(float Dt)
 		OrbitDir = Side > 0.f ? -1.f : 1.f;
 		OrbitT = FMath::Max(OrbitT, 1.f);
 	}
-	if (Ord && Ord->bSpread && CurrentVisual && Tactic != TEXT("rush") && Tactic != TEXT("flank") && Tactic != TEXT("heal"))
+	// heal, cover and guard keep away from the fight; they are not sent anywhere else and do not chase
+	const bool bHoldBack = Tactic == TEXT("heal") || Tactic == TEXT("cover") || Tactic == TEXT("guard");
+	if (Ord && Ord->bSpread && CurrentVisual && Tactic != TEXT("rush") && Tactic != TEXT("flank") && !bHoldBack && DisarmPlan == ERobotDisarmPlan::None)
 	{
 		// Front plates are the thick ones. Pilots shooting the same enemy spread round it so that it cannot
 		// face them all: each circles away from the teammate nearest to it on that circle.
@@ -593,11 +627,11 @@ void ARobotAIController::Tick(float Dt)
 		// circling faster lost sight of its target behind cover more often than it gained a side shot.
 		if (FMath::Abs(Gap) < 0.8f) { OrbitDir = Gap > 0.f ? 1.f : -1.f; OrbitT = FMath::Max(OrbitT, 1.f); }
 	}
-	if (Hid > 2.5f && Tactic != TEXT("heal")) { WantR = 7.f; OrbitK = 1.6f; } // the enemy is hiding: go round the cover after it
+	if (Hid > 2.5f && !bHoldBack) { WantR = 7.f; OrbitK = 1.6f; } // the enemy is hiding: go round the cover after it
 	const float Radial = FMath::Clamp((Dist - WantR) / FMath::Max(4.f, WantR), -1.f, 1.f);
 	const FVector2D Tang = FVector2D(-To.Y, To.X) * (OrbitDir * L.Orbit * OrbitK * (bLos ? 0.8f : 1.4f));
 	FVector2D Mv = To * (Radial * 1.2f) + Tang;
-	if (Tactic == TEXT("rush")) Mv += FVector2D(-To.Y, To.X) * (FMath::Sin(C->Time * 2.3f + R->Team) * 0.7f); // weave on the way in
+	if (Tactic == TEXT("rush") || Tactic == TEXT("close")) Mv += FVector2D(-To.Y, To.X) * (FMath::Sin(C->Time * 2.3f + R->Team) * 0.7f); // weave on the way in
 
 	// Somewhere to walk to: the war mode's goal first, otherwise the team's order.
 	//  - a firm order (flank, regroup, fall back, cover an ally) is followed by a pilot that is not in a fight of
@@ -607,7 +641,7 @@ void ARobotAIController::Tick(float Dt)
 	//  - closing in on a reported enemy only brings the pilot within fighting distance. From there its own way of
 	//    holding a range and working round cover takes over: walking up to the spot itself gets it killed.
 	TOptional<FVector2D> Travel = Goal;
-	if (!Travel.IsSet() && !Leash.IsSet() && Ord && Ord->Move.IsSet() && Tactic != TEXT("heal") && !R->IsImmobile())
+	if (!Travel.IsSet() && !Leash.IsSet() && Ord && Ord->Move.IsSet() && !bHoldBack && !R->IsImmobile())
 	{
 		const float Away = FVector2D::Distance(Ord->Move.GetValue(), V2(P)) / RD_M;
 		const bool bGo = Ord->bHardMove ? (!CurrentVisual || Dist > FMath::Max(R->Reach() * 0.9f, 15.f))
@@ -628,18 +662,35 @@ void ARobotAIController::Tick(float Dt)
 		const FVector2D G = Via - V2(P);
 		Mv = FVector2D::Distance(Travel.GetValue(), V2(P)) < 250.f ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
 	}
-	else if (Leash.IsSet() && Tactic != TEXT("heal"))
+	else if (Leash.IsSet() && !bHoldBack)
 	{
 		// holding a place: fight as usual, but never follow the enemy out of the circle
 		const FVector2D Off = V2(P) - Leash.GetValue();
 		const float Od = Off.Size(), Soft = LeashR * 0.7f;
 		if (Od > Soft) Mv -= Off.GetSafeNormal() * FMath::Clamp((Od - Soft) / FMath::Max(100.f, LeashR - Soft), 0.f, 2.f) * 1.6f;
 	}
-	else if (Tactic == TEXT("heal"))
+	else if (Tactic == TEXT("heal") || Tactic == TEXT("cover"))
 	{
 		const TOptional<FVector2D> Cv = CoverFrom(V2(Tp));
 		const FVector2D G = Cv.IsSet() ? Cv.GetValue() - V2(P) : -To;
 		Mv = (Cv.IsSet() && G.Size() < 150.f) ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
+	}
+	else if (Tactic == TEXT("guard"))
+	{
+		// lost its main gun: keep by the nearest ally, some 9 m behind it from the enemy and a little to one side
+		const ARobotPawn* Ally = nullptr; float Near = 1.e12f;
+		for (ARobotPawn* X : C->AllRobots())
+			if (X && X != R && X->Team == R->Team && !X->IsOut() && !X->bSafe)
+				if (const float D2 = float(FVector::DistSquared2D(X->GetActorLocation(), P)); D2 < Near) { Near = D2; Ally = X; }
+		if (Ally)
+		{
+			const FVector2D A = V2(Ally->GetActorLocation());
+			const FVector2D Away = (A - V2(Tp)).GetSafeNormal();
+			const FVector2D Spot = A + Away * 900.f + FVector2D(-Away.Y, Away.X) * (300.f * OrbitDir);
+			const FVector2D G = Spot - V2(P);
+			Mv = G.Size() < 200.f ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
+		}
+		else Mv = -To * 1.3f;
 	}
 	// keep clear of teammates: steer away from any inside 7 m
 	for (ARobotPawn* X : C->AllRobots())

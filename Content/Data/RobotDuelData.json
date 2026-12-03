@@ -4980,6 +4980,7 @@
    }
   ],
   "overheatResume": 0.35,
+  "targetPanel": "full",
   "rewards": {
    "win": 350,
    "loss": 120,

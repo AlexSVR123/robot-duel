@@ -594,6 +594,7 @@ void ARobotPawn::NetCosmetics(float Dt)
 		}
 		if (W.Fit.Def.FuseTier >= 2 || GunSpinners.Contains(W.PartKey)) TickFusedLook(W, Dt);
 	}
+	TickHeatCues(Dt); // the same steam, hiss and ready chirp as the host draws, from the replicated heat and locks
 }
 
 // ------------------------------------------------------------------ client: your own shots, drawn at once

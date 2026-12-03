@@ -861,6 +861,7 @@ void ARobotPawn::Tick(float Dt)
 	UpdateDamageJoints(Dt);
 	SyncVisual(Dt); // Muzzles must use this frame's damaged joint pose.
 	UpdateWeapons(WeaponDt);
+	TickHeatCues(Dt); // steam, hiss and ready chirp from this frame's heat (RobotHeatCues.cpp)
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if (C && C->bFighting && !IsOut())
 	{
@@ -1073,10 +1074,13 @@ void ARobotPawn::UpdateWeapons(float Dt)
 			if (W.bThermalLocked && !W.bWasLocked)
 			{
 				if (C) { C->Float(Mz + FVector(0, 0, 50.f), TEXT("Overheated: cooling"), FLinearColor(1.f, 0.3f, 0.25f), 1.f); C->Log(FString::Printf(TEXT("%s: %s overheated, emitter shut down to cool"), *RobotName, *W.Fit.Def.Name), TeamColor); }
-				FRobotFx::Smoke(this, Mz, 0.6f, 1.6f, 0.55f, FVector(0, 0, 1.6f)); // vented hot gas (light grey)
-				FRobotFx::Sparks(this, Mz, FLinearColor(1.f, 0.5f, 0.2f), 0.8f);
+				if (!FRobotHeatCue::Enabled()) // otherwise TickHeatCues vents it, on every machine
+				{
+					FRobotFx::Smoke(this, Mz, 0.6f, 1.6f, 0.55f, FVector(0, 0, 1.6f)); // vented hot gas (light grey)
+					FRobotFx::Sparks(this, Mz, FLinearColor(1.f, 0.5f, 0.2f), 0.8f);
+				}
 			}
-			if (W.bThermalLocked && W.HeatFxTime <= 0.f) { W.HeatFxTime = 0.3f; FRobotFx::Smoke(this, Mz, 0.3f, 0.9f, 0.6f, FVector(0, 0, 1.f)); }
+			if (W.bThermalLocked && W.HeatFxTime <= 0.f && !FRobotHeatCue::Enabled()) { W.HeatFxTime = 0.3f; FRobotFx::Smoke(this, Mz, 0.3f, 0.9f, 0.6f, FVector(0, 0, 1.f)); }
 		}
 		W.bWasLocked = W.bThermalLocked;
 		const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
