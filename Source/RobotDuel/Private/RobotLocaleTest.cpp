@@ -128,6 +128,8 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("assemble right"), FRobotLocale::Tr(TEXT("Assemble: Shredder (RMB)")), FString(TEXT("Собрать: Измельчитель (RMB)")));
 	TestEqual(TEXT("hangar reason as a whole sentence"), FRobotLocale::Tr(TEXT("Not yours yet: Unknown slot")), FString(TEXT("Пока недоступно: неизвестный слот")));
 	TestEqual(TEXT("the gun line is still the catalog name"), FRobotLocale::Tr(TEXT("Machine gun  MK2")), FString(TEXT("Пулемёт  MK2")));
+	TestEqual(TEXT("trade-in keeps the price"), FRobotLocale::Tr(TEXT("Trade-in: Machine gun / -40 cr")), FString(TEXT("Зачёт: Пулемёт / -40 кр.")));
+	TestEqual(TEXT("reused part"), FRobotLocale::Tr(TEXT("Reuses: Machine gun")), FString(TEXT("Снова используется: Пулемёт")));
 
 	TestEqual(TEXT("storm line keeps both numbers"), FRobotLocale::Tr(TEXT("WHITEOUT  45 s  sight 20 m")), FString(TEXT("ПУРГА  45 с  видимость 20 м")));
 	TestEqual(TEXT("negative temperature"), FRobotLocale::Tr(TEXT("Clearing  -12 C  fresh snow")), FString(TEXT("Проясняется  -12 °C  свежий снег")));
