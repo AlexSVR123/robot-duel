@@ -9,7 +9,11 @@ class UWorld;
 
 namespace RobotNames
 {
-	/** True when a person in this match typed Name. A player who left is still remembered. */
+	/**
+	 * True when a person in this match typed Name: the pilot of a robot or, in
+	 * an online match, anyone connected, with a seat or watching. A player who
+	 * left is still remembered.
+	 */
 	bool IsPerson(UWorld* World, const FString& Name);
 
 	/** A name read from a robot or from the match, ready to draw. */

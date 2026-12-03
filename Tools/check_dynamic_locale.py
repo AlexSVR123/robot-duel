@@ -363,8 +363,17 @@ def show_name(table, prepared, label, person):
     return label if person else translate(table, prepared, label)
 
 
+# Sentences the game writes only about a person: no robot of the game joins,
+# leaves or is removed by the host. The same list is in RobotLocale.cpp.
+PERSON_TAILS = (" joined", " left: the AI takes their robot", " was removed by the host")
+
+
+def ends_like_person_sentence(source):
+    return any(len(source) > len(tail) and source.endswith(tail) for tail in PERSON_TAILS)
+
+
 def name_at(table, prepared, source, start, people, labels):
-    """The longest name that begins at start: (length, shown) or None."""
+    """The longest name that begins at start: (length, shown, typed by a person) or None."""
     def fits(name):
         end = start + len(name)
         if not name or end > len(source) or not source.startswith(name, start):
@@ -373,24 +382,25 @@ def name_at(table, prepared, source, start, people, labels):
 
     length = 0
     shown = ""
+    person = False
     for name in people:
         if len(name) > length and fits(name):
-            length, shown = len(name), name
+            length, shown, person = len(name), name, True
     label = None
     for name in labels:
         if len(name) > length and fits(name):
             length, label = len(name), name
     if label is not None:
-        shown = translate(table, prepared, label)
+        shown, person = translate(table, prepared, label), False
     for end in range(min(len(source), start + TAG_MAX), start + length, -1):
         if end < len(source) and name_char(source[end]):
             continue
         tag = team_tag(source[start:end])
         if tag is None:
             continue
-        length, shown = end - start, tag
+        length, shown, person = end - start, tag, False
         break
-    return (length, shown) if length > 0 else None
+    return (length, shown, person) if length > 0 else None
 
 
 def led_by_name(table, prepared, source, people=(), labels=()):
@@ -417,7 +427,7 @@ def translate_line(table, prepared, source, people=(), labels=(), language="ru")
     spots = []
     lead = name_at(table, prepared, source, 0, people, labels)
     if lead:
-        spots.append((0, lead[0], lead[1]))
+        spots.append((0, lead[0], lead[1], lead[2]))
     start = lead[0] if lead else 0
     versus = source.find(" vs ", start)
     if versus >= 0:
@@ -425,15 +435,21 @@ def translate_line(table, prepared, source, people=(), labels=(), language="ru")
         if second:
             end = versus + 4 + second[0]
             if end == len(source) or source.startswith(" (", end):
-                spots.append((versus + 4, second[0], second[1]))
+                spots.append((versus + 4, second[0], second[1], second[2]))
                 start = end
     arrow = source.rfind(" > ")
     if arrow >= 0 and arrow >= start:
         victim = name_at(table, prepared, source, arrow + 3, people, labels)
         if victim and arrow + 3 + victim[0] == len(source):
-            spots.append((arrow + 3, victim[0], victim[1]))
+            spots.append((arrow + 3, victim[0], victim[1], victim[2]))
     if not spots:
         return translate(table, prepared, source)
+    # "Red 2 joined": the sentence says the name is a person's, unless it is a
+    # kill line whose victim is a person called "Bob joined".
+    if spots[0][0] == 0 and not spots[0][3] and ends_like_person_sentence(source):
+        last = spots[-1]
+        if not (last[0] > 0 and last[3] and last[0] + last[1] == len(source)):
+            return translate(table, prepared, source)
     if spots[0][1] == len(source):
         return spots[0][2]
     if source in table or apply_template(prepared, source, True) is not None:
@@ -442,7 +458,7 @@ def translate_line(table, prepared, source, people=(), labels=(), language="ru")
     marks = []
     mark = 0xE000
     cursor = 0
-    for at, length, _shown in spots:
+    for at, length, _shown, _person in spots:
         while mark < 0xF8FF and chr(mark) in source:
             mark += 1
         if mark >= 0xF8FF:
@@ -515,6 +531,14 @@ STATIC_CASES = {
     "South relay": "Южный маяк",
     "North relay": "Северный маяк",
     "Avalanche Relay": "Лавинный маяк",
+    # The beacons of the City in Sector Control.
+    "West yard": "Западный двор",
+    "Skybridge crossing": "Переход по надземному мосту",
+    "East yard": "Восточный двор",
+    # The frame and the energy wall of another frame are two things.
+    "Bastion": "Бастион",
+    "Bulwark": "Оплот",
+    "Bulwark: READY (F)": "Оплот: ГОТОВ (F)",
     "AVALANCHE RELAY / 02": "ЛАВИННЫЙ МАЯК / 02",
     "Frostpeak relay": "Маяк Ледяного перевала",
     "Relay market": "Рынок у маяка",
@@ -680,6 +704,103 @@ LINE_CASES = {
     # "Major" is not found inside a longer word.
     "Majority secured": "Majority secured",
 }
+
+
+# People who join, leave or are removed by the host. Some watch without a
+# seat, so no robot carries their name. Their names read like a rank, a part
+# of the robot, a label of the game, or hold the separators of a log line.
+VISITORS = [
+    "Major", "General", "Core", "Commander", "Recruit", "Red 2", "Blue AI 1", "Red M-01", "You", "AI", "Player",
+    "Ann Lee", "Иван Петров", "  spaced  name", "Ann: Bob", "A > B", "X vs Y", "Neo (EU)", "50% Off", "%s",
+    "Tom / Jerry", "a | b", "Red 2 > Red 3", "Red 2: boss", "Blue AI 1 (EU)", "Red 2 vs Red 3", "You > Me",
+    "Major General", "Bulwark",
+]
+PERSON_SENTENCES = {
+    "%s joined": "%s подключился",
+    "%s left: the AI takes their robot": "%s вышел: его робота забирает ИИ",
+    "%s was removed by the host": "%s удалён хостом",
+}
+SOURCE_DIR = ROOT / "Source" / "RobotDuel" / "Private"
+# A name a person typed, handed to the HUD as plain text: the HUD would look it up in the catalog.
+BARE_NAME = re.compile(r"\b(?:Text|MenuText)\(\s*[\w.>*-]*(?:GetPlayerName\(\)|\bRow\.Host|\bSl\.Name|NetSpawn\.Pilot)\s*,")
+
+
+# The name of a capture point spliced into a sentence as the data spells it.
+RAW_ZONE = re.compile(r"FRobotLocale::Format\([^;]*\*\s*Z\.Name\b")
+
+
+def raw_zone_errors(sources):
+    """A capture point's name is game text: it goes into FRobotLocale::Format translated."""
+    errors = []
+    for name, text in sorted(sources.items()):
+        for number, line in enumerate(text.splitlines(), 1):
+            if RAW_ZONE.search(line):
+                errors.append(f"zone: {name}:{number} puts a capture point's name into a sentence untranslated; pass FRobotLocale::Tr(Z.Name)")
+    return errors
+
+
+def person_tails_of(cpp):
+    """The PersonTails array of RobotLocale.cpp."""
+    block = re.search(r"PersonTails\[\]\s*=\s*\{(.*?)\};", cpp, re.S)
+    return tuple(re.findall(r'TEXT\("((?:[^"\\]|\\.)*)"\)', block.group(1))) if block else ()
+
+
+def bare_name_errors(sources):
+    """sources: {file name: text}. A person's name must reach Text and MenuText as FRobotDisplay::Ready."""
+    errors = []
+    for name, text in sorted(sources.items()):
+        for number, line in enumerate(text.splitlines(), 1):
+            if BARE_NAME.search(line):
+                errors.append(f"name: {name}:{number} draws a person's name through the catalog; wrap it in FRobotDisplay::Ready")
+    return errors
+
+
+def person_sentence_errors(table, prepared, sources, cpp_tails):
+    """The sentences about a person: one list in the code and here, a template each, the name kept in every case."""
+    errors = []
+    if tuple(cpp_tails) != PERSON_TAILS:
+        errors.append(f"person sentences: RobotLocale.cpp lists {list(cpp_tails)!r}, the check lists {list(PERSON_TAILS)!r}")
+    if sorted(PERSON_SENTENCES) != sorted("%s" + tail for tail in PERSON_TAILS):
+        errors.append("person sentences: PERSON_SENTENCES and PERSON_TAILS must name the same sentences")
+    code = "\n".join(text for name, text in sources.items() if name != "RobotLocale.cpp")
+    for pattern, wanted in PERSON_SENTENCES.items():
+        if table.get(pattern) != wanted:
+            errors.append(f"person sentences: {pattern!r} must be a template of the catalog: {table.get(pattern)!r}")
+        if f'FRobotLocale::Source(TEXT("{pattern}")' not in code:
+            errors.append(f"person sentences: the game no longer writes {pattern!r} with FRobotLocale::Source")
+    known = (
+        ("nobody known", lambda name: ([], [])),
+        ("only the robots known", lambda name: ([], LABELS)),
+        ("a robot of the same name", lambda name: ([], LABELS + [name])),
+        ("the person known", lambda name: ([name], LABELS)),
+        ("the person and a robot of the same name", lambda name: ([name], LABELS + [name])),
+        ("other people known", lambda name: (PEOPLE + ["Red 2"], LABELS)),
+    )
+    for name in VISITORS:
+        for pattern, wanted in PERSON_SENTENCES.items():
+            source = pattern.replace("%s", name)
+            for label, names in known:
+                people, labels = names(name)
+                got = translate_line(table, prepared, source, people, labels)
+                if got != wanted.replace("%s", name):
+                    errors.append(f"person sentence {source!r}, {label}\n  got {got!r}\n  want {wanted.replace('%s', name)!r}")
+                if translate_line(table, prepared, source, people, labels, "en") != source:
+                    errors.append(f"person sentence {source!r}, {label}: the English line must stay as written")
+    return errors
+
+
+def gear_twin_errors(table, gear):
+    """Two different things of the game must not share one Russian name."""
+    errors = []
+    seen = {}
+    for name in gear:
+        value = table.get(name)
+        if value is None:
+            continue
+        other = seen.setdefault(value, name)
+        if other != name:
+            errors.append(f"wording: {other!r} and {name!r} are both called {value!r}")
+    return errors
 
 
 # Tooltips are kept as English source and translated when drawn.
@@ -999,11 +1120,35 @@ def main():
         errors.append("led_by_name must find a whole name or a team tag, not the start of a longer word")
     check("without the names of the match a catalog word is translated",
           translate_line(table, prepared, "Recruit: Pilot knocked out"), "Рекрут: Пилот выведен из строя")
+    sources = {path.name: path.read_text(encoding="utf-8") for path in sorted(SOURCE_DIR.glob("*.cpp"))}
+    errors.extend(person_sentence_errors(table, prepared, sources, person_tails_of(sources.get("RobotLocale.cpp", ""))))
+    check("a kill line whose victim is called like a sentence",
+          translate_line(table, prepared, "Red 2 > Bob joined", ["Bob joined"], LABELS), "Красный 2 > Bob joined")
+    check("a robot of the game still respawns under its label",
+          translate_line(table, prepared, "Red 2 respawned", [], LABELS), "Красный 2: возрождение")
+    if not person_sentence_errors(table, prepared, sources, PERSON_TAILS[:2]):
+        errors.append("a sentence about a person missing from the code must be reported")
+    errors.extend(bare_name_errors(sources))
+    careless = {
+        "A.cpp": "\tText(Who->GetPlayerName(), X, Y, Ink);\n\tMenuText(Row.Host, C0, Ty, MInk, 20.f);\n"
+                 "\tText(FRobotDisplay::Ready(Who->GetPlayerName()), X, Y, Ink);\n\tMenuText(FRobotDisplay::Ready(Row.Host), C0, Ty, MInk, 20.f);\n",
+    }
+    if len(bare_name_errors(careless)) != 2:
+        errors.append("a person's name drawn through the catalog must be reported")
+    errors.extend(raw_zone_errors(sources))
+    if len(raw_zone_errors({"A.cpp": 'Text(FRobotLocale::Format(TEXT("%s  /  %s"),*War->PointLetter(Here),*Z.Name),X,Y);\n'
+                                     'Text(FRobotLocale::Format(TEXT("%s  /  %s"),*War->PointLetter(Here),*FRobotLocale::Tr(Z.Name)),X,Y);\n'})) != 1:
+        errors.append("a capture point's name spliced in untranslated must be reported")
     errors.extend(map_name_errors(table))
     gear = gear_names()
     if len(gear) < 100:
         errors.append("the data file is expected to name the gear of the game")
     errors.extend(style_errors(table, gear))
+    errors.extend(gear_twin_errors(table, gear))
+    twins = dict(table)
+    twins["Bulwark"] = twins["Bastion"]
+    if len(gear_twin_errors(twins, gear)) != 1:
+        errors.append("two things of the game under one Russian name must be reported")
     spoiled = dict(table)
     spoiled.update({"%.0f m": "%.0f m", "Sockets  %d / %d": "Гнёзда  %d / %d", "FIT TO MOUNT": "Установить", "Payload": "масса", "Hover pods": "подвесные подушки"})
     if len(style_errors(spoiled, gear)) != 7:

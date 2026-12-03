@@ -11,6 +11,7 @@
 #include "RobotRewards.h"
 #include "RobotDuelData.h"
 #include "RobotCombat.h"
+#include "RobotLocale.h"
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
@@ -245,7 +246,7 @@ void ARobotDuelGameMode::NetRemovePlayer(int32 PlayerId)
 		if (!PC || PC->IsLocalController() || !PC->PlayerState || PC->PlayerState->GetPlayerId() != PlayerId) continue;
 		const FUniqueNetIdRepl& Id = PC->PlayerState->GetUniqueId();
 		if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) On->RememberRemoved(Id.IsValid() ? Id.ToString() : FString(), PC->GetPlayerNetworkAddress());
-		if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Log(FString::Printf(TEXT("%s was removed by the host"), *PC->PlayerState->GetPlayerName()), LobbyCol);
+		if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Log(FRobotLocale::Source(TEXT("%s was removed by the host"), *PC->PlayerState->GetPlayerName()), LobbyCol);
 		PC->ClientSessionEnded(uint8(ERobotSessionEnd::Removed));
 		if (UNetConnection* Conn = PC->GetNetConnection()) Conn->FlushNet();
 		// Their own game leaves when it hears that. One that does not is cut off a second later (in real time: the
