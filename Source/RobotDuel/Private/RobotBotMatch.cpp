@@ -6,7 +6,7 @@
 //   Any build, including the packaged Shipping game, command line (the game quits when the matches are done):
 //     -RDBotMatch=map=2+5,size=3,time=240
 // One line per match: time to the first sighting and the first damage, time spent pushing against something,
-// the plans each side used, the result. The lines go to the game log (BOT_MATCH) and to the session's
+// the plans each side used, the result, and the balance counters (kill times, tier at each kill, heat lock). The lines go to the game log (BOT_MATCH) and to the session's
 // diagnostics log (event=bot_match), which a Shipping build writes too. A rendered run also saves a picture
 // of each match under Saved/BotMatch. Maps: 0 arena, 1 salvage yard, 2 Sunshine City, 3 village, 4 Frostpeak,
 // 5 Cinderwake, 6 Coral Cove, 7 Mars.
@@ -55,6 +55,61 @@ namespace
 		float PilotTime[2] = { 0.f, 0.f }, Firing[2] = { 0.f, 0.f }, Sight[2] = { 0.f, 0.f };
 		int32 Retargets[2] = { 0, 0 };
 		TMap<TWeakObjectPtr<const ARobotAIController>, TWeakObjectPtr<const ARobotPawn>> LastTarget;
+		/** Balance counters, per robot life: when it first lost health, the last time it was above 75%, the best gun tier it
+		 *  carried. A kill gives two times: from the first hit and from the last moment above 75% (the decisive exchange). */
+		struct FLife { float FirstHit = -1.f, LastHealthy = 0.f, Prev = 1.f; int32 Tier = 0, Kills = 0; bool bOut = false; };
+		TMap<TWeakObjectPtr<const ARobotPawn>, FLife> Lives;
+		TArray<float> KillSpan, KillBurst;
+		/** kills with the killer's best tier above, equal to and below the victim's; kills within 1 s of the first hit */
+		int32 TierUp = 0, TierEven = 0, TierDown = 0, Quick = 0, FirstKill = INDEX_NONE;
+		/** pilot-seconds with a trigger down while the core or a gun is overheated; first time a side carries tier 1, 2, 3 */
+		float Hot[2] = { 0.f, 0.f }, TierAt[2][3] = { { -1.f, -1.f, -1.f }, { -1.f, -1.f, -1.f } };
+
+		static int32 BestTier(const ARobotPawn* R)
+		{
+			int32 Best = 0;
+			for (const FRobotWeapon& Wp : R->Weapons) Best = FMath::Max(Best, Wp.Fit.Def.FuseTier);
+			return Best;
+		}
+		static float Median(TArray<float> V)
+		{
+			if (V.IsEmpty()) return -1.f;
+			V.Sort();
+			return V.Num() % 2 ? V[V.Num() / 2] : .5f * (V[V.Num() / 2 - 1] + V[V.Num() / 2]);
+		}
+		void TrackLives(float T)
+		{
+			ARobotDuelGameMode* M = G();
+			TArray<const ARobotPawn*> Fallen, Scorers;
+			for (ARobotPawn* R : M->Robots)
+			{
+				if (!R || R->Team < 0 || R->Team > 1) continue;
+				FLife* L = Lives.Find(R);
+				if (!L) { L = &Lives.Add(R); L->Kills = R->Tally.Kills; L->LastHealthy = T; L->Prev = R->Health01(); } // a refit or respawn may carry the match tally over
+				if (R->Tally.Kills > L->Kills) { L->Kills = R->Tally.Kills; Scorers.Add(R); }
+				if (L->bOut) continue;
+				L->Tier = FMath::Max(L->Tier, BestTier(R));
+				for (int32 K = 0; K < 3; ++K) if (L->Tier > K && TierAt[R->Team][K] < 0.f) TierAt[R->Team][K] = T;
+				const float H = R->Health01();
+				if (H < L->Prev - .001f && L->FirstHit < 0.f) L->FirstHit = T;
+				if (H >= .75f) L->LastHealthy = T;
+				L->Prev = H;
+				if (R->IsOut()) { L->bOut = true; if (L->FirstHit >= 0.f) Fallen.Add(R); }
+			}
+			for (const ARobotPawn* V : Fallen)
+			{
+				const FLife& L = Lives.FindChecked(V);
+				KillSpan.Add(T - L.FirstHit); KillBurst.Add(T - FMath::Max(L.FirstHit, L.LastHealthy));
+				if (T - L.FirstHit <= 1.f) ++Quick;
+				if (FirstKill == INDEX_NONE) FirstKill = 1 - V->Team;
+				// the killer: the one enemy whose tally rose in this step (a shared step leaves the tier comparison out)
+				const ARobotPawn* By = nullptr; int32 N = 0;
+				for (const ARobotPawn* S : Scorers) if (S->Team != V->Team) { By = S; ++N; }
+				if (N != 1) continue;
+				const int32 A = Lives.FindChecked(By).Tier, B = L.Tier;
+				if (A > B) ++TierUp; else if (A == B) ++TierEven; else ++TierDown;
+			}
+		}
 
 		ARobotDuelGameMode* G() const { return World.IsValid() ? World->GetAuthGameMode<ARobotDuelGameMode>() : nullptr; }
 
@@ -92,6 +147,9 @@ namespace
 			ShareSum[0] = ShareSum[1] = ShareTime[0] = ShareTime[1] = 0.f;
 			for (int32 Team = 0; Team < 2; ++Team) { PilotTime[Team] = Firing[Team] = Sight[Team] = 0.f; Retargets[Team] = 0; }
 			LastTarget.Reset();
+			Lives.Reset(); KillSpan.Reset(); KillBurst.Reset();
+			TierUp = TierEven = TierDown = Quick = 0; FirstKill = INDEX_NONE;
+			for (int32 Team = 0; Team < 2; ++Team) { Hot[Team] = 0.f; for (int32 K = 0; K < 3; ++K) TierAt[Team][K] = -1.f; }
 		}
 
 		void Finish(const FString& Result, float T)
@@ -112,13 +170,20 @@ namespace
 			else if (!M->War) { Score[0] = float(M->AliveOnTeam(0)); Score[1] = float(M->AliveOnTeam(1)); }
 			const int32 Lead = FMath::IsNearlyEqual(Score[0], Score[1], 0.01f) ? INDEX_NONE : Score[0] > Score[1] ? 0 : 1;
 			if (Result == TEXT("blue")) ++Wins[0]; else if (Result == TEXT("red")) ++Wins[1]; else { ++Unfinished; if (Lead >= 0) ++Leads[Lead]; }
-			const FString Line = FString::Printf(TEXT("map=%d name=\"%s\" size=%d rule=%s skill=%s/%s robot=\"%s\" result=%s lead=%s score=%.0f/%.0f duration_s=%.0f first_sight_s=%.1f first_damage_s=%.1f stuck_s=%.1f worst_stuck_s=%.1f worst=\"%s\" kills=%d/%d alive=%d/%d damage=%.0f/%.0f same_target=%.2f/%.2f firing=%.2f/%.2f in_sight=%.2f/%.2f retargets_min=%.1f/%.1f plans_blue=[%s] plans_red=[%s]"),
+			FString Line = FString::Printf(TEXT("map=%d name=\"%s\" size=%d rule=%s skill=%s/%s robot=\"%s\" result=%s lead=%s score=%.0f/%.0f duration_s=%.0f first_sight_s=%.1f first_damage_s=%.1f stuck_s=%.1f worst_stuck_s=%.1f worst=\"%s\" kills=%d/%d alive=%d/%d damage=%.0f/%.0f same_target=%.2f/%.2f firing=%.2f/%.2f in_sight=%.2f/%.2f retargets_min=%.1f/%.1f plans_blue=[%s] plans_red=[%s]"),
 				Case.Map, *M->MapName(Case.Map), Case.Size, Case.Map == 0 ? TEXT("duel") : bSector ? TEXT("sector") : TEXT("elim"), *Blue, *Red, *M->PresetName(M->ShownA), *Result,
 				Lead == 0 ? TEXT("blue") : Lead == 1 ? TEXT("red") : TEXT("even"), Score[0], Score[1], T, FirstSight, FirstDamage, Stuck, Worst, *WorstName,
 				Kills[0], Kills[1], M->AliveOnTeam(0), M->AliveOnTeam(1), Dealt[0], Dealt[1],
 				ShareSum[0] / FMath::Max(0.01f, ShareTime[0]), ShareSum[1] / FMath::Max(0.01f, ShareTime[1]),
 				Firing[0] / FMath::Max(0.01f, PilotTime[0]), Firing[1] / FMath::Max(0.01f, PilotTime[1]), Sight[0] / FMath::Max(0.01f, PilotTime[0]), Sight[1] / FMath::Max(0.01f, PilotTime[1]),
 				Retargets[0] * 60.f / FMath::Max(0.01f, PilotTime[0]), Retargets[1] * 60.f / FMath::Max(0.01f, PilotTime[1]), *Plans[0], *Plans[1]);
+			// balance: how long kills take, whether tiers decide them, whether heat ever binds (docs/BALANCE.md)
+			FString Times;
+			for (int32 I = 0; I < KillSpan.Num(); ++I) Times += FString::Printf(TEXT("%s%.1f/%.1f"), I ? TEXT(",") : TEXT(""), KillSpan[I], KillBurst[I]);
+			Line += FString::Printf(TEXT(" timed_kills=%d ttk_median_s=%.1f ttk_burst_median_s=%.1f quick_kills=%d tier_kills=%d/%d/%d first_kill=%s hot=%.3f/%.3f tier1_s=%.0f/%.0f tier2_s=%.0f/%.0f tier3_s=%.0f/%.0f kill_times=[%s]"),
+				KillSpan.Num(), Median(KillSpan), Median(KillBurst), Quick, TierUp, TierEven, TierDown, FirstKill == 0 ? TEXT("blue") : FirstKill == 1 ? TEXT("red") : TEXT("none"),
+				Hot[0] / FMath::Max(0.01f, Firing[0]), Hot[1] / FMath::Max(0.01f, Firing[1]),
+				TierAt[0][0], TierAt[1][0], TierAt[0][1], TierAt[1][1], TierAt[0][2], TierAt[1][2], *Times);
 			UE_LOG(LogTemp, Display, TEXT("BOT_MATCH %s"), *Line);
 			FRobotDiagnostics::Event(World.Get(), TEXT("bot_match"), Line);
 			++Done;
@@ -156,6 +221,7 @@ namespace
 					}
 				}
 				if (FirstDamage < 0.f && Dmg > 0.f) FirstDamage = T;
+				TrackLives(T);
 				if (FirstSight < 0.f)
 					for (ARobotPawn* A : M->Robots)
 					{
@@ -180,7 +246,11 @@ namespace
 					const ARobotAIController* AI = R && !R->IsOut() && !R->bSafe && R->Team >= 0 && R->Team < 2 ? Cast<ARobotAIController>(R->GetController()) : nullptr;
 					if (!AI) continue;
 					PilotTime[R->Team] += Dt;
-					if (R->Input.bFireL || R->Input.bFireR || R->Input.bFireS) Firing[R->Team] += Dt;
+					if (R->Input.bFireL || R->Input.bFireR || R->Input.bFireS)
+					{
+						Firing[R->Team] += Dt;
+						if (R->bOverheated || R->Weapons.ContainsByPredicate([](const FRobotWeapon& Wp) { return Wp.bThermalLocked; })) Hot[R->Team] += Dt;
+					}
 					if (AI->HasCurrentVisual()) Sight[R->Team] += Dt;
 					TWeakObjectPtr<const ARobotPawn>& Was = LastTarget.FindOrAdd(AI);
 					if (Was.IsValid() && AI->Target.IsValid() && Was.Get() != AI->Target.Get()) ++Retargets[R->Team];
