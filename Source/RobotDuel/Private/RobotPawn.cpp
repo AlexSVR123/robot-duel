@@ -1229,9 +1229,8 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 void ARobotPawn::PlayShotLook(const FRobotWeapon& W, const FVector& O, const FVector& Base)
 {
 	const FWeaponDef& D = W.Fit.Def;
-	// a held beam hums: the fire sound plays when it switches on and then now and then, not every tick
-	const float NowS = float(GetWorld()->GetTimeSeconds());
-	if (!D.bHold || NowS - W.LastShot > 0.3f || FMath::FRand() < 0.1f) FRobotSound::Fire(this, D, W.Fit.Level, O, W.Muzzle.Get());
+	// a held beam (the Cutter) has a continuous sound of its own, fed from where its shot lands (FRobotSound::Beam)
+	if (!D.bHold) FRobotSound::Fire(this, D, W.Fit.Level, O, W.Muzzle.Get());
 	if (FRobotWeaponFx::Muzzle(this, D, O, Base)) {} // a tier II/III fusion gun's own muzzle effect
 	else if (D.Kind != TEXT("flame"))
 	{
