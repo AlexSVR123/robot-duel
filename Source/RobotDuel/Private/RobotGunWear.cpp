@@ -25,7 +25,8 @@ namespace
 	TAutoConsoleVariable<int32> CVarGunWear(TEXT("rd.GunWear"), 1,
 		TEXT("Robot Duel: 1 = sculpted guns show wear, grime, dust and soot (applies to guns built afterwards). 0 = they always look new."), ECVF_Default);
 
-	const TCHAR* WornName = TEXT("M_RD_WornGunV1");
+	// bump the version when the material's code changes, so an existing project builds the new one
+	const TCHAR* WornName = TEXT("M_RD_WornGunV2");
 	FString WornPath() { return FRobotArt::Folder() / WornName; }
 
 	const FName NWear(TEXT("Wear")), NDust(TEXT("Dust")), NSoot(TEXT("Soot")), NDustColor(TEXT("DustColor"));
@@ -346,34 +347,41 @@ namespace
 		TEXT("RDW w;\n")
 		TEXT("float3 q = Pl + Seed * float3(37.17, 11.3, 23.9);\n");
 
-	/** x grime, y dust, z chipped paint and scratches, w soot. */
+	/** x grime, y dust, z chipped paint and scuffs, w soot. */
 	const TCHAR* WornMasks =
-		TEXT("float curv = 0.0;\n")
+		TEXT("float curv = 0.0; float along = 1.0;\n")
 		TEXT("#if !RAYHITGROUPSHADER\n")
+		TEXT("float3 dpx = ddx(Pl); float3 dpy = ddy(Pl);\n")
 		TEXT("float3 dn = abs(ddx(Nw)) + abs(ddy(Nw));\n")
-		TEXT("float3 dp = abs(ddx(Pl)) + abs(ddy(Pl));\n")
-		TEXT("curv = length(dn) / max(length(dp), 0.0005);\n")
+		TEXT("curv = length(dn) / max(length(abs(dpx) + abs(dpy)), 0.0005);\n")
+		// the face's own normal in the model's space: 1 on faces that run along the gun, 0 on its end faces
+		TEXT("float3 nl = cross(dpx, dpy);\n")
+		TEXT("along = 1.0 - abs(nl.x) / max(length(nl), 1e-6);\n")
 		TEXT("#endif\n")
 		// paint goes first where the surface bends sharply: bevels, bolt heads, the corners of the housing
 		TEXT("float edge = smoothstep(0.22, 0.8, curv);\n")
 		TEXT("float up = saturate((Nw.z - 0.1) / 0.55);\n")
 		TEXT("float down = saturate(-Nw.z);\n")
-		// grime in blotches, heavier on what faces down
-		TEXT("float grime = w.Cv(w.Fb(q * 0.11), Wear * (0.3 + 0.45 * down), 0.05) * 0.8;\n")
-		// a new gun already has the odd nick on a corner
-		TEXT("float chipEdge = edge * w.Cv(w.Fb(q * 0.45 + 3.1), 0.02 + Wear * 0.7, 0.04);\n")
-		// scuffs: long ones along the gun, short ones across it, in patches; the odd chip in the open
-		TEXT("float s1 = 1.0 - abs(2.0 * w.Vn(float3(q.x * 0.035, q.y * 0.35, q.z * 0.35) + 5.0) - 1.0);\n")
-		TEXT("float s2 = 1.0 - abs(2.0 * w.Vn(float3(q.x * 0.35, q.y * 0.05, q.z * 0.35) + 9.0) - 1.0);\n")
-		TEXT("float zone = w.Cv(w.Fb(q * 0.05 + 7.0), 0.1 + Wear * 0.6, 0.06);\n")
-		TEXT("float scratch = (smoothstep(0.955, 0.985, s1) + 0.6 * smoothstep(0.965, 0.99, s2)) * zone * (0.35 + 0.65 * saturate(Wear * 1.6));\n")
-		TEXT("float spot = w.Cv(w.Fb(q * 0.9 + 2.0), Wear * 0.03, 0.015);\n")
-		TEXT("float chip = saturate(chipEdge + scratch + spot);\n")
-		// dust settles on what faces up, in drifts, with a thin film elsewhere
-		TEXT("float dust = saturate(up * (w.Cv(w.Fb(q * 0.22 + 13.0), Dust * 0.8, 0.06) * 0.85 + Dust * 0.3) + Dust * 0.07 * (1.0 - up));\n")
+		// grime in soft stains, heavier on what faces down
+		TEXT("float grime = w.Cv(w.Fb(q * 0.09), Wear * (0.3 + 0.45 * down), 0.09) * 0.7;\n")
+		// chipped paint: a new gun already has the odd nick on a corner; the rare chip in the open
+		TEXT("float chipEdge = edge * w.Cv(w.Fb(q * 0.45 + 3.1), 0.02 + Wear * 0.6, 0.04);\n")
+		TEXT("float spot = w.Cv(w.Fb(q * 0.6 + 2.0), Wear * 0.008, 0.012);\n")
+		// fine scuffs along the gun, in patches, only on the faces that run along it
+		TEXT("float s1 = 1.0 - abs(2.0 * w.Vn(float3(q.x * 0.02, q.y * 0.6, q.z * 0.6) + 5.0) - 1.0);\n")
+		TEXT("float zone = w.Cv(w.Fb(q * 0.05 + 7.0), 0.08 + Wear * 0.5, 0.08);\n")
+		TEXT("float scuff = smoothstep(0.965, 0.99, s1) * zone * along * (0.25 + 0.75 * saturate(Wear * 1.6));\n")
+		TEXT("float chip = saturate(chipEdge + spot + 0.4 * scuff);\n")
 		// soot from the muzzle back
-		TEXT("float along = saturate((Pl.x - SootFrom) / max(1.0, SootTo - SootFrom));\n")
-		TEXT("float soot = saturate(Soot * along * along * (0.6 + 0.7 * w.Fb(q * 0.3 + 21.0)));\n")
+		TEXT("float muzzle = saturate((Pl.x - SootFrom) / max(1.0, SootTo - SootFrom));\n")
+		TEXT("float soot = saturate(Soot * muzzle * muzzle * (0.7 + 0.6 * w.Fb(q * 0.25 + 21.0)));\n")
+		// dust: a soft film on what faces up, thicker in broad drifts, broken up finely so it reads as powder; thin
+		// on the edges it slides off, blown away near the muzzle, a trace on the sides
+		TEXT("float drift = w.Fb(q * 0.06 + 13.0);\n")
+		TEXT("float grain = w.Fb(q * 0.8 + 17.0);\n")
+		TEXT("float film = Dust * up * sqrt(up) * (0.8 + 1.8 * (drift - 0.5)) * (0.7 + 0.6 * grain);\n")
+		TEXT("float side = Dust * 0.15 * (1.0 - up) * (1.0 - down) * smoothstep(0.42, 0.62, grain);\n")
+		TEXT("float dust = saturate((film + side) * (1.0 - 0.6 * edge) * (1.0 - 0.75 * soot));\n")
 		TEXT("return float4(grime, dust, chip, soot);\n");
 
 	/** x a broad, slow variation of tone and sheen, y handling smudges: even a new gun is not one flat colour. */
@@ -385,11 +393,11 @@ namespace
 	const TCHAR* WornColor =
 		TEXT("float3 c = Col.rgb * lerp(float3(1, 1, 1), Det.rgb, DAmt);\n")
 		TEXT("c *= 1.0 + 0.35 * (Vr.x - 0.5);\n")
-		TEXT("float3 bare = lerp(c * 1.45 + 0.03, float3(0.5, 0.51, 0.53), saturate(Paint));\n")
-		TEXT("c = lerp(c, bare, Mk.z * 0.9);\n")
-		TEXT("c = lerp(c, c * 0.45 + float3(0.03, 0.026, 0.02), Mk.x);\n")
-		TEXT("c = lerp(c, float3(0.016, 0.014, 0.012), Mk.w);\n")
-		TEXT("c = lerp(c, DustCol.rgb, Mk.y * 0.85);\n")
+		TEXT("float3 bare = lerp(c * 1.4 + 0.025, float3(0.42, 0.43, 0.45), saturate(Paint));\n")
+		TEXT("c = lerp(c, bare, Mk.z * 0.85);\n")
+		TEXT("c = lerp(c, c * 0.5 + float3(0.026, 0.022, 0.017), Mk.x);\n")
+		TEXT("c = lerp(c, float3(0.022, 0.018, 0.014), Mk.w * 0.9);\n")
+		TEXT("c = lerp(c, DustCol.rgb, Mk.y * 0.7);\n")
 		TEXT("return c;\n");
 
 	const TCHAR* WornRough =
@@ -398,16 +406,16 @@ namespace
 		TEXT("r += 0.1 * Vr.y;\n")
 		TEXT("r = lerp(r, lerp(r * 0.7, 0.3, saturate(Paint)), Mk.z);\n")
 		TEXT("r = lerp(r, 0.8, Mk.x);\n")
-		TEXT("r = lerp(r, 0.88, Mk.w);\n")
-		TEXT("r = lerp(r, 0.95, Mk.y);\n")
+		TEXT("r = lerp(r, 0.9, Mk.w);\n")
+		TEXT("r = lerp(r, 0.92, Mk.y);\n")
 		TEXT("return saturate(r);\n");
 
 	const TCHAR* WornMetal =
 		TEXT("float m = Met;\n")
 		TEXT("m = lerp(m, lerp(m, 1.0, saturate(Paint)), Mk.z);\n")
 		TEXT("m = lerp(m, m * 0.35, Mk.x);\n")
-		TEXT("m = lerp(m, 0.0, Mk.w);\n")
-		TEXT("m = lerp(m, 0.0, Mk.y);\n")
+		TEXT("m = lerp(m, 0.1, Mk.w);\n")
+		TEXT("m = lerp(m, m * 0.1, Mk.y);\n")
 		TEXT("return m;\n");
 }
 

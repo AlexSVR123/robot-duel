@@ -72,6 +72,13 @@ namespace RDGun
 	 *  corner. A profile that ends by running back inside itself makes a real bore; start or end at radius 0 to close. */
 	inline void Lathe(Kit& K, const Prof& P, double Y0 = 0, double Z0 = 0, int Sides = 20, double Squash = 1.0)
 	{
+		// round parts get enough sides that a low sun does not pick out each facet as a step in the shadow edge (the
+		// shadow terminator of faceted geometry, which no shadow-map resolution removes): at most about 0.9 cm a facet,
+		// and 24 sides for anything wider than a thin pipe
+		double Widest = 0;
+		for (const auto& Pt : P) Widest = (std::max)(Widest, Pt.second);
+		Sides = (std::max)(Sides, (std::min)(48, int(std::ceil(RDCore::RdTau * Widest / 0.009))));
+		if (Widest > 0.025) Sides = (std::max)(Sides, 24);
 		const size_t M0 = K.Mark();
 		for (size_t S = 0; S + 1 < P.size(); ++S)
 		{

@@ -2,10 +2,11 @@
 // guns (RobotGunArt.cpp), checks what the game needs of them (the gun under review on every mount, shared meshes, hit
 // boxes, the model ending at the muzzle, the worn-metal material on every layer) and, with "capture", photographs each
 // set in the engine: the pilot's view from the cockpit, the right arm's whole gun from the side and its front half from
-// about 1.1 m as bought (side-new, close-new) and after a long career and a dusty match (side-worn, close-worn,
-// RobotGunWear.cpp), the view along it over the arm, and the whole robot. Duel fusion is off for the review (it would
-// swap the right hand gun for a merged one). On set 8 a shadow probe photographs the same close view under several
-// shadow settings (probe-*), logging each, and puts everything back.
+// about 1.1 m as bought (side-new, close-new), the side again part way through its life (side-used) and after a long
+// career and a dusty match (side-worn, close-worn; RobotGunWear.cpp), the view along it over the arm, and the whole
+// robot. Duel fusion is off for the review (it would swap the right hand gun for a merged one). On set 8 a shadow probe
+// photographs the close view and the whole robot under several shadow settings (probe-*), logging each, and puts
+// everything back.
 // Pictures go to Saved/GunReview; the log names the render settings and ends with GUN_REVIEW_COMPLETE.
 #include "RobotGunShapes.h"
 #include "RobotGunWear.h"
@@ -65,33 +66,36 @@ namespace
 		{ TEXT("anvil"), TEXT("scatter"), TEXT("gauss"), TEXT("atgm") },
 	};
 
-	// the pictures of each set, and the view each one uses (Frame): the first two gun views as bought, then worn
-	const TCHAR* const ShotNames[] = { TEXT("cockpit"), TEXT("side-new"), TEXT("close-new"), TEXT("side-worn"), TEXT("close-worn"), TEXT("over-arm"), TEXT("robot") };
-	const int32 ShotFrames[] = { 0, 1, 2, 1, 2, 3, 4 };
-	const int32 FirstWornShot = 3;
-	// a gun just bought; one after a long career, a dusty match and a lot of firing
-	const float NewWear = 0.05f, NewDust = 0.01f, NewSoot = 0.f;
-	const float OldWear = 0.6f, OldDust = 0.55f, OldSoot = 0.6f;
+	/** How used the guns look: one just bought; part way through its life, mid-match; after a long career, a dusty
+	 *  match and a lot of firing. */
+	struct FGunLook { const TCHAR* Name; float Wear, Dust, Soot; };
+	const FGunLook Looks[] = { { TEXT("as bought"), 0.05f, 0.01f, 0.f }, { TEXT("used"), 0.3f, 0.25f, 0.3f }, { TEXT("worn"), 0.6f, 0.55f, 0.6f } };
+	// the pictures of each set, the view each one uses (Frame) and how used the guns look in it
+	const TCHAR* const ShotNames[] = { TEXT("cockpit"), TEXT("side-new"), TEXT("close-new"), TEXT("side-used"), TEXT("side-worn"), TEXT("close-worn"), TEXT("over-arm"), TEXT("robot") };
+	const int32 ShotFrames[] = { 0, 1, 2, 1, 1, 2, 3, 4 };
+	const int32 ShotLooks[] = { 0, 0, 0, 1, 2, 2, 2, 2 };
+	static_assert(UE_ARRAY_COUNT(ShotNames) == UE_ARRAY_COUNT(ShotFrames) && UE_ARRAY_COUNT(ShotNames) == UE_ARRAY_COUNT(ShotLooks), "one view and one look a picture");
 
-	/** The shadow probe (set 8, the close view): which shadow setting makes the round edges smooth. Each variant starts
-	 *  from the settings the review found; Sun 0 keeps the sun's own source angle. */
+	/** The shadow probe (set 8): which shadow setting keeps the edges of round parts smooth in a low sun, photographed
+	 *  on the close view and on the whole robot (to see whether a bias lets light leak where parts touch). The steps
+	 *  do not change with the shadow map's resolution, ray count, dither, page pool or the sun's size (run 4), and
+	 *  cascaded shadow maps do not show them: a self-shadowing artifact of faceted geometry. Each variant starts from
+	 *  the settings the review found; Sun 0 keeps the sun's own source angle. */
 	struct FShadowVariant { const TCHAR* Name; float Sun; const TCHAR* Cvars; };
 	const int32 ProbeSet = 7;
 	const FShadowVariant ShadowVariants[] = {
 		{ TEXT("base"), 0.f, TEXT("") },
-		{ TEXT("sun-1.2deg"), 1.2f, TEXT("") },
-		{ TEXT("lodbias-2.5"), 0.f, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-2.5 r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=-2.5") },
-		{ TEXT("smrt-16x8"), 0.f, TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional=16 r.Shadow.Virtual.SMRT.SamplesPerRayDirectional=8") },
-		{ TEXT("dither-4"), 0.f, TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleDirectional=4") },
-		{ TEXT("pages-8192"), 0.f, TEXT("r.Shadow.Virtual.MaxPhysicalPages=8192") },
-		{ TEXT("sun-1.2deg-lodbias-2.5"), 1.2f, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-2.5 r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=-2.5") },
+		{ TEXT("normalbias-0.5"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=0.5") },
+		{ TEXT("normalbias-1.0"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=1.0") },
+		{ TEXT("normalbias-2.5"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=2.5") },
+		{ TEXT("screenray-0"), 0.f, TEXT("r.Shadow.Virtual.ScreenRayLength=0") },
+		{ TEXT("screenray-0.05"), 0.f, TEXT("r.Shadow.Virtual.ScreenRayLength=0.05") },
 		{ TEXT("csm"), 0.f, TEXT("r.Shadow.Virtual.Enable=0") },
 	};
 	// every console variable a variant touches, so each variant starts clean and the probe can put them all back
 	const TCHAR* const ShadowCvars[] = {
-		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving"),
-		TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), TEXT("r.Shadow.Virtual.SMRT.SamplesPerRayDirectional"),
-		TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleDirectional"), TEXT("r.Shadow.Virtual.MaxPhysicalPages"), TEXT("r.Shadow.Virtual.Enable"),
+		TEXT("r.Shadow.Virtual.NormalBias"), TEXT("r.Shadow.Virtual.ScreenRayLength"), TEXT("r.Shadow.Virtual.Enable"),
+		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"),
 	};
 	FString CvarText(const TCHAR* Name) { const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name); return C ? C->GetString() : FString(TEXT("?")); }
 
@@ -99,7 +103,7 @@ namespace
 	{
 		TWeakObjectPtr<UWorld> W; TWeakObjectPtr<ARobotPawn> Robot; TWeakObjectPtr<ACameraActor> Cam; FTimerHandle Timer;
 		int32 Set = -1, Shot = 0, Pass = 0, Fail = 0, WasBlueFusion = 1, WasRedFusion = 1; bool Capture = false, Quit = false, bWasCockpit = false, bWasCustom = false; double Ready = 0.; FString Dir;
-		/** The shadow probe: -1 not running, then two steps a variant (set it up, photograph it). */
+		/** The shadow probe: -1 not running, then four steps a variant (see ProbeStep). */
 		int32 Probe = -1; bool bProbed = false; float SunAngle = -1.f; TMap<FString, FString> ShadowWas;
 		/** When a picture waiting on shader compilation is taken anyway. */
 		double ShaderDeadline = -1.;
@@ -147,7 +151,7 @@ namespace
 			Game->EnterMenu(); Game->SetMode(ERobotMatchMode::VsAI); Game->SetMapChoice(0);
 			Game->bUseCustomLoadouts = true; Game->PlayerLoadout = Lo; Game->EnemyLoadout = Lo;
 			Game->BlueFusion = 0; Game->RedFusion = 0; // fusion would trade the right hand gun for a merged one
-			FRobotGunWear::Force(NewWear, NewDust, NewSoot); // the guns are built as bought
+			FRobotGunWear::Force(Looks[0].Wear, Looks[0].Dust, Looks[0].Soot); // the guns are built as bought
 			Game->StartMatch();
 			Game->Perk.bOpen = false;
 			if (ARobotPlayerController* RPC = Cast<ARobotPlayerController>(PC())) RPC->NetPerk.bOpen = false;
@@ -214,7 +218,7 @@ namespace
 			for (const FRobotWeapon& Wp : Robot->Weapons)
 			{
 				if (!Wp.Muzzle || !Wp.Muzzle->GetAttachParent()) { Check(false, Tag + TEXT(": a weapon has no muzzle")); continue; }
-				// the muzzle pivot sits 5 cm past the family's Front, times the mount's scale; the sculpted model ends at Front
+				// the sculpted model ends at the family's Front, where the muzzle pivot sits (times the mount's scale)
 				const USceneComponent* Mount = Wp.Muzzle->GetAttachParent();
 				const double Front = RDGun::Front(TCHAR_TO_UTF8(*Wp.Fit.Def.Kind));
 				const double MuzzleX = Wp.Muzzle->GetRelativeLocation().X;
@@ -227,7 +231,7 @@ namespace
 					End = FMath::Max(End, double(B.TransformBy(ToMount).Max.X));
 					bAny = true;
 				}
-				Check(bAny && MuzzleX > 0. && FMath::Abs(End / MuzzleX - Front / (Front + 0.05)) < 0.02,
+				Check(bAny && MuzzleX > 0. && Front > 0. && FMath::Abs(End / MuzzleX - 1.) < 0.01,
 					Tag + FString::Printf(TEXT(": %s ends at its muzzle (model %.1f cm, muzzle pivot %.1f cm)"), *Wp.Fit.Id, End, MuzzleX));
 			}
 			// every layer but the lights wears its history (RobotGunWear.cpp)
@@ -237,12 +241,13 @@ namespace
 					FRobotGunWear::IsWorn(Cast<UMaterialInstanceDynamic>(M->GetMaterial(0))) ? ++Worn : ++Plain;
 			Check(FRobotGunWear::Material() != nullptr && Worn >= 12 && Plain == 0,
 				Tag + FString::Printf(TEXT(": every gun layer but the lights has the worn-metal material (%d worn, %d plain)"), Worn, Plain));
-			CheckWear(Tag, NewWear, NewDust, NewSoot, TEXT("as bought"));
+			CheckWear(Tag, Looks[0]);
 		}
 
 		/** The right arm's gun shows the review's values, and so do its materials. */
-		void CheckWear(const FString& Tag, float Wear, float Dust, float Soot, const TCHAR* What)
+		void CheckWear(const FString& Tag, const FGunLook& Look)
 		{
+			const float Wear = Look.Wear, Dust = Look.Dust, Soot = Look.Soot;
 			const FRobotWeapon* Wp = Gun(TEXT("armR"));
 			float Wr = -1.f, Ds = -1.f, St = -1.f;
 			const bool bTracked = Wp && FRobotGunWear::Current(Robot.Get(), Wp->PartKey, Wr, Ds, St);
@@ -257,7 +262,7 @@ namespace
 				}
 			}
 			Check(bTracked && FMath::IsNearlyEqual(Wr, Wear, 0.01f) && FMath::IsNearlyEqual(Ds, Dust, 0.01f) && FMath::IsNearlyEqual(St, Soot, 0.01f) && Layers > 0 && FMath::IsNearlyEqual(MatWear, Wear, 0.01f),
-				Tag + FString::Printf(TEXT(": the right arm's gun looks %s (wear %.2f, dust %.2f, soot %.2f; material wear %.2f)"), What, Wr, Ds, St, MatWear));
+				Tag + FString::Printf(TEXT(": the right arm's gun looks %s (wear %.2f, dust %.2f, soot %.2f; material wear %.2f)"), Look.Name, Wr, Ds, St, MatWear));
 		}
 
 		/** Where the right arm's gun is, in the mount's axes: the extent of its art meshes along, across and up. */
@@ -362,11 +367,12 @@ namespace
 			UE_LOG(LogTemp, Display, TEXT("GUN_REVIEW probe %s: sun angle %.2f (own %.2f),%s"), V.Name, L ? L->LightSourceAngle : -1.f, SunAngle, *Now);
 		}
 
-		/** Two steps a variant: set it up and let the shadows settle, then photograph it. */
+		/** Four steps a variant: set it up on the close view and let the shadows settle, photograph it, move to the
+		 *  whole robot, photograph that. */
 		void ProbeStep()
 		{
 			const double Now = W->GetRealTimeSeconds();
-			const int32 Variant = Probe / 2;
+			const int32 Variant = Probe / 4, Part = Probe % 4;
 			if (Variant >= int32(UE_ARRAY_COUNT(ShadowVariants)))
 			{
 				ApplyShadows(-1);
@@ -374,15 +380,16 @@ namespace
 				Probe = -1; bProbed = true; Shot = 0; Ready = Now + 1.;
 				return;
 			}
-			if (Probe % 2 == 0)
+			if (Part == 0)
 			{
-				if (Probe == 0) Frame(2);
+				Frame(2);
 				ApplyShadows(Variant);
 				++Probe; Ready = Now + 2.5; // virtual shadow pages and the temporal filter need a moment
 				return;
 			}
+			if (Part == 2) { Frame(4); ++Probe; Ready = Now + 2.; return; }
 			if (WaitForShaders()) return;
-			Picture(FString::Printf(TEXT("probe-%c-%s"), TCHAR('a' + Variant), ShadowVariants[Variant].Name));
+			Picture(FString::Printf(TEXT("probe-%c-%s-%s"), TCHAR('a' + Variant), ShadowVariants[Variant].Name, Part == 1 ? TEXT("close") : TEXT("robot")));
 			++Probe; Ready = Now + .5;
 		}
 
@@ -417,11 +424,12 @@ namespace
 				if (Set == ProbeSet && !bProbed) { Probe = 0; return; }
 				Shot = 0; Ready = W->GetRealTimeSeconds() + .1; return;
 			}
-			if (Which + 1 == FirstWornShot)
+			if (ShotLooks[Which + 1] != ShotLooks[Which])
 			{
-				// the same guns after a long career, a dusty match and a lot of firing
-				FRobotGunWear::Force(OldWear, OldDust, OldSoot);
-				CheckWear(FString::Printf(TEXT("set %d"), Set + 1), OldWear, OldDust, OldSoot, TEXT("worn"));
+				// the same guns further on in their life
+				const FGunLook& Look = Looks[ShotLooks[Which + 1]];
+				FRobotGunWear::Force(Look.Wear, Look.Dust, Look.Soot);
+				CheckWear(FString::Printf(TEXT("set %d"), Set + 1), Look);
 			}
 			Frame(ShotFrames[Which + 1]); ++Shot; Ready = W->GetRealTimeSeconds() + 1.2;
 		}

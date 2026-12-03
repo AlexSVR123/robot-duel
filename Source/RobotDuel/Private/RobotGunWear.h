@@ -1,7 +1,7 @@
 // Gun wear: a sculpted gun shows its age. Paint chipped at the edges and scuffed along the housing, grime in blotches
 // (heavier underneath), dust that settles on what faces up, soot from the muzzle back.
 //
-// The look is one generated master material, M_RD_WornGunV1 (built by the editor like the other generated art; until
+// The look is one generated master material, M_RD_WornGunV2 (built by the editor like the other generated art; until
 // it exists every gun layer keeps M_RD_Surface and simply looks new). It has every parameter of M_RD_Surface, so paint,
 // gun skins and damage tint work unchanged, plus Wear, Dust, Soot (0..1), SootFrom/SootTo (where along the gun, in the
 // model's own cm), Paint (1 = painted: chips show bare steel), Seed (moves the pattern so two guns differ) and DustColor.
