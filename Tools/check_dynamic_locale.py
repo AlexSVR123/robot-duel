@@ -348,6 +348,30 @@ STATIC_CASES = {
     "ROBOT": "РОБОТ",
 }
 
+# Keys that differ only by case are separate entries: a label, a heading in
+# capitals and the same word inside a sentence. The game looks them up exactly.
+CASE_CASES = {
+    "Damage": "Урон",
+    "damage": "урона",
+    "VICTORY": "ПОБЕДА",
+    "Victory": "Победа",
+    "BLUE": "СИНИЕ",
+    "Blue": "Синий",
+    "SETTINGS": "НАСТРОЙКИ",
+    "Settings": "Настройки",
+    "settings": "настройки",
+}
+
+
+def case_groups(table):
+    """Keys that an ignore-case lookup would treat as one, when their values differ."""
+    groups = {}
+    for key in table:
+        groups.setdefault(key.lower(), []).append(key)
+    return [sorted(keys) for keys in groups.values()
+            if len(keys) > 1 and len({table[key] for key in keys}) > 1]
+
+
 # The approved Russian map names. The English names and the map ids stay as
 # they are; MARS 2230 is written in capitals in both languages.
 MAP_NAMES = {
@@ -538,6 +562,10 @@ def main():
     for key, value in table.items():
         if key.startswith("Elimination") and not value.startswith("Уничтожение"):
             errors.append(f"mode name: {key!r} must start with 'Уничтожение', got {value!r}")
+    for source, wanted in CASE_CASES.items():
+        check(f"case {source!r}", translate(table, prepared, source), wanted)
+    if ["Damage", "damage"] not in case_groups(table):
+        errors.append("the catalog is expected to hold keys that differ only by case")
     errors.extend(map_name_errors(table))
     for source, wanted in MAP_SENTENCES.items():
         check(f"map sentence {source!r}", translate(table, prepared, source), wanted)

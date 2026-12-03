@@ -1,11 +1,10 @@
 #include "RobotLocale.h"
-#include "Dom/JsonObject.h"
 #include "Internationalization/Culture.h"
 #include "Internationalization/Internationalization.h"
+#include "Misc/Crc.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
-#include "Serialization/JsonSerializer.h"
 
 namespace
 {
@@ -13,9 +12,22 @@ namespace
 	bool bLoaded = false;
 	bool bWarned = false;
 	bool bTemplates = false;
-	TMap<FString, FString> GTable;
+
+	// FString compares and hashes without case, so a plain TMap<FString, ...>
+	// holds "Damage" and "damage" as one key and keeps the value read last.
+	// The catalog has both: "Damage" is a label, "damage" follows a number.
+	// The table and the cache therefore compare their keys exactly.
+	struct FExactKeyFuncs : BaseKeyFuncs<TPair<FString, FString>, FString, false>
+	{
+		static const FString& GetSetKey(const TPair<FString, FString>& Element) { return Element.Key; }
+		static bool Matches(const FString& A, const FString& B) { return A.Equals(B, ESearchCase::CaseSensitive); }
+		static uint32 GetKeyHash(const FString& Key) { return FCrc::MemCrc32(*Key, static_cast<int32>(Key.Len() * sizeof(TCHAR))); }
+	};
+	typedef TMap<FString, FString, FDefaultSetAllocator, FExactKeyFuncs> FExactMap;
+
+	FExactMap GTable;
 	TArray<FString> GPhrases;
-	TMap<FString, FString> GCache;
+	FExactMap GCache;
 
 	constexpr int32 CacheMax = 256;
 	constexpr int32 SearchMax = 800;
@@ -161,20 +173,35 @@ namespace
 			}
 			return;
 		}
-		TSharedPtr<FJsonObject> Root;
+		// The pairs are read one by one. A JSON object built in memory keys its
+		// fields by FString, and two keys that differ only by case could meet there.
 		const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
-		if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid())
+		TArray<TPair<FString, FString>> Pairs;
+		EJsonNotation Notation = EJsonNotation::Null;
+		int32 Depth = 0;
+		bool bObject = false;
+		while (Reader->ReadNext(Notation))
+		{
+			if (Notation == EJsonNotation::ObjectStart)
+			{
+				if (Depth == 0) bObject = true;
+				++Depth;
+			}
+			else if (Notation == EJsonNotation::ArrayStart) ++Depth;
+			else if (Notation == EJsonNotation::ObjectEnd || Notation == EJsonNotation::ArrayEnd) --Depth;
+			else if (Notation == EJsonNotation::String && bObject && Depth == 1)
+				Pairs.Add(TPair<FString, FString>(Reader->GetIdentifier(), Reader->GetValueAsString()));
+		}
+		if (!bObject || Depth != 0 || !Reader->GetErrorMessage().IsEmpty())
 		{
 			UE_LOG(LogTemp, Warning, TEXT("Robot Duel: Russian catalog is not a JSON object (%s)"), *Path);
 			return;
 		}
-		for (const TPair<FString, TSharedPtr<FJsonValue>>& Pair : Root->Values)
+		for (const TPair<FString, FString>& Pair : Pairs)
 		{
-			FString Value;
-			if (Pair.Key.IsEmpty() || !Pair.Value.IsValid() || !Pair.Value->TryGetString(Value) || Value.IsEmpty())
-				continue;
-			if (Value == Pair.Key) continue;
-			GTable.Add(Pair.Key, Value);
+			if (Pair.Key.IsEmpty() || Pair.Value.IsEmpty()) continue;
+			if (Pair.Value.Equals(Pair.Key, ESearchCase::CaseSensitive)) continue;
+			GTable.Add(Pair.Key, Pair.Value);
 			if (CanEmbed(Pair.Key)) GPhrases.Add(Pair.Key);
 		}
 		GPhrases.Sort([](const FString& A, const FString& B)

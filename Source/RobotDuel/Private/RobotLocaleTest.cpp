@@ -112,6 +112,19 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("map name in the prepositional"), FRobotLocale::Tr(TEXT("Arena duel")), FString(TEXT("Дуэль на Арене")));
 	TestEqual(TEXT("mars keeps its capitals"), FRobotLocale::Tr(TEXT("MARS 2230")), FString(TEXT("МАРС 2230")));
 
+	// Two keys that differ only by case are two entries. The second and third
+	// calls would return the first answer if the cache ignored case.
+	TestEqual(TEXT("label keeps its capital"), FRobotLocale::Tr(TEXT("Damage")), FString(TEXT("Урон")));
+	TestEqual(TEXT("word after a number stays lower case"), FRobotLocale::Tr(TEXT("damage")), FString(TEXT("урона")));
+	TestEqual(TEXT("label is not replaced by the lower-case entry"), FRobotLocale::Tr(TEXT("Damage")), FString(TEXT("Урон")));
+	TestEqual(TEXT("heading stays in capitals"), FRobotLocale::Tr(TEXT("VICTORY")), FString(TEXT("ПОБЕДА")));
+	TestEqual(TEXT("same word in a sentence"), FRobotLocale::Tr(TEXT("Victory")), FString(TEXT("Победа")));
+	TestEqual(TEXT("team heading"), FRobotLocale::Tr(TEXT("BLUE")), FString(TEXT("СИНИЕ")));
+	TestEqual(TEXT("team colour"), FRobotLocale::Tr(TEXT("Blue")), FString(TEXT("Синий")));
+	TestEqual(TEXT("menu heading"), FRobotLocale::Tr(TEXT("SETTINGS")), FString(TEXT("НАСТРОЙКИ")));
+	TestEqual(TEXT("menu item"), FRobotLocale::Tr(TEXT("Settings")), FString(TEXT("Настройки")));
+	TestEqual(TEXT("control hint"), FRobotLocale::Tr(TEXT("settings")), FString(TEXT("настройки")));
+
 	FString Long;
 	for (int32 i = 0; i < 801; ++i) Long.AppendChar(TEXT('x'));
 	TestEqual(TEXT("overlong line is not searched"), FRobotLocale::Tr(Long), Long);
