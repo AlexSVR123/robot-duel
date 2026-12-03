@@ -400,7 +400,8 @@ void FRobotSound::UpdateRotary(const UObject* WorldContext, const FWeaponDef& D,
 	if (!Key) return;
 	UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContext, EGetWorldErrorMode::ReturnNull) : nullptr;
 	const float Speed = FMath::IsFinite(Speed01) ? FMath::Clamp(Speed01, 0.f, 1.f) : 0.f;
-	if (!World || !World->IsGameWorld() || World->GetNetMode() == NM_DedicatedServer
+	if (!GEngine || !GEngine->UseSound() || !World || !World->bAllowAudioPlayback
+		|| !World->IsGameWorld() || World->GetNetMode() == NM_DedicatedServer
 		|| UGameplayStatics::IsGamePaused(World) || Volume <= 0.f || Speed <= 0.004f)
 	{
 		StopRotary(Key);

@@ -1148,11 +1148,12 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 		if(ARobotAIController::SolveIntercept(O,T,FVector::ZeroVector,D,0.f,Solved,Flight))T=Solved;
 	}
 	FVector Base = (T - O).GetSafeNormal();
-	// Human fire follows the physical, independently elevated gun. The visual
-	// servo below uses this same solution; a settling or damaged mount stays real.
-	if(!Ai && W.Muzzle->GetAttachParent())Base=W.ShotDirection();
-	// A damaged shoulder can no longer perfectly follow the aim computer.
-	if (Ai)if (const FRobotPart* Arm = Parts.Find(FName(*W.Fit.Slot)))
+	// The AI's rotary servo already follows its per-weapon interception solution.
+	// Fire along the real bore, including servo lag and the inherited damaged joint.
+	const bool bPhysicalRotary = Ai && RobotRotary::Spec(W.Fit).IsRotary();
+	if((!Ai || bPhysicalRotary) && W.Muzzle->GetAttachParent())Base=W.ShotDirection();
+	// Other AI weapons retain their existing synthetic shoulder adjustment.
+	if (Ai && !bPhysicalRotary)if (const FRobotPart* Arm = Parts.Find(FName(*W.Fit.Slot)))
 		if (Arm->Kind == ERobotPartKind::Arm)
 			Base = FRotator(Arm->JointAngle.Y, Arm->JointAngle.Z, 0.f).RotateVector(Base).GetSafeNormal();
 
