@@ -173,6 +173,18 @@ class WeatheringTests(unittest.TestCase):
         self.assertEqual(WEAR.PROFILES['siding']['Rust'], 0.)
         self.assertGreater(WEAR.PROFILES['roof_steel']['Rust'], .3)
 
+    def test_curved_tower_uses_metric_mesh_uvs_and_keeps_splash(self):
+        for name, metres in WEAR.METRIC_UV_INSTANCES.items():
+            mi = self.targeted.asset('/Game/Alesino/Materials/' + name)
+            self.assertEqual(mi.props['parent'].get_name(), 'M_AL_UVWeathered')
+            self.assertEqual(mi.props['vectors']['TileUV'], (1. / metres, 1. / metres, 0, 0))
+            self.assertNotIn('Tile', mi.props['scalars'])
+            self.assertGreater(mi.props['scalars']['Splash'], .5)
+            self.assertGreater(mi.props['scalars']['Stain'], .4)
+        parent = self.targeted.asset('/Game/Alesino/Materials/M_AL_UVWeathered')
+        roughness = parent.outputs['MP_ROUGHNESS'].props['code']
+        self.assertIn('float3 s=C.rgb;', roughness)
+
     def test_wear_does_not_add_texture_samples_or_displace_buildings(self):
         for text in (WEAR.SURFACE_MASK, WEAR.SURFACE_COLOR, WEAR.SURFACE_ROUGHNESS, WEAR.ROAD_MASK):
             self.assertNotIn('Texture2D', text)

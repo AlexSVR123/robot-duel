@@ -6,6 +6,7 @@
 #include "RobotVillageBattle.h"
 #include "RobotVillageScenery.h"
 #include "RobotFx.h"
+#include "RobotProjectile.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
 

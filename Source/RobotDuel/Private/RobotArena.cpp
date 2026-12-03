@@ -632,6 +632,10 @@ void ARobotArena::BreakTo(FArenaBreakable& B, int32 Stage, const FVector& Pt, co
 		Mc->SetMaterial(0, M);
 		// kit pieces have an inside face too
 		if (!B.Chunk.IsValid()) for (int32 Mi = 1; Mi < C->GetNumMaterials(); ++Mi) Mc->SetMaterial(Mi, C->GetMaterial(Mi));
+		// Broken masonry keeps its building's wear context instead of inventing
+		// a new foundation/eave band for every small falling chunk.
+		const auto& PrimitiveData = C->GetCustomPrimitiveData().Data;
+		for (int32 DataIndex = 0; DataIndex < PrimitiveData.Num(); ++DataIndex) Mc->SetCustomPrimitiveDataFloat(DataIndex, PrimitiveData[DataIndex]);
 		Chunk->SetRootComponent(Mc);
 		Mc->SetWorldTransform(Tr);
 		Mc->SetMobility(EComponentMobility::Movable);
@@ -664,6 +668,8 @@ void ARobotArena::SpawnChunk(UStaticMeshComponent* From, const FVector& Pos, con
 	UStaticMeshComponent* Mc = NewObject<UStaticMeshComponent>(Chunk);
 	Mc->SetStaticMesh(FRobotShapes::Cube());
 	Mc->SetMaterial(0, From->GetMaterial(0));
+	const auto& PrimitiveData = From->GetCustomPrimitiveData().Data;
+	for (int32 DataIndex = 0; DataIndex < PrimitiveData.Num(); ++DataIndex) Mc->SetCustomPrimitiveDataFloat(DataIndex, PrimitiveData[DataIndex]);
 	Chunk->SetRootComponent(Mc);
 	Mc->SetWorldTransform(Tr);
 	Mc->SetMobility(EComponentMobility::Movable);

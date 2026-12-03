@@ -64,6 +64,8 @@ struct FVillageBalanceReview : TSharedFromThis<FVillageBalanceReview>
     TWeakObjectPtr<ACameraActor> Camera;
     TWeakObjectPtr<ARobotAIController> Pilot;
     TWeakObjectPtr<ARobotPawn> Mover;
+    TWeakObjectPtr<UStaticMeshComponent> WearWall;
+    int32 WearBreakIndex = INDEX_NONE;
     TArray<FVector2D> Spawns, Goals;
     TArray<int32> SpawnTeams;
     TArray<FString> GoalNames;
@@ -448,8 +450,51 @@ struct FVillageBalanceReview : TSharedFromThis<FVillageBalanceReview>
             Metric(TEXT("arrival_mean_team_ratio"), Ratio);
             if (Candidate) Check(CompletedTravels == 6 && Ratio <= 1.30, TEXT("actual aggregate first-arrival time differs by at most 30 percent across the three asymmetric pockets"));
             for (int32 I = 0; I < Spawns.Num(); ++I) G()->Robots[I]->Place(Spawns[I], War()->BaseYaw[SpawnTeams[I]]);
-            Finish();
+            if (Capture) BeginWearPhotos(); else Finish();
         }
+    }
+    void BeginWearPhotos()
+    {
+        // This destructive art check runs after every route, collision and
+        // arrival measurement, so it cannot change the balance comparison.
+        const FVector Target = At(FVector2D(9.f, 12.4f), 1.9f);
+        double Nearest = UE_MAX_FLT;
+        for (int32 I = 0; I < Arena()->NumBreakables(); ++I)
+        {
+            auto* C = Arena()->BreakPiece(I);
+            if (!C || !C->GetStaticMesh() || Arena()->BreakStage(I) != 0 ||
+                !C->GetStaticMesh()->GetName().StartsWith(TEXT("SM_AL_U_Wall"))) continue;
+            const double Distance = FVector::DistSquared2D(C->Bounds.Origin, Target);
+            if (Distance < Nearest) { Nearest = Distance; WearWall = C; WearBreakIndex = I; }
+        }
+        Check(WearWall.IsValid(), TEXT("an intact native kit house wall is available for the wear/destruction photos"));
+        if (!WearWall.IsValid()) { Finish(); return; }
+        const FVector Look = WearWall->Bounds.Origin + FVector(0, 0, 70.f);
+        const FVector Eye = Look + (At(FVector2D(13.f, 7.2f), 1.8f) - Target).GetSafeNormal2D() * 1050.f + FVector(0, 0, 80.f);
+        Camera->SetActorLocationAndRotation(Eye, (Look - Eye).Rotation());
+        Camera->GetCameraComponent()->SetFieldOfView(58.f);
+        Phase = 5; Ready = FPlatformTime::Seconds() + 2.;
+    }
+    void DamageWearWall()
+    {
+        auto* C = WearWall.Get();
+        if (!C) { Check(false, TEXT("wear photo wall remains alive")); Finish(); return; }
+        TSet<AActor*> ExistingDebris;
+        for (TActorIterator<AActor> It(World.Get()); It; ++It) if (It->ActorHasTag(TEXT("RobotDebris"))) ExistingDebris.Add(*It);
+        const TArray<float> Context = C->GetCustomPrimitiveData().Data;
+        for (int32 I = 0; I < 20 && Arena()->BreakStage(WearBreakIndex) == 0; ++I)
+            Arena()->HitStructure(C, 100.f, C->Bounds.Origin, Camera->GetActorForwardVector());
+        int32 DebrisCount = 0; bool Preserved = Context.Num() >= 4 && Context[3] == 1.f && C->GetCustomPrimitiveData().Data == Context;
+        for (TActorIterator<AActor> It(World.Get()); It; ++It)
+            if (It->ActorHasTag(TEXT("RobotDebris")) && !ExistingDebris.Contains(*It))
+            {
+                TArray<UStaticMeshComponent*> Pieces; It->GetComponents<UStaticMeshComponent>(Pieces);
+                for (auto* Piece : Pieces) { ++DebrisCount; Preserved &= Piece->GetCustomPrimitiveData().Data == Context; }
+            }
+        Check(Arena()->BreakStage(WearBreakIndex) > 0 && DebrisCount > 0 && Preserved,
+            TEXT("real house damage preserves the whole-building wear context on its stump and every new debris piece"));
+        Metric(TEXT("weathering.native_debris_count"), DebrisCount);
+        Phase = 7; Ready = FPlatformTime::Seconds() + 2.;
     }
     void Photos()
     {
@@ -519,6 +564,10 @@ struct FVillageBalanceReview : TSharedFromThis<FVillageBalanceReview>
         }
         else if (Phase == 2) BeginTravel();
         else if (Phase == 3) StepTravel(FMath::Clamp(World->GetDeltaSeconds(), .001f, .05f));
+        else if (Phase == 5) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("09-house-before-damage.png"), false, false); ++Photo; Phase = 6; Ready = Now + 1.; }
+        else if (Phase == 6) DamageWearWall();
+        else if (Phase == 7) { FScreenshotRequest::RequestScreenshot(Dir / TEXT("10-house-after-damage.png"), false, false); ++Photo; Phase = 8; Ready = Now + 1.; }
+        else if (Phase == 8) Finish();
         else Photos();
         return !Finished;
     }

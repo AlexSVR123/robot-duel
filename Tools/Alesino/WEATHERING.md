@@ -61,3 +61,7 @@ asset list must match; no additional packages should be touched.
 
 Water-tower styles: `MI_AL_TowerBrick`, `MI_AL_TowerPlaster`, `MI_AL_TowerTank`
 (faded blue-green painted steel) and `MI_AL_TowerIron` (ladder/platform iron).
+The curved brick/plaster shaft uses its supplied circumferential metre UVs through
+`M_AL_UVWeathered`, at 1.9 / 3.2 metres per texture repeat. Its `Splash` and `Stain`
+controls retain the same foundation/eave context. This avoids the four angular
+projection joins a curved shaft would get from the planar unit-kit material.

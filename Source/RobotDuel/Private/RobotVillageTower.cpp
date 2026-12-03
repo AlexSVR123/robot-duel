@@ -6,6 +6,7 @@
 #include "RobotVillageBattle.h"
 #include "RobotVillageScenery.h"
 #include "RobotFx.h"
+#include "RobotProjectile.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -20,14 +21,16 @@ struct FTowerMesh
 	TArray<FVector2D> UV;
 	TArray<FLinearColor> Color;
 	TArray<FProcMeshTangent> Tangent;
-	void Lathe(const TArray<FVector2D>& Profile, int32 Sides = 64)
+	void Lathe(const TArray<FVector2D>& Profile, int32 Sides = 64, int32 GapSides = 0)
 	{
 		for (int32 P = 0; P + 1 < Profile.Num(); ++P)
 		{
 			const float Dr = Profile[P + 1].X - Profile[P].X, Dz = Profile[P + 1].Y - Profile[P].Y;
 			for (int32 I = 0; I < Sides; ++I)
 			{
+				if (I < GapSides || I >= Sides - GapSides) continue;
 				const int32 First = V.Num();
+				const bool Horizontal = FMath::Abs(Dz) < UE_SMALL_NUMBER;
 				for (int32 K = 0; K < 4; ++K)
 				{
 					const bool High = K >= 2, Next = K == 1 || K == 2;
@@ -36,13 +39,28 @@ struct FTowerMesh
 					const float C = FMath::Cos(A), S = FMath::Sin(A);
 					V.Add(FVector(Q.X * C, Q.X * S, Q.Y) * RD_M);
 					N.Add(FVector(Dz * C, Dz * S, -Dr).GetSafeNormal());
-					UV.Add(FVector2D(A * FMath::Max(Q.X, .1f), Q.Y));
-					Color.Add(FLinearColor::White); Tangent.Add(FProcMeshTangent(-S, C, 0.f));
+					UV.Add(Horizontal ? FVector2D(Q.X * C, Q.X * S) : FVector2D(A * FMath::Max(Q.X, .1f), Q.Y));
+					Color.Add(FLinearColor::White); Tangent.Add(Horizontal ? FProcMeshTangent(1.f, 0.f, 0.f) : FProcMeshTangent(-S, C, 0.f));
 				}
-				if (Profile[P].X > UE_SMALL_NUMBER) T.Append({First, First + 1, First + 2});
-				if (Profile[P + 1].X > UE_SMALL_NUMBER) T.Append({First, First + 2, First + 3});
+				// Unreal fronts are clockwise: outward shading normals oppose the geometric cross product.
+				if (Profile[P].X > UE_SMALL_NUMBER) T.Append({First, First + 2, First + 1});
+				if (Profile[P + 1].X > UE_SMALL_NUMBER) T.Append({First, First + 3, First + 2});
 			}
 		}
+	}
+	/** The two exposed cut edges of the service deck's ladder hatch. Coordinates and UVs are metres. */
+	void DeckEdge(float Angle, float Inner, float Outer, float Bottom, float Top, const FVector& Normal)
+	{
+		const FVector Radial(FMath::Cos(Angle), FMath::Sin(Angle), 0.f);
+		const int32 First = V.Num();
+		for (const FVector2D& Q : { FVector2D(Inner, Bottom), FVector2D(Outer, Bottom), FVector2D(Outer, Top), FVector2D(Inner, Top) })
+		{
+			V.Add((Radial * Q.X + FVector::UpVector * Q.Y) * RD_M); N.Add(Normal); UV.Add(Q);
+			Color.Add(FLinearColor::White); Tangent.Add(FProcMeshTangent(Radial, false));
+		}
+		if (FVector::DotProduct(FVector::CrossProduct(V[First + 1] - V[First], V[First + 2] - V[First]), Normal) > 0.f)
+			T.Append({ First, First + 2, First + 1, First, First + 3, First + 2 });
+		else T.Append({ First, First + 1, First + 2, First, First + 2, First + 3 });
 	}
 };
 }
@@ -86,7 +104,14 @@ void ARobotArena::BuildVillageTower()
 	Add(TEXT("VillageTowerWaterTank"), Vessel, Tank, TEXT("painted steel tank"), true);
 	FTowerMesh Bands;
 	for (const float H : {14.18f, 16.5f, 18.82f}) Bands.Lathe({{4.64f, H - .045f}, {4.71f, H - .045f}, {4.71f, H + .045f}, {4.64f, H + .045f}});
-	Bands.Lathe({{3.36f, 12.2f}, {4.25f, 12.2f}, {4.25f, 12.32f}, {3.36f, 12.32f}});
+	// A full-height human guard stays below the tank cone. A narrow open sector admits the shaft-side ladder.
+	constexpr float DeckBottom = 10.95f, DeckTop = 11.07f, GuardLow = 11.6f, GuardTop = 12.15f, LadderTop = 12.1f;
+	Bands.Lathe({{3.36f, DeckBottom}, {4.25f, DeckBottom}, {4.25f, DeckTop}, {3.36f, DeckTop}, {3.36f, DeckBottom}}, 64, 1);
+	for (float Sign : {-1.f, 1.f})
+	{
+		const float Angle = Sign * 2.f * PI / 64.f;
+		Bands.DeckEdge(Angle, 3.36f, 4.25f, DeckBottom, DeckTop, FVector(FMath::Sin(Angle), -FMath::Cos(Angle), 0.f) * Sign);
+	}
 	Add(TEXT("VillageTowerBandsAndPlatform"), Bands, Iron, TEXT("iron"), false);
 	// A conservative ground footprint feeds the existing navigation/mini-map. Its
 	// visible curved surface supplies the shot and body collision, with no invisible box.
@@ -102,20 +127,27 @@ void ARobotArena::BuildVillageTower()
 	{
 		for (int32 I = 0; I < 48; ++I)
 		{
+			if (I == 0 || I == 47) continue; // open handrail above the ladder hatch
 			const float A = 2.f * PI * I / 48, B = 2.f * PI * (I + 1) / 48;
 			Tube(FVector(Radius * FMath::Cos(A), Radius * FMath::Sin(A), Height), FVector(Radius * FMath::Cos(B), Radius * FMath::Sin(B), Height), .045f, TEXT("VillageTowerRails"));
 		}
 	};
-	Ring(4.1f, 12.85f); Ring(4.1f, 13.4f);
+	Ring(4.1f, GuardLow); Ring(4.1f, GuardTop);
 	for (int32 I = 0; I < 16; ++I)
 	{
+		if (I == 0) continue;
 		const float A = 2.f * PI * I / 16;
-		Tube(FVector(4.1f * FMath::Cos(A), 4.1f * FMath::Sin(A), 12.28f), FVector(4.1f * FMath::Cos(A), 4.1f * FMath::Sin(A), 13.4f), .055f, TEXT("VillageTowerRails"));
+		Tube(FVector(4.1f * FMath::Cos(A), 4.1f * FMath::Sin(A), DeckTop), FVector(4.1f * FMath::Cos(A), 4.1f * FMath::Sin(A), GuardTop), .055f, TEXT("VillageTowerRails"));
+	}
+	for (float Sign : {-1.f, 1.f})
+	{
+		const float A = Sign * 2.f * PI / 48.f;
+		Tube(FVector(4.1f * FMath::Cos(A), 4.1f * FMath::Sin(A), DeckTop), FVector(4.1f * FMath::Cos(A), 4.1f * FMath::Sin(A), GuardTop), .055f, TEXT("VillageTowerRails"));
 	}
 	// Maintenance access is detailed but not a climbable sniper route.
-	for (float Side : {-1.f, 1.f}) Tube(FVector(3.75f, Side * .27f, .55f), FVector(3.75f, Side * .27f, 13.35f), .055f, TEXT("VillageTowerLadder"));
-	for (float H = .7f; H < 13.4f; H += .32f) Tube(FVector(3.75f, -.31f, H), FVector(3.75f, .31f, H), .035f, TEXT("VillageTowerLadder"));
-	for (float H = 3.2f; H < 12.8f; H += 1.6f)
+	for (float Side : {-1.f, 1.f}) Tube(FVector(3.75f, Side * .27f, .55f), FVector(3.75f, Side * .27f, LadderTop), .055f, TEXT("VillageTowerLadder"));
+	for (float H = .7f; H < DeckTop - .04f; H += .32f) Tube(FVector(3.75f, -.31f, H), FVector(3.75f, .31f, H), .035f, TEXT("VillageTowerLadder"));
+	for (float H = 3.2f; H < DeckTop - .4f; H += 1.6f)
 		for (int32 I = 0; I < 12; ++I)
 		{
 			const float A = -PI * .5f + PI * I / 12, B = -PI * .5f + PI * (I + 1) / 12;

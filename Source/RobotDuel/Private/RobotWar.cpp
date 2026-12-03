@@ -327,9 +327,9 @@ bool ARobotWar::ShopContains(const FVector2D& PosCm, int32 Team, float PadM) con
 		const FVector2D P(PosCm.Y / RD_M, PosCm.X / RD_M);
 		const float Pad = FMath::Max(0.f, PadM);
 		const FVector2D Half = RobotAlesino::Battle::BaseHalf() + FVector2D(Pad, Pad);
-		for (int32 T = 0; T < 2; ++T) if (Team == INDEX_NONE || Team == T)
+		for (int32 CourtTeam = 0; CourtTeam < 2; ++CourtTeam) if (Team == INDEX_NONE || Team == CourtTeam)
 		{
-			const FVector2D D = P - RobotAlesino::Battle::BaseCourt(T);
+			const FVector2D D = P - RobotAlesino::Battle::BaseCourt(CourtTeam);
 			if (FMath::Abs(D.X) < Half.X && FMath::Abs(D.Y) < Half.Y) return true;
 		}
 		return false;

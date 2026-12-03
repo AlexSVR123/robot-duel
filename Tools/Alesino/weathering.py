@@ -66,6 +66,10 @@ ROAD_PROFILES = {
     'MI_AL_DirtLane': {'Cracks': 0., 'Dust': .30},
 }
 
+# The curved tower shaft supplies real circumferential UVs in metres. Hard planar
+# kit projection creates four angular texture joins on a cylinder; preserve its UVs.
+METRIC_UV_INSTANCES = {'MI_AL_TowerBrick': 1.9, 'MI_AL_TowerPlaster': 3.2}
+
 # Used inside M_AL_Kit's existing metric projection. Geometry supplies CX=(base Z,
 # eave Z, seed, valid); untagged props retain their old piece-foot splash behaviour.
 # Macro masks are continuous over wall panels, and runoff follows gravity / roof slope.
@@ -110,7 +114,7 @@ float3 p=float3(dot(P,ux),dot(P,uy),dot(P,uz))*0.01;
 float2 uv=float2(p.x+p.y,-p.z);
 float hloc=dot(P-O,uz)*0.01+sz*0.5;
 float up=saturate(N.z), wet=saturate(Wet*Wt)*(0.35+0.65*up);
-float Sp=0.0, St=0.15, splash=0.0, stain=0.0;
+float splash=0.0, stain=0.0;
 '''
 
 SURFACE_COLOR = r'''
@@ -159,6 +163,7 @@ def manifest(project, assets):
                'Tools/Tropical/import_tropical.py')
     return {'recipe': VERSION, 'sources_sha256': {p: hashlib.sha256((root / p).read_bytes()).hexdigest() for p in sources},
             'assets': sorted(assets), 'profiles': PROFILES, 'instances': INSTANCE_PROFILES, 'roads': ROAD_PROFILES,
+            'metric_uv_metres_per_repeat': METRIC_UV_INSTANCES,
             'context': {'units': 'world_cm', 'indices': ['foundation_z', 'eave_z', 'seed01', 'valid'],
                         'storage': 'building CPD or building PICD 0..3; not foliage'},
             'textures': {'sets': TEXTURE_SETS, 'credits': 'existing CC0 Poly Haven sets; Content/Alesino/LICENSES.md'},

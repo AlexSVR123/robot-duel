@@ -311,6 +311,8 @@ def uv_master(name='M_AL_UV', wind=False, weathered=False):
         P['CX'] = weather_context(m, -2500, 1800)
         P['P'] = node(m, unreal.MaterialExpressionWorldPosition, -1700, 900)
         P['AX'], P['AY'], P['AZ'], P['O'] = instance_axes(m, -1700, 1100)
+        P['Sp'] = scalar(m, 'Splash', 0.0, -2200, 760)
+        P['St'] = scalar(m, 'Stain', 0.15, -2200, 840)
     ins = ['C', 'N'] + list(P.keys())
     def mk(code, out_t, x, y, src, pin=''):
         c = custom(m, code, ins, out_t, x, y)
@@ -323,7 +325,7 @@ def uv_master(name='M_AL_UV', wind=False, weathered=False):
     mel.connect_material_property(col, '', MP.MP_BASE_COLOR)
     nr = mk('return normalize(float3(C.xy*Ns,C.z));', F3, -700, -450, S['NormalTex'])
     mel.connect_material_property(nr, '', MP.MP_NORMAL)
-    rg = mk(wet + ('float4 s=C;' + WEATHER['SURFACE_ROUGHNESS'] if weathered else 'float r=saturate(C.g*Rs+Ra); return lerp(r,r*0.42+0.04,wet);'), F1, -700, -200, S['ARMTex'])
+    rg = mk(wet + ('float3 s=C.rgb;' + WEATHER['SURFACE_ROUGHNESS'] if weathered else 'float r=saturate(C.g*Rs+Ra); return lerp(r,r*0.42+0.04,wet);'), F1, -700, -200, S['ARMTex'])
     mel.connect_material_property(rg, '', MP.MP_ROUGHNESS)
     mt = mk((wet + 'return Mt*saturate(C.b+0.35)*(1.0-saturate(rust+moss+dust*0.65));') if weathered else 'return Mt*saturate(C.b+0.35);', F1, -700, 0, S['ARMTex'])
     mel.connect_material_property(mt, '', MP.MP_METALLIC)
@@ -667,6 +669,7 @@ def paint_master(name='M_AL_Paint', weathered=False):
         P.update(weather_parameters(m, -1700, -300))
         P['CX'] = weather_context(m, -2500, 1800)
         P['AX'], P['AY'], P['AZ'], P['O'] = instance_axes(m, -1700, 900)
+        P['Sp'], P['St'] = const1(m, 0.0, -1700, 1400), const1(m, 0.15, -1700, 1480)
     ins = ['P', 'N'] + list(P.keys())
     pro = 'float3 p=P*0.01; float n1=fan.fbm(p.xy*1.3+p.z*0.9), n2=fan.vn(float2(p.x+p.y,p.z*0.15)*3.1); float up=saturate(N.z); float wet=saturate(Wet*Wt)*(0.35+0.65*up); float g=saturate(Gr)*saturate(n1*1.4-0.35+n2*0.3*(1-up));'
     if weathered:
@@ -806,7 +809,8 @@ def inst(name, parent, scalars=None, vectors=None, textures=None):
         # Keep bark, foliage, cars, glass and lamps on their unchanged cheap masters.
         if parent and parent.get_name() == 'M_AL_Paint': parent = eal.load_asset(MATS + '/M_AL_PaintWeathered')
         if parent and parent.get_name() == 'M_AL_UV': parent = eal.load_asset(MATS + '/M_AL_UVWeathered')
-        if parent and parent.get_name() == 'M_AL_Kit': parent = eal.load_asset(MATS + '/M_AL_KitWeathered')
+        if parent and parent.get_name() == 'M_AL_Kit':
+            parent = eal.load_asset(MATS + ('/M_AL_UVWeathered' if name in WEATHER['METRIC_UV_INSTANCES'] else '/M_AL_KitWeathered'))
     scalars.update(WEATHER['ROAD_PROFILES'].get(name, {}))
     if not parent: raise RuntimeError('Missing parent for ' + path)
     mi = eal.load_asset(path) if eal.does_asset_exist(path) else \
@@ -823,13 +827,16 @@ def inst(name, parent, scalars=None, vectors=None, textures=None):
 
 def surf(name, parent, tid, tile=2.0, tint=(1, 1, 1), **kw):
     t = TEX.get(tid, {})
-    is_uv = parent and parent.get_name().startswith('M_AL_UV')
+    metric_uv = WEATHER['METRIC_UV_INSTANCES'].get(name)
+    is_uv = metric_uv is not None or (parent and parent.get_name().startswith('M_AL_UV'))
     sc = {} if is_uv else {'Tile': tile}
     names = {'desat': 'Desat', 'bright': 'Bright', 'flat': 'Flat', 'metal': 'Metal', 'rough': 'RoughScale', 'rough_add': 'RoughAdd', 'wet': 'Wet', 'splash': 'Splash',
              'stain': 'Stain', 'turn': 'Turn', 'patch': 'Patch', 'leaves': 'Leaves', 'puddles': 'Puddles', 'normal': 'NormalScale'}
     for k, v in kw.items(): sc[names[k]] = v
     vc = {'Tint': tint}
-    if is_uv: vc['TileUV'] = (tile, tile, 0, 0)
+    if is_uv:
+        repeat = 1.0 / metric_uv if metric_uv is not None else tile
+        vc['TileUV'] = (repeat, repeat, 0, 0)
     return inst(name, parent, sc, vc, {'BaseTex': t.get('color'), 'NormalTex': t.get('normal'), 'ARMTex': t.get('arm')})
 
 
