@@ -57,6 +57,8 @@ enum class ERobotNetEv : uint8
 	TreeFire,
 	// a plasma bolt landed: its splash, drops and cooling print (RobotPlasmaFx)
 	PlasmaSplat,
+	// a held beam's sound (FRobotSound::Beam): every machine keeps the loops running for itself
+	SndBeam,
 	Count
 };
 
