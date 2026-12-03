@@ -118,6 +118,21 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("heat wait keeps the seconds"), FRobotLocale::Tr(TEXT("Heat 45% | Cooling for next shot: 1.25 s")), FString(TEXT("Нагрев 45% | Остывание перед следующим выстрелом: 1.25 с")));
 	TestEqual(TEXT("reach line"), FRobotLocale::Tr(TEXT("Best use 40 m | Unlimited reach | 80 m/s")), FString(TEXT("Опт. дальность 40 м | Дальность не ограничена | 80 м/с")));
 	TestEqual(TEXT("recipe not built"), FRobotLocale::Tr(TEXT("not yet")), FString(TEXT("Не собрано")));
+	TestEqual(TEXT("fusion preview"), FRobotLocale::Tr(TEXT("Machine gun + Flamethrower = Incendiary MG (tier I), 45 dps in the right hand, one MK lower")),
+		FString(TEXT("Пулемёт + Огнемёт = Зажигательный пулемёт (уровень I), 45 ед. урона/с в правой руке, на один MK ниже")));
+	TestEqual(TEXT("other hand"), FRobotLocale::Tr(TEXT("Other hand kept: Machine gun")), FString(TEXT("Оружие в другой руке сохранено: пулемёт")));
+	TestEqual(TEXT("empty mount"), FRobotLocale::Tr(TEXT("Fit in empty Left arm")), FString(TEXT("Установить в свободный слот: левая рука")));
+	TestEqual(TEXT("occupied mount"), FRobotLocale::Tr(TEXT("Fits EMPTY Right arm")), FString(TEXT("Свободный слот: правая рука")));
+	TestEqual(TEXT("replacement"), FRobotLocale::Tr(TEXT("REPLACES Machine gun")), FString(TEXT("ЗАМЕНЯЕТ: пулемёт")));
+	TestEqual(TEXT("assemble left"), FRobotLocale::Tr(TEXT("Assemble: Shredder (LMB)")), FString(TEXT("Собрать: Измельчитель (LMB)")));
+	TestEqual(TEXT("assemble right"), FRobotLocale::Tr(TEXT("Assemble: Shredder (RMB)")), FString(TEXT("Собрать: Измельчитель (RMB)")));
+	TestEqual(TEXT("codex entry keeps MK"), FRobotLocale::Tr(TEXT("New in the codex: Shredder (tier II)")), FString(TEXT("Новое в кодексе: Измельчитель (уровень II)")));
+	TestEqual(TEXT("reward"), FRobotLocale::Tr(TEXT("Reward: Reaper emblem")), FString(TEXT("Награда: эмблема «Жнец»")));
+	TestEqual(TEXT("reward earned"), FRobotLocale::Tr(TEXT("Reward earned: Sun lance emblem")), FString(TEXT("Награда получена: эмблема «Солнечное копьё»")));
+	TestEqual(TEXT("trade-in keeps the price"), FRobotLocale::Tr(TEXT("Trade-in: Machine gun / -40 cr")), FString(TEXT("Зачёт: Пулемёт / -40 кр.")));
+	TestEqual(TEXT("reused part"), FRobotLocale::Tr(TEXT("Reuses: Machine gun")), FString(TEXT("Снова используется: Пулемёт")));
+	TestEqual(TEXT("hangar reason as a whole sentence"), FRobotLocale::Tr(TEXT("Not yours yet: Unknown slot")), FString(TEXT("Пока недоступно: неизвестный слот")));
+	TestEqual(TEXT("the gun line is still the catalog name"), FRobotLocale::Tr(TEXT("Machine gun  MK2")), FString(TEXT("Пулемёт  MK2")));
 
 	TestEqual(TEXT("storm line keeps both numbers"), FRobotLocale::Tr(TEXT("WHITEOUT  45 s  sight 20 m")), FString(TEXT("ПУРГА  45 с  видимость 20 м")));
 	TestEqual(TEXT("negative temperature"), FRobotLocale::Tr(TEXT("Clearing  -12 C  fresh snow")), FString(TEXT("Проясняется  -12 °C  свежий снег")));

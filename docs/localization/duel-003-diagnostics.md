@@ -15,3 +15,10 @@ Do not merge this branch.
 Parent: `e59d445` (build 543 SUCCESS: catalog + LocalizeGear, main tests).
 
 Adds only Heat/Fire/Damage/reach/`not yet`/joined assertions from PR #67.
+
+TeamCity build **545** SUCCESS.
+
+## Gear-name tests (`feature/duel-003-diagnostics-gear-tests`)
+
+Parent: `b357088` (build 545 SUCCESS). Adds `LocalizeGear` `%s` sentences: fusion,
+mounts, assemble, rewards, hangar sentence, `Machine gun  MK2`. No Format/TrLine.
