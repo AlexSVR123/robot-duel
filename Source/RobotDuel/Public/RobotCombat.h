@@ -108,6 +108,8 @@ public:
 	float DamageTileRaw(ARobotPawn* T, int32 TileIdx, float Dmg, ARobotPawn* Src, float Pen = 0.f, bool bNoBleed = false);
 	bool DamagePart(ARobotPawn* T, FName Key, float Raw, float Pen, float Cos, ARobotPawn* Src, const FVector* Pt, bool bSplash, FArmorResult& Out);
 	float ApplyPartDamage(ARobotPawn* T, FName Key, float Dmg, ARobotPawn* Src);
+	/** Dealt damage landed on T from Src: both bank superpower recharge time (rules.superCharge). */
+	static void CreditSupers(ARobotPawn* T, ARobotPawn* Src, float Dealt);
 	void HurtPilot(ARobotPawn* T, float D, ARobotPawn* Src);
 	void Crit(ARobotPawn* T, ARobotPawn* Src);
 	void DestroyPart(ARobotPawn* T, FName Key, ARobotPawn* Src);

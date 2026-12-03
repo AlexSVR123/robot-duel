@@ -278,7 +278,7 @@ void ARobotAIController::RefreshDroneTarget()
 	const auto* R=Robot();auto* C=URobotCombatSubsystem::Get(this);const auto* Drones=URobotModulesSubsystem::Get(this);
 	const auto Previous=DroneTarget;DroneTarget.Reset();if(!R || !C || !Drones)return;
 	const auto* T=Target.Get();const auto* Cloak=URobotDuelDataSubsystem::D(this).Supers.Find(TEXT("cloak"));
-	const bool Hidden=T && T->CloakT>0.f && FVector::Dist2D(R->GetActorLocation(),T->GetActorLocation())>(Cloak?Cloak->Seen:22.f)*RD_M;
+	const bool Hidden=T && T->IsCamoHidden() && FVector::Dist2D(R->GetActorLocation(),T->GetActorLocation())>(Cloak?Cloak->Seen:22.f)*RD_M;
 	if(T && !T->IsOut() && !T->bSafe && !Hidden && HasCurrentVisual())
 		for(const auto& Gun:R->Weapons)
 		{
@@ -407,7 +407,7 @@ void ARobotAIController::RefreshTeamTarget()
 		if(Candidate==Previous)Value*=1.25f;
 		if(Brain)Value*=1.f+.5f*L.Tactics*(1.f-Candidate->Health01());
 		Nearest=FMath::Min(Nearest,Distance);
-		if(Candidate->CloakT>0.f && Distance>22.f)Value*=.25f;
+		if(Candidate->IsCamoHidden() && Distance>22.f)Value*=.25f;
 		if(Candidate==Focus){FocusValue=Value;FocusDistance=Distance;}
 		if(Candidate==Previous && bEyes)PreviousSeen=true;
 		if(Value>Score){Score=Value;Best=Candidate;}
@@ -524,7 +524,7 @@ void ARobotAIController::Tick(float Dt)
 		const auto* Drone=DroneTarget.Get();const FVector AimPosition=Drone?Drone->GetActorLocation():Zp;
 		const bool bSmoke=Screens && Screens->InSmoke(AimPosition);
 		const float AimDistance=Drone?float(FVector::Dist(R->TorsoPos(),AimPosition)/RD_M):Dist;
-		const float S=L.AimError*FMath::Max(.5f,AimDistance/30.f)*(!Drone && CurrentVisual && T->CloakT>0.f?3.f:1.f)*(bSmoke?3.f:1.f);
+		const float S=L.AimError*FMath::Max(.5f,AimDistance/30.f)*(!Drone && CurrentVisual && T->IsCamoHidden()?3.f:1.f)*(bSmoke?3.f:1.f);
 		ErrWant = FVector(Gauss() * S, Gauss() * S, Gauss() * S * 0.25f);
 	}
 	Err = FMath::Lerp(Err, ErrWant, 1.f - FMath::Exp(-Dt * 5.f));
@@ -795,6 +795,24 @@ void ARobotAIController::Tick(float Dt)
 			const FSuperDef* E = DD.Supers.Find(TEXT("emp"));
 			if (Dist < (E ? E->Radius : 26.f) * 0.85f) I.bSuper = true;
 		}
+		else if (Id == TEXT("spotter"))
+		{
+			// reveal and mark just before trading fire, or to strip a camo
+			const FSuperDef* Sp = DD.Supers.Find(TEXT("spotter"));
+			if (Dist < (Sp ? Sp->Range : 120.f) * 0.8f && (T->CloakT > 0.f || (bLos && Dist < Reach * 1.1f))) I.bSuper = true;
+		}
+		else if (Id == TEXT("slam"))
+		{
+			// stamp when the enemy is close enough to be thrown back
+			const FSuperDef* Sl = DD.Supers.Find(TEXT("slam"));
+			if (Dist < (Sl ? Sl->Radius : 10.f) * 0.8f && !R->IsImmobile()) I.bSuper = true;
+		}
+	}
+	// Spotter out of sight: find the enemy the team has lost track of (at its last known place)
+	else if (R->SuperId == TEXT("spotter") && R->SuperReady() && !CurrentVisual && bKnown && !T->bSafe && !T->IsOut() && FMath::FRand() < Dt * 0.4f)
+	{
+		const FSuperDef* Sp = DD.Supers.Find(TEXT("spotter"));
+		if (Dist < (Sp ? Sp->Range : 120.f) * 0.8f) I.bSuper = true;
 	}
 }
 
@@ -840,7 +858,7 @@ float ARobotAIController::HitChance(const FRobotWeapon& W, const ARobotPawn* T, 
 	const float Cone = D.Spread * FMath::Max(0.7f, 1.45f - 0.15f * W.Fit.Grade - 0.06f * W.Fit.Level) * DEG;
 	const float Scatter = 0.42f * Cone * DistM;
 	// The pilot's own aim error, as it is drawn in Tick (the vertical part a quarter of it).
-	const float Skill = L.AimError * FMath::Max(0.5f, DistM / 30.f) * (T->CloakT > 0.f ? 3.f : 1.f);
+	const float Skill = L.AimError * FMath::Max(0.5f, DistM / 30.f) * (T->IsCamoHidden() ? 3.f : 1.f);
 	// The part of the target's movement this pilot does not lead.
 	const float Miss = !D.IsHitscan() && D.Speed > 0.f ? (1.f - FMath::Clamp(L.Lead, 0.f, 1.f)) * float(T->Vel.Size2D()) * DistM / D.Speed : 0.f;
 	float Sx = FMath::Sqrt(Skill * Skill + Scatter * Scatter + Miss * Miss), Sz = FMath::Sqrt(FMath::Square(Skill * 0.25f) + Scatter * Scatter);

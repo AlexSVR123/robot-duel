@@ -297,6 +297,32 @@ struct FSuperDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Part = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Tile = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Pilot = 0.f;
+	/** Uses stored at once (Afterburner dash: 2). Each one recharges in Cooldown seconds. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Charges = 1;
+	/** Spotter: damage multiplier on the marked enemy. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Mark = 1.f;
+	/** Ground slam: speed multiplier on the robots it hits, for SlowTime seconds. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Slow = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SlowTime = 0.f;
+	/** Ground slam: seconds from the button to the stamp. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Windup = 0.f;
+	/** Ground slam: share of its full health each plate facing the stamp loses. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Crack = 0.f;
+};
+
+/** Superpowers recharge faster for robots that fight: damage dealt and taken banks seconds off the cooldown. */
+USTRUCT(BlueprintType)
+struct FSuperChargeRules
+{
+	GENERATED_BODY()
+	/** Damage dealt for one second off the cooldown (0 = off). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerDealt = 40.f;
+	/** Damage taken for one second off the cooldown (0 = off). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerTaken = 60.f;
+	/** Banked seconds are spent at most this fast on top of real time (1 = the recharge runs at most twice as fast). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Boost = 1.f;
+	/** Most seconds that can wait in the bank. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Bank = 10.f;
 };
 
 /** Stats of one module at one MK level (union of every module's fields). */
@@ -507,6 +533,7 @@ struct FRulesDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OverheatResume = 0.35f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRewardRules Rewards;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FPerkRules Perk;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FSuperChargeRules SuperCharge;
 };
 
 USTRUCT(BlueprintType)

@@ -58,7 +58,7 @@ namespace RobotPerception
 	{
 		if(!R || !T || T->IsOut())return false;const float Dist=FVector::Dist(Origin,Point)/RD_M;
 		const auto* Cloak=URobotDuelDataSubsystem::D(R).Supers.Find(TEXT("cloak"));
-		if(T->CloakT>0 && Dist>(Cloak?Cloak->Seen:22.f))return false;
+		if(T->IsCamoHidden() && Dist>(Cloak?Cloak->Seen:22.f))return false;
 		// Weather supplies a distance limit; actual tree cover is traced below,
 		// rather than hiding a whole circular wood irrespective of sight height.
 		// Frostpeak: the storm where the watcher and the target stand (not where the local camera is), so the AI on the server is as blind as a person there.

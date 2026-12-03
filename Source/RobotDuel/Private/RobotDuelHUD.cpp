@@ -27,6 +27,8 @@
 #include "RobotControlHints.h"
 #include "RobotCodex.h"
 #include "RobotWeaponIcons.h"
+#include "RobotSound.h"
+#include "EngineUtils.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/PlayerState.h"
 #include "Engine/Canvas.h"
@@ -190,7 +192,8 @@ float ARobotDuelHUD::DrawRobotPanel(ARobotPawn* R, float X, float Y, float W)
 	const float ModuleHeight = ModuleIconsHeight(*R, W - 2.f * Pad);
 	const float WeaponRowHeight = FMath::Max(Lh + 4.f * S, BodyPixels + 9.f * S);
 	const bool bSuperReady = R->SuperReady();
-	const FString SuperState = R->SuperBusy > 0.f ? FString(TEXT("active")) : bSuperReady ? FString(R->IsPlayerControlled() ? TEXT("READY (F)") : TEXT("ready")) : FString::Printf(TEXT("%ds"), FMath::CeilToInt(R->SuperCd));
+	FString SuperState = R->SuperBusy > 0.f ? FString(TEXT("active")) : bSuperReady ? FString(R->IsPlayerControlled() ? TEXT("READY (F)") : TEXT("ready")) : FString::Printf(TEXT("%ds"), FMath::CeilToInt(R->SuperCd));
+	if (R->SuperMaxCharges() > 1) SuperState += FString::Printf(TEXT("  %d/%d"), R->SuperCharges, R->SuperMaxCharges()); // stored uses
 	TArray<FString> SuperLines;if(!R->SuperId.IsEmpty())SuperLines.Add(R->SuperDef.Name+TEXT(": ")+SuperState);
 	if(const auto* War=ARobotWar::Find(this))if(const float Left=War->SpawnProtectionRemaining(R);Left>0.f)
 	{
@@ -405,6 +408,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 	DrawIncomingArcs(G); // where incoming fire comes from
 	const auto* Local=G->LocalRobot();
 	const int32 FeedTeam=Local?Local->Team:G->IsWatchMode() && G->ViewedRobot()?G->ViewedRobot()->Team:0;
+	DrawSuperSignals(G->LocalRobot(),FeedTeam);
 	DrawCombatFeed(G,FeedTeam);
 
 	// crosshair
@@ -903,6 +907,45 @@ void ARobotDuelHUD::Circle(float Cx, float Cy, float R, const FLinearColor& Col,
 		const float A0 = i / float(Segs) * 2.f * PI, A1 = (i + 1) / float(Segs) * 2.f * PI;
 		DrawLine(Cx + FMath::Cos(A0) * R, Cy + FMath::Sin(A0) * R, Cx + FMath::Cos(A1) * R, Cy + FMath::Sin(A1) * R, Col, Thick);
 	}
+}
+
+void ARobotDuelHUD::DrawSuperSignals(ARobotPawn* Pilot, int32 ViewTeam)
+{
+	UWorld* World = GetWorld();
+	if (!Canvas || !World) return;
+	const float Now = World->GetRealTimeSeconds();
+	// enemies a Spotter revealed to this team: a diamond over each, seen through walls; red while marked for extra damage
+	for (TActorIterator<ARobotPawn> It(World); It; ++It)
+	{
+		ARobotPawn* O = *It;
+		if (!O || O->Parts.Num() == 0 || O->IsOut() || O->SpotT <= 0.f || O->Team == ViewTeam) continue;
+		const FVector P = Project(O->TorsoPos() + FVector(0.f, 0.f, 60.f));
+		if (P.Z <= 0.f) continue;
+		const bool bMarked = O->MarkT > 0.f;
+		const float Pulse = 0.75f + 0.25f * FMath::Sin(Now * 7.f);
+		const FLinearColor Col = bMarked ? FLinearColor(1.f, 0.3f, 0.22f, Pulse) : FLinearColor(1.f, 0.62f, 0.4f, 0.8f * Pulse);
+		const float Size = (bMarked ? 26.f : 20.f) * S;
+		Circle(P.X, P.Y, Size, Col, 2.f * S, 4);
+		Text(bMarked ? TEXT("Marked") : TEXT("Spotted"), P.X, P.Y - Size - 22.f * S, Col, 0.7f, 1);
+	}
+
+	// the power of the robot being flown came ready: a ring round the crosshair and a beep
+	if (!Pilot || Pilot->SuperId.IsEmpty() || Pilot->IsOut()) { SuperSignalRobot.Reset(); return; }
+	const int32 Stock = Pilot->SuperMaxCharges() > 1 ? Pilot->SuperCharges : (Pilot->SuperCd <= 0.f ? 1 : 0);
+	if (SuperSignalRobot.Get() != Pilot) SuperSignalRobot = Pilot;
+	else if (Stock > SuperSignalStock)
+	{
+		SuperSignalAt = Now;
+		FRobotNetMute ForThisScreenOnly; // a host's HUD must not send its beep to the other players
+		FRobotSound::Play(this, TEXT("ui_beep"), Pilot->TorsoPos(), 0.8f, 60.f, 0.f, true);
+	}
+	SuperSignalStock = Stock;
+	const float Age = Now - SuperSignalAt;
+	if (Age < 0.f || Age >= 1.4f) return;
+	const float Alpha = FMath::Clamp(1.4f - Age, 0.f, 1.f);
+	const float Cx = Canvas->ClipX * 0.5f, Cy = Canvas->ClipY * 0.5f;
+	Circle(Cx, Cy, (30.f + Age * 60.f) * S, FLinearColor(1.f, 0.88f, 0.54f, Alpha * 0.8f), 2.f * S);
+	Text(Pilot->SuperDef.Name + TEXT(": READY (F)"), Cx, Cy + 58.f * S, FLinearColor(1.f, 0.88f, 0.54f, Alpha), 0.95f, 1);
 }
 
 void ARobotDuelHUD::DrawWar(ARobotDuelGameMode* G, ARobotWar* War)
