@@ -20,6 +20,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "CollisionQueryParams.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -58,6 +59,16 @@ namespace
 	}
 
 	const FRulesDef& RulesOf(const UObject* W) { return URobotDuelDataSubsystem::D(W).Rules; }
+
+	TAutoConsoleVariable<int32> CVarDroneArmor(TEXT("rd.DroneArmor"), 1,
+		TEXT("Drone armour (rules.droneArmor): 1 on; 0 off, drones keep their authored hit points and ignore the robot's defensive modules (for A/B bot matches)."));
+
+	int32 BestTierOf(const ARobotPawn* R)
+	{
+		int32 Best = 0;
+		if (R) for (const FRobotWeapon& W : R->Weapons) Best = FMath::Max(Best, W.Fit.Def.FuseTier);
+		return Best;
+	}
 }
 
 // ================================================================== drone
@@ -163,7 +174,11 @@ void ARobotDrone::Init(ARobotPawn* InRobot, ERobotDroneKind InKind, const FModul
 	SetOwner(InRobot);
 	Kind = InKind; M = InM; Idx = InIdx;
 	RepKind = uint8(InKind); RepRobot = InRobot; RepLoc = GetActorLocation();
-	Hp = MaxHp = FMath::Max(1.f, M.Hp);
+	// drone armour: as tough as its robot's best gun is strong (a tier III gun and MK levels make tougher drones)
+	GearMult = GetWorld() && CVarDroneArmor.GetValueOnGameThread() != 0 ? GearScale(RulesOf(this).DroneArmor, InRobot) : 1.f;
+	Hp = MaxHp = FMath::Max(1.f, M.Hp * GearMult);
+	BornAt = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;
+	RefreshGuard();
 	Pool = M.Pool;
 	Phase = Rn(0.f, 6.28f);
 	Cd = Rn(0.6f, 1.4f);
@@ -256,6 +271,10 @@ void ARobotDrone::Tick(float Dt)
 	if (Kind != ERobotDroneKind::Kamikaze && (!O || O->bDead || O->IsOut())) { Kill(nullptr, true); return; } // falls with its robot
 	if (!O) { Detonate(GetActorLocation()); return; }
 	Dt = FMath::Min(Dt, 0.05f);
+	// the drone's own field recharges after a quiet spell, like the robot's
+	RefreshGuard();
+	FieldIdle += Dt;
+	if (FieldMax > 0.f && FieldIdle > FieldDelay) Guard.FieldHp = FMath::Min(FieldMax, Guard.FieldHp + FieldRegen * Dt);
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	URobotModuleComponent* MC = URobotModuleComponent::Of(O);
 	ARobotPawn* En = O->Enemy.Get();
@@ -537,7 +556,72 @@ void ARobotDrone::Sync(float Dt)
 	for (UStaticMeshComponent* R : Rotors) if (R) R->AddLocalRotation(FRotator(0.f, Dt * 2300.f, 0.f));
 }
 
-void ARobotDrone::Hurt(float Dmg, ARobotPawn* Src)
+float ARobotDrone::GearScale(const FDroneArmorRules& A, int32 FuseTier, float DamageMult)
+{
+	const float TierF = A.TierHp.Num() ? A.TierHp[FMath::Clamp(FuseTier, 0, A.TierHp.Num() - 1)] : 1.f;
+	const float LevelF = 1.f + FMath::Max(0.f, DamageMult - 1.f) * A.LevelFollow;
+	return FMath::Clamp(TierF * LevelF, 1.f, FMath::Max(1.f, A.MaxScale));
+}
+
+float ARobotDrone::GearScale(const FDroneArmorRules& A, const ARobotPawn* Owner)
+{
+	float Best = 1.f;
+	if (Owner)
+		for (const FRobotWeapon& W : Owner->Weapons)
+			Best = FMath::Max(Best, GearScale(A, W.Fit.Def.FuseTier, W.Fit.Def.Damage > 0.f ? W.Fit.Damage / W.Fit.Def.Damage : 1.f));
+	return Best;
+}
+
+ARobotDrone::FHitSplit ARobotDrone::Filter(const FRulesDef& R, FGuard& G, const FString& HitKind, float Dmg, float Roll)
+{
+	FHitSplit Out;
+	if (Dmg <= 0.f) return Out;
+	// deflector coating: a bullet or rail round may glance off and only scrape the drone, as it does off a plate
+	if (G.Glance > 0.f && (HitKind == TEXT("bullet") || HitKind == TEXT("rail")) && Roll < G.Glance)
+	{
+		Out.bGlance = true;
+		Dmg *= FMath::Clamp(R.Ricochet.Scrape, 0.f, 1.f);
+	}
+	// reactive armour: one charge, blown by the first heavy hit
+	if (G.Cut > 0.f && !G.bReactiveSpent && Dmg >= R.DroneArmor.ReactiveMin)
+	{
+		G.bReactiveSpent = Out.bReactive = true;
+		Dmg *= 1.f - FMath::Clamp(G.Cut, 0.f, 1.f);
+	}
+	// the drone's field takes the hit first, with the robot field's rules: lasers and rails partly burn through, flames pass
+	if (G.FieldHp > 0.f)
+	{
+		const float* Ps = R.Shield.Pass.Find(HitKind);
+		const float* Dr = R.Shield.Drain.Find(HitKind);
+		const float PassShare = FMath::Clamp(Ps ? *Ps : 0.f, 0.f, 1.f), Drain = (Dr && *Dr > 0.f) ? *Dr : 1.f;
+		float Take = Dmg * (1.f - PassShare) * Drain, Pass = Dmg * PassShare;
+		if (Take > G.FieldHp) { Pass += (Take - G.FieldHp) / Drain; Take = G.FieldHp; }
+		G.FieldHp -= Take;
+		Out.Field = Take;
+		Dmg = Pass;
+	}
+	Out.Hull = Dmg;
+	return Out;
+}
+
+void ARobotDrone::RefreshGuard()
+{
+	const ARobotPawn* O = Robot.Get();
+	const FDroneArmorRules& A = RulesOf(this).DroneArmor;
+	const bool bModules = O && CVarDroneArmor.GetValueOnGameThread() != 0 && (Kind != ERobotDroneKind::Kamikaze || A.bKamikazeModules);
+	const FFittedModule* Deflector = bModules ? O->Stats.Mod(TEXT("deflector")) : nullptr;
+	const FFittedModule* Reactive = bModules ? O->Stats.Mod(TEXT("reactiveArmor")) : nullptr;
+	const FFittedModule* Shield = bModules ? O->Stats.Mod(TEXT("shield")) : nullptr;
+	Guard.Glance = Deflector ? FMath::Clamp(Deflector->S.Ric * A.DeflectChance, 0.f, 0.9f) : 0.f;
+	Guard.Cut = Reactive ? Reactive->S.Cut : 0.f;
+	FieldMax = Shield ? FMath::Max(0.f, Shield->S.Hp * A.FieldShare) : 0.f;
+	FieldRegen = Shield ? Shield->S.Regen * A.FieldShare : 0.f;
+	FieldDelay = Shield ? Shield->S.Delay : 0.f;
+	if (FieldMax > 0.f && !bFieldSet) { bFieldSet = true; Guard.FieldHp = FieldMax; } // a new field starts full
+	Guard.FieldHp = FMath::Min(Guard.FieldHp, FieldMax);
+}
+
+void ARobotDrone::Hurt(float Dmg, ARobotPawn* Src, const FString& HitKind)
 {
 	if (!bAlive || Dmg <= 0.f) return;
 	const ARobotPawn* O = Robot.Get();
@@ -546,8 +630,37 @@ void ARobotDrone::Hurt(float Dmg, ARobotPawn* Src)
 	// position. Attack drones outside it remain shootable while the owner shops.
 	if(const auto* War=ARobotWar::Find(this))for(const auto& Shop:War->Shops)
 		if(FVector2D::Distance(FVector2D(GetActorLocation()),Shop)<URobotDuelDataSubsystem::D(this).War.ShopRadius*RD_M)return;
-	Hp -= Dmg;
-	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Float(GetActorLocation(), Fmt0(Dmg), FLinearColor(0.9f, 0.94f, 1.f), 0.8f);
+	RefreshGuard();
+	const FHitSplit H = Filter(RulesOf(this), Guard, HitKind, Dmg, FMath::FRand());
+	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
+	const FVector P = GetActorLocation();
+	if (GetWorld() && FirstHurtAt < 0.f) FirstHurtAt = GetWorld()->GetTimeSeconds();
+	if (H.Field > 0.f)
+	{
+		FieldIdle = 0.f;
+		if (ARobotFxHost* Fx = ARobotFxHost::Get(this))
+		{
+			// a small ripple of the robot's field colour round the drone
+			const FLinearColor G = FieldColor(O);
+			FRobotParticle Sp;
+			Sp.Look = ERobotFxLook::Ring; Sp.Shape = ERobotFxShape::Plane;
+			Sp.Pos = P; Sp.Rot = FRotationMatrix::MakeFromZ(FVector(Rn(-1.f, 1.f), Rn(-1.f, 1.f), 1.f).GetSafeNormal()).ToQuat();
+			Sp.Size0 = FVector(0.4f, 0.4f, 1.f); Sp.Size1 = FVector(1.2f, 1.2f, 1.f);
+			Sp.Color0 = G * 4.f; Sp.Color1 = G * 0.4f; Sp.Life = 0.25f;
+			Fx->Spawn(Sp);
+		}
+		FRobotSound::Play(this, TEXT("shield_hit"), P, FMath::Clamp(0.2f + H.Field / 40.f, 0.2f, 0.7f), 70.f);
+		if (C && H.Field > 0.5f) C->Float(P, Fmt0(H.Field), ColShield, 0.7f);
+	}
+	if (H.bReactive)
+	{
+		FRobotFx::BlastAt(this, P, 0.3f, FLinearColor(1.f, 0.81f, 0.54f), nullptr);
+		if (C) C->Float(P, TEXT("Reactive"), FLinearColor(1.f, 0.81f, 0.54f), 0.7f);
+	}
+	if (H.bGlance) FRobotFx::Sparks(this, P, FLinearColor(1.f, 0.9f, 0.7f), 0.4f);
+	if (H.Hull <= 0.f) return;
+	Hp -= H.Hull;
+	if (C) C->Float(P, Fmt0(H.Hull), FLinearColor(0.9f, 0.94f, 1.f), 0.8f);
 	if (Hp <= 0.f) { Hp = 0.f; Kill(Src); }
 }
 
@@ -557,6 +670,16 @@ void ARobotDrone::Kill(ARobotPawn* Src, bool bQuiet)
 	ARobotPawn* O = Robot.Get();
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if (Src && Src != O) Src->Tally.Drones++;
+	if (Src && Src != O && O && Kind != ERobotDroneKind::Kamikaze && GetWorld())
+		if (URobotModulesSubsystem* S = URobotModulesSubsystem::Get(this))
+		{
+			// for the bot match balance counters: how long drones last against the enemy's gear
+			const float Now = GetWorld()->GetTimeSeconds();
+			URobotModulesSubsystem::FDroneDown Down;
+			Down.Team = O->Team; Down.OwnerTier = BestTierOf(O); Down.KillerTier = BestTierOf(Src);
+			Down.Life = Now - BornAt; Down.Ttk = FirstHurtAt >= 0.f ? Now - FirstHurtAt : 0.f; Down.MaxHp = MaxHp;
+			if (S->Downs.Num() < 4096) S->Downs.Add(Down);
+		}
 	if (Kind == ERobotDroneKind::Kamikaze)
 	{
 		if (!bQuiet && C && O) C->Log(FString::Printf(TEXT("%s: kamikaze drone shot down"), *O->RobotName), O->TeamColor);
@@ -773,7 +896,7 @@ void URobotModuleComponent::PointDefence(float Dt)
 		if (FMath::FRand() < PdM.RocketChance * (BestP->Shot.Def.bHunter ? 0.25f : 1.f)) BestP->bKilled = true;
 		else FRobotFx::Sparks(this, Tp, ColPd, 0.3f);
 	}
-	else BestD->Hurt(PdM.Damage, R);
+	else BestD->Hurt(PdM.Damage, R, TEXT("bullet"));
 }
 
 // ------------------------------------------------------------------ energy shield
