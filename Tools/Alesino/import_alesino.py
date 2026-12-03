@@ -680,7 +680,7 @@ def paint_master(name='M_AL_Paint', weathered=False):
         for k, v in P.items(): mel.connect_material_expressions(v, '', c, k)
         return c
     mel.connect_material_property(mk('float3 c=C.rgb*lerp(1.0,0.72,g);' + (WEATHER['SURFACE_COLOR'] if weathered else 'return c*lerp(1.0,0.8,wet);'), F3, -500, -300), '', MP.MP_BASE_COLOR)
-    mel.connect_material_property(mk(('float r=saturate(Rg+g*0.25+fade*0.14); r=lerp(r,0.88,saturate(dust+rust+moss)); return lerp(r,r*0.45+0.03,wet);') if weathered else
+    mel.connect_material_property(mk(('float r=saturate(Rg+g*0.25+fade*0.14); r=lerp(r,0.88,saturate(dust+rust+moss));' + WEATHER['ROUGHNESS_POST']) if weathered else
                                    'float r=saturate(Rg+g*0.25); return lerp(r,r*0.45+0.03,wet);', F1, -500, -100), '', MP.MP_ROUGHNESS)
     mel.connect_material_property(mk('return Mt*(1.0-g*0.5)' + ('*(1.0-saturate(rust+moss+dust*0.65));' if weathered else ';'), F1, -500, 60), '', MP.MP_METALLIC)
     mel.connect_material_property(mk('return C.rgb*Gl;', F3, -500, 220), '', MP.MP_EMISSIVE_COLOR)

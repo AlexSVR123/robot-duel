@@ -5,6 +5,7 @@ regenerating the existing material assets; a source edit alone does not alter co
 """
 import hashlib
 import json
+import math
 from pathlib import Path
 
 VERSION = 'alesino-wear-1'
@@ -70,6 +71,77 @@ ROAD_PROFILES = {
 # kit projection creates four angular texture joins on a cylinder; preserve its UVs.
 METRIC_UV_INSTANCES = {'MI_AL_TowerBrick': 1.9, 'MI_AL_TowerPlaster': 3.2}
 
+
+LOOK = {'patch_scale': .73, 'grain_scale': 2.7, 'trail_gain': .24, 'porous_floor': .84, 'coating_floor': .86}
+
+
+class NumericMath:
+    """The same value-noise definition as FAN. Tests use statistics, not CPU/GPU bit equality."""
+    @staticmethod
+    def sat(x): return min(1., max(0., x))
+    @staticmethod
+    def lerp(x, y, amount): return x + (y - x) * amount
+    def smooth(self, lo, hi, x):
+        t = self.sat((x - lo) / (hi - lo))
+        return t * t * (3. - 2. * t)
+    def noise(self, x, y):
+        def h(a, b):
+            v = math.sin(a * 127.1 + b * 311.7) * 43758.5453
+            return v - math.floor(v)
+        ix, iy = math.floor(x), math.floor(y)
+        fx, fy = x - ix, y - iy
+        fx, fy = fx * fx * (3. - 2. * fx), fy * fy * (3. - 2. * fy)
+        return self.lerp(self.lerp(h(ix, iy), h(ix + 1, iy), fx), self.lerp(h(ix, iy + 1), h(ix + 1, iy + 1), fx), fy)
+    def fbm(self, x, y): return self.noise(x, y) * .55 + self.noise(x * 2.13 + 3.1, y * 2.13 + 3.1) * .3 + self.noise(x * 4.7 + 7.7, y * 4.7 + 7.7) * .15
+
+
+def sample_fields(x, y, z, seed, macro, rivulet, up, age, dust_amount, moss_amount,
+                   rust_amount, roof, roof_low, cool, foot, metal):
+    """Bounded CPU coverage reference for the HLSL below; native images remain authoritative."""
+    op = NumericMath()
+    patch = op.noise(x * LOOK['patch_scale'] + z * .19 + seed * 9.7, y * LOOK['patch_scale'] + z * .23 + seed * 17.3)
+    grain = op.noise(x * LOOK['grain_scale'] + z * 1.9 + seed * 23.1, y * LOOK['grain_scale'] - z * 1.7 + seed * 4.9)
+    islands = op.smooth(.53, .77, patch * .78 + macro * .22)
+    pitting = op.smooth(.24, .64, grain)
+    trail = rivulet * op.smooth(.54, .76, grain) * op.smooth(.44, .65, patch) * (1. - op.smooth(.62, .88, up))
+    rust = age * op.sat(rust_amount) * op.sat(islands * pitting * .92 + trail * LOOK['trail_gain'])
+    dust = age * op.sat(dust_amount) * (.30 + .70 * patch) * (.60 + .40 * up)
+    bio = op.smooth(.39, .66, patch * .75 + macro * .25) * (.65 + .35 * grain)
+    moss = age * op.sat(moss_amount) * bio * op.lerp(foot * .6, op.sat(.36 + cool * .42 + roof_low * .34), op.sat(roof))
+    patina = age * op.sat(roof) * (1. - op.smooth(.05, .25, metal)) * op.smooth(.32, .71, patch) * (.55 + .45 * roof_low)
+    return {'rust': rust, 'dust': dust, 'moss': moss, 'roofPatina': patina, 'trail': trail}
+
+
+def post_wet_roughness(dry, wet, age, roof, metal, dust, moss, rust):
+    """Porous aged roofs stay matte; clean steel keeps its original wet response."""
+    op = NumericMath()
+    damp = op.lerp(dry, dry * .42 + .04, wet)
+    damp = op.lerp(damp, max(damp, LOOK['coating_floor']), op.sat(max(dust, moss, rust) * 1.7))
+    porous = op.sat(roof) * (1. - op.smooth(.05, .25, metal))
+    return op.sat(op.lerp(damp, max(damp, LOOK['porous_floor']), porous * (.60 + .40 * age)))
+
+
+# Two additional scalar-noise calls, shared by corrosion, dust and lichen. No samplers.
+FIELDS_HLSL = r'''
+float wearPatch=fan.vn(wpos.xy*{patch_scale}+wpos.z*float2(.19,.23)+seed*float2(9.7,17.3));
+float wearGrain=fan.vn(wpos.xy*{grain_scale}+wpos.z*float2(1.9,-1.7)+seed*float2(23.1,4.9));
+float rustIslands=smoothstep(.53,.77,wearPatch*.78+macro*.22);
+float rustPitting=smoothstep(.24,.64,wearGrain);
+float rustTrail=rivulet*smoothstep(.54,.76,wearGrain)*smoothstep(.44,.65,wearPatch)*(1.0-smoothstep(.62,.88,up));
+float rust=age*saturate(Ru)*saturate(rustIslands*rustPitting*.92+rustTrail*{trail_gain});
+float dust=age*saturate(Du)*(.30+.70*wearPatch)*(.60+.40*up);
+float lichenPatch=smoothstep(.39,.66,wearPatch*.75+macro*.25)*(.65+.35*wearGrain);
+float moss=age*saturate(Mo)*lichenPatch*lerp(foot*.6,saturate(.36+cool*.42+roofLow*.34),saturate(Rf));
+float roofPatina=age*saturate(Rf)*(1.0-smoothstep(.05,.25,Mt))*smoothstep(.32,.71,wearPatch)*(.55+.45*roofLow);
+'''.format(**LOOK)
+ROUGHNESS_POST = r'''
+float weatherDampRough=lerp(r,r*.42+.04,wet);
+float weatherRoughCoat=saturate(max(dust,max(moss,rust))*1.7);
+weatherDampRough=lerp(weatherDampRough,max(weatherDampRough,{coating_floor}),weatherRoughCoat);
+float weatherPorousRoof=saturate(Rf)*(1.0-smoothstep(.05,.25,Mt));
+return saturate(lerp(weatherDampRough,max(weatherDampRough,{porous_floor}),weatherPorousRoof*(.60+.40*age)));
+'''.format(**LOOK)
+
 # Used inside M_AL_Kit's existing metric projection. Geometry supplies CX=(base Z,
 # eave Z, seed, valid); untagged props retain their old piece-foot splash behaviour.
 # Macro masks are continuous over wall panels, and runoff follows gravity / roof slope.
@@ -92,12 +164,10 @@ splash=saturate(Sp)*foot*(1.0-saturate(Rf));
 float drip=age*(eave*(0.24+0.76*rivulet)+saturate(St)*rivulet*0.24*(1.0-up));
 float sun=0.45+0.55*saturate(dot(N,float3(0.56,-0.83,0.35)));
 float fade=age*saturate(Fd)*(0.48+0.52*macro)*lerp(sun,0.95,saturate(Rf));
-float dust=age*saturate(Du)*(0.24+0.76*macro)*(0.55+0.45*up);
-float roofLow=saturate(0.5+(O.z-P.z)*0.01/max(abs(ux.z)*sx,0.2));
+float roofVerticalSpan=max(abs(ux.z)*sx+abs(uy.z)*sy+abs(uz.z)*sz,0.2);
+float roofLow=saturate(0.5+(O.z-P.z)*0.01/roofVerticalSpan);
 float cool=saturate(0.50+dot(N,float3(-0.65,0.45,0.0)));
-float moss=age*saturate(Mo)*smoothstep(0.48,0.72,macro+runoff*0.14)*
-    lerp(foot*0.6,saturate(0.22+cool*0.55+roofLow*0.25),saturate(Rf));
-float rust=age*saturate(Ru)*smoothstep(0.58,0.80,runoff+macro*0.16)*(0.45+0.55*rivulet);
+''' + FIELDS_HLSL + r'''
 float2 repairUV=uv/float2(2.6,1.2)+seed*8.7;
 float2 repairCell=floor(repairUV), repairP=abs(frac(repairUV)-0.5);
 float repair=age*saturate(Rp)*step(0.88,fan.h2(repairCell+13.1))*
@@ -121,9 +191,10 @@ SURFACE_COLOR = r'''
 c=lerp(c,c*0.82+dot(c,float3(.3,.59,.11)).xxx*0.18+float3(.035,.032,.025),fade);
 c=lerp(c,c*float3(.64,.61,.56),saturate(drip*0.55+stain*0.20));
 c=lerp(c,float3(.22,.18,.13),splash*0.60);
-c=lerp(c,float3(.30,.27,.21),dust*0.36);
+c*=lerp(1.0,0.84,roofPatina);
+c=lerp(c,float3(.30,.27,.21),dust*lerp(0.36,0.62,saturate(Rf)));
 c=lerp(c,float3(.075,.105,.045)*(0.65+0.65*macro),moss*0.70);
-c=lerp(c,float3(.26,.095,.033)*(0.65+0.65*macro),rust*0.80);
+c=lerp(c,float3(.155,.072,.038)*(0.75+0.50*macro),rust*0.80);
 c=lerp(c,c*0.80+float3(.045,.044,.040),repair);
 c*=lerp(1.0,0.76,wet);
 return max(c,0.0);
@@ -134,8 +205,7 @@ float r=saturate(s.g*Rs+Ra+fade*0.14);
 r=lerp(r,0.84,saturate(dust+drip*0.25+splash));
 r=lerp(r,0.94,saturate(moss+rust));
 r=lerp(r,0.74,repair*0.65);
-return saturate(lerp(r,r*0.42+0.04,wet));
-'''
+''' + ROUGHNESS_POST
 
 # M_AL_Road: one rare shaped repair per large cell, centimetre-scale branching
 # fracture contours plus wider tar sealing; derivative AA removes subpixel cracks.
@@ -162,7 +232,7 @@ def manifest(project, assets):
     sources = ('Tools/Alesino/weathering.py', 'Tools/Alesino/import_alesino.py',
                'Tools/Tropical/import_tropical.py')
     return {'recipe': VERSION, 'sources_sha256': {p: hashlib.sha256((root / p).read_bytes()).hexdigest() for p in sources},
-            'assets': sorted(assets), 'profiles': PROFILES, 'instances': INSTANCE_PROFILES, 'roads': ROAD_PROFILES,
+            'assets': sorted(assets), 'profiles': PROFILES, 'instances': INSTANCE_PROFILES, 'roads': ROAD_PROFILES, 'look': LOOK,
             'metric_uv_metres_per_repeat': METRIC_UV_INSTANCES,
             'context': {'units': 'world_cm', 'indices': ['foundation_z', 'eave_z', 'seed01', 'valid'],
                         'storage': 'building CPD or building PICD 0..3; not foliage'},

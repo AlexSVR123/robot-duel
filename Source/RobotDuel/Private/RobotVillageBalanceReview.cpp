@@ -505,7 +505,7 @@ struct FVillageBalanceReview : TSharedFromThis<FVillageBalanceReview>
         else if (Photo == 5) { Eye = At(FVector2D(0, .1f), 240.f); Look = At(FVector2D(0, 0), 0.f); Name = TEXT("05-overhead"); }
         else if (Photo == 6) { Eye = At(FVector2D(-28, 2.3f), 1.2f); Look = At(FVector2D(-8, 0), .1f); Name = TEXT("06-road-surface"); }
         else if (Photo == 7) { Eye = At(FVector2D(36, 34), 8.f); Look = At(FVector2D(42, 50), 5.f); Name = TEXT("07-aged-roof"); }
-        else { Eye = At(Battle::TowerCenter() + FVector2D(24, -26), 9.f); Look = At(Battle::TowerCenter(), 12.f); Name = TEXT("08-water-tower"); }
+        else { Eye = At(Battle::TowerCenter() + FVector2D(-20, 10), 9.f); Look = At(Battle::TowerCenter(), 11.f); Name = TEXT("08-water-tower"); }
         Camera->SetActorLocationAndRotation(Eye, (Look - Eye).Rotation());
         Camera->GetCameraComponent()->SetFieldOfView(Photo == 5 ? 50.f : Photo < 2 ? 82.f : 66.f);
         Camera->GetCameraComponent()->PostProcessSettings.bOverride_MotionBlurAmount = true;

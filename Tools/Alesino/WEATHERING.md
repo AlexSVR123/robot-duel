@@ -65,3 +65,12 @@ The curved brick/plaster shaft uses its supplied circumferential metre UVs throu
 `M_AL_UVWeathered`, at 1.9 / 3.2 metres per texture repeat. Its `Splash` and `Stain`
 controls retain the same foundation/eave context. This avoids the four angular
 projection joins a curved shaft would get from the planar unit-kit material.
+
+The revised look uses broken corrosion islands with fine pitting and short gated
+runoff. Upward tank caps suppress the wall-direction trails, preventing diagonal
+orange bands. Oxide is a muted brown; exposed clean steel retains its wet sheen.
+Porous tile/fibre/felt roofs get broader dust/lichen patches and a worn matte
+response after wetness is applied. Two extra scalar-noise evaluations are shared
+by these masks; texture-sample counts and the 61-package scope remain unchanged.
+The numerical checks bound coverage/directional variation and roughness; inspect
+the native screenshots again, since these checks cannot establish visual quality.

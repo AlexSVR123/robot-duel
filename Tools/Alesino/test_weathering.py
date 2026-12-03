@@ -6,6 +6,7 @@ Run: python Tools/Alesino/test_weathering.py
 """
 import ast
 import importlib.util
+import math
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
@@ -197,6 +198,65 @@ class WeatheringTests(unittest.TestCase):
         self.assertEqual(manifest, WEAR.manifest(ROOT, reversed(sorted(self.targeted.saved))))
         self.assertEqual(manifest['assets'], sorted(self.targeted.saved))
         self.assertTrue(all(len(v) == 64 for v in manifest['sources_sha256'].values()))
+
+    def test_roof_and_cap_corrosion_have_broken_two_dimensional_coverage(self):
+        op = WEAR.NumericMath()
+        for roof, slope in ((0., 0.), (1., .58)):
+            rows = []
+            for j in range(64):
+                row = []
+                for i in range(64):
+                    x, y, seed = i * .16, j * .16, .41
+                    z = 21.25 + x * slope
+                    macro = op.fbm(x * .16 + z * .07 + seed * 27.3, y * .16 + z * .07 + seed * 27.3)
+                    cross, down = (y, x) if roof else (x + y, z)
+                    rivulet = op.smooth(.54, .79, op.noise(cross * 3.7 + seed * 11.1, down * .13))
+                    fields = WEAR.sample_fields(x, y, z, seed, macro, rivulet, 1. / math.sqrt(1. + slope * slope),
+                                               .85, .32, .09, .50, roof, .5, .5, 0., .35)
+                    self.assertTrue(all(0. <= v <= 1. for v in fields.values()))
+                    row.append(fields['rust'])
+                rows.append(row)
+            coverage = sum(v > .05 for row in rows for v in row) / 4096.
+            self.assertGreater(coverage, .015)  # visible sparse damage, not zeroed rust
+            self.assertLess(coverage, .45)      # preserves the painted roof/tank family
+            # Old cap rust was constant along x-y: one diagonal's variation was zero.
+            energies = [sum(abs(rows[j][i] - rows[j + dy][i + dx]) for j in range(1, 63) for i in range(1, 63))
+                        for dx, dy in ((1, 0), (0, 1), (1, 1), (1, -1))]
+            self.assertGreater(min(energies), 1.)
+            self.assertLess(max(energies) / min(energies), 3.)
+
+    def test_upward_caps_cannot_inherit_wall_runoff_bands(self):
+        for x, y in ((.2, .7), (2.1, 1.3), (4.5, 3.2)):
+            a = WEAR.sample_fields(x, y, 21., .41, .55, 0., .9, .85, .3, .05, .6, 0., .5, .5, 0., .62)
+            b = WEAR.sample_fields(x, y, 21., .41, .55, 1., .9, .85, .3, .05, .6, 0., .5, .5, 0., .62)
+            self.assertEqual(a['rust'], b['rust'])
+            self.assertEqual(a['trail'], 0.)
+
+    def test_porous_worn_roofs_stay_matte_without_flattening_clean_steel(self):
+        for family in ('roof_tile', 'roof_fibre', 'roof_felt'):
+            p = WEAR.PROFILES[family]
+            for dry in (.3, .55, .8, .95):
+                for wet in (0., .45, .8):
+                    r = WEAR.post_wet_roughness(dry, wet, p['Age'] * .85, p['Roof'], 0., .15, .12, 0.)
+                    self.assertGreaterEqual(r, .76, family)
+                    self.assertLessEqual(r, 1.)
+        clean = WEAR.post_wet_roughness(.65, .45, .85, 1., .35, 0., 0., 0.)
+        self.assertAlmostEqual(clean, .65 + (.65 * .42 + .04 - .65) * .45)
+        self.assertGreater(WEAR.post_wet_roughness(.65, .45, .85, 1., .35, .15, 0., .35), clean)
+
+    def test_light_roof_patina_is_visible_and_regional(self):
+        op = WEAR.NumericMath()
+        for seed in (.1, .41, .8):
+            changed = 0
+            for j in range(48):
+                for i in range(48):
+                    x, y, z = i * .22, j * .22, 5. + i * .22 * .58
+                    macro = op.fbm(x * .16 + z * .07 + seed * 27.3, y * .16 + z * .07 + seed * 27.3)
+                    f = WEAR.sample_fields(x, y, z, seed, macro, .5, .86, .8, .30, .52, 0., 1., .5, .25, 0., 0.)
+                    changed += f['moss'] > .08 or f['roofPatina'] > .3
+                    self.assertEqual(f['rust'], 0.)
+            self.assertGreater(changed / 2304., .15)
+            self.assertLess(changed / 2304., .85)
 
 
 if __name__ == '__main__': unittest.main(verbosity=2)

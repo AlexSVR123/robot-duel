@@ -30,8 +30,8 @@ struct FVillageCourtNetReview : TSharedFromThis<FVillageCourtNetReview>
 {
     TWeakObjectPtr<UGameInstance> GI;
     FString Role, Shared;
-    double Began = 0., At = 0., SampleAt = 0.;
-    int32 Phase = 0, Passed = 0, Failed = 0, Index = INDEX_NONE, InitialShots = 0, LastShots = 0, InteriorShots = 0;
+    double Began = 0., At = 0., SampleAt = 0., PresentationReadyAt = -1.;
+    int32 Phase = 0, Passed = 0, Failed = 0, Index = INDEX_NONE, InitialShots = 0, LastShots = 0, InteriorShots = 0, LastUiGuard = INDEX_NONE;
     float ExpectedCredits = 0.f, OtherCredits[ARobotWar::MaxEconomies] = {};
     uint32 InitialSequence = 0, LastSequence = 0;
     bool Quit = false, Finished = false, Exited = false, Returned = false, OutsideFired = false;
@@ -158,8 +158,25 @@ struct FVillageCourtNetReview : TSharedFromThis<FVillageCourtNetReview>
         P->SetActorTickEnabled(false);
         if (Phase == 1 && Has(TEXT("inside-ready")) && R->IsShopSafe() && War()->Economy(Index).Credits > 9999.f)
         {
+            // Actor/slot references can resolve after the GameState's last
+            // presentation tick. Wait for that normal tick to consume the same
+            // owned roster/state before asking the real UI to open its catalog.
+            const int32 Guard = (G()->State == ERobotMatchState::Fight ? 1 : 0) | (G()->Mode == ERobotMatchMode::Team3v3 ? 2 : 0) |
+                (!War()->bWatch ? 4 : 0) | (!War()->bOver ? 8 : 0) | (!R->IsOut() ? 16 : 0) | (War()->Commander(Index) == R ? 32 : 0);
+            if (Guard != LastUiGuard)
+            {
+                UE_LOG(LogTemp, Display, TEXT("VILLAGE_COURT_UI_GUARDS guard=%d g_state=%d gs_state=%d g_mode=%d gs_team_mode=%d watch=%d over=%d out=%d local_index=%d fixture_index=%d commander_matches=%d roster=%d pc_tick=%d fresh_safe=%d cached_safe=%d"),
+                    Guard, int32(G()->State), int32(S->MatchState), int32(G()->Mode), S->bTeamMode, War()->bWatch, War()->bOver, R->IsOut(), War()->LocalEconomyIndex(), Index,
+                    War()->Commander(Index) == R, G()->Robots.Num(), P->IsActorTickEnabled(), R->IsShopSafe(), R->bSafe);
+                LastUiGuard = Guard;
+            }
+            if (Guard != 63) { PresentationReadyAt = -1.; return; }
+            if (PresentationReadyAt < 0.) PresentationReadyAt = Now;
+            if (Now - PresentationReadyAt < .15) return;
             Check(W()->GetAuthGameMode() == nullptr && War()->UsesTeamCourtyards() && R->bSafe, TEXT("real owner client receives fresh protected Village state"));
-            War()->bShopOpen = false; War()->bHangar = true; War()->ToggleShop(); Check(War()->bShopOpen && !War()->bHangar, TEXT("living own-court client opens the normal catalog")); War()->CloseShop();
+            War()->bShopOpen = false; War()->bHangar = true; const FString Why = War()->ToggleShop();
+            UE_LOG(LogTemp, Display, TEXT("VILLAGE_COURT_UI_RESULT open=%d hangar=%d why=%s"), War()->bShopOpen, War()->bHangar, *Why);
+            Check(War()->bShopOpen && !War()->bHangar, TEXT("living own-court client opens the normal catalog")); War()->CloseShop();
             InitialSequence = Sequence(R); InitialShots = R->Tally.Shots; At = Now + 1.2; Phase = 2;
         }
         if (Phase == 2)
