@@ -108,6 +108,17 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("winner line keeps the name"), FRobotLocale::Tr(TEXT("Scout wins: Core destroyed")), FString(TEXT("Scout побеждает: ядро уничтожено")));
 	TestEqual(TEXT("a name that is a catalog word is copied"), FRobotLocale::Tr(TEXT("Core: core destroyed")), FString(TEXT("Core: ядро уничтожено")));
 	TestEqual(TEXT("shop button keeps the price"), FRobotLocale::Tr(TEXT("Buy / 120 cr")), FString(TEXT("Купить / 120 кр.")));
+
+	// Diagnostic subset: weapon-stat templates only. Gear %s names are in another branch.
+	TestEqual(TEXT("a person's name that is also a gun"), FRobotLocale::Tr(TEXT("Machine gun joined")), FString(TEXT("Machine gun подключился")));
+	TestEqual(TEXT("templates match case-sensitively"), FRobotLocale::Tr(TEXT("HEAT 45% | Ready to fire")), FString(TEXT("HEAT 45% | Готов стрелять")));
+	TestEqual(TEXT("damage line keeps both numbers"), FRobotLocale::Tr(TEXT("Damage 12.0 x6 / hit | Penetration 3.0")), FString(TEXT("Урон 12.0 x6 / попадание | Пробитие 3.0")));
+	TestEqual(TEXT("fire line keeps the rate and the dps"), FRobotLocale::Tr(TEXT("Fire 2.50/s x3 burst | Nominal DPS 90.0")), FString(TEXT("Скорострельность 2.50 выстр./с x3 в очереди | 90.0 ед. урона/с")));
+	TestEqual(TEXT("heat line"), FRobotLocale::Tr(TEXT("Heat 45% | Ready to fire")), FString(TEXT("Нагрев 45% | Готов стрелять")));
+	TestEqual(TEXT("heat wait keeps the seconds"), FRobotLocale::Tr(TEXT("Heat 45% | Cooling for next shot: 1.25 s")), FString(TEXT("Нагрев 45% | Остывание перед следующим выстрелом: 1.25 с")));
+	TestEqual(TEXT("reach line"), FRobotLocale::Tr(TEXT("Best use 40 m | Unlimited reach | 80 m/s")), FString(TEXT("Опт. дальность 40 м | Дальность не ограничена | 80 м/с")));
+	TestEqual(TEXT("recipe not built"), FRobotLocale::Tr(TEXT("not yet")), FString(TEXT("Не собрано")));
+
 	TestEqual(TEXT("storm line keeps both numbers"), FRobotLocale::Tr(TEXT("WHITEOUT  45 s  sight 20 m")), FString(TEXT("ПУРГА  45 с  видимость 20 м")));
 	TestEqual(TEXT("negative temperature"), FRobotLocale::Tr(TEXT("Clearing  -12 C  fresh snow")), FString(TEXT("Проясняется  -12 °C  свежий снег")));
 

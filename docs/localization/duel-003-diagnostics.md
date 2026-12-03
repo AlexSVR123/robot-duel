@@ -9,3 +9,9 @@ itself.
 - PR under diagnosis: #67 (`feature/duel-003-shop-localization`)
 
 Do not merge this branch.
+
+## Tooltip tests (`feature/duel-003-diagnostics-tooltip-tests`)
+
+Parent: `e59d445` (build 543 SUCCESS: catalog + LocalizeGear, main tests).
+
+Adds only Heat/Fire/Damage/reach/`not yet`/joined assertions from PR #67.
