@@ -315,6 +315,8 @@ public:
 
 	// ---- queries ----
 	UFUNCTION(BlueprintPure, Category = "Robot") bool IsOut() const { return bDead || bKO; }
+	/** Fresh authoritative court membership, including the entry/exit frame; neutral maps use bSafe. */
+	bool IsShopSafe() const;
 	/** Centre of the upper body, world cm. */
 	UFUNCTION(BlueprintPure, Category = "Robot") FVector TorsoPos() const;
 	FVector PartPos(FName Key) const;
