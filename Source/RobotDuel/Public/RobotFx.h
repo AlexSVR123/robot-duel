@@ -39,7 +39,9 @@ enum class ERobotFxLook : uint8
 	/** Age-animated, irregular flame tongues on oriented soft cards. */
 	Flame,
 	/** Frostpeak: clods of snow, chips of blue ice. */
-	Snow, Ice
+	Snow, Ice,
+	/** Hot air: draws nothing itself and bends the picture behind it (RobotHazeArt.cpp). Alpha is the strength. */
+	Haze
 };
 
 UENUM()
@@ -210,6 +212,9 @@ struct ROBOTDUEL_API FRobotFx
 	static void FireSmoke(const UObject* W, const FVector& Pos, float SizeM, float Life, float Soot, const FVector& Vel, float Glow = 0.f);
 	/** A glowing fleck lofted off a fire and carried by the wind; Fall > 0 for a burning drip that drops. No network event. */
 	static void Ember(const UObject* W, const FVector& Pos, const FVector& Vel, float SizeM, float Life, float Fall = 1.4f);
+	/** A puff of hot air that shimmers and rises (a muzzle that has just fired, a hot barrel). Strength 0..1.
+	 *  Each machine makes its own: no network event. False when the shimmer material has not been generated. */
+	static bool Haze(const UObject* W, const FVector& Pos, float SizeM, float Life, float Strength, const FVector& Vel = FVector(0, 0, 0.8f));
 	/** A single smoke puff (trails, damaged parts). */
 	static void Smoke(const UObject* W, const FVector& Pos, float SizeM, float Life, float Darkness = 0.15f, const FVector& Vel = FVector(0, 0, 1.2f));
 	/** Burn mark on the floor under Pos. */

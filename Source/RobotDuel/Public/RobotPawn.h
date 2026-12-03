@@ -378,6 +378,7 @@ protected:
 #if !UE_BUILD_SHIPPING
 	friend struct FRobotSectorReview;
 #endif
+	friend class URobotCockpitComponent; // the cabin reads the walk cycle and the paint
 	void BuildModel();
 	void UpdateMovement(float Dt);
 	void UpdateWeapons(float Dt);

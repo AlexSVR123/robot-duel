@@ -7,6 +7,7 @@
 #include "RobotFx.h"
 #include "RobotScars.h"
 #include "RobotNiagaraFire.h"
+#include "RobotGunFeel.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
@@ -164,6 +165,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	const ERobotGunFx S = Style(D);
 	ARobotFxHost* H = S != ERobotGunFx::None ? ARobotFxHost::Get(W) : nullptr;
 	if (!H) return false;
+	FRobotGunFeel::Shot(W, O, InDir, &D, 1.f, D.IsEnergy()); // the gun slides back and the air shimmers; the blast itself is drawn below
 	const float P = Power(D), Sq = FMath::Sqrt(P);
 	const FVector Dir = InDir.GetSafeNormal();
 	FVector Rt, Up; Basis(Dir, Rt, Up);

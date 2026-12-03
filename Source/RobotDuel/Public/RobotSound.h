@@ -15,6 +15,10 @@ struct ROBOTDUEL_API FRobotSound
 {
 	/** Master volume for every game sound (0..1+). */
 	static float Volume;
+	/** Cockpit view (RobotCockpit.cpp): 0 = listening in the open, 1 = behind armour and glass. Sounds made within a
+	 *  few metres of CabinPos are the robot's own and come through its frame; everything further away is dulled. */
+	static float CabinMuffle;
+	static FVector CabinPos;
 
 	/** Play a random take of Content/Audio/<Name>[_vN].wav at Pos. RangeM: how far it carries. */
 	static UAudioComponent* Play(const UObject* WorldContext, const FString& Name, const FVector& Pos, float Vol = 1.f, float RangeM = 120.f, float PitchJitter = 0.03f, bool bImportant = false);

@@ -20,7 +20,7 @@ namespace RobotControlHints
  inline FString Pilot(bool Arcade,bool War,bool Online)
  {
   return FString(Arcade?TEXT("WASD move"):TEXT("W/S drive   A/D turn   Q/E sidestep"))+TEXT("   Mouse aim   ")+Zoom()
-   +TEXT("   LMB/RMB arms   Space shoulders   F power")+(War?TEXT("   B shop   1/2/3 perk"):TEXT(""))
+   +TEXT("   LMB/RMB arms   Space shoulders   F power   V cockpit")+(War?TEXT("   B shop   1/2/3 perk"):TEXT(""))
    +(Online?TEXT("   Esc settings"):TEXT("   Tab menu"));
  }
 }

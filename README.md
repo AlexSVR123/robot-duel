@@ -60,6 +60,7 @@ The result is written under the ignored `Releases/Windows` folder. [Detailed set
 | LMB / RMB | Left / right arm weapons |
 | Space | Shoulder weapons |
 | Shift | Zoom |
+| V | Cockpit view / chase camera |
 | F | Superpower |
 | B | Shop or hangar when available |
 | Esc | Settings |

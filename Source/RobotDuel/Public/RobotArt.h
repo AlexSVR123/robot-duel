@@ -65,6 +65,9 @@ struct ROBOTDUEL_API FRobotArt
 	/** Animated, alpha-cut turbulent flames; uses particle age rather than wall-clock time. */
 	static UMaterialInterface* FlameMaterial();
 	static void EnsureFlameGenerated();
+	/** Hot air that only bends the picture behind it (RobotHazeArt.cpp); null until the editor has generated it. */
+	static UMaterialInterface* HazeMaterial();
+	static void EnsureHazeGenerated();
 	/** Deferred decal for blast craters, soot and chipped concrete (RobotScarArt.cpp); null until generated. */
 	static UMaterialInterface* ScarMaterial();
 	/** M_RD_Melt: deferred decal for laser melt scars (bare metal, raised rim, heat tint, emissive Glow). */
