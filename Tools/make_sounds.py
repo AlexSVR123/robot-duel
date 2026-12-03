@@ -9,6 +9,7 @@ Use `python3 Tools/make_sounds.py impacts` to rebuild only armor impacts/ricoche
 Use `python3 Tools/make_sounds.py combat` to rebuild only gun reports and explosions.
 Use `python3 Tools/make_sounds.py outdoor_energy` for dry blasts/destruction and laser reports only.
 Footsteps, leg servos, the reactor hum and track / hover loops are built by Tools/make_step_sounds.py.
+The cutting laser's loops and the grenade / rocket / plasma hits are built by Tools/make_beam_sounds.py.
 Gun files are named fire_<family>_mk<1..6>_v<n>.wav. A higher MK is a heavier, deeper
 version of the same gun, with extra layers from MK3 and MK5.
 """
@@ -657,9 +658,8 @@ def combat_sounds():
         save(f'expl_small_v{v + 1}', explosion(0))
         save(f'expl_medium_v{v + 1}', explosion(1))
         save(f'expl_large_v{v + 1}', explosion(2))
-        save(f'expl_plasma_v{v + 1}', explosion(1, plasma=True))
         save(f'expl_fire_v{v + 1}', explosion(0, fire=True))
-        total += 5
+        total += 4  # plasma, rocket and grenade hits come from make_beam_sounds.py
     for v in range(3):
         save(f'hit_concrete_v{v + 1}', concrete_hit(False), 0.85)
         save(f'hit_concreteheavy_v{v + 1}', concrete_hit(True))
@@ -682,6 +682,8 @@ def outdoor_energy_sounds():
         for v in range(2):
             for i, (name, size, plasma, fire) in enumerate((('small', 0, False, False), ('medium', 1, False, False),
                     ('large', 2, False, False), ('plasma', 1, True, False), ('fire', 0, False, True))):
+                if plasma:
+                    continue  # make_beam_sounds.py owns the plasma hit; the seed index stays put for the others
                 rng = np.random.default_rng(98000 + v * 151 + i * 23)
                 save(f'expl_{name}_v{v + 1}', explosion(size, plasma=plasma, fire=fire), peak=0.9)
                 total += 1
@@ -703,6 +705,8 @@ def main():
     save('part_destroyed_v1', part_destroyed()); total += 1
     save('robot_destroyed_v1', robot_destroyed()); total += 1
     total += module_sounds()
+    import make_beam_sounds  # the cutter and the rocket / grenade / plasma hits
+    total += make_beam_sounds.build()
     print(f'{total} sounds written to {os.path.normpath(OUT)}')
 
 
