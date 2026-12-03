@@ -262,7 +262,7 @@ FImpactResult URobotDynamicArmor::Impact(URobotCombatSubsystem* C,ARobotPawn* Sh
 	const bool Removed=Excise(Hit,Direction,Depth,Radius,Through);
 	R->Torso().ImpactTime=GetWorld()->GetTimeSeconds();R->Torso().ImpactPoint=Hit.ImpactPoint;R->Torso().ImpactDir=Direction;
 	if(Ric)++R->Tally.Rics;else if(Shooter)++Shooter->Tally.Hits;
-	FRobotFx::ImpactDebris(this,Hit.ImpactPoint,Direction,Hit.ImpactNormal,Damage,Removed && Through,Ric,ERobotBlastSurface::Metal);
+	FRobotFx::ImpactDebris(this,Hit.ImpactPoint,Direction,Hit.ImpactNormal,Damage,Removed && Through,Ric,ERobotBlastSurface::Metal,Shot.Def.Speed);
 	FRobotSound::Impact(this,ERobotSurface::Metal,Damage,Ric,Hit.ImpactPoint);
 	Out.bRic=Ric;
 	if(Removed)

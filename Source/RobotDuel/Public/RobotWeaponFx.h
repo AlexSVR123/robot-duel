@@ -50,7 +50,7 @@ struct ROBOTDUEL_API FRobotWeaponFx
 	/** A hitscan shot (rail, arc, beam). True when it drew the shot itself (the generic beam is skipped). */
 	static bool Hitscan(const UObject* W, const FWeaponDef& D, const FVector& O, const FVector& End, bool bHit, const FHitResult& Hit);
 	/** A round strikes something: a robot (bRobot) or the world. Adds the gun's own spectacle and damage marks. */
-	static void Impact(const UObject* W, const FWeaponDef& D, const FHitResult& Hit, const FVector& Dir, float Dmg, bool bRobot, bool bPerforated);
+	static void Impact(const UObject* W, const FWeaponDef& D, const FHitResult& Hit, const FVector& Dir, float Dmg, bool bRobot, bool bPerforated, bool bKnownMetal = false);
 	/** After the gun's shell, rocket or bolt has exploded at Pos (the blast itself is drawn by FRobotFx::BlastAt). */
 	static void Blast(const UObject* W, const FWeaponDef& D, const FVector& Pos, float RadiusM, const FVector& Normal, bool bGround);
 };

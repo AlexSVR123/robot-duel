@@ -506,9 +506,11 @@ bool FRobotWeaponFx::Hitscan(const UObject* W, const FWeaponDef& D, const FVecto
 
 // ------------------------------------------------------------------ impact
 
-void FRobotWeaponFx::Impact(const UObject* W, const FWeaponDef& D, const FHitResult& Hit, const FVector& InDir, float Dmg, bool bRobot, bool bPerforated)
+void FRobotWeaponFx::Impact(const UObject* W, const FWeaponDef& D, const FHitResult& Hit, const FVector& InDir, float Dmg, bool bRobot, bool bPerforated, bool bKnownMetal)
 {
-	TOptional<FRobotNetFxScope> NetRec; if (Style(D) != ERobotGunFx::None) NetRec.Emplace(W, [&]{ FRobotNetEvent E(ERobotNetEv::GunImpact); FRobotNet::PackWeapon(W, D, E); E.SetA(Hit.ImpactPoint).SetN(Hit.ImpactNormal).SetB(InDir.GetSafeNormal() * 1000.f).SetF(0, Dmg).SetFlag(FRobotNetEvent::FB1, bRobot).SetFlag(FRobotNetEvent::FB2, bPerforated); return E; });
+	const bool bMetal = bKnownMetal || bRobot || (Hit.GetComponent() && FRobotFx::SurfaceAt(Hit) == ERobotImpactSurface::Metal);
+	const bool bSharedMetalSparks = bMetal && (D.Kind == TEXT("bullet") || D.Kind == TEXT("rail"));
+	TOptional<FRobotNetFxScope> NetRec; if (Style(D) != ERobotGunFx::None) NetRec.Emplace(W, [&]{ FRobotNetEvent E(ERobotNetEv::GunImpact); FRobotNet::PackWeapon(W, D, E); E.SetA(Hit.ImpactPoint).SetN(Hit.ImpactNormal).SetB(InDir.GetSafeNormal() * 1000.f).SetF(0, Dmg).SetFlag(FRobotNetEvent::FB1, bRobot).SetFlag(FRobotNetEvent::FB2, bPerforated).SetFlag(FRobotNetEvent::FB3, bMetal); return E; });
 	const ERobotGunFx S = Style(D);
 	ARobotFxHost* H = S != ERobotGunFx::None ? ARobotFxHost::Get(W) : nullptr;
 	if (!H) return;
@@ -527,7 +529,7 @@ void FRobotWeaponFx::Impact(const UObject* W, const FWeaponDef& D, const FHitRes
 	{
 		// thermite: a white-hot splash; molten droplets spray out, fall and bounce; a glowing pock that cools
 		Glow(H, Pt + N * 4.f, FVector::ZeroVector, 0.22f * Sq, 0.1f, Hot(WhiteHot, 0.7f, 16.f), Hot(Fire, 0.f, 3.f), 0.07f);
-		for (int32 i = 0; i < 6; ++i) Streak(H, Pt + N * 3.f, (Refl * 0.6f + N * 0.4f + FMath::VRand() * 0.6f).GetSafeNormal() * R(3.f, 9.f), 0.016f, Hot(WhiteHot, 0.5f, 14.f), Hot(Fire, 0.f, 2.f), R(0.4f, 0.9f), 9.8f, 0.6f);
+		if (!bSharedMetalSparks) for (int32 i = 0; i < 6; ++i) Streak(H, Pt + N * 3.f, (Refl * 0.6f + N * 0.4f + FMath::VRand() * 0.6f).GetSafeNormal() * R(3.f, 9.f), 0.016f, Hot(WhiteHot, 0.5f, 14.f), Hot(Fire, 0.f, 2.f), R(0.4f, 0.9f), 9.8f, 0.6f);
 		Glow(H, Pt + N * 2.f, FVector::ZeroVector, 0.1f * Sq, 0.07f, Hot(Fire, 0.3f, 6.f), Hot(FLinearColor(0.5f, 0.08f, 0.02f), 0.f, 0.5f), R(0.6f, 1.1f)); // burning residue
 		if (Chance(0.35f)) FRobotFx::Smoke(W, Pt + N * 15.f, 0.25f, 1.2f, 0.35f, N * 0.6f + FVector(0, 0, 0.8f));
 		if (Chance(bRobot ? 0.7f : 0.4f)) MeltMark(W, Hit, Dir, 0.55f * P, 0.1f, bRobot);
@@ -538,7 +540,7 @@ void FRobotWeaponFx::Impact(const UObject* W, const FWeaponDef& D, const FHitRes
 		// a hard punch: a tight flash, a cone of chips or sparks off the face, a hot rim round the hole; when it goes
 		// through, a spray of spall out of the far side
 		Glow(H, Pt + N * 3.f, FVector::ZeroVector, 0.16f, 0.06f, Hot(C, 0.8f, 12.f), Hot(C, 0.f, 2.f), 0.05f);
-		for (int32 i = 0; i < 6; ++i) Streak(H, Pt, (Refl + FMath::VRand() * 0.4f).GetSafeNormal() * R(6.f, 14.f), 0.012f, Hot(C, 0.6f, 10.f), Hot(C, 0.f, 2.f), R(0.15f, 0.35f));
+		if (!bSharedMetalSparks) for (int32 i = 0; i < 6; ++i) Streak(H, Pt, (Refl + FMath::VRand() * 0.4f).GetSafeNormal() * R(6.f, 14.f), 0.012f, Hot(C, 0.6f, 10.f), Hot(C, 0.f, 2.f), R(0.15f, 0.35f));
 		if (bRobot)
 		{
 			if (Chance(0.5f)) MeltMark(W, Hit, Dir, 0.2f, 0.05f, true);
@@ -560,7 +562,7 @@ void FRobotWeaponFx::Impact(const UObject* W, const FWeaponDef& D, const FHitRes
 	case ERobotGunFx::Rotary:
 	{
 		// a hail: many small hits close together
-		for (int32 i = 0; i < 3; ++i) Streak(H, Pt, (Refl + FMath::VRand() * 0.6f).GetSafeNormal() * R(4.f, 11.f), 0.01f, Hot(C, 0.5f, 9.f), Hot(C, 0.f, 2.f), R(0.12f, 0.3f));
+		if (!bSharedMetalSparks) for (int32 i = 0; i < 3; ++i) Streak(H, Pt, (Refl + FMath::VRand() * 0.6f).GetSafeNormal() * R(4.f, 11.f), 0.01f, Hot(C, 0.5f, 9.f), Hot(C, 0.f, 2.f), R(0.12f, 0.3f));
 		if (!bRobot && bGround && Chance(0.35f)) Dust(W, Pt + N * 10.f, 0.35f, 1.f, 0.32f, N * 1.2f + Refl * 0.6f); // dirt fountains
 		break;
 	}
@@ -598,7 +600,7 @@ void FRobotWeaponFx::Impact(const UObject* W, const FWeaponDef& D, const FHitRes
 		const FLinearColor Rc = GunCol(D, FLinearColor(0.6f, 0.88f, 1.f));
 		Glow(H, Pt + N * 5.f, FVector::ZeroVector, 0.5f * Sq, 0.15f, Hot(Rc, 0.9f, 18.f), Hot(Rc, 0.f, 2.f), 0.1f);
 		Ring(H, Pt + N * 4.f, N, 0.1f, 1.2f * Sq, Hot(Rc, 0.7f, 2.f), 0.15f);
-		for (int32 i = 0; i < 10; ++i) Streak(H, Pt + N * 3.f, (Refl * 0.7f + FMath::VRand() * 0.7f).GetSafeNormal() * R(6.f, 18.f), 0.016f, Hot(WhiteHot, 0.5f, 14.f), Hot(Fire, 0.f, 2.f), R(0.3f, 0.8f));
+		if (!bSharedMetalSparks) for (int32 i = 0; i < 10; ++i) Streak(H, Pt + N * 3.f, (Refl * 0.7f + FMath::VRand() * 0.7f).GetSafeNormal() * R(6.f, 18.f), 0.016f, Hot(WhiteHot, 0.5f, 14.f), Hot(Fire, 0.f, 2.f), R(0.3f, 0.8f));
 		if (bRobot)
 		{
 			MeltMark(W, Hit, Dir, 1.f, 0.3f * P, true);
