@@ -9,6 +9,7 @@
 // A piece whose own +X should point along map angle D gets Unreal yaw 90 - D; its +Y then points along D - 90.
 #pragma once
 #include "CoreMinimal.h"
+#include "RobotVillageBattle.h"
 
 namespace RobotAlesino
 {
@@ -87,6 +88,16 @@ namespace RobotAlesino
 	/** the two bases' yards and the shop pads stay clear */
 	inline bool Clear(const FVector2D& P, float RadM)
 	{
+		if (Battle::Enabled())
+		{
+			for (int32 Team = 0; Team < 2; ++Team)
+				if (InRect(P, Battle::BaseCourt(Team), 0.f, Battle::BaseHalf().X, Battle::BaseHalf().Y, RadM)) return false;
+			for (const Battle::FBeaconSpec& B : Battle::BeaconSpecs)
+				if (FVector2D::Distance(P, B.C) < B.R + RadM + 1.f) return false;
+			if (FVector2D::Distance(P, Battle::TowerCenter()) < Battle::TowerPadRadius + RadM) return false;
+			for (const Battle::FCoverSpec& C : Battle::CoverSpecs)
+				if (InRect(P, C.C, C.Deg, C.L * .5f, C.W * .5f, RadM + 1.f)) return false;
+		}
 		for (float Sg : { -1.f, 1.f })
 			if (FMath::Abs(P.Y - Sg * (Spawn + 1.f)) < RadM + 9.f && FMath::Abs(P.X) < RadM + 25.f) return false;
 		for (int32 i = 0; i < 2; ++i)

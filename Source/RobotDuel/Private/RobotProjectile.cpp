@@ -629,7 +629,7 @@ bool ARobotProjectile::Graze(URobotCombatSubsystem* C, const FVector& Prev, cons
 {
 	Stuck = 1.f; Carried = 0.f;
 	const ARobotPawn* Mine = ShotOwner.Get();
-	auto Hostile = [Mine](const ARobotPawn* T) { return T && T != Mine && !T->bDead && !T->bSafe && !URobotCombatSubsystem::Friendly(T, Mine); };
+	auto Hostile = [Mine](const ARobotPawn* T) { return T && T != Mine && !T->bDead && !T->IsShopSafe() && !URobotCombatSubsystem::Friendly(T, Mine); };
 	ARobotPawn* Target = bHit ? Cast<ARobotPawn>(Hit.GetActor()) : nullptr;
 	// the centre struck the ground, a wall or a prop: the whole bolt lands there
 	if (bHit && !Hostile(Target)) return false;
