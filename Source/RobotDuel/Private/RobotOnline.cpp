@@ -27,6 +27,7 @@
 #include "Interfaces/OnlineIdentityInterface.h"
 #include "SocketSubsystem.h"
 #include "IPAddress.h"
+#include "Containers/Ticker.h"
 
 // ================================================================== game state
 
@@ -65,6 +66,8 @@ void ARobotNetGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(ARobotNetGameState, Skill);
 	DOREPLIFETIME(ARobotNetGameState, GearLabel);
 	DOREPLIFETIME(ARobotNetGameState, bWaitingForPerk);
+	DOREPLIFETIME(ARobotNetGameState, bPublicLobby);
+	DOREPLIFETIME(ARobotNetGameState, bBalanced);
 }
 
 ARobotNetGameState* ARobotNetGameState::Get(const UObject* W)
@@ -215,12 +218,9 @@ void URobotOnlineSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 		JoinH = S->AddOnJoinSessionCompleteDelegate_Handle(FOnJoinSessionCompleteDelegate::CreateUObject(this, &URobotOnlineSubsystem::OnJoinSession));
 		InviteH = S->AddOnSessionUserInviteAcceptedDelegate_Handle(FOnSessionUserInviteAcceptedDelegate::CreateUObject(this, &URobotOnlineSubsystem::OnInviteAccepted));
 		DestroyH = S->AddOnDestroySessionCompleteDelegate_Handle(FOnDestroySessionCompleteDelegate::CreateUObject(this, &URobotOnlineSubsystem::OnDestroySession));
+		FindH = S->AddOnFindSessionsCompleteDelegate_Handle(FOnFindSessionsCompleteDelegate::CreateUObject(this, &URobotOnlineSubsystem::OnFindSessions));
 	}
-	if (GEngine)
-		GEngine->OnNetworkFailure().AddWeakLambda(this, [this](UWorld*, UNetDriver*, ENetworkFailure::Type, const FString& Error)
-		{
-			Status = FString::Printf(TEXT("Connection lost: %s"), *Error);
-		});
+	if (GEngine) GEngine->OnNetworkFailure().AddUObject(this, &URobotOnlineSubsystem::OnNetFailure);
 }
 
 void URobotOnlineSubsystem::Deinitialize()
@@ -231,9 +231,12 @@ void URobotOnlineSubsystem::Deinitialize()
 		S->ClearOnJoinSessionCompleteDelegate_Handle(JoinH);
 		S->ClearOnSessionUserInviteAcceptedDelegate_Handle(InviteH);
 		S->ClearOnDestroySessionCompleteDelegate_Handle(DestroyH);
+		S->ClearOnFindSessionsCompleteDelegate_Handle(FindH);
 	}
 	if (GEngine) GEngine->OnNetworkFailure().RemoveAll(this);
 	PendingInvite.Reset();
+	Search.Reset();
+	Lobbies.Reset();
 	Super::Deinitialize();
 }
 
@@ -258,7 +261,9 @@ void URobotOnlineSubsystem::Host(ARobotDuelGameMode* G, bool bSteam)
 		Setup.BlueGear = G->BlueGear; Setup.RedGear = G->RedGear;
 		Setup.BlueFusion = G->BlueFusion; Setup.RedFusion = G->RedFusion;
 		Setup.Difficulty = G->Difficulty; Setup.BlueDifficulty = G->BlueDifficulty;
+		Removed.Reset(); // a new lobby: nobody is kept out of it yet
 	}
+	bAdvertised = false;
 	if (!bSteam) { Status = TEXT("Hosting by IP (UDP port 7777)"); OpenListen(); return; }
 	IOnlineSessionPtr S = Sessions();
 	if (!S.IsValid() || !HasSteam())
@@ -281,14 +286,19 @@ void URobotOnlineSubsystem::Host(ARobotDuelGameMode* G, bool bSteam)
 	Set.bAllowInvites = true;
 	Set.bUseLobbiesIfAvailable = true;
 	Set.Set(FName(TEXT("ROBOTDUEL")), FString(TEXT("1")), EOnlineDataAdvertisementType::ViaOnlineServiceAndPing);
+	// public or friends-only, and what the lobby list shows (RobotOnlineLobby.cpp)
+	const FRobotLobbyInfo Info = SetupInfo();
+	WriteLobby(Set, Info);
 	Status = TEXT("Creating the Steam session...");
-	if (!S->CreateSession(0, NAME_GameSession, Set)) { bSteamTransport=false; Status = TEXT("Steam session failed: hosting by IP instead"); OpenListen(); }
+	if (!S->CreateSession(0, NAME_GameSession, Set)) { bSteamTransport=false; Status = TEXT("Steam session failed: hosting by IP instead"); OpenListen(); return; }
+	Advertised = Info; bAdvertised = true; NextAdvertAt = FPlatformTime::Seconds() + 2.;
 }
 
 void URobotOnlineSubsystem::OnCreateSession(FName, bool bOk)
 {
 	bSteamTransport=bOk;
-	Status = bOk ? TEXT("Hosting on Steam: invite a friend") : TEXT("Steam session failed: hosting by IP instead");
+	if (!bOk) bAdvertised = false;
+	Status = !bOk ? TEXT("Steam session failed: hosting by IP instead") : bPublicLobby ? TEXT("Hosting a public lobby on Steam") : TEXT("Hosting on Steam: invite a friend");
 	OpenListen();
 }
 
@@ -323,13 +333,21 @@ void URobotOnlineSubsystem::OnInviteAccepted(bool bOk, int32, FUniqueNetIdPtr, c
 {
 	IOnlineSessionPtr S = Sessions();
 	if (!bOk || !S.IsValid()) { Status = TEXT("Could not accept the invite"); return; }
-	PendingInvite=MakeShared<FOnlineSessionSearchResult>(Invite);
+	JoinFound(Invite, TEXT("Joining your friend..."));
+}
+
+void URobotOnlineSubsystem::JoinFound(const FOnlineSessionSearchResult& Found, const FString& Text)
+{
+	IOnlineSessionPtr S = Sessions();
+	if (!S.IsValid()) { Status = TEXT("Could not join the Steam session"); return; }
+	PendingInvite=MakeShared<FOnlineSessionSearchResult>(Found);
+	PendingJoinText=Text;
 	if (S->GetNamedSession(NAME_GameSession)) { if(!S->DestroySession(NAME_GameSession)){PendingInvite.Reset();Status=TEXT("Could not leave the current Steam session");} return; }
 	PendingInvite.Reset();
 	Setup.bSet = false;
-	Status = TEXT("Joining your friend...");
+	Status = Text;
 	bSteamTransport=true;SelectTransport(true);
-	S->JoinSession(0, NAME_GameSession, Invite);
+	S->JoinSession(0, NAME_GameSession, Found);
 }
 
 void URobotOnlineSubsystem::OnJoinSession(FName Name, EOnJoinSessionCompleteResult::Type Result)
@@ -347,14 +365,33 @@ void URobotOnlineSubsystem::OnJoinSession(FName Name, EOnJoinSessionCompleteResu
 
 void URobotOnlineSubsystem::OnDestroySession(FName, bool bOk)
 {
-	if(PendingInvite){auto Invite=PendingInvite;PendingInvite.Reset();if(bOk){Setup.bSet=false;bSteamTransport=true;SelectTransport(true);Status=TEXT("Joining your friend...");if(auto S=Sessions())S->JoinSession(0,NAME_GameSession,*Invite);}else Status=TEXT("Could not leave the current Steam session");return;}
+	if(PendingInvite){auto Invite=PendingInvite;PendingInvite.Reset();if(bOk){Setup.bSet=false;bSteamTransport=true;SelectTransport(true);Status=PendingJoinText.IsEmpty()?FString(TEXT("Joining your friend...")):PendingJoinText;if(auto S=Sessions())S->JoinSession(0,NAME_GameSession,*Invite);}else Status=TEXT("Could not leave the current Steam session");return;}
 	if (bPendingSteamHost) { bPendingSteamHost = false; Host(nullptr, true); }
 }
 
 void URobotOnlineSubsystem::Leave(APlayerController* PC)
 {
-	PendingInvite.Reset();bPendingSteamHost=false;bSteamTransport=false;
+	PendingInvite.Reset();bPendingSteamHost=false;
+	UWorld* W = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
+	// A host with guests tells them first and closes a moment later, so the words arrive before the connection drops.
+	if (W && W->GetNetMode() == NM_ListenServer && W->GetNumPlayerControllers() > 1 && !bLeaving)
+	{
+		TellGuests(W, ERobotSessionEnd::HostLeft);
+		Status = TEXT("Closing the lobby...");
+		bLeaving = true;
+		// real time: the match clock may be paused or slowed
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateWeakLambda(this, [this](float) { if (bLeaving) FinishLeave(); return false; }), 0.3f);
+		return;
+	}
+	FinishLeave();
+}
+
+void URobotOnlineSubsystem::FinishLeave()
+{
+	bLeaving=false;
+	bSteamTransport=false;bAdvertised=false;
 	Setup.bSet = false;
+	Removed.Reset();
 	if (IOnlineSessionPtr S = Sessions()) if (S->GetNamedSession(NAME_GameSession)) S->DestroySession(NAME_GameSession);
 	UWorld* W = GetGameInstance() ? GetGameInstance()->GetWorld() : nullptr;
 	if (!W) return;

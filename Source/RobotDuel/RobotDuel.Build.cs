@@ -21,6 +21,7 @@ public class RobotDuel : ModuleRules
 			// online play: replication, Steam sessions / invites and direct IP (RobotNet*.cpp, RobotOnline*.cpp)
 			"NetCore", "OnlineSubsystem", "OnlineSubsystemUtils", "Sockets"
 		});
+		PrivateDependencyModuleNames.Add("CoreOnline"); // account ids as text, for the host's removed-players list (RobotOnlineLobby.cpp)
 		PrivateDependencyModuleNames.Add("ApplicationCore"); // clipboard paste into the Join box
 		// paid cosmetics: ask Steam itself whether the add-on is owned (RobotCosmetics.cpp)
 		bool bSteamApi = Target.Platform == UnrealTargetPlatform.Win64;

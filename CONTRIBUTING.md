@@ -2,12 +2,41 @@
 
 Use GitHub Issues for bugs and proposals, and pull requests for changes. Start from `main`, create a focused branch, and describe the player-visible problem, resulting behaviour and how you checked it. Discuss a large system or map rewrite before starting it so parallel work does not overwrite another contributor.
 
+## Issue status
+
+Labels show where each open issue stands, so anyone, people and agents alike, can see what is free to pick up.
+
+| State | How it shows |
+| --- | --- |
+| Free to pick up | No assignee and no `status:` label |
+| In progress | An assignee and `status: in progress` |
+| Needs verification | `status: needs verification`: the code is merged, but some "Done when" checks (a real match, online, a packaged build, Steam) are still open. A comment lists them. |
+| Done | Closed, with evidence for every "Done when" item |
+
+**Claim an issue before you write any code**, not when you open the PR; by then someone else may have started too.
+
+1. Check that it is free. If it already has an assignee or `status: in progress`, or a comment says someone started, talk to them in the issue instead of starting parallel work.
+2. Assign yourself. The workflow adds `status: in progress`; adding the label by hand assigns you instead. An agent working through the owner's account assigns that account.
+3. Comment that you started, with the baseline commit and your branch; agents also give their model and effort and where they run (thread or session). Every agent here uses the same GitHub account, so this comment is what tells two agents apart.
+4. Open a draft PR early and reference the issue in its description: `Fixes #N` when the PR completes every "Done when" item, otherwise `Refs #N`.
+
+**When you stop without finishing,** unassign yourself and say in a comment where the work stands; the label goes with the last assignee. **When the code is merged but some checks cannot be run yet,** switch to `status: needs verification` and list what is left. Close an issue only when every "Done when" item has evidence.
+
+The **Issue status** workflow (`.github/workflows/issue-status.yml`) keeps the labels honest:
+
+- Assigning someone to an open issue adds `status: in progress`. Removing the last assignee removes it, unless an open PR still references the issue.
+- A PR from this repository that references an open issue with `Fixes`, `Closes`, `Resolves`, `Refs`, `Part of` or `Implements` also marks it in progress, and assigns the PR author if nobody is assigned. `[Tracking]` issues are skipped. `Related: #N`, a bare `#N`, and anything inside code spans, code blocks or HTML comments change nothing.
+- If that issue was already in progress in another open PR, or assigned to someone else, the workflow warns on the new PR.
+- When the PR is merged and the issue stays open, the issue moves to `status: needs verification`. When the PR is closed without merging, `status: in progress` is removed. Either way, nothing changes while another open PR still references the issue.
+- Closing an issue removes both `status:` labels.
+
 ## Source guide
 
 | Area | Starting points |
 | --- | --- |
 | Rules, presets, economy data | `Content/Data/RobotDuelData.json`, `RobotDuelDataSubsystem` |
 | Robot movement, aiming, parts | `RobotPawn`, `RobotPlayerController`, `RobotAimZoom` |
+| Legs, walking, leg armour | `RobotGait`, `RobotLegFit`, `RobotTread`; read [docs/ROBOT_ANIMATION.md](docs/ROBOT_ANIMATION.md) before you design or change a robot |
 | Damage and weapons | `RobotCombat`, `RobotProjectile`, `RobotWeaponFx`, `RobotCoreArmor` |
 | AI and purchases | `RobotAIController`, `RobotWar` |
 | Match/menu/HUD | `RobotDuelGameMode`, `RobotDuelHUD`, other `RobotHud*` / `RobotMenu*` files |

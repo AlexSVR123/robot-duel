@@ -182,7 +182,8 @@ for k, v in W.items():
         if kk == 'fuseLook': nv['fx'] = FX.get(k, '')
     W[k] = nv
 d['fusions'] = [{'a':a,'b':b,'result':r} for a,b,r,_ in recipes]
-d['fusionRules'] = {'costRate':[0.4,0.3,0.25], 'mkDrop':1, 'dpsShare':SHARE}
+# keep the balance keys (gainKeep, heavyKinds...): the game compresses these damage values when it loads (docs/BALANCE.md)
+d['fusionRules'] = {**d.get('fusionRules', {}), 'costRate':[0.4,0.3,0.25], 'mkDrop':1, 'dpsShare':SHARE}
 
 for r in seen:
     v = W[r]

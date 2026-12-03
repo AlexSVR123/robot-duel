@@ -5,6 +5,8 @@
 #include "RobotScars.h"
 #include "RobotNiagaraFire.h"
 #include "RobotFireAir.h"
+#include "RobotGunFeel.h"
+#include "RobotMetalSparks.h"
 
 #include "RobotArt.h"
 #include "RobotAtmosphere.h"
@@ -16,9 +18,11 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
+	TAutoConsoleVariable<float> CVarHaze(TEXT("rd.Haze"), 1.f, TEXT("Robot Duel: strength of the heat shimmer over hot barrels and fresh muzzle gas. 0 = off."), ECVF_Default);
 	constexpr float CM = 100.f;
 	float R(float A, float B) { return FMath::FRandRange(A, B); }
 	FQuat FlameFacing(const FVector& Axis, const FVector& ToEye, const FRotator& View)
@@ -147,6 +151,12 @@ UMaterialInterface* ARobotFxHost::MaterialFor(ERobotFxLook L)
 		}
 		return M;
 	}
+	if (L == ERobotFxLook::Brass)
+	{
+		auto& M = FragmentMats.FindOrAdd(L);
+		if (!M) M = FRobotArt::Surface(this, FRobotSurface(FLinearColor(0.80f, 0.56f, 0.20f), 0.9f, 0.34f));
+		return M;
+	}
 	switch (L)
 	{
 	case ERobotFxLook::Metal:
@@ -164,6 +174,9 @@ UMaterialInterface* ARobotFxHost::MaterialFor(ERobotFxLook L)
 	case ERobotFxLook::Ring:
 		if (!RingMat) RingMat = FRobotArt::FxAdd(this, TEXT("Ring"), false);
 		return RingMat;
+	case ERobotFxLook::Haze:
+		if (UMaterialInterface* Haze = FRobotArt::HazeMaterial()) return Haze;
+		return FRobotArt::FxSmoke(this);
 	case ERobotFxLook::Scorch:
 		if (!ScorchMat) ScorchMat = FRobotArt::FxSmoke(this, TEXT("Scorch"), false);
 		return ScorchMat;
@@ -283,6 +296,7 @@ void ARobotFxHost::Flash(const FVector& Pos, const FLinearColor& Color, float In
 void ARobotFxHost::Clear()
 {
 	RobotNiagaraFire::Clear(GetWorld());
+	FRobotGunFeel::Clear(GetWorld());
 	for (FRobotParticle& P : Live) Release(P);
 	Live.Reset();
 	for (FRobotFlashLight& L : Lights) { L.Life = 0.f; L.Light->SetIntensity(0.f); L.Light->SetVisibility(false); }
@@ -293,6 +307,7 @@ void ARobotFxHost::Tick(float Dt)
 	Super::Tick(Dt);
 	if (GetWorld()->IsPaused()) Dt = 0.f; // freeze the simulation while cards still face an inspection camera
 	RobotNiagaraFire::Tick(this,Dt);
+	FRobotGunFeel::Tick(GetWorld(), Dt); // guns sliding back into battery, smoking muzzles, shimmer over hot barrels
 	FVector Eye = FVector::ZeroVector; FRotator View = FRotator::ZeroRotator;
 	float MetresPerPixelAtOneMetre = 0.f;
 	if (auto* PC = GetWorld()->GetFirstPlayerController())
@@ -463,6 +478,7 @@ bool FRobotFx::GroundUnder(const UObject* W, const FVector& Pos, float MaxDownCm
 void FRobotFx::Muzzle(const UObject* W, const FVector& Pos, const FVector& Direction, const FLinearColor& Color, float Scale, bool bEnergy)
 {
 	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::Muzzle); E.SetA(Pos).SetN(Direction).SetCol(Color).SetF(0, Scale).SetFlag(FRobotNetEvent::FB1, bEnergy); return E; });
+	FRobotGunFeel::Shot(W, Pos, Direction, nullptr, Scale, bEnergy); // the gun slides back; blast, smoke and shimmer sized to its round
 	ARobotFxHost* H = ARobotFxHost::Get(W); if (!H) return;
 	const float S = FMath::Clamp(Scale, .65f, 1.5f);
 	const FVector Axis = Direction.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
@@ -535,9 +551,9 @@ void FRobotFx::Sparks(const UObject* W, const FVector& Pos, const FLinearColor& 
 		}
 }
 
-void FRobotFx::ImpactDebris(const UObject* W, const FVector& Pos, const FVector& Direction, const FVector& Normal, float Damage, bool bPenetrated, bool bRicochet, ERobotBlastSurface Surface)
+void FRobotFx::ImpactDebris(const UObject* W, const FVector& Pos, const FVector& Direction, const FVector& Normal, float Damage, bool bPenetrated, bool bRicochet, ERobotBlastSurface Surface, float IncomingSpeedMs)
 {
-	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::ImpactDebris); E.SetA(Pos).SetB(Direction * 1000.f).SetN(Normal).SetF(0, Damage).SetU2(uint8(Surface)).SetFlag(FRobotNetEvent::FB1, bPenetrated).SetFlag(FRobotNetEvent::FB2, bRicochet); return E; });
+	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::ImpactDebris); E.SetA(Pos).SetB(Direction * 1000.f).SetN(Normal).SetF(0, Damage).SetU2(uint8(Surface)).SetFlag(FRobotNetEvent::FB1, bPenetrated).SetFlag(FRobotNetEvent::FB2, bRicochet); if (FMath::IsFinite(IncomingSpeedMs) && IncomingSpeedMs > 0.f) E.SetF(1, IncomingSpeedMs); return E; });
 	if (Surface == ERobotBlastSurface::Air || Damage <= 0.f) return;
 	ARobotFxHost* H = ARobotFxHost::Get(W);
 	if (!H) return;
@@ -549,20 +565,7 @@ void FRobotFx::ImpactDebris(const UObject* W, const FVector& Pos, const FVector&
 	const FVector Origin = Pos + F.N * 1.5f;
 	if(bMetal)
 	{
-		// Normal incidence throws hot surface fragments back out. A glancing hit
-		// preserves tangential momentum; a confirmed ricochet follows reflection.
-		const FVector Axis=bRicochet?F.Reflected.GetSafeNormal():(F.Forward*(F.Graze*1.5f)+F.N*(1.f-.92f*F.Graze)).GetSafeNormal();
-		const float Cone=bRicochet?.17f:FMath::Lerp(.85f,.18f,F.Graze);
-		FRobotParticle Flash;Flash.Pos=Origin;Flash.Size0=FVector(ContactGlintSize(W,Origin,.055f*E));Flash.Size1=Flash.Size0*.25f;Flash.Color0=Hot(FLinearColor(1.f,.4f,.04f),.04f,5.f);Flash.Color1=FLinearColor(.8f,.12f,.01f);Flash.Life=.065f;H->Spawn(Flash);
-		for(int32 I=0;I<FMath::Clamp(FMath::RoundToInt(5.f+7.f*E),6,17);++I)
-		{
-			FRobotParticle Spark;Spark.Shape=ERobotFxShape::Cube;Spark.Pos=Origin;
-			const FVector Spray=F.Outside(FMath::VRandCone(Axis,Cone));
-			Spark.Vel=Spray*R(10.f,32.f)*E;Spark.Gravity=9.8f;Spark.Drag=R(1.4f,2.5f);Spark.bFloor=true;
-			Spark.Size0=FVector(.025f,.006f,.006f);Spark.Size1=FVector(.008f,.002f,.002f);Spark.Stretch=.012f;
-			Spark.Color0=Hot(FLinearColor(1.f,.32f,.04f),.04f,5.f);Spark.Color1=FLinearColor(.8f,.12f,.01f);Spark.Hold=.18f;Spark.Life=R(.22f,.5f);
-			H->Spawn(Spark);
-		}
+		RobotMetalSparks::Spawn(W, Pos, Direction, Normal, Damage, bRicochet, IncomingSpeedMs);
 	}
 	const int32 NC = FMath::Clamp(FMath::RoundToInt(4.f + 4.f * E + (bPenetrated ? 2.f : 0.f)), 5, 13);
 	for (int32 I = 0; I < NC; ++I)
@@ -1014,6 +1017,28 @@ void FRobotFx::Smoke(const UObject* W, const FVector& Pos, float SizeM, float Li
 	S.FadeIn = 0.1f;
 	S.Life = Life;
 	H->Spawn(S);
+}
+
+bool FRobotFx::Haze(const UObject* W, const FVector& Pos, float SizeM, float Life, float Strength, const FVector& Vel)
+{
+	Strength *= CVarHaze.GetValueOnGameThread();
+	ARobotFxHost* H = ARobotFxHost::Get(W);
+	if (!H || Strength <= 0.01f || !FRobotArt::HazeMaterial()) return false;
+	FRobotParticle P;
+	P.Look = ERobotFxLook::Haze;
+	P.Shape = ERobotFxShape::Sphere;
+	P.Pos = Pos;
+	P.Vel = Vel;
+	P.Drag = 1.2f;
+	P.Gravity = -0.6f; // hot air rises
+	P.Size0 = FVector(SizeM * 0.5f);
+	P.Size1 = FVector(SizeM * 1.3f);
+	P.Alpha0 = FMath::Clamp(Strength, 0.f, 1.f);
+	P.FadeIn = 0.15f;
+	P.Hold = 0.3f;
+	P.Life = Life;
+	H->Spawn(P);
+	return true;
 }
 
 void FRobotFx::Aerosol(const UObject* W, const FVector& Pos, float RadiusM, float Density, float Heat, bool bSmoke)

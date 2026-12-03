@@ -8,6 +8,7 @@ Tools/AudioSources/Ballistic. Run again to rebuild:
 Use `python3 Tools/make_sounds.py impacts` to rebuild only armor impacts/ricochets.
 Use `python3 Tools/make_sounds.py combat` to rebuild only gun reports and explosions.
 Use `python3 Tools/make_sounds.py outdoor_energy` for dry blasts/destruction and laser reports only.
+Footsteps, leg servos, the reactor hum and track / hover loops are built by Tools/make_step_sounds.py.
 Gun files are named fire_<family>_mk<1..6>_v<n>.wav. A higher MK is a heavier, deeper
 version of the same gun, with extra layers from MK3 and MK5.
 """
@@ -512,17 +513,6 @@ def dirt_hit(heavy):
     return reverb(out, t60=0.12, mix=0.03)
 
 
-def step(i):
-    L = 0.8
-    out = np.zeros(int(L * SR))
-    place(out, thump(rng.uniform(55, 70), 32, 0.5, 0.07) * 1.3, 0)
-    place(out, lowpass(noise(0.12), 500) * env(int(0.12 * SR), 0.002, 0.03) * 0.8, 0)
-    place(out, modes(0.4, sorted(rng.uniform(300, 1800, 4)), [0.08, 0.06, 0.05, 0.04], [0.12, 0.1, 0.07, 0.05]), 0.002)
-    place(out, band(noise(0.25), 2500, 9000) * env(int(0.25 * SR), 0.03, 0.05) * 0.12, 0.05)  # hydraulic hiss
-    out += debris_patter(L, 8, 500, 3000, 0.12)
-    return reverb(punch(out, 1.5), t60=0.6, mix=0.2, bright=3000)
-
-
 def part_destroyed():
     L = 0.85
     out = pad(explosion(0) * 0.65, L) + pad(metal_hit(True) * 0.85, L)
@@ -708,9 +698,8 @@ def main():
     total = combat_sounds()
     save('rocket_loop', rocket_loop(), peak=0.8); total += 1
     total += impact_sounds()
-    for v in range(3):
-        save(f'step_v{v + 1}', step(v), 0.9)
-        total += 1
+    import make_step_sounds  # footsteps, leg servos, reactor hum, tracks and pods: a bank of their own
+    total += make_step_sounds.build()
     save('part_destroyed_v1', part_destroyed()); total += 1
     save('robot_destroyed_v1', robot_destroyed()); total += 1
     total += module_sounds()
@@ -718,7 +707,11 @@ def main():
 
 
 if __name__ == '__main__':
-    if len(sys.argv) > 1 and sys.argv[1] == 'impacts':
+    if len(sys.argv) > 1 and sys.argv[1] == 'ballistic':
+        import build_ballistic_audio
+        print(f'{build_ballistic_audio.build_bank()} ballistic reports/rotary loops written')
+        print(build_ballistic_audio.validate())
+    elif len(sys.argv) > 1 and sys.argv[1] == 'impacts':
         print(f'{impact_sounds()} armor impact sounds written')
     elif len(sys.argv) > 1 and sys.argv[1] == 'modules':
         print(f'{module_sounds()} module sounds written')  # only the module bank, leaves the rest untouched

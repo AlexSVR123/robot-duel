@@ -39,7 +39,11 @@ enum class ERobotFxLook : uint8
 	/** Age-animated, irregular flame tongues on oriented soft cards. */
 	Flame,
 	/** Frostpeak: clods of snow, chips of blue ice. */
-	Snow, Ice
+	Snow, Ice,
+	/** Hot air: draws nothing itself and bends the picture behind it (RobotHazeArt.cpp). Alpha is the strength. */
+	Haze,
+	/** Spent cartridge cases: polished brass lit by the arena (RobotGunFeel.cpp). */
+	Brass
 };
 
 UENUM()
@@ -182,13 +186,13 @@ struct ROBOTDUEL_API FRobotFx
 	static void TagSurface(UPrimitiveComponent* Component,const FString& Hint=FString());
 	static ERobotImpactSurface SurfaceAt(const FHitResult& Hit);
 	/** Dust, clods, splinters or hard chips from an actual environment contact. */
-	static void WorldImpact(const UObject* W,const FHitResult& Hit,const FVector& Direction,float Damage,ERobotImpactSurface Surface);
+	static void WorldImpact(const UObject* W,const FHitResult& Hit,const FVector& Direction,float Damage,ERobotImpactSurface Surface,float IncomingSpeedMs=0.f);
 	/** A brief forward muzzle flame, separate from the impact/ejecta recipes. */
 	static void Muzzle(const UObject* W, const FVector& Pos, const FVector& Direction, const FLinearColor& Color, float Scale, bool bEnergy = false);
 	static void Sparks(const UObject* W, const FVector& Pos, const FLinearColor& Color, float Scale, const FVector& Normal = FVector::ZeroVector);
 	/** Fine kinetic chips, paint/concrete dust and penetration spall. Adds no flash or audio.
 	 * Direction is the incoming projectile direction; Normal points out of the struck surface. */
-	static void ImpactDebris(const UObject* W, const FVector& Pos, const FVector& Direction, const FVector& Normal, float Damage, bool bPenetrated, bool bRicochet, ERobotBlastSurface Surface);
+	static void ImpactDebris(const UObject* W, const FVector& Pos, const FVector& Direction, const FVector& Normal, float Damage, bool bPenetrated, bool bRicochet, ERobotBlastSurface Surface, float IncomingSpeedMs = 0.f);
 	static void Beam(const UObject* W, const FVector& A, const FVector& B, const FLinearColor& Color, float WidthM, float Life, float Intensity = 1.f, bool bEndpointLight = true);
 	/** An aerosol visual only; it does not seed another optical cloud. */
 	static void Aerosol(const UObject* W, const FVector& Pos, float RadiusM, float Density, float Heat, bool bSmoke);
@@ -210,6 +214,9 @@ struct ROBOTDUEL_API FRobotFx
 	static void FireSmoke(const UObject* W, const FVector& Pos, float SizeM, float Life, float Soot, const FVector& Vel, float Glow = 0.f);
 	/** A glowing fleck lofted off a fire and carried by the wind; Fall > 0 for a burning drip that drops. No network event. */
 	static void Ember(const UObject* W, const FVector& Pos, const FVector& Vel, float SizeM, float Life, float Fall = 1.4f);
+	/** A puff of hot air that shimmers and rises (a muzzle that has just fired, a hot barrel). Strength 0..1.
+	 *  Each machine makes its own: no network event. False when the shimmer material has not been generated. */
+	static bool Haze(const UObject* W, const FVector& Pos, float SizeM, float Life, float Strength, const FVector& Vel = FVector(0, 0, 0.8f));
 	/** A single smoke puff (trails, damaged parts). */
 	static void Smoke(const UObject* W, const FVector& Pos, float SizeM, float Life, float Darkness = 0.15f, const FVector& Vel = FVector(0, 0, 1.2f));
 	/** Burn mark on the floor under Pos. */

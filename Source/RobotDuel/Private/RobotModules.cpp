@@ -830,6 +830,7 @@ float URobotModuleComponent::ShieldHit(ARobotPawn* Src, const FString& Kind, con
 	ShieldGlow = FMath::Min(0.8f, ShieldGlow + 0.08f + Take / ShieldMax * 0.7f);
 	R->Heat += Take * ShieldM.Heat; // soaking hits loads the reactor
 	if (Src && Src != R) Src->Tally.Dmg += Take;
+	URobotCombatSubsystem::CreditSupers(R, Src, Take);
 	if(Take>0.f)FRobotHitFeedback::Confirm(Src,R,Take,true);
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if (C && Take > 0.5f) C->Float(Pt, Fmt0(Take), FLinearColor(0.56f, 0.91f, 1.f), 0.85f);

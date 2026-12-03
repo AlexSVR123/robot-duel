@@ -95,6 +95,30 @@ struct ROBOTDUEL_API FRobotLocale
 		return RenderEnglish(Pattern, Args...);
 	}
 
+	/**
+	 * A robot's name on its own line or in its own cell.
+	 * A name a person typed is shown exactly as typed, even when the word is
+	 * also in the catalog ("Major", "Core", "Recruit"). A label the game gave
+	 * to one of its robots ("Red 2", "Blue Veteran", "You") is translated.
+	 */
+	static FRobotDisplay Name(const FString& Label, bool bPerson);
+
+	/**
+	 * Tr for a battle-log line. Such a line starts with a robot's name and may
+	 * name a second robot after " > " or " vs ".
+	 * People: names typed by the people in the match. They are kept as typed.
+	 * Labels: names the game gave to its own robots. They are translated on
+	 * their own, apart from the rest of the line.
+	 * A line that does not start with any of these names goes through Tr.
+	 * "%s joined", "%s left: ..." and "%s was removed by the host" are only
+	 * ever written about a person: what stands before those words is kept as
+	 * typed even when it is not among People and reads like a label.
+	 */
+	static FString TrLine(const FString& Source, const TArray<FString>& People, const TArray<FString>& Labels);
+
+	/** True when Source begins with one of these names or with a team tag of the game ("Red 2"). */
+	static bool LedByName(const FString& Source, const TArray<FString>& People, const TArray<FString>& Labels);
+
 	/** Display text if it is already ready, otherwise Tr. */
 	static FString Shown(const FRobotDisplay& Line)
 	{

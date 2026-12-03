@@ -5,25 +5,34 @@ Two paths, matching FRobotLocale:
 * format_display is Format: the caller already rendered each argument, and
   those pieces are spliced into the catalog translation. Adjacent %s and a
   name that contains a separator are not parsed out of the English sentence.
-* translate is Tr: it searches the prepared catalog for a template. %s copies
-  its capture and does not translate it. Two argument tokens with nothing
-  between them are ambiguous and do not match. A %s before a literal tries
-  the rightmost separator first. Strings longer than 800 characters are left
-  alone. The C++ cache holds at most 256 entries; this script has no cache.
+* translate is Tr: an exact entry, then a team tag ("Red 2"), then a template
+  from the prepared catalog, then the kill-feed exception, then whole catalog
+  phrases inside the sentence. %s copies its capture and does not translate
+  it. Two argument tokens with nothing between them are ambiguous and do not
+  match. A %s before a literal tries the rightmost separator first. Strings
+  longer than 800 characters are left alone. The C++ cache holds at most 256
+  entries; this script has no cache.
+* translate_line is TrLine, for the battle log: the robot's name at the start
+  of the line, and a second one after " > " or " vs ", is taken out before
+  Tr and put back afterwards. A name a person typed is kept as typed. A label
+  the game gave to its own robot is translated on its own.
 
 A translation whose % tokens differ is ignored. English mode returns the
 English sentence. Names are copied through.
 """
 from pathlib import Path
 import json
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "Content" / "Data" / "Localization" / "ru.json"
+LOCALE_CPP = ROOT / "Source" / "RobotDuel" / "Private" / "RobotLocale.cpp"
 CONVERSIONS = set("diouxXfFeEgGaAcspn")
 SEARCH_MAX = 800
 MATCH_TRIES = 64
 SPLIT_CAP = 32
+TAG_MAX = 12
 
 
 def try_specifier(text, i):
@@ -214,10 +223,13 @@ def prepare(table):
     return items
 
 
-def apply_template(prepared, source):
+def apply_template(prepared, source, not_name_led=False):
+    """not_name_led leaves out the templates that begin with %s."""
     if len(source) > SEARCH_MAX:
         return None
     for _key, _value, src, dst, literal, anchor in prepared:
+        if not_name_led and src and src[0][0] == "arg" and src[0][1].endswith("s"):
+            continue
         if literal > len(source):
             continue
         if anchor and anchor not in source:
@@ -232,12 +244,108 @@ def apply_template(prepared, source):
     return None
 
 
+def blocked_words():
+    """The words RobotLocale.cpp never substitutes inside a longer sentence."""
+    text = LOCALE_CPP.read_text(encoding="utf-8")
+    start = text.index("static const TCHAR* Block[]")
+    body = text[start:text.index("};", start)]
+    words = []
+    at = 0
+    while True:
+        at = body.find('TEXT("', at)
+        if at < 0:
+            break
+        end = body.index('")', at)
+        words.append(body[at + 6:end])
+        at = end
+    return words
+
+
+def word_char(char):
+    return char.isascii() and char.isalnum()
+
+
+def name_char(char):
+    """A name ends where no letter or digit follows. Above ASCII everything is a letter."""
+    return word_char(char) or ord(char) > 127
+
+
+def all_digits(text):
+    return bool(text) and all("0" <= char <= "9" for char in text)
+
+
+def team_tag(source):
+    """"Red 2", "Blue AI 1", "Red M-01": built in code, never in the table whole."""
+    for english, russian in (("Red", "Красный"), ("Blue", "Синий")):
+        if not source.startswith(english):
+            continue
+        rest = source[len(english):]
+        if rest.startswith(" AI ") and all_digits(rest[4:]):
+            return russian + " ИИ " + rest[4:]
+        if rest.startswith(" M-") and all_digits(rest[3:]):
+            return russian + rest
+        if len(rest) >= 2 and rest[0] == " " and all_digits(rest[1:]):
+            return russian + rest
+    return None
+
+
+def phrase_keys(table, blocked):
+    # FString compares without case, so "GUNS" is held back by "Guns".
+    held = {word.lower() for word in blocked}
+    keys = [key for key in table if len(key) >= 4 and key.lower() not in held]
+    keys.sort(key=lambda key: (-len(key), key))
+    return keys
+
+
+def apply_phrases(table, phrases, source):
+    hits = []
+    for key in phrases:
+        start = 0
+        while start < len(source):
+            at = source.find(key, start)
+            if at < 0:
+                break
+            end = at + len(key)
+            inside = (at > 0 and word_char(source[at - 1])) or (end < len(source) and word_char(source[end]))
+            if not inside and not any(not (end <= a or at >= b) for a, b, _ in hits):
+                hits.append((at, end, table[key]))
+            start = at + 1
+    if not hits:
+        return source
+    hits.sort(key=lambda hit: hit[0])
+    out = []
+    cursor = 0
+    for a, b, text in hits:
+        if a < cursor:
+            continue
+        out.append(source[cursor:a])
+        out.append(text)
+        cursor = b
+    out.append(source[cursor:])
+    return "".join(out)
+
+
+_PHRASES = {}
+
+
+def phrases_of(table):
+    """The phrase list of a table, rebuilt when the table gains or loses a key."""
+    found = _PHRASES.get(id(table))
+    if found is None or found[0] is not table or found[1] != len(table):
+        found = (table, len(table), phrase_keys(table, blocked_words()))
+        _PHRASES[id(table)] = found
+    return found[2]
+
+
 def translate(table, prepared, source, language="ru"):
-    """Tr: exact entry, then a prepared template, then the kill-feed exception."""
+    """Tr: exact entry, team tag, prepared template, kill-feed exception, phrases."""
     if language != "ru" or not source:
         return source
     if source in table:
         return table[source]
+    tag = team_tag(source)
+    if tag is not None:
+        return tag
     found = apply_template(prepared, source)
     if found is not None:
         return found
@@ -245,7 +353,134 @@ def translate(table, prepared, source, language="ru"):
     tries = [0]
     if match(tokenize("%s > %s"), 0, source, 0, caps, tries):
         return source
-    return source
+    if len(source) > SEARCH_MAX:
+        return source
+    return apply_phrases(table, phrases_of(table), source)
+
+
+def show_name(table, prepared, label, person):
+    """Name: a name a person typed is shown as typed, a label of the game is translated."""
+    return label if person else translate(table, prepared, label)
+
+
+# Sentences the game writes only about a person: no robot of the game joins,
+# leaves or is removed by the host. The same list is in RobotLocale.cpp.
+PERSON_TAILS = (" joined", " left: the AI takes their robot", " was removed by the host")
+
+
+def ends_like_person_sentence(source):
+    return any(len(source) > len(tail) and source.endswith(tail) for tail in PERSON_TAILS)
+
+
+def name_at(table, prepared, source, start, people, labels):
+    """The longest name that begins at start: (length, shown, typed by a person) or None."""
+    def fits(name):
+        end = start + len(name)
+        if not name or end > len(source) or not source.startswith(name, start):
+            return False
+        return end == len(source) or not name_char(source[end]) or not name_char(name[-1])
+
+    length = 0
+    shown = ""
+    person = False
+    for name in people:
+        if len(name) > length and fits(name):
+            length, shown, person = len(name), name, True
+    label = None
+    for name in labels:
+        if len(name) > length and fits(name):
+            length, label = len(name), name
+    if label is not None:
+        shown, person = translate(table, prepared, label), False
+    for end in range(min(len(source), start + TAG_MAX), start + length, -1):
+        if end < len(source) and name_char(source[end]):
+            continue
+        tag = team_tag(source[start:end])
+        if tag is None:
+            continue
+        length, shown, person = end - start, tag, False
+        break
+    return (length, shown, person) if length > 0 else None
+
+
+def led_by_name(table, prepared, source, people=(), labels=()):
+    """LedByName: the text begins with one of these names or with a team tag."""
+    return name_at(table, prepared, source, 0, people, labels) is not None
+
+
+def translate_tooltip(table, prepared, source, people=(), labels=(), language="ru"):
+    """RobotNames::Tooltip: a robot's name starts the tooltip, or its second line under a weapon's name."""
+    if language != "ru":
+        return source
+    cut = source.find("\n")
+    if cut >= 0 and not led_by_name(table, prepared, source, people, labels):
+        rest = source[cut + 1:]
+        if led_by_name(table, prepared, rest, people, labels):
+            return translate(table, prepared, source[:cut]) + "\n" + translate_line(table, prepared, rest, people, labels)
+    return translate_line(table, prepared, source, people, labels)
+
+
+def translate_line(table, prepared, source, people=(), labels=(), language="ru"):
+    """TrLine: Tr for a battle-log line, with the robots' names taken out first."""
+    if language != "ru" or not source or len(source) > SEARCH_MAX:
+        return translate(table, prepared, source, language)
+    spots = []
+    lead = name_at(table, prepared, source, 0, people, labels)
+    if lead:
+        spots.append((0, lead[0], lead[1], lead[2]))
+    start = lead[0] if lead else 0
+    versus = source.find(" vs ", start)
+    if versus >= 0:
+        second = name_at(table, prepared, source, versus + 4, people, labels)
+        if second:
+            end = versus + 4 + second[0]
+            if end == len(source) or source.startswith(" (", end):
+                spots.append((versus + 4, second[0], second[1], second[2]))
+                start = end
+    arrow = source.rfind(" > ")
+    if arrow >= 0 and arrow >= start:
+        victim = name_at(table, prepared, source, arrow + 3, people, labels)
+        if victim and arrow + 3 + victim[0] == len(source):
+            spots.append((arrow + 3, victim[0], victim[1], victim[2]))
+    if not spots:
+        return translate(table, prepared, source)
+    # "Red 2 joined": the sentence says the name is a person's, unless it is a
+    # kill line whose victim is a person called "Bob joined".
+    if spots[0][0] == 0 and not spots[0][3] and ends_like_person_sentence(source):
+        last = spots[-1]
+        if not (last[0] > 0 and last[3] and last[0] + last[1] == len(source)):
+            return translate(table, prepared, source)
+    if spots[0][1] == len(source):
+        return spots[0][2]
+    if source in table or apply_template(prepared, source, True) is not None:
+        return translate(table, prepared, source)
+    masked = []
+    marks = []
+    mark = 0xE000
+    cursor = 0
+    for at, length, _shown, _person in spots:
+        while mark < 0xF8FF and chr(mark) in source:
+            mark += 1
+        if mark >= 0xF8FF:
+            return translate(table, prepared, source)
+        masked.append(source[cursor:at])
+        masked.append(chr(mark))
+        marks.append(chr(mark))
+        mark += 1
+        cursor = at + length
+    masked.append(source[cursor:])
+    translated = translate(table, prepared, "".join(masked))
+    out = []
+    restored = 0
+    for char in translated:
+        if char in marks:
+            out.append(spots[marks.index(char)][2])
+            restored += 1
+        else:
+            out.append(char)
+    if restored != len(spots):
+        return translate(table, prepared, source)
+    return "".join(out)
 
 
 def format_display(table, pattern, args, language="ru"):
@@ -262,10 +497,526 @@ def format_display(table, pattern, args, language="ru"):
     return english if body is None else body
 
 
+def load_catalog(text):
+    """Parse the catalog; also return every key that is written more than once.
+
+    json.loads keeps the last of two equal keys and says nothing, so a second
+    entry would silently replace the first.
+    """
+    repeated = []
+
+    def pairs(items):
+        seen = {}
+        for key, value in items:
+            if key in seen:
+                repeated.append(key)
+            seen[key] = value
+        return seen
+
+    return json.loads(text, object_pairs_hook=pairs), repeated
+
+
+# Complete English strings that are drawn as they are. Each must have its own
+# catalog entry; the agreed terms are Уничтожение, Цель боя, Контроль секторов,
+# маяк for a capture point and Уровень for a fusion tier.
+STATIC_CASES = {
+    "Elimination": "Уничтожение",
+    "Elimination: no respawns. The last team standing wins.": "Уничтожение: без возрождений. Побеждает последняя команда.",
+    "Team elimination": "Уничтожение команды",
+    "Objective": "Цель боя",
+    "Sector Control": "Контроль секторов",
+    "West relay": "Западный маяк",
+    "Central relay": "Центральный маяк",
+    "East relay": "Восточный маяк",
+    "South relay": "Южный маяк",
+    "North relay": "Северный маяк",
+    "Avalanche Relay": "Лавинный маяк",
+    # The beacons of the City in Sector Control.
+    "West yard": "Западный двор",
+    "Skybridge crossing": "Переход по надземному мосту",
+    "East yard": "Восточный двор",
+    # The frame and the energy wall of another frame are two things.
+    "Bastion": "Бастион",
+    "Bulwark": "Оплот",
+    "Bulwark: READY (F)": "Оплот: ГОТОВ (F)",
+    "AVALANCHE RELAY / 02": "ЛАВИННЫЙ МАЯК / 02",
+    "Frostpeak relay": "Маяк Ледяного перевала",
+    "Relay market": "Рынок у маяка",
+    "Capture relays, shops, respawns": "Захват маяков, магазины, возрождения",
+    "TIER I": "УРОВЕНЬ I",
+    "TIER II": "УРОВЕНЬ II",
+    "TIER III": "УРОВЕНЬ III",
+    "FUSION TIERS I / II / III": "УРОВНИ СЛИЯНИЯ I / II / III",
+    "Sector Control: enemy reserves exhausted": "Контроль секторов: резерв врага исчерпан",
+    "Sector Control: more reserves at time limit": "Контроль секторов: больше резерва к концу времени",
+    "Sector Control: majority secured in overtime": "Контроль секторов: большинство удержано в добавочное время",
+    "Pilot knocked out": "Пилот выведен из строя",
+    "Core destroyed": "Ядро уничтожено",
+    "Core": "Ядро",
+    "Inner ring": "Внутреннее кольцо",
+    "Outer ring": "Внешнее кольцо",
+    "Glacier Works": "Ледниковый цех",
+    "Old Mine": "Старая шахта",
+    "Core breach": "Пролом ядра",
+    "Loading pad": "Погрузочная площадка",
+    "Tidal battery": "Приливная батарея",
+    "Main road": "Главная дорога",
+    "Recruit": "Рекрут",
+    "Pilot First Class": "Пилот первого класса",
+    "Staff Sergeant": "Штаб-сержант",
+    "Warrant Officer": "Уорент-офицер",
+    "Major": "Майор",
+    "Veteran Ace": "Ас-ветеран",
+    "Iron Legend": "Железная легенда",
+    "Ricochet": "Рикошет",
+    "Shop shield": "Щит магазина",
+    "On fire": "Горит",
+    "Overheated: cooling": "Перегрев: остывание",
+    "Kamikaze drone restocked": "Дрон-камикадзе пополнен",
+    "Robot hired": "Робот нанят",
+    "Purchase requires a living robot inside a shop dome.": "Для покупки нужен живой робот под куполом магазина.",
+    "Weather: The storm is passing. Fresh snow lies over the pass.": "Погода: буря уходит. На перевале лежит свежий снег.",
+    "Thin wind / -38 C / 7 mbar": "Разреженный ветер / -38 °C / 7 мбар",
+    "Gusting regolith / -41 C": "Порывы с реголитом / -41 °C",
+    "Dry wind / 38 C": "Сухой ветер / 38 °C",
+    "FIT TO MOUNT": "УСТАНОВИТЬ",
+    "Payload": "Масса",
+    "Best use": "Опт. дальность",
+    "Unlimited": "Не ограничена",
+    "Frame rate cap": "Макс. частота кадров",
+    "No free socket": "Нет свободного слота",
+    "Spawn guard: +20% damage / 20% damage resistance": "Защита при возрождении: +20% к урону / 20% сопротивления урону",
+    "Hover pod": "Подвесные подушки",
+    "Biped leg": "Двуногие",
+    "Track": "Гусеницы",
+    "Brawler arm": "Рука рамы «Боец»",
+    "Aegis assault arm": "Рука штурмовой рамы «Эгида»",
+    "FUSION TECH TREE": "ДЕРЕВО СЛИЯНИЯ",
+    "Cannot assemble here": "Здесь собрать нельзя",
+    "LEFT / LMB": "ЛЕВАЯ / LMB",
+    "RIGHT / RMB": "ПРАВАЯ / RMB",
+    "Gun drone": "Стрелковый дрон",
+    "Kamikaze drone": "Дрон-камикадзе",
+    "Cockpit": "Кабина",
+    "Left track": "Левая гусеница",
+    "Core plate": "Плита ядра",
+    "Gun drone rebuilt": "Стрелковый дрон восстановлен",
+    "ROBOT": "РОБОТ",
+}
+
+# Keys that differ only by case are separate entries: a label, a heading in
+# capitals and the same word inside a sentence. The game looks them up exactly.
+CASE_CASES = {
+    "Damage": "Урон",
+    "damage": "урона",
+    "VICTORY": "ПОБЕДА",
+    "Victory": "Победа",
+    "BLUE": "СИНИЕ",
+    "Blue": "Синий",
+    "SETTINGS": "НАСТРОЙКИ",
+    "Settings": "Настройки",
+    "settings": "настройки",
+}
+
+
+def case_groups(table):
+    """Keys that an ignore-case lookup would treat as one, when their values differ."""
+    groups = {}
+    for key in table:
+        groups.setdefault(key.lower(), []).append(key)
+    return [sorted(keys) for keys in groups.values()
+            if len(keys) > 1 and len({table[key] for key in keys}) > 1]
+
+
+# Names typed by people. Several are catalog words: a rank, a part of the
+# robot, a mastery grade. They are shown exactly as typed.
+PEOPLE = ["Major", "General", "Core", "Commander", "Recruit", "Иван Петров", "Ann Lee"]
+# Labels the game gives to its own robots. They are translated.
+LABELS = ["You", "Red 2", "Blue AI 1", "Red 3"]
+
+LABEL_CASES = {
+    "You": "Вы",
+    "Red 2": "Красный 2",
+    "Blue AI 1": "Синий ИИ 1",
+    "Red 3": "Красный 3",
+    # Watching two AI pilots fight: the colour and the skill of each.
+    "Blue Rookie": "Синий новичок",
+    "Blue Veteran": "Синий ветеран",
+    "Red Ace": "Красный ас",
+    # The opponent in a duel, and the wingmen in a team battle.
+    "Veteran AI": "ИИ-ветеран",
+    "Blue wing 2": "Синий ведомый 2",
+    "RED HEADQUARTERS": "ШТАБ КРАСНЫХ",
+}
+
+# Sentences that take a name as an argument. The name is spliced in as given.
+NAME_FORMATS = [
+    ("%s WINS", ["MAJOR"], "ПОБЕДИТЕЛЬ: MAJOR"),
+    ("%s  (you)", ["Major"], "Major  (вы)"),
+    ("Camera: %s", ["Core"], "Камера: Core"),
+    ("Camera: %s", ["Синий ветеран"], "Камера: Синий ветеран"),
+    ("%s   |   1 blue   2 red   3 overview   4 free   Shift zoom   N / V robot   Tab menu", ["Recruit"],
+     "Recruit   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   Shift — приближение   N / V — выбор робота   Tab — меню"),
+]
+
+# The same words are still translated where the game uses them as its own text.
+WORD_CASES = {
+    "Major": "Майор",
+    "General": "Генерал",
+    "Core": "Ядро",
+    "Commander": "Коммандер",
+    "Recruit": "Рекрут",
+}
+
+# Battle-log lines and tooltips as the game builds them, with PEOPLE and LABELS in the match.
+LINE_CASES = {
+    "Major: core destroyed": "Major: ядро уничтожено",
+    "General: Reactor breach": "General: пробой реактора",
+    "Core: core destroyed": "Core: ядро уничтожено",
+    "Commander respawned": "Commander: возрождение",
+    "Recruit: Pilot knocked out": "Recruit: Пилот выведен из строя",
+    "Иван Петров: core destroyed": "Иван Петров: ядро уничтожено",
+    "Ann Lee respawned": "Ann Lee: возрождение",
+    "Ann Lee > Иван Петров": "Ann Lee > Иван Петров",
+    "Red 2: laser drone shot down": "Красный 2: лазерный дрон сбит",
+    "Red 2 > Major": "Красный 2 > Major",
+    "Major > Red 2": "Major > Красный 2",
+    "Blue AI 1 > Red 3": "Синий ИИ 1 > Красный 3",
+    "You (Bastion) vs Red 3 (Bastion)": "Вы (Бастион) vs Красный 3 (Бастион)",
+    "Major (Bastion) vs General (Bastion)": "Major (Бастион) vs General (Бастион)",
+    "Major wins: Core destroyed": "Major побеждает: ядро уничтожено",
+    "General joined": "General подключился",
+    "Recruit left: the AI takes their robot": "Recruit вышел: его робота забирает ИИ",
+    "Core: Rotary cannon MK2": "Core: Роторная пушка MK2",
+    "Red 2: 4141 credits, +10/s": "Красный 2: 4141 кр., +10 кр./с",
+    "Major: 4141 credits, +10/s": "Major: 4141 кр., +10 кр./с",
+    "Иван Петров: 12 credits, +5/s": "Иван Петров: 12 кр., +5 кр./с",
+    "Red 2: Bought: Rotary cannon": "Красный 2: Куплено: Роторная пушка",
+    "Major: Brawler arm is now MK2": "Major: Рука рамы «Боец» теперь MK2",
+    "Commander / team rank #1\nDamage dealt: 120\nKills: 2 / Deaths: 1\nRank: damage, kills, then fewer deaths.":
+        "Commander / место в команде №1\nНанесённый урон: 120\nУбийства: 2 / Потери: 1\nМесто: урон, убийства, затем меньше потерь.",
+    # A robot that has left the match is still recognised by its team tag.
+    "Red 7 respawned": "Красный 7: возрождение",
+    # A line that is only a name.
+    "Core": "Core",
+    # A whole sentence of the game, not a line about the player called "Major".
+    "Time up: 5 kills to 3": "Время вышло: счёт убийств 5:3",
+    # "Major" is not found inside a longer word.
+    "Majority secured": "Majority secured",
+}
+
+
+# People who join, leave or are removed by the host. Some watch without a
+# seat, so no robot carries their name. Their names read like a rank, a part
+# of the robot, a label of the game, or hold the separators of a log line.
+VISITORS = [
+    "Major", "General", "Core", "Commander", "Recruit", "Red 2", "Blue AI 1", "Red M-01", "You", "AI", "Player",
+    "Ann Lee", "Иван Петров", "  spaced  name", "Ann: Bob", "A > B", "X vs Y", "Neo (EU)", "50% Off", "%s",
+    "Tom / Jerry", "a | b", "Red 2 > Red 3", "Red 2: boss", "Blue AI 1 (EU)", "Red 2 vs Red 3", "You > Me",
+    "Major General", "Bulwark",
+]
+PERSON_SENTENCES = {
+    "%s joined": "%s подключился",
+    "%s left: the AI takes their robot": "%s вышел: его робота забирает ИИ",
+    "%s was removed by the host": "%s удалён хостом",
+}
+SOURCE_DIR = ROOT / "Source" / "RobotDuel" / "Private"
+# A name a person typed, handed to the HUD as plain text: the HUD would look it up in the catalog.
+BARE_NAME = re.compile(r"\b(?:Text|MenuText)\(\s*[\w.>*-]*(?:GetPlayerName\(\)|\bRow\.Host|\bSl\.Name|NetSpawn\.Pilot)\s*,")
+
+
+# The name of a capture point spliced into a sentence as the data spells it.
+RAW_ZONE = re.compile(r"FRobotLocale::Format\([^;]*\*\s*Z\.Name\b")
+
+
+def raw_zone_errors(sources):
+    """A capture point's name is game text: it goes into FRobotLocale::Format translated."""
+    errors = []
+    for name, text in sorted(sources.items()):
+        for number, line in enumerate(text.splitlines(), 1):
+            if RAW_ZONE.search(line):
+                errors.append(f"zone: {name}:{number} puts a capture point's name into a sentence untranslated; pass FRobotLocale::Tr(Z.Name)")
+    return errors
+
+
+def person_tails_of(cpp):
+    """The PersonTails array of RobotLocale.cpp."""
+    block = re.search(r"PersonTails\[\]\s*=\s*\{(.*?)\};", cpp, re.S)
+    return tuple(re.findall(r'TEXT\("((?:[^"\\]|\\.)*)"\)', block.group(1))) if block else ()
+
+
+def bare_name_errors(sources):
+    """sources: {file name: text}. A person's name must reach Text and MenuText as FRobotDisplay::Ready."""
+    errors = []
+    for name, text in sorted(sources.items()):
+        for number, line in enumerate(text.splitlines(), 1):
+            if BARE_NAME.search(line):
+                errors.append(f"name: {name}:{number} draws a person's name through the catalog; wrap it in FRobotDisplay::Ready")
+    return errors
+
+
+def person_sentence_errors(table, prepared, sources, cpp_tails):
+    """The sentences about a person: one list in the code and here, a template each, the name kept in every case."""
+    errors = []
+    if tuple(cpp_tails) != PERSON_TAILS:
+        errors.append(f"person sentences: RobotLocale.cpp lists {list(cpp_tails)!r}, the check lists {list(PERSON_TAILS)!r}")
+    if sorted(PERSON_SENTENCES) != sorted("%s" + tail for tail in PERSON_TAILS):
+        errors.append("person sentences: PERSON_SENTENCES and PERSON_TAILS must name the same sentences")
+    code = "\n".join(text for name, text in sources.items() if name != "RobotLocale.cpp")
+    for pattern, wanted in PERSON_SENTENCES.items():
+        if table.get(pattern) != wanted:
+            errors.append(f"person sentences: {pattern!r} must be a template of the catalog: {table.get(pattern)!r}")
+        if f'FRobotLocale::Source(TEXT("{pattern}")' not in code:
+            errors.append(f"person sentences: the game no longer writes {pattern!r} with FRobotLocale::Source")
+    known = (
+        ("nobody known", lambda name: ([], [])),
+        ("only the robots known", lambda name: ([], LABELS)),
+        ("a robot of the same name", lambda name: ([], LABELS + [name])),
+        ("the person known", lambda name: ([name], LABELS)),
+        ("the person and a robot of the same name", lambda name: ([name], LABELS + [name])),
+        ("other people known", lambda name: (PEOPLE + ["Red 2"], LABELS)),
+    )
+    for name in VISITORS:
+        for pattern, wanted in PERSON_SENTENCES.items():
+            source = pattern.replace("%s", name)
+            for label, names in known:
+                people, labels = names(name)
+                got = translate_line(table, prepared, source, people, labels)
+                if got != wanted.replace("%s", name):
+                    errors.append(f"person sentence {source!r}, {label}\n  got {got!r}\n  want {wanted.replace('%s', name)!r}")
+                if translate_line(table, prepared, source, people, labels, "en") != source:
+                    errors.append(f"person sentence {source!r}, {label}: the English line must stay as written")
+    return errors
+
+
+def gear_twin_errors(table, gear):
+    """Two different things of the game must not share one Russian name."""
+    errors = []
+    seen = {}
+    for name in gear:
+        value = table.get(name)
+        if value is None:
+            continue
+        other = seen.setdefault(value, name)
+        if other != name:
+            errors.append(f"wording: {other!r} and {name!r} are both called {value!r}")
+    return errors
+
+
+# Tooltips are kept as English source and translated when drawn.
+TOOLTIP_CASES = {
+    # A weapon's tooltip: the weapon, then its robot and the mount.
+    "Rotary cannon  MK2\nCore / Left arm\nCore cooling for next shot":
+        "Роторная пушка  MK2\nCore / Левая рука\nЯдро остывает перед следующим выстрелом",
+    "Rotary cannon  MK2\nRed 2 / Left arm\nReady to fire":
+        "Роторная пушка  MK2\nКрасный 2 / Левая рука\nГотов стрелять",
+    # A teammate's card: the robot, then the item under the pointer.
+    "Major: Rotary cannon MK2": "Major: Роторная пушка MK2",
+    "Commander / team rank #1\nDamage dealt: 120\nKills: 2 / Deaths: 1\nRank: damage, kills, then fewer deaths.":
+        "Commander / место в команде №1\nНанесённый урон: 120\nУбийства: 2 / Потери: 1\nМесто: урон, убийства, затем меньше потерь.",
+    # No robot is named: the tooltip is translated as before.
+    "Wing work": None,
+}
+
+
+# The approved Russian map names. The English names and the map ids stay as
+# they are; MARS 2230 is written in capitals in both languages.
+MAP_NAMES = {
+    "Arena": "Арена",
+    "Salvage Yard": "Свалка",
+    "Salvage yard": "Свалка",
+    "Sunshine City": "Солнечный город",
+    "Village": "Деревня",
+    "Frostpeak Pass": "Ледяной перевал",
+    "Cinderwake": "Пепельная пустошь",
+    "Coral Cove": "Коралловая бухта",
+    "MARS 2230": "МАРС 2230",
+}
+
+# A sentence that names a map uses the approved name in the right case form,
+# with a capital first letter. The stem is enough to accept every case ending.
+MAP_STEMS = {
+    "Frostpeak": ("Ледян", "перевал"),
+    "Cinderwake": ("Пепельн", "пустош"),
+    "Coral Cove": ("Коралл", "бухт"),
+    "MARS 2230": ("МАРС 2230", ""),
+}
+RETIRED_MAP_WORDS = ("Фростпик", "Синдервейк")
+
+# Sentences that name a map, with the case ending the sentence needs.
+MAP_SENTENCES = {
+    "Frostpeak relay": "Маяк Ледяного перевала",
+    "Sector Control on Frostpeak Pass against an ace team. Hold the points through the whiteouts.":
+        "Контроль секторов на Ледяном перевале против команды асов. Держите точки сквозь пургу.",
+    "Cinderwake: salvage the core breach, drive well and rig. Wind-blown dust reduces visibility.":
+        "Пепельная пустошь: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость.",
+    "Coral Cove: battery, relay, temple. Flank through the sluices.":
+        "Коралловая бухта: батарея, маяк, храм. Обходите через шлюзы.",
+    "MARS 2230: hold the loading pad, the pump station and the research module. Dust fronts cut sight.":
+        "МАРС 2230: держите погрузочную площадку, насосную и исследовательский модуль. Пылевые фронты режут обзор.",
+    "Arena duel": "Дуэль на Арене",
+    "Village war": "Бой в Деревне",
+    "Finish 5 arena matches": "Закончить 5 матчей на Арене",
+    "Win 4 arena matches": "Выиграть 4 матча на Арене",
+    "A Salvage war in the yard: earn credits, shop, and be first to five kills.":
+        "Бой за утиль на Свалке: заработайте кредиты, закупитесь и первыми возьмите пять убийств.",
+    "Yard rights": "Права на Свалку",
+}
+
+
+def map_name_errors(table):
+    """Every way a catalog value can break the approved map names."""
+    errors = []
+    for key, wanted in MAP_NAMES.items():
+        if table.get(key) != wanted:
+            errors.append(f"map name: {key!r} must be {wanted!r}, got {table.get(key)!r}")
+    for key, value in table.items():
+        for word in RETIRED_MAP_WORDS:
+            if word.lower() in value.lower():
+                errors.append(f"map name: {key!r} still uses the retired name {word!r}: {value!r}")
+        for english, (first, second) in MAP_STEMS.items():
+            if english not in key:
+                continue
+            at = value.find(first)
+            if at < 0 or second not in value[at:at + len(first) + len(second) + 8]:
+                errors.append(f"map name: {key!r} names {english} but the value has no {first}… {second}…: {value!r}")
+    return errors
+
+
+# Units of the Russian version (docs/localization/style-ru.md). A number, or the
+# specifier that stands for one, is not followed by a Latin unit in a value.
+LATIN_UNIT = re.compile(r"(?:%[-+#0]*\d*(?:\.\d+)?[dif]|\d) ?(?:m/s|fps|mbar|km|cr|m|t|s|C)(?![A-Za-zА-Яа-яЁё0-9])")
+RETIRED_WORDS = {
+    "гнезд": "socket is «слот»",
+    "гнёзд": "socket is «слот»",
+    " к/с": "frames per second are «кадр/с»",
+}
+# Labels of a characteristic in the shop and the hangar start with a capital.
+STAT_LABELS = ("Damage", "Fire rate", "Best use", "Reach", "Payload", "Type", "Current MK", "Base DPS", "Armor", "Speed", "Mass", "Heat")
+# A key whose first letter is a capital may get a lower-case value only here.
+CASE_EXCEPTIONS = {"the AI"}
+DATA = ROOT / "Content" / "Data" / "RobotDuelData.json"
+NAMED_SECTIONS = ("chassis", "legs", "reactors", "armor", "weapons", "supers", "modules", "presets")
+
+
+def letters_of(text):
+    """The letters of a sentence, without format specifiers."""
+    return [char for char in re.sub(r"%[-+#0]*\d*(?:\.\d+)?[a-zA-Z]", "", text) if char.isalpha()]
+
+
+def gear_names():
+    """Names of frames, legs, guns and modules as the data file spells them."""
+    data = json.loads(DATA.read_text(encoding="utf-8"))
+    names = []
+    for section in NAMED_SECTIONS:
+        entries = data.get(section)
+        entries = entries.values() if isinstance(entries, dict) else entries or []
+        names.extend(entry["name"] for entry in entries if isinstance(entry, dict) and isinstance(entry.get("name"), str))
+    return names
+
+
+def style_errors(table, gear):
+    """Units, retired words and the case standard of the Russian version."""
+    errors = []
+    for key, value in table.items():
+        unit = LATIN_UNIT.search(value)
+        if unit:
+            errors.append(f"unit: {key!r} keeps a Latin unit {unit.group(0)!r}: {value!r}")
+        for word, why in RETIRED_WORDS.items():
+            if word in value.lower():
+                errors.append(f"wording: {key!r}: {why}: {value!r}")
+        key_letters, value_letters = letters_of(key), letters_of(value)
+        if len(key_letters) >= 3 and all(char.isupper() for char in key_letters) and any(char.islower() for char in value_letters):
+            errors.append(f"case: {key!r} is a heading in capitals, the value is not: {value!r}")
+        if key[:1].isalpha() and value[:1].isalpha() and key[0].isupper() != value[0].isupper() and key not in CASE_EXCEPTIONS:
+            errors.append(f"case: {key!r} and its value start with letters of different case: {value!r}")
+    for name in list(gear) + list(STAT_LABELS):
+        value = table.get(name)
+        first = next((char for char in value or "" if char.isalpha()), "")
+        if first and not first.isupper():
+            errors.append(f"case: the name {name!r} must start with a capital: {value!r}")
+    return errors
+
+
+# English sentences as the game builds them, with the numbers and names it
+# puts in. Numbers must come through unchanged and names must not be translated.
+DYNAMIC_CASES = [
+    ("Time up: 5 kills to 3", "Время вышло: счёт убийств 5:3"),
+    ("Time up: 4 kills each, more damage dealt", "Время вышло: убийств поровну (4), нанесено больше урона"),
+    ("Salvage war won 5 to 2", "Бой за утиль выигран со счётом 5:2"),
+    ("Scout wins: Core destroyed", "Scout побеждает: ядро уничтожено"),
+    ("Scout wins: Time up: 5 kills to 3", "Scout побеждает: время вышло, счёт убийств 5:3"),
+    ("Scout wins: Sector Control: enemy reserves exhausted", "Scout побеждает: контроль секторов, резерв врага исчерпан"),
+    ("Scout: core destroyed", "Scout: ядро уничтожено"),
+    ("Scout: pilot knocked out", "Scout: пилот выведен из строя"),
+    ("Core: core destroyed", "Core: ядро уничтожено"),
+    ("Major respawned", "Major: возрождение"),
+    ("Scout: gun drone shot down", "Scout: стрелковый дрон сбит"),
+    ("Scout: no perk taken, pilot health +15%", "Scout: перк не выбран, прочность пилота +15%"),
+    ("Pierced 42", "Пробито 42"),
+    ("Crash 17", "Столкновение 17"),
+    ("Perk round 2 (MK3)", "Раунд перков 2 (MK3)"),
+    ("Perk round 2: pick 1, 2 or 3 (MK3)", "Раунд перков 2: выберите 1, 2 или 3 (MK3)"),
+    ("Perk round 2: press 1, 2 or 3", "Раунд перков 2: нажмите 1, 2 или 3"),
+    ("3 vs 3: you + 2 allied AI. Eliminate the enemy team; no respawns.", "3 на 3: вы и союзные ИИ (2). Уничтожьте команду врага; без возрождений."),
+    ("5 vs 5 AI vs AI: 10 AI pilots. Team elimination; no respawns.", "5 на 5, ИИ против ИИ: пилотов ИИ — 10. Уничтожение команды; без возрождений."),
+    ("3 vs 3: you + 2 allied AI. Each robot earns credits and shops independently; all 6 respawn.",
+     "3 на 3: вы и союзные ИИ (2). Каждый робот сам зарабатывает кредиты и закупается; возрождаются все 6."),
+    ("Salvage war: earn credits near the centre, shop under the blue domes (B). First to 5 kills wins.",
+     "Бой за утиль: зарабатывайте кредиты у центра, закупайтесь под синими куполами (B). Побеждает тот, кто первым дойдёт до 5 убийств."),
+    ("WHITEOUT  45 s  sight 20 m", "ПУРГА  45 с  видимость 20 м"),
+    ("WHITEOUT  45 s", "ПУРГА  45 с"),
+    ("WHITEOUT in 30 s  from the west", "ПУРГА через 30 с  идёт с запада"),
+    ("Clearing  -12 C  fresh snow", "Проясняется  -12 °C  свежий снег"),
+    ("Sandstorm / sight 35m", "Песчаная буря / видимость 35 м"),
+    ("Buy / 120 cr", "Купить / 120 кр."),
+    ("Buy L / 45 cr", "Купить Л / 45 кр."),
+    ("Assemble R / 410 cr", "Собрать П / 410 кр."),
+    ("Need 75 cr", "Требуется 75 кр."),
+    ("Need 346 cr", "Требуется 346 кр."),
+    ("Result MK2 / 3.5 t", "Итог: MK2 / 3.5 т"),
+    ("Recipe 1 / 3  >", "Рецепт 1 / 3  >"),
+    ("Sockets  2 / 5", "Слоты: 2/5"),
+    ("Best 120m / 2.5t", "Опт. дальность: 120 м / 2.5 т"),
+    ("Best 28m / 3.5t", "Опт. дальность: 28 м / 3.5 т"),
+    ("RECIPES  7 / 48", "РЕЦЕПТЫ  7 / 48"),
+    ("60 fps", "60 кадр/с"),
+    ("28 m", "28 м"),
+    ("3.5 t", "3.5 т"),
+    ("48 t", "48 т"),
+    ("4.5 / 12.0 t", "4.5 / 12.0 т"),
+    ("2.4 /s", "2.4 выстр./с"),
+    ("48 t   |   6.5 m/s", "48 т   |   6.5 м/с"),
+    ("12s", "12 с"),
+    ("+10/s", "+10/с"),
+    ("-1.5/s", "-1.5/с"),
+    ("4141 cr +10/s", "4141 кр. +10 кр./с"),
+    ("120 m  /  best use 80 m", "120 м  /  опт. дальность 80 м"),
+    ("HP 64%", "Прочность: 64%"),
+    ("HP 100%", "Прочность: 100%"),
+    ("GUNS  2 / 4", "ОРУДИЯ  2 / 4"),
+    # A prefix that ends in a space is not found before a Latin letter, so these notices have keys that end in the colon.
+    ("Bought: Rotary cannon", "Куплено: Роторная пушка"),
+    ("Bought: Rotary cannon (120 credits)", "Куплено: Роторная пушка (120 кр.)"),
+    ("Bought ingredient: Rotary cannon (120 credits)", "Куплен компонент: Роторная пушка (120 кр.)"),
+    ("Hover pod is now MK2", "Подвесные подушки теперь MK2"),
+    ("Brawler arm is now MK2", "Рука рамы «Боец» теперь MK2"),
+    ("Rotary cannon is now MK2", "Роторная пушка теперь MK2"),
+    ("Guard 4s", "Защита 4 с"),
+    ("Damage and HP +40%, 10% lighter, guns MK3, modules MK2", "Урон и прочность +40%, на 10% легче, орудия MK3, модули MK2"),
+    ("Connection lost: Timed out", "Соединение потеряно: Timed out"),
+    ("Joining 203.0.113.8 ...", "Подключение к 203.0.113.8 ..."),
+    ("Scout / team rank #2\nDamage dealt: 1250\nKills: 3 / Deaths: 1\nRank: damage, kills, then fewer deaths.",
+     "Scout / место в команде №2\nНанесённый урон: 1250\nУбийства: 3 / Потери: 1\nМесто: урон, убийства, затем меньше потерь."),
+]
+
+
 def main():
-    table = json.loads(CATALOG.read_text(encoding="utf-8"))
+    table, repeated = load_catalog(CATALOG.read_text(encoding="utf-8"))
     prepared = prepare(table)
     errors = []
+    for key in repeated:
+        errors.append(f"duplicate key: {key!r}")
 
     def check(label, got, wanted):
         if got != wanted:
@@ -320,14 +1071,99 @@ def main():
     check("speed tenth", translate(table, prepared, "1.2x SPEED"), "1.2x СКОРОСТЬ")
     check("speed whole", translate(table, prepared, "12x SPEED"), "12x СКОРОСТЬ")
     check("scientific", translate({"%.2g units": "ЧИСЛО %.2g"}, prepare({"%.2g units": "ЧИСЛО %.2g"}), "1.5e+10 units"), "ЧИСЛО 1.5e+10")
-    check("wallet zero", translate(table, prepared, "0 cr +0/s"), "0 кр. +0/с")
-    check("wallet", translate(table, prepared, "12 cr +5/s"), "12 кр. +5/с")
+    check("wallet zero", translate(table, prepared, "0 cr +0/s"), "0 кр. +0 кр./с")
+    check("wallet", translate(table, prepared, "12 cr +5/s"), "12 кр. +5 кр./с")
     check("elimination", translate(table, prepared, "Elimination: the first side to 5 kills wins. Robots respawn. 12 minute limit."),
-          "Выбывание: первая сторона до 5 убийств побеждает. Роботы возрождаются. Лимит 12 мин.")
+          "Уничтожение: первая сторона до 5 убийств побеждает. Роботы возрождаются. Лимит 12 мин.")
     check("ip", translate(table, prepared, "Friends join by IP: 203.0.113.8  (UDP port 7777)"),
           "Друзья заходят по IP: 203.0.113.8  (порт UDP 7777)")
     check("hired", translate(table, prepared, "You hired Scout (12 credits)"), "Вы наняли Scout (12 кр.)")
     check("hired format keeps the name", format_display(table, "You hired %s (%d credits)", ["Goal", "1"]), "Вы наняли Goal (1 кр.)")
+
+    for source, wanted in STATIC_CASES.items():
+        check(f"static {source!r}", translate(table, prepared, source), wanted)
+    for source, wanted in DYNAMIC_CASES:
+        check(f"dynamic {source!r}", translate(table, prepared, source), wanted)
+    for key, value in table.items():
+        if key.startswith("Elimination") and not value.startswith("Уничтожение"):
+            errors.append(f"mode name: {key!r} must start with 'Уничтожение', got {value!r}")
+    for source, wanted in CASE_CASES.items():
+        check(f"case {source!r}", translate(table, prepared, source), wanted)
+    if ["Damage", "damage"] not in case_groups(table):
+        errors.append("the catalog is expected to hold keys that differ only by case")
+    for name in PEOPLE:
+        check(f"person {name!r}", show_name(table, prepared, name, True), name)
+    for label, wanted in LABEL_CASES.items():
+        check(f"label {label!r}", show_name(table, prepared, label, False), wanted)
+    for pattern, args, wanted in NAME_FORMATS:
+        check(f"name format {pattern!r}", format_display(table, pattern, args), wanted)
+    check("watch duel line", translate_line(table, prepared, "Blue Veteran (Bastion) vs Red Ace (Bastion)", [], ["Blue Veteran", "Red Ace"]),
+          "Синий ветеран (Бастион) vs Красный ас (Бастион)")
+    for word, wanted in WORD_CASES.items():
+        check(f"word {word!r}", translate(table, prepared, word), wanted)
+    for source, wanted in LINE_CASES.items():
+        check(f"line {source!r}", translate_line(table, prepared, source, PEOPLE, LABELS), wanted)
+        check(f"english line {source!r}", translate_line(table, prepared, source, PEOPLE, LABELS, "en"), source)
+    check("a person may be called like a robot of the game",
+          translate_line(table, prepared, "Red 2: core destroyed", ["Red 2"], []), "Red 2: ядро уничтожено")
+    check("a sentence of the game is not a line about a player",
+          translate_line(table, prepared, "Time up: 5 kills to 3", ["Time"], []), "Время вышло: счёт убийств 5:3")
+    check("a short name is not found inside a longer one",
+          translate_line(table, prepared, "Иванов: core destroyed", ["Иван"], []), "Иванов: ядро уничтожено")
+    check("a name may hold a private-use character",
+          translate_line(table, prepared, "Major\ue000: core destroyed", ["Major\ue000"], []), "Major\ue000: ядро уничтожено")
+    for source, wanted in TOOLTIP_CASES.items():
+        if wanted is None:
+            wanted = translate(table, prepared, source)
+        check(f"tooltip {source!r}", translate_tooltip(table, prepared, source, PEOPLE, LABELS), wanted)
+    if led_by_name(table, prepared, "Majority secured", PEOPLE, LABELS) or not led_by_name(table, prepared, "Red 9 respawned"):
+        errors.append("led_by_name must find a whole name or a team tag, not the start of a longer word")
+    check("without the names of the match a catalog word is translated",
+          translate_line(table, prepared, "Recruit: Pilot knocked out"), "Рекрут: Пилот выведен из строя")
+    sources = {path.name: path.read_text(encoding="utf-8") for path in sorted(SOURCE_DIR.glob("*.cpp"))}
+    errors.extend(person_sentence_errors(table, prepared, sources, person_tails_of(sources.get("RobotLocale.cpp", ""))))
+    check("a kill line whose victim is called like a sentence",
+          translate_line(table, prepared, "Red 2 > Bob joined", ["Bob joined"], LABELS), "Красный 2 > Bob joined")
+    check("a robot of the game still respawns under its label",
+          translate_line(table, prepared, "Red 2 respawned", [], LABELS), "Красный 2: возрождение")
+    if not person_sentence_errors(table, prepared, sources, PERSON_TAILS[:2]):
+        errors.append("a sentence about a person missing from the code must be reported")
+    errors.extend(bare_name_errors(sources))
+    careless = {
+        "A.cpp": "\tText(Who->GetPlayerName(), X, Y, Ink);\n\tMenuText(Row.Host, C0, Ty, MInk, 20.f);\n"
+                 "\tText(FRobotDisplay::Ready(Who->GetPlayerName()), X, Y, Ink);\n\tMenuText(FRobotDisplay::Ready(Row.Host), C0, Ty, MInk, 20.f);\n",
+    }
+    if len(bare_name_errors(careless)) != 2:
+        errors.append("a person's name drawn through the catalog must be reported")
+    errors.extend(raw_zone_errors(sources))
+    if len(raw_zone_errors({"A.cpp": 'Text(FRobotLocale::Format(TEXT("%s  /  %s"),*War->PointLetter(Here),*Z.Name),X,Y);\n'
+                                     'Text(FRobotLocale::Format(TEXT("%s  /  %s"),*War->PointLetter(Here),*FRobotLocale::Tr(Z.Name)),X,Y);\n'})) != 1:
+        errors.append("a capture point's name spliced in untranslated must be reported")
+    errors.extend(map_name_errors(table))
+    gear = gear_names()
+    if len(gear) < 100:
+        errors.append("the data file is expected to name the gear of the game")
+    errors.extend(style_errors(table, gear))
+    errors.extend(gear_twin_errors(table, gear))
+    twins = dict(table)
+    twins["Bulwark"] = twins["Bastion"]
+    if len(gear_twin_errors(twins, gear)) != 1:
+        errors.append("two things of the game under one Russian name must be reported")
+    spoiled = dict(table)
+    spoiled.update({"%.0f m": "%.0f m", "Sockets  %d / %d": "Гнёзда  %d / %d", "FIT TO MOUNT": "Установить", "Payload": "масса", "Hover pods": "подвесные подушки"})
+    if len(style_errors(spoiled, gear)) != 7:
+        errors.append("a Latin unit, a retired word and a wrong case must each be reported")
+    for source, wanted in MAP_SENTENCES.items():
+        check(f"map sentence {source!r}", translate(table, prepared, source), wanted)
+    retired = dict(table)
+    retired["Frostpeak Pass"] = "Перевал Фростпик"
+    lower = dict(table)
+    lower["Frostpeak relay"] = "Маяк ледяного перевала"
+    if len(map_name_errors(retired)) != 3 or len(map_name_errors(lower)) != 1:
+        errors.append("a retired or lower-case map name must be reported")
+    both, repeated_sample = load_catalog('{"a": "1", "b": "2", "a": "3"}')
+    if repeated_sample != ["a"] or both != {"a": "3", "b": "2"}:
+        errors.append("a key written twice must be reported")
 
     tip = "%s - %s\n%s%s"
     check("adjacent format", format_display(table, tip, ["A", "West", "Blue", ""]), table[tip] % ("A", "West", "Blue", ""))
@@ -341,7 +1177,9 @@ def main():
     check("broken translation", translate(broken, prepare(broken), perk % (2, 5)), perk % (2, 5))
     missing = dict(table)
     del missing["Goal %d"]
-    check("missing template", translate(missing, prepare(missing), "Goal 12"), "Goal 12")
+    check("missing template falls back to the word", translate(missing, prepare(missing), "Goal 12"), "Цель 12")
+    del missing["Goal"]
+    check("missing template and word", translate(missing, prepare(missing), "Goal 12"), "Goal 12")
     check("unknown sentence", translate(table, prepared, "zz 4 no-such"), "zz 4 no-such")
     check("overlong", translate(table, prepared, "x" * 801), "x" * 801)
     check("empty", translate(table, prepared, ""), "")

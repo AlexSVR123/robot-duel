@@ -9,6 +9,9 @@
 #include "RobotDuelData.h"
 #include "RobotNet.h"
 #include "RobotMastery.h"
+#include "RobotRotary.h"
+#include "RobotGait.h"
+#include "RobotLegFit.h"
 #include "RobotPawn.generated.h"
 
 class UBoxComponent;
@@ -119,6 +122,13 @@ struct FRobotWeapon
 	void CoolWeapon(float Dt, float CoolingScale = 1.f);
 	void AddShotHeat();
 	UPROPERTY() TObjectPtr<USceneComponent> Muzzle;
+	/** Physical bore tips; kept separate from the central aim/recoil reference above. */
+	UPROPERTY() TArray<TObjectPtr<USceneComponent>> BarrelMuzzles;
+	uint32 ShotSequence = 0;
+	FRobotRotaryState Rotary;
+	USceneComponent* ShotMuzzle() const;
+	FVector ShotOrigin() const;
+	FVector ShotDirection() const;
 	/** 'L', 'R' or 'S' (shoulders): which trigger fires it. */
 	TCHAR Group = 'L';
 };
@@ -138,6 +148,17 @@ struct FRobotInput
 	UPROPERTY(BlueprintReadWrite) bool bFireR = false;
 	UPROPERTY(BlueprintReadWrite) bool bFireS = false;
 	UPROPERTY(BlueprintReadWrite) bool bSuper = false;
+};
+
+/** Compact remote presentation: drive intent arrives before the first shot. */
+USTRUCT()
+struct FRobotNetRotor
+{
+	GENERATED_BODY()
+	UPROPERTY() uint8 Speed = 0;
+	UPROPERTY() uint16 Phase = 0;
+	UPROPERTY() bool bDrive = false;
+	UPROPERTY() uint32 ShotSequence = 0;
 };
 
 USTRUCT(BlueprintType)
@@ -254,6 +275,13 @@ public:
 	void AddSoot(FName Key, int32 Tile, float Dt);
 	TWeakObjectPtr<ARobotPawn> Enemy;
 	FRobotAimTarget AimTarget;
+	/** The last enemy whose round hit this robot or passed close by, where that enemy stood then, and when
+	 *  (world seconds). Set by the server's combat code; AI pilots use it to look round (RobotVision.cpp). */
+	TWeakObjectPtr<ARobotPawn> IncomingFrom;
+	FVector IncomingOrigin = FVector::ZeroVector;
+	double IncomingAt = -1.e9;
+	/** The incoming round was a slow one seen in flight (rocket, shell, plasma bolt): its trail leads straight back. */
+	bool bIncomingTraced = false;
 
 	// ---- superpower ----
 	UPROPERTY(BlueprintReadOnly, Category = "Robot|Super") FString SuperId;
@@ -261,6 +289,17 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Robot|Super") float SuperCd = 0.f;
 	float SuperBusy = 0.f;
 	float OdT = 0.f, DashT = 0.f, FortT = 0.f, CloakT = 0.f, JamT = 0.f, PounceT = 0.f, RepT = 0.f;
+	/** Set on the robot a power hit: seen by the enemy team (Spotter), marked for extra damage (Spotter), slowed (Ground slam). */
+	float SpotT = 0.f, MarkT = 0.f, SlowT = 0.f, SlowMult = 1.f;
+	/** Stored uses of a power with several charges (SuperDef.Charges > 1); SuperCd then times the next one. */
+	UPROPERTY(BlueprintReadOnly, Category = "Robot|Super") int32 SuperCharges = 0;
+	/** Seconds off the cooldown earned by dealing and taking damage, spent by TickSuper (RobotSuperClock.h). */
+	float SuperCredit = 0.f;
+	int32 SuperMaxCharges() const { return FMath::Max(1, SuperDef.Charges); }
+	/** Damage dealt (or taken, bTaken) banks recharge time (rules.superCharge). */
+	void CreditSuperAction(float Amount, bool bTaken);
+	/** Adaptive camo hides it, unless a Spotter has revealed it. */
+	bool IsCamoHidden() const { return CloakT > 0.f && SpotT <= 0.f; }
 	FVector DashDir = FVector::ForwardVector, PounceV = FVector::ZeroVector;
 	/** AI hints for dash / pounce direction. */
 	TOptional<FVector> DashWant;
@@ -331,8 +370,10 @@ public:
 	UPROPERTY(ReplicatedUsing = OnRep_NetMove) FRobotNetMove NetMove;
 	/** Packed damage state. */
 	UPROPERTY(ReplicatedUsing = OnRep_NetHealth) FRobotNetHealth NetHealth;
+	UPROPERTY(ReplicatedUsing = OnRep_NetRotary) TArray<FRobotNetRotor> NetRotary;
 	UFUNCTION() void OnRep_NetSpawn();
 	UFUNCTION() void OnRep_NetMove();
+	UFUNCTION() void OnRep_NetRotary();
 	UFUNCTION() void OnRep_NetHealth(const FRobotNetHealth& Old);
 	/** A friend's inputs (the last few repeat, so a lost packet costs nothing). */
 	UFUNCTION(Server, Unreliable) void ServerMoves(const TArray<FRobotNetInput>& Moves);
@@ -370,7 +411,9 @@ public:
 protected:
 #if !UE_BUILD_SHIPPING
 	friend struct FRobotSectorReview;
+	friend struct FRobotSuperCheck;
 #endif
+	friend class URobotCockpitComponent; // the cabin reads the walk cycle and the paint
 	void BuildModel();
 	void UpdateMovement(float Dt);
 	void UpdateWeapons(float Dt);
@@ -379,6 +422,7 @@ protected:
 	void TickPassiveModules(float Dt);
 	void UseSuper();
 	void PounceLand();
+	void SlamLand();
 	void RepairTick(float Dt);
 	void Fire(FRobotWeapon& W);
 	bool CanFire(const FRobotWeapon& W, bool bSalvo) const;
@@ -395,17 +439,29 @@ protected:
 	UStaticMeshComponent* AddCyl(USceneComponent* Parent, const FVector& LocM, float RadiusM, float LengthM, const FLinearColor& Color, FName Zone, bool bAlongX = true);
 	USceneComponent* AddPivot(USceneComponent* Parent, const FVector& LocM, FName Name);
 	void AddPlate(USceneComponent* Parent, FName Zone, const FVector& LocM, const FVector& SizeM, bool bFront);
+	/** The plates and guards of one stepping leg (RobotLegFit::Shells: proven clear of the foot by RobotLegFitTest). */
+	void AddLegShells(USceneComponent* Leg, FName Zone, RobotLegFit::ELegs Legs, bool bAegis, float LegHipM, float Side);
 	void BuildWeapon(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Scale);
 	/** Tier II/III fusion guns (RobotWeaponLook.cpp): rotary barrel clusters, muzzle brakes, coil rings, tesla stacks,
 	 *  fuel tanks, missile tubes... on top of the gun body, Front = the muzzle (m, before scale). */
 	void BuildFusedLook(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc, float Front);
+	/** The gun as a sculpted model (RobotGunArt.cpp, shapes in RobotGunShapes.h): barrel, housing, pipes and mechanisms as
+	 *  separate material layers, a turning cluster on rotary guns, light lines for fusion tiers II/III (so BuildFusedLook
+	 *  is not used on it). False when rd.SculptedGuns is 0 or nothing was built. */
+	bool BuildSculptedGun(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc, float& OutFront);
+	static bool SculptedGunsEnabled();
+	/** Separate fixed receiver and rotating carrier, each barrel owns its real muzzle. */
+	void BuildRotaryWeapon(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc);
+	void BuildTwinWeapon(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc);
+	void UpdateRotaryWeapon(FRobotWeapon& W, float Dt, bool bDrive, bool bOperational);
+	void StopWeaponMotion();
 	/** A glowing (additive, unlit) part that TickFusedLook drives. Shape 0 box, 1 cylinder along X, 2 sphere. */
 	UStaticMeshComponent* AddGlowPart(USceneComponent* Parent, int32 Shape, const FVector& LocM, const FVector& SizeM, const FLinearColor& Color, FName Zone, float Bright);
-	/** Spins rotary barrels while the gun fires and pulses its glowing parts with heat and each shot. */
+	/** Pulses glowing parts with heat and each shot; rotary motion uses the physical drive state. */
 	void TickFusedLook(const FRobotWeapon& W, float Dt);
 	TMap<FName, TArray<FRobotGunGlow>> GunGlows;
-	TMap<FName, TWeakObjectPtr<USceneComponent>> GunSpinners;
-	TMap<FName, float> GunSpin;
+	TMap<FName, TArray<TWeakObjectPtr<USceneComponent>>> GunSpinners;
+	TMap<FName, TArray<TObjectPtr<USceneComponent>>> GunBarrelMuzzles;
 	/** Sculpted frames (Corvid, Anvil, Heron; RobotCoreArt.cpp): builds torso, cockpit, arms, plates and gun mounts. False for other frames. */
 	bool BuildSculptedCore();
 	static bool IsSculptedCore(const FString& ChassisId);
@@ -422,12 +478,24 @@ protected:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> CockpitGlass;
 	bool bCloakLook = false;
 	float TimeAlive = 0.f;
-	/** Walk cycle: phase (0..1), blend in / out, last hull yaw for the turn rate, rest spots of the two leg pivots (cm). */
-	float GaitPhase = 0.f, GaitWeight = 0.f, GaitPrevYaw = 0.f;
+	/** The walk (RobotGait.h): where the cycle is (0..1) and how much it is walking (0..1), as the cabin reads them. */
+	float GaitPhase = 0.f, GaitWeight = 0.f;
 	bool bGaitInit = false;
-	FVector GaitBase[2];
-	float GaitPrevU[2] = { 0.f, 0.f };
-	/** Plants the feet so they move back at exactly ground speed while in contact, then swing forward. */
+	/** One leg as the walk poses it: stiff from sole to hip, it turns about its foot; the sole stays flat on the ground. */
+	struct FLegRig
+	{
+		TWeakObjectPtr<USceneComponent> Leg, Sole;
+		/** under its hip, in the model's frame (cm) */
+		FVector Rest = FVector::ZeroVector;
+		int32 Group = 0;
+	};
+	TArray<FLegRig> LegRigs;
+	FRobotGait Gait;
+	/** How far (world cm) the network's smoothing is about to draw the model from the body: the feet are put where they will be seen. */
+	FVector GaitShift = FVector::ZeroVector;
+	/** The frame the walk last advanced in: SyncVisual runs twice a frame, the stride must not. */
+	uint64 GaitFrame = MAX_uint64;
+	/** Walks the feet over the ground (each stays where it was put down while the hull moves on) and poses the legs. */
 	void UpdateGait(float Dt);
 
 	FItemStateFn StateFn;
@@ -491,4 +559,5 @@ protected:
 	TArray<int32> NetGunSalvo;
 	int32 NetPerksApplied = 0;
 	float NetDustT = 0.f;
+	float NetRotaryT = 0.f;
 };

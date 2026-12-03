@@ -3,7 +3,8 @@
 //   Home       Play, Play with friends, Workshop, Settings, Quit.
 //   Play       match setup in three fixed blocks (mode, map, rules) on the left, the robots on the right and the
 //              robot being edited on show between them. Nothing here changes size when a choice changes.
-//   Friends    host on Steam / by IP, or join by address. A hosted lobby lives in the Play page's Lobby tab.
+//   Online     the public lobbies on Steam, host on Steam (public or friends-only) / by IP, or join by address.
+//              A hosted lobby lives in the Play page's Lobby tab.
 //   Workshop   the weapon lab and the experimental switches.
 //   Codex      the fusion tree and what this pilot has built (RobotCodexHUD.cpp).
 //   Hangar     mastery of every frame and gun, and the cosmetics worn on each (RobotHangarHUD.cpp).
@@ -322,6 +323,25 @@ void ARobotDuelHUD::DrawMenu(ARobotDuelGameMode* G)
 	case PageContracts: DrawMenuContracts(G); break;
 	default: DrawMenuHome(G); break;
 	}
+	DrawMenuNotice();
+}
+
+void ARobotDuelHUD::DrawMenuNotice()
+{
+	// Why an online match ended (the host left, the host removed you, the connection dropped), over whatever page
+	// the menu came back to. It takes every click until it is closed.
+	URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this);
+	if (!On || On->Notice.IsEmpty()) return;
+	MenuRect(FLinearColor(0.f, 0.f, 0.f, 0.62f), 0.f, 0.f, MDW, MDH);
+	MenuHit(0.f, 0.f, MDW, MDH, TEXT("netnotice"));
+	const float W = 760.f, X = (MDW - W) * 0.5f;
+	const float TextH = MenuWrapLines(FRobotLocale::Tr(On->Notice), 22.f, W - 64.f).Num() * MenuLine(22.f, 28.f);
+	const float H = 84.f + TextH + 88.f, Y = (MDH - H) * 0.5f;
+	MenuPanel(X, Y, W, H, FLinearColor(0.04f, 0.05f, 0.06f, 0.98f), FLinearColor(MWarn.R, MWarn.G, MWarn.B, 0.85f));
+	MenuRect(MWarn, X, Y, W, 5.f);
+	MenuText(TEXT("ONLINE PLAY"), X + 32.f, Y + 26.f, MWarn, 24.f);
+	MenuWrap(On->Notice, X + 32.f, Y + 76.f, W - 64.f, MInk, 22.f, 28.f);
+	MenuButton(X + W - 32.f - 180.f, Y + H - 72.f, 180.f, 48.f, TEXT("OK"), TEXT("netnotice"), 0, 1, true, true, 20.f);
 }
 
 void ARobotDuelHUD::DrawMenuHome(ARobotDuelGameMode* G)
@@ -335,8 +355,8 @@ void ARobotDuelHUD::DrawMenuHome(ARobotDuelGameMode* G)
 	const bool bHost = G->IsOnlineHost();
 	const double Now = GetWorld()->GetRealTimeSeconds();
 	const bool bAsk = Now - MenuQuitAsk < 6.;
-	const TCHAR* Labels[] = { TEXT("PLAY"), TEXT("CONTRACTS"), bHost ? TEXT("ONLINE LOBBY") : TEXT("PLAY WITH FRIENDS"), TEXT("WORKSHOP"), TEXT("CODEX"), TEXT("HANGAR"), TEXT("SETTINGS"), TEXT("QUIT") };
-	const TCHAR* Subs[] = { TEXT("Duels and team battles against the AI"), TEXT("A ladder of bot fights and weekly contracts"), bHost ? TEXT("You are hosting: seats, invites, start") : TEXT("Host or join over Steam or by IP address"), TEXT("Weapon lab and experiments"), TEXT("The fusion tree and what you have built"), TEXT("Mastery, paint, skins, banner and title"), TEXT("Picture, display, controls and sound"), TEXT("") };
+	const TCHAR* Labels[] = { TEXT("PLAY"), TEXT("CONTRACTS"), bHost ? TEXT("ONLINE LOBBY") : TEXT("PLAY ONLINE"), TEXT("WORKSHOP"), TEXT("CODEX"), TEXT("HANGAR"), TEXT("SETTINGS"), TEXT("QUIT") };
+	const TCHAR* Subs[] = { TEXT("Duels and team battles against the AI"), TEXT("A ladder of bot fights and weekly contracts"), bHost ? TEXT("You are hosting: seats, invites, start") : TEXT("Find a public lobby, or host and join with friends"), TEXT("Weapon lab and experiments"), TEXT("The fusion tree and what you have built"), TEXT("Mastery, paint, skins, banner and title"), TEXT("Picture, display, controls and sound"), TEXT("") };
 	const float Bw = 480.f, Bh = 68.f, Gap = 8.f;
 	const int32 QuitRow = 7;
 	float Y = 312.f;
@@ -565,12 +585,22 @@ void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
 	{
 		URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this);
 		const FString Addr = On ? On->LocalAddresses() : FString();
-		Ry = MenuWrap(On && On->HasSteam() ? FRobotDisplay(TEXT("Hosting on Steam. Friends join from your invite.")) : FRobotLocale::Format(TEXT("Friends join by IP: %s  (UDP port 7777)"), Addr.IsEmpty() ? *FRobotLocale::Tr(TEXT("your public IP")) : *Addr), RX + 2.f, Ry, RW - 4.f, MInk, 17.f, 21.f) + 8.f;
+		// listed on Steam only when the Steam session is up: a lobby hosted by IP is never in the list
+		const bool bSteamLobby = On && On->bSteamTransport, bPublic = bSteamLobby && On->bPublicLobby;
+		const FRobotDisplay HostAddress = bPublic
+			? FRobotDisplay(TEXT("Public lobby on Steam. Anyone on your game version can join from the lobby list."))
+			: bSteamLobby ? FRobotDisplay(TEXT("Hosting on Steam. Friends join from your invite."))
+			: FRobotLocale::Format(TEXT("Friends join by IP: %s  (UDP port 7777)"), Addr.IsEmpty() ? *FRobotLocale::Tr(TEXT("your public IP")) : *Addr);
+		Ry = MenuWrap(HostAddress, RX + 2.f, Ry, RW - 4.f, MInk, 17.f, 21.f) + 8.f;
 		{
 			TGuardValue<float> SlotScale(S, MU);
 			Ry = DrawNetSlots(GS, G, RX * MU, Ry * MU, RW * MU) / MU;
 		}
 		const float Hw = (RW - Gap) * 0.5f;
+		// who can join, and who picks the sides: both can change while the lobby is open
+		MenuButton(RX, Ry, Hw, 40.f, bPublic ? TEXT("Public lobby: on") : TEXT("Public lobby: off"), TEXT("netpublic"), bPublic ? 0 : 1, bPublic ? 1 : 0, false, bSteamLobby, 17.f);
+		MenuButton(RX + Hw + Gap, Ry, Hw, 40.f, G->bBalanceTeams ? TEXT("Seats by rank: on") : TEXT("Seats by rank: off"), TEXT("netbalance"), G->bBalanceTeams ? 0 : 1, G->bBalanceTeams ? 1 : 0, false, true, 17.f);
+		Ry += 48.f;
 		MenuButton(RX, Ry, Hw, 44.f, TEXT("Invite Steam friend"), TEXT("netinvite"), 0, 0, false, On && On->HasSteam(), 18.f);
 		MenuButton(RX + Hw + Gap, Ry, Hw, 44.f, TEXT("Stop hosting"), TEXT("netleave"), 0, 0, false, true, 18.f);
 		Ry += 54.f;
@@ -592,7 +622,7 @@ void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
 void ARobotDuelHUD::DrawMenuFriends(ARobotDuelGameMode* G)
 {
 	MenuBackdrop(1.f);
-	MenuHeader(TEXT("PLAY WITH FRIENDS"), FString());
+	MenuHeader(TEXT("PLAY ONLINE"), FString());
 	URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this);
 	const ARobotPlayerController* PC = Cast<ARobotPlayerController>(GetOwningPlayerController());
 	const float L = 64.f, W = 720.f;
@@ -601,21 +631,35 @@ void ARobotDuelHUD::DrawMenuFriends(ARobotDuelGameMode* G)
 
 	// Draw the fixed panel behind its measured contents.
 	const bool bFive=G->IsBigTeams(),bSteam=On->HasSteam();
+	const bool bPublic=bSteam && On->bPublicLobby; // only a Steam lobby can be listed
 	const FString HostInfo=TEXT("Friends take AI seats on either team. Set the map and rules in the lobby before starting.");
+	const FString PublicNote=TEXT("Public: listed for everyone on your game version. The game seats people by rank, and you can remove a player.");
+	const FString FriendsNote=TEXT("Friends only: Steam friends and people you invite can join. Nobody else can find the lobby.");
 	const float DescH=MenuWrapLines(HostInfo,17.f,W-48.f).Num()*MenuLine(17.f,22.f);
+	// the same height for either choice, so the panel does not jump when the switch is pressed
+	const float NoteH=FMath::Max(MenuWrapLines(FRobotLocale::Tr(PublicNote),16.f,W-48.f).Num(),MenuWrapLines(FRobotLocale::Tr(FriendsNote),16.f,W-48.f).Num())*MenuLine(16.f,20.f);
+	const float SwitchH=52.f+NoteH+14.f;
 	const float WarningH=bFive?MenuWrapLines(TEXT("Online supports 1 vs 1 and 3 vs 3. Keep 5 vs 5 for offline play, or select 3 vs 3 below."),17.f,W-48.f).Num()*MenuLine(17.f,22.f)+58.f:0.f;
-	const float HostH=54.f+DescH+MenuLine(17.f,24.f)+24.f+WarningH+78.f;
+	const float HostH=54.f+DescH+MenuLine(17.f,24.f)+24.f+SwitchH+WarningH+78.f;
 	MenuPanel(L,Y,W,HostH,MFill,MEdge);MenuRect(MAccent,L,Y,5.f,HostH);
 	MenuText(TEXT("HOST A MATCH"),L+24.f,Y+16.f,MInk,24.f);
 	float Ty=MenuWrap(HostInfo,L+24.f,Y+54.f,W-48.f,MMute,17.f,22.f);
 	MenuText(FRobotLocale::Format(TEXT("Current setup: %s"),*SetupSummary(G)),L+24.f,Ty+8.f,MInk,17.f,0,W-48.f);
 	Ty+=MenuLine(17.f,24.f)+24.f;
+	{
+		// who can join: the host's choice, and it can still be changed in the lobby
+		const float Sw=(W-48.f-10.f)*.5f;
+		MenuButton(L+24.f,Ty,Sw,44.f,TEXT("Friends only"),TEXT("netpublic"),0,bPublic?0:1,false,true,19.f);
+		MenuButton(L+24.f+Sw+10.f,Ty,Sw,44.f,TEXT("Public lobby"),TEXT("netpublic"),1,bPublic?1:0,false,bSteam,19.f);
+		MenuWrap(bPublic?PublicNote:FriendsNote,L+24.f,Ty+52.f,W-48.f,MMute,16.f,20.f);
+		Ty+=SwitchH;
+	}
 	if(bFive) {
 	 Ty=MenuWrap(TEXT("Online supports 1 vs 1 and 3 vs 3. Keep 5 vs 5 for offline play, or select 3 vs 3 below."),L+24.f,Ty,W-48.f,MWarn,17.f,22.f);
 	 MenuButton(L+24.f,Ty+8.f,300.f,44.f,TEXT("Select 3 vs 3"),TEXT("menu_online3"),0,0,false,true,20.f);
 	}
 	const float Bw=(W-62.f)*.5f,By=Y+HostH-78.f;
-	MenuButton(L+24.f,By,Bw,56.f,bSteam?TEXT("Host on Steam"):TEXT("Steam is not running"),TEXT("nethoststeam"),0,bSteam?1:0,false,bSteam&&!bFive,20.f);
+	MenuButton(L+24.f,By,Bw,56.f,!bSteam?TEXT("Steam is not running"):bPublic?TEXT("Host a public lobby"):TEXT("Host on Steam"),TEXT("nethoststeam"),0,bSteam?1:0,false,bSteam&&!bFive,20.f);
 	MenuButton(L+24.f+Bw+14.f,By,Bw,56.f,TEXT("Host by IP address"),TEXT("nethostip"),0,bSteam?0:1,false,!bFive,22.f);
 	Y+=HostH+18.f;
 
@@ -635,8 +679,72 @@ void ARobotDuelHUD::DrawMenuFriends(ARobotDuelGameMode* G)
 	Y += 238.f + 16.f;
 	if (!On->Status.IsEmpty()) MenuWrap(On->Status, L + 4.f, Y, W - 8.f, MWarn, 18.f, 22.f);
 
+	// public lobbies fill the rest of the page (the robot on show stands behind the list)
+	const float X2 = L + W + 28.f;
+	DrawMenuLobbyList(On, X2, 118.f, MDW - 64.f - X2, MDH - 118.f - 56.f);
 	G->MenuCamShift = 0.17f;
-	DrawMenuRobotTag(G, MDW * 0.67f, MDH - 56.f);
+}
+
+void ARobotDuelHUD::DrawMenuLobbyList(URobotOnlineSubsystem* On, float X, float Y, float W, float H)
+{
+	// Every public lobby on this game version: who hosts it and their rank, the map, the mode and the open seats.
+	// What is drawn here was written by other people's games and has already been checked (FRobotLobbyInfo::Unpack).
+	const FRewardRules& Ranks = URobotDuelDataSubsystem::D(this).Rules.Rewards;
+	const bool bSteam = On->HasSteam() || On->bLobbyPreview, bBusy = On->IsSearching();
+	const FLinearColor Green(0.45f, 0.8f, 0.4f);
+	MenuPanel(X, Y, W, H, MFill, MEdge);
+	MenuRect(Green, X, Y, 5.f, H);
+	MenuText(TEXT("PUBLIC LOBBIES"), X + 24.f, Y + 16.f, MInk, 24.f);
+	MenuButton(X + W - 24.f - 180.f, Y + 12.f, 180.f, 40.f, bBusy ? TEXT("Searching...") : TEXT("Refresh"), TEXT("netfind"), 0, 0, false, bSteam && !bBusy, 18.f);
+	float Ty = MenuWrap(TEXT("Rank shows experience, not skill. There is no skill rating and no ranked queue: every match runs on its host's PC."), X + 24.f, Y + 60.f, W - 48.f, MMute, 16.f, 20.f) + 12.f;
+	if (!bSteam)
+	{
+		MenuWrap(TEXT("Steam is not running. The lobby list needs Steam; joining by IP address still works."), X + 24.f, Ty + 8.f, W - 48.f, MWarn, 18.f, 23.f);
+		return;
+	}
+	// the page keeps itself fresh while it is open: at once, then every 20 seconds
+	if (!bBusy && !On->bLobbyPreview && FPlatformTime::Seconds() - On->LastSearchAt > 20.) On->FindLobbies();
+
+	const float Ix = X + 24.f, Iw = W - 48.f, JoinW = 124.f;
+	const float C0 = Ix + 16.f, C1 = Ix + Iw * 0.31f, C2 = Ix + Iw * 0.53f, C3 = Ix + Iw * 0.72f;
+	MenuText(TEXT("HOST"), C0, Ty, MDim, 14.f);
+	MenuText(TEXT("MAP"), C1, Ty, MDim, 14.f);
+	MenuText(TEXT("MODE"), C2, Ty, MDim, 14.f);
+	MenuText(TEXT("OPEN SEATS"), C3, Ty, MDim, 14.f);
+	Ty += 26.f;
+	const float RowH = 66.f, Foot = 52.f;
+	const int32 PerPage = FMath::Max(1, FMath::FloorToInt((Y + H - Foot - Ty) / RowH));
+	const int32 Pages = FMath::Max(1, (On->Lobbies.Num() + PerPage - 1) / PerPage);
+	LobbyPage = FMath::Clamp(LobbyPage, 0, Pages - 1);
+	for (int32 i = LobbyPage * PerPage; i < On->Lobbies.Num() && i < (LobbyPage + 1) * PerPage; ++i)
+	{
+		const FRobotLobbyRow& Row = On->Lobbies[i];
+		const FRobotLobbyInfo& I = Row.Info;
+		const int32 Open = I.OpenSeats();
+		const float Rh = RowH - 8.f;
+		MenuPanel(Ix, Ty, Iw, Rh, MenuHot(Ix, Ty, Iw, Rh) ? FLinearColor(0.1f, 0.13f, 0.16f, 0.94f) : FLinearColor(0.05f, 0.06f, 0.07f, 0.9f), MEdge);
+		MenuText(FRobotDisplay::Ready(Row.Host), C0, Ty + 8.f, MInk, 20.f, 0, C1 - C0 - 16.f);
+		MenuText(FRobotRewards::RankName(Ranks, I.HostRank), C0, Ty + 34.f, MMute, 14.f, 0, C1 - C0 - 16.f);
+		MenuText(MapNames[FMath::Clamp(I.Map, 0, 7)], C1, Ty + 9.f, MInk, 18.f, 0, C2 - C1 - 12.f);
+		MenuText(I.bInMatch ? TEXT("Match in progress") : TEXT("In the lobby"), C1, Ty + 34.f, I.bInMatch ? MWarn : MMute, 14.f, 0, C2 - C1 - 12.f);
+		MenuText(I.bTeam ? TEXT("3 vs 3") : TEXT("1 vs 1"), C2, Ty + 9.f, MInk, 18.f, 0, C3 - C2 - 12.f);
+		MenuText(I.bSector ? TEXT("Sector Control") : TEXT("Elimination"), C2, Ty + 34.f, MMute, 14.f, 0, C3 - C2 - 12.f);
+		MenuText(FString::Printf(TEXT("%d / %d"), Open, I.Seats), C3, Ty + 9.f, Open > 0 ? MInk : MDim, 18.f);
+		MenuText(Open > 0 ? TEXT("the AI holds the rest") : TEXT("no free seat"), C3, Ty + 34.f, MMute, 14.f, 0, Ix + Iw - JoinW - 20.f - C3);
+		MenuButton(Ix + Iw - JoinW - 8.f, Ty + 8.f, JoinW, Rh - 16.f, Open > 0 ? TEXT("Join") : TEXT("Lobby full"), TEXT("netjoinlobby"), i, Open > 0 ? 1 : 0, false, Open > 0, 19.f);
+		Ty += RowH;
+	}
+	if (On->Lobbies.IsEmpty() && !On->BrowserStatus.IsEmpty()) MenuWrap(On->BrowserStatus, Ix + 4.f, Ty + 8.f, Iw - 8.f, bBusy ? MMute : MWarn, 18.f, 23.f);
+
+	// foot: the version that decides what is listed, and the pages when the list is long
+	const float Fy = Y + H - Foot + 8.f;
+	MenuText(FRobotLocale::Tr(TEXT("Only lobbies on your game version are listed:")) + TEXT(" ") + FRobotLobbyInfo::LocalVersion(), Ix + 4.f, Fy + 8.f, MDim, 14.f, 0, Iw - 260.f);
+	if (Pages > 1)
+	{
+		MenuButton(Ix + Iw - 220.f, Fy, 60.f, 36.f, TEXT("<"), TEXT("menu_lobbypage"), -1, 0, false, LobbyPage > 0, 18.f);
+		MenuText(FString::Printf(TEXT("%d / %d"), LobbyPage + 1, Pages), Ix + Iw - 110.f, Fy + 8.f, MMute, 16.f, 1);
+		MenuButton(Ix + Iw - 60.f, Fy, 60.f, 36.f, TEXT(">"), TEXT("menu_lobbypage"), 1, 0, false, LobbyPage < Pages - 1, 18.f);
+	}
 }
 
 void ARobotDuelHUD::DrawMenuWorkshop(ARobotDuelGameMode* G)
@@ -681,6 +789,7 @@ void ARobotDuelHUD::MenuAction(FName Action, int32 Arg)
 	else if (Action == TEXT("menu_page")) { MenuPage = FMath::Clamp(Arg, 0, 6); MenuQuitAsk = -100.; if (MenuPage == PagePlay) MenuFocusItem = FStart; }
 	else if (Action == TEXT("menu_online3")) { if(G)G->SetMode(G->IsWatchMode()?ERobotMatchMode::Team3v3Watch:ERobotMatchMode::Team3v3); }
 	else if (Action == TEXT("menu_tab")) MenuTab = FMath::Clamp(Arg, 0, 2);
+	else if (Action == TEXT("menu_lobbypage")) LobbyPage = FMath::Max(0, LobbyPage + Arg);
 	else if (Action == TEXT("menu_show")) { if (G) G->MenuShowTeam = Arg ? 1 : 0; }
 	else if (Action == TEXT("menu_codex")) CodexSelection = FRobotWeaponIcons::Id(Arg);
 	else if (Action == TEXT("menu_quit")) MenuQuitAsk = Arg ? GetWorld()->GetRealTimeSeconds() : -100.;
@@ -709,6 +818,12 @@ void ARobotDuelHUD::MenuKeys(ARobotPlayerController* PC, ARobotDuelGameMode* G)
 	const bool bUp = Hit(EKeys::Up) || Hit(EKeys::W), bDown = Hit(EKeys::Down) || Hit(EKeys::S);
 	const int32 Dir = (Hit(EKeys::Right) || Hit(EKeys::D) ? 1 : 0) - (Hit(EKeys::Left) || Hit(EKeys::A) ? 1 : 0);
 	const bool bGo = Hit(EKeys::Enter) || Hit(EKeys::SpaceBar), bBack = Hit(EKeys::Escape) || Hit(EKeys::BackSpace);
+	// a notice about the online match is open: Enter or Esc closes it, nothing else gets the keys
+	if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this); On && !On->Notice.IsEmpty())
+	{
+		if (bGo || bBack) On->Notice.Reset();
+		return;
+	}
 	if (MenuPage == PageHome)
 	{
 		const bool bAsk = GetWorld()->GetRealTimeSeconds() - MenuQuitAsk < 6.;
@@ -718,7 +833,7 @@ void ARobotDuelHUD::MenuKeys(ARobotPlayerController* PC, ARobotDuelGameMode* G)
 		if (bUp || bDown) MenuQuitAsk = -100.;
 		if (bGo)
 		{
-			if (MenuHomeSel == 7 && bAsk) PC->ConsoleCommand(TEXT("quit"));
+			if (MenuHomeSel == 7 && bAsk) { if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) On->HostClosing(); PC->ConsoleCommand(TEXT("quit")); }
 			else MenuAction(TEXT("menu_home"), MenuHomeSel);
 		}
 		return;

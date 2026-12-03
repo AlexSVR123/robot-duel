@@ -38,6 +38,8 @@ struct ROBOTDUEL_API FRobotGround
 	static float Z(float X, float Y);
 	static float Z(const FVector& P) { return Z(P.X, P.Y); }
 	static bool HasTerrain();
+	/** 0 = turf (or no earth at all) .. 1 = churned mud under (X, Y) world cm: worn paths, verges, beds, ploughed fields. */
+	static float Mud(float X, float Y);
 	/** Robots slide over the terrain by height, not by collision: their sweeps must ignore it. */
 	static void IgnoreTerrain(UPrimitiveComponent* Mover);
 	/** The same for a scene query that stands in for a robot (the route grid). */
@@ -91,6 +93,8 @@ public:
 	float H(float X, float Z) const { return HeightCm(Z * 100.f, X * 100.f) * 0.01f; }
 	/** world cm, exactly the mesh's triangles */
 	float HeightCm(float UX, float UY) const;
+	/** How bare and wet the earth of the two villages is under (UX, UY) world cm: 0 = turf .. 1 = churned mud. 0 on every other map. */
+	float MudCm(float UX, float UY) const;
 	/** unit normal, world space */
 	FVector Normal(float UX, float UY) const;
 	/** level of the pond's water (m) and its centre (map m) */
@@ -218,6 +222,8 @@ private:
 	void BuildAutumnTerrain(const FVillageGroundSpec& Spec);
 	/** fallen leaves on the ground grid (0..1 per vertex), kept for LeafFall() */
 	TArray<float> LeafGrid;
+	/** bare wet earth on the ground grid (0..1 per vertex: what the terrain material draws as mud), kept for MudCm() */
+	TArray<float> MudGrid;
 	void BuildWinterTerrain(const FMapDef& Map);
 	void BuildDesertTerrain(const FMapDef& Map);
 	void BuildTropicalTerrain(const FMapDef& Map);

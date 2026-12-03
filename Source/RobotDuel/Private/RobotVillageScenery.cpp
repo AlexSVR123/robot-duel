@@ -81,6 +81,7 @@ namespace
 
 float FRobotGround::Z(float X, float Y) { const ARobotVillageScenery* S = GScenery.Get(); return S ? S->HeightCm(X, Y) : 0.f; }
 bool FRobotGround::HasTerrain() { return GScenery.IsValid(); }
+float FRobotGround::Mud(float X, float Y) { const ARobotVillageScenery* S = GScenery.Get(); return S ? S->MudCm(X, Y) : 0.f; }
 void FRobotGround::IgnoreTerrain(UPrimitiveComponent* Mover)
 {
 	ARobotVillageScenery* S = GScenery.Get();

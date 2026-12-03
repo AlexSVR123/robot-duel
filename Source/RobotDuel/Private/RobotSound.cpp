@@ -4,6 +4,7 @@
 #include "Sound/SoundWaveProcedural.h"
 #include "Sound/SoundAttenuation.h"
 #include "Components/AudioComponent.h"
+#include "Components/SceneComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -12,14 +13,18 @@
 #include "Engine/World.h"
 #include "Engine/Engine.h"
 #include "TimerManager.h"
+#include "Tickable.h"
 #include "UObject/Package.h"
+#include "GameFramework/Pawn.h"
+#include "GameFramework/PlayerController.h"
 #if !UE_BUILD_SHIPPING
 #include "HAL/IConsoleManager.h"
 #include "Camera/PlayerCameraManager.h"
-#include "GameFramework/PlayerController.h"
 #endif
 
 float FRobotSound::Volume = 1.f;
+float FRobotSound::CabinMuffle = 0.f;
+FVector FRobotSound::CabinPos = FVector::ZeroVector;
 
 namespace
 {
@@ -31,15 +36,177 @@ namespace
 		float Dur = 0.f;
 	};
 
+	struct FPlayingVoice
+	{
+		double End = 0.0;
+		TWeakObjectPtr<UAudioComponent> Audio;
+		TWeakObjectPtr<UWorld> World;
+		FVector Pos = FVector::ZeroVector;
+		bool bBallistic = false;
+		bool bLocalOwner = false;
+	};
+
 	struct FBank
 	{
 		bool bLoaded = false;
 		TMap<FString, TArray<FClip>> Clips;
-		TArray<double> Ends; // when each playing voice finishes
+		TArray<FPlayingVoice> Ends; // expiry plus metadata for ballistic-only replacement
 		TMap<FString, double> LastByName;
 		TMap<FString, int32> LastTake;
 		TMap<const void*, double> LastByKey;
 		TMap<int32, USoundAttenuation*> Atten;
+	};
+	struct FRotaryVoice
+	{
+		TWeakObjectPtr<UAudioComponent> Audio;
+		TWeakObjectPtr<UWorld> World;
+		TWeakObjectPtr<const UObject> Owner;
+		double Updated = 0.0;
+		float Speed = 0.f;
+		FVector Pos = FVector::ZeroVector;
+		float ListenerDistanceSq = 0.f;
+		bool bLocalOwner = false;
+		FString Signature;
+	};
+
+	TMap<const void*, FRotaryVoice>& RotaryVoices()
+	{
+		static TMap<const void*, FRotaryVoice> Voices;
+		return Voices;
+	}
+
+	bool RotaryListenerDistance(UWorld* World, const FVector& Pos, float& DistanceSq)
+	{
+		DistanceSq = TNumericLimits<float>::Max();
+		if (!World || Pos.ContainsNaN()) return false;
+		bool Found = false;
+		for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+			if (const APlayerController* PC = It->Get(); PC && PC->IsLocalController())
+			{
+				FVector Listener; FRotator Rotation;
+				PC->GetPlayerViewPoint(Listener, Rotation);
+				DistanceSq = FMath::Min(DistanceSq, float(FVector::DistSquared(Pos, Listener)));
+				Found = true;
+			}
+		return Found;
+	}
+
+	bool RotaryLocalOwner(const UObject* Owner)
+	{
+		const APawn* Pawn = Cast<APawn>(Owner);
+		return Pawn && Pawn->IsPlayerControlled() && Pawn->IsLocallyControlled();
+	}
+
+	bool IsBallisticReport(const FString& Name)
+	{
+		for (const TCHAR* Prefix : {TEXT("fire_mg_mk"), TEXT("fire_minigun_mk"), TEXT("fire_hmg_mk"),
+			TEXT("fire_cannon_mk"), TEXT("fire_shotgun_mk"), TEXT("fire_needler_mk")})
+			if (Name.StartsWith(Prefix)) return true;
+		return false;
+	}
+
+	int32 BallisticReplacement(const FBank& Bank, UWorld* World, bool bLocalOwner, const FVector& Pos)
+	{
+		float DistanceSq;
+		if (!RotaryListenerDistance(World, Pos, DistanceSq)) return INDEX_NONE;
+		int32 Worst = INDEX_NONE;
+		float WorstDistanceSq = 0.f;
+		for (int32 I = 0; I < Bank.Ends.Num(); ++I)
+		{
+			const FPlayingVoice& V = Bank.Ends[I];
+			// Energy, impacts, UI, blasts and other worlds retain their existing
+			// admission/lifetime behavior. Only another ballistic voice is eligible.
+			if (!V.bBallistic || V.World.Get() != World) continue;
+			if (!V.Audio.IsValid()) return I;
+			float ExistingDistanceSq;
+			if (!RotaryListenerDistance(World, V.Pos, ExistingDistanceSq)) continue;
+			if (Worst == INDEX_NONE || (Bank.Ends[Worst].bLocalOwner && !V.bLocalOwner)
+				|| (Bank.Ends[Worst].bLocalOwner == V.bLocalOwner && ExistingDistanceSq > WorstDistanceSq))
+			{
+				Worst = I;
+				WorstDistanceSq = ExistingDistanceSq;
+			}
+		}
+		if (Worst == INDEX_NONE || (!bLocalOwner && Bank.Ends[Worst].bLocalOwner)) return INDEX_NONE;
+		if (bLocalOwner == Bank.Ends[Worst].bLocalOwner && DistanceSq >= WorstDistanceSq * .81f) return INDEX_NONE;
+		return Worst;
+	}
+
+	bool CullRotaryVoice(FRotaryVoice& V, double Now)
+	{
+		UWorld* World = V.World.Get();
+		return !World || !V.Owner.IsValid() || !V.Audio.IsValid() || UGameplayStatics::IsGamePaused(World)
+			|| Now - V.Updated > 0.3 || FRobotSound::Volume <= 0.f
+			|| !RotaryListenerDistance(World, V.Pos, V.ListenerDistanceSq)
+			// Admission is at 70 m, retirement at 75 m: quiet distant motors do
+			// not occupy the budget, and the boundary does not repeatedly restart.
+			|| V.ListenerDistanceSq > FMath::Square(7500.f);
+	}
+
+	bool AdmitRotaryVoice(bool bLocalOwner, float DistanceSq)
+	{
+		const double Now = FPlatformTime::Seconds();
+		const void* WorstKey = nullptr;
+		FRotaryVoice* Worst = nullptr;
+		for (auto It = RotaryVoices().CreateIterator(); It; ++It)
+		{
+			FRotaryVoice& V = It.Value();
+			if (CullRotaryVoice(V, Now))
+			{
+				if (UAudioComponent* A = V.Audio.Get()) A->Stop();
+				It.RemoveCurrent();
+				continue;
+			}
+			if (!Worst || (Worst->bLocalOwner && !V.bLocalOwner)
+				|| (Worst->bLocalOwner == V.bLocalOwner && V.ListenerDistanceSq > Worst->ListenerDistanceSq))
+			{
+				WorstKey = It.Key();
+				Worst = &V;
+			}
+		}
+		if (RotaryVoices().Num() < 16) return true;
+		if (!Worst || (!bLocalOwner && Worst->bLocalOwner)) return false;
+		// A local robot outranks remote motors. Otherwise demand a 10% distance
+		// advantage to prevent the last two moving sources trading voices each tick.
+		if (bLocalOwner == Worst->bLocalOwner && DistanceSq >= Worst->ListenerDistanceSq * .81f) return false;
+		FRobotSound::StopRotary(WorstKey);
+		return true;
+	}
+
+	// Actor ticks stop during pause. This small, pause-aware watchdog also catches
+	// a removed remote pawn or a weapon that ceased updating without an EndPlay.
+	class FRotaryMaintenance : public FTickableGameObject
+	{
+	public:
+		FRotaryMaintenance()
+		{
+			FWorldDelegates::OnWorldCleanup.AddRaw(this, &FRotaryMaintenance::WorldCleanup);
+		}
+		~FRotaryMaintenance()
+		{
+			FWorldDelegates::OnWorldCleanup.RemoveAll(this);
+		}
+		virtual bool IsTickable() const override { return RotaryVoices().Num() > 0; }
+		virtual bool IsTickableWhenPaused() const override { return true; }
+		virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(FRotaryMaintenance, STATGROUP_Tickables); }
+		virtual void Tick(float DeltaTime) override
+		{
+			const double Now = FPlatformTime::Seconds();
+			for (auto It = RotaryVoices().CreateIterator(); It; ++It)
+			{
+				FRotaryVoice& V = It.Value();
+				if (CullRotaryVoice(V, Now))
+				{
+					if (UAudioComponent* A = V.Audio.Get()) A->Stop();
+					It.RemoveCurrent();
+				}
+			}
+		}
+	private:
+		void WorldCleanup(UWorld* World, bool bSessionEnded, bool bCleanupResources)
+		{
+			FRobotSound::StopAllRotary(World);
+		}
 	};
 
 	FBank& Bank()
@@ -156,11 +323,11 @@ bool FRobotSound::LoadWav(const FString& File, TArray<uint8>& Pcm, int32& Rate, 
 	return true;
 }
 
-UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& Name, const FVector& Pos, float Vol, float RangeM, float PitchJitter, bool bImportant)
+UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& Name, const FVector& Pos, float Vol, float RangeM, float PitchJitter, bool bImportant, float BasePitch)
 {
-	// online: sounds the clients cannot make themselves are sent (footsteps, rocket noise and menu beeps are local)
+	// online: sounds the clients cannot make themselves are sent (footsteps, leg servos, rocket noise and menu beeps are local)
 	TOptional<FRobotNetFxScope> NetRec;
-	if (Name != TEXT("step") && Name != TEXT("rocket_loop") && !Name.StartsWith(TEXT("ui_")))
+	if (!Name.StartsWith(TEXT("step_")) && !Name.StartsWith(TEXT("leg_")) && Name != TEXT("rocket_loop") && !Name.StartsWith(TEXT("ui_")))
 		NetRec.Emplace(WorldContext, [&]{
 		FRobotNetEvent E(ERobotNetEv::SndPlay);
 		E.SetStr(Name).SetA(Pos).SetF(0, Vol).SetF(1, RangeM).SetF(2, PitchJitter).SetFlag(FRobotNetEvent::FB1, bImportant);
@@ -175,10 +342,20 @@ UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& N
 
 	// voice budget: drop small sounds first when the fight gets busy
 	const double Now = FPlatformTime::Seconds();
-	K.Ends.RemoveAll([Now](double E) { return E < Now; });
-	if (K.Ends.Num() >= (bImportant ? 96 : 60)) return nullptr;
+	K.Ends.RemoveAll([Now](const FPlayingVoice& V) { return V.End < Now; });
+	const bool bBallistic = IsBallisticReport(Name);
+	const bool bLocalOwner = bBallistic && RotaryLocalOwner(WorldContext);
+	if (K.Ends.Num() >= (bImportant ? 96 : 60))
+	{
+		const int32 Replace = bBallistic ? BallisticReplacement(K, World, bLocalOwner, Pos) : INDEX_NONE;
+		if (Replace == INDEX_NONE) return nullptr;
+		if (UAudioComponent* Old = K.Ends[Replace].Audio.Get()) Old->Stop();
+		K.Ends.RemoveAtSwap(Replace);
+	}
 	double& Last = K.LastByName.FindOrAdd(Name, -100.0);
-	if (!bImportant && Now - Last < 0.018) return nullptr; // the same sound twice in one frame only adds mud
+	// Actual shots have already passed their weapon's cadence gate. A global
+	// family gate erased rounds from fast rotary guns and alternating mounts.
+	if (!bImportant && !Name.StartsWith(TEXT("fire_")) && Now - Last < 0.018) return nullptr;
 	Last = Now;
 
 	int32 Take = FMath::RandRange(0, Takes->Num() - 1);
@@ -195,12 +372,28 @@ UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& N
 	Wave->bLooping = false;
 	Wave->QueueAudio(C.Pcm.GetData(), C.Pcm.Num());
 
-	const float Pitch = 1.f + FMath::FRandRange(-PitchJitter, PitchJitter);
-	UAudioComponent* AC = UGameplayStatics::SpawnSoundAtLocation(World, Wave, Pos, FRotator::ZeroRotator, Vol * Volume, Pitch, 0.f, Atten(RangeM), nullptr, true);
+	const float Pitch = FMath::Clamp(BasePitch, 0.4f, 2.5f) * (1.f + FMath::FRandRange(-PitchJitter, PitchJitter));
+	// cockpit view: the robot's own guns and feet come through its frame, the rest of the fight through armour
+	float CabinGain = 1.f, CabinLowPass = 0.f;
+	if (CabinMuffle > 0.f && !Name.StartsWith(TEXT("ui_")))
+	{
+		const bool bAmbient = Name.StartsWith(TEXT("al_")) || Name.StartsWith(TEXT("wind_"));
+		if (!bAmbient && FVector::DistSquared(Pos, CabinPos) < FMath::Square(700.f)) CabinGain = 1.f + 0.25f * CabinMuffle;
+		else { CabinGain = 1.f - 0.3f * CabinMuffle; CabinLowPass = FMath::Lerp(16000.f, 2400.f, CabinMuffle); }
+	}
+	UAudioComponent* AC = UGameplayStatics::SpawnSoundAtLocation(World, Wave, Pos, FRotator::ZeroRotator, Vol * Volume * CabinGain, Pitch, 0.f, Atten(RangeM), nullptr, true);
 	if (!AC) return nullptr;
+	if (CabinLowPass > 0.f) { AC->SetLowPassFilterEnabled(true); AC->SetLowPassFilterFrequency(CabinLowPass); }
 	// a procedural wave never reports its end by itself: stop it when the clip is done
-	const float Len = C.Dur / FMath::Max(0.5f, Pitch) + 0.1f;
-	K.Ends.Add(Now + Len);
+	const float Len = C.Dur / FMath::Max(0.5f, Pitch) + 0.025f;
+	FPlayingVoice Voice;
+	Voice.End = Now + Len;
+	Voice.Audio = AC;
+	Voice.World = World;
+	Voice.Pos = Pos;
+	Voice.bBallistic = bBallistic;
+	Voice.bLocalOwner = bLocalOwner;
+	K.Ends.Add(MoveTemp(Voice));
 	TWeakObjectPtr<UAudioComponent> WA = AC;
 	FTimerHandle H;
 	World->GetTimerManager().SetTimer(H, FTimerDelegate::CreateLambda([WA]() { if (UAudioComponent* A = WA.Get()) A->Stop(); }), Len, false);
@@ -218,6 +411,9 @@ FString FRobotSound::GunFamily(const FWeaponDef& D)
 	if (K == TEXT("arc")) return TEXT("arc");
 	if (K == TEXT("plasma")) return TEXT("plasma");
 	// bullets
+	// Fusion can cross damage thresholds: the physical rotary still has to sound
+	// like a rotary instead of becoming an autocannon at the next upgrade.
+	if (D.Fx == TEXT("rotary") || D.FuseBase == TEXT("minigun")) return TEXT("minigun");
 	if (D.Pellets > 1) return TEXT("shotgun");
 	if (D.Damage >= 20.f) return TEXT("cannon");
 	if (D.Salvo > 1 && D.Speed >= 220.f) return TEXT("needler");
@@ -244,7 +440,114 @@ void FRobotSound::Fire(const UObject* WorldContext, const FWeaponDef& D, int32 L
 	else if (Fam == TEXT("laser")) { Vol = 0.70f + (Mk-1)*0.025f; Range = 145.f + (Mk-1)*8.f; }
 	else if (Fam == TEXT("arc")) { Vol = 0.6f; Range = 110.f; }
 	else if (Fam == TEXT("flame")) { Vol = 0.7f; Range = 90.f; }
-	Play(WorldContext, FString::Printf(TEXT("fire_%s_mk%d"), *Fam, Mk), Pos, Vol, Range, D.Kind == TEXT("bullet") ? 0.009f : Fam == TEXT("laser") ? 0.012f : 0.035f, Fam == TEXT("rail") || Fam == TEXT("mortar"));
+	FString Name = FString::Printf(TEXT("fire_%s_mk%d"), *Fam, Mk);
+	if (D.Kind == TEXT("bullet") && D.FuseTier >= 2)
+		Name += FString::Printf(TEXT("_tier%d"), FMath::Min(D.FuseTier, 3));
+	Play(WorldContext, Name, Pos, Vol, Range, D.Kind == TEXT("bullet") ? 0.009f : Fam == TEXT("laser") ? 0.012f : 0.035f, Fam == TEXT("rail") || Fam == TEXT("mortar"));
+}
+
+void FRobotSound::StopRotary(const void* Key)
+{
+	if (FRotaryVoice* Voice = RotaryVoices().Find(Key))
+	{
+		if (UAudioComponent* A = Voice->Audio.Get()) A->Stop();
+		RotaryVoices().Remove(Key);
+	}
+}
+
+void FRobotSound::StopAllRotary(const UObject* WorldContext)
+{
+	UWorld* World = WorldContext && GEngine ? GEngine->GetWorldFromContextObject(WorldContext, EGetWorldErrorMode::ReturnNull) : nullptr;
+	for (auto It = RotaryVoices().CreateIterator(); It; ++It)
+		if (!WorldContext || It.Value().World.Get() == World)
+		{
+			if (UAudioComponent* A = It.Value().Audio.Get()) A->Stop();
+			It.RemoveCurrent();
+		}
+}
+
+void FRobotSound::UpdateRotary(const UObject* WorldContext, const FWeaponDef& D, const FVector& Pos, const void* Key, float Speed01, float Dt)
+{
+	if (!Key) return;
+	UWorld* World = GEngine ? GEngine->GetWorldFromContextObject(WorldContext, EGetWorldErrorMode::ReturnNull) : nullptr;
+	const float Speed = FMath::IsFinite(Speed01) ? FMath::Clamp(Speed01, 0.f, 1.f) : 0.f;
+	if (!GEngine || !GEngine->UseSound() || !World || !World->bAllowAudioPlayback
+		|| !World->IsGameWorld() || World->GetNetMode() == NM_DedicatedServer
+		|| UGameplayStatics::IsGamePaused(World) || Volume <= 0.f || Speed <= 0.004f)
+	{
+		StopRotary(Key);
+		return;
+	}
+	float DistanceSq = 0.f;
+	if (!RotaryListenerDistance(World, Pos, DistanceSq) || DistanceSq > FMath::Square(7500.f))
+	{
+		StopRotary(Key);
+		return;
+	}
+	static FRotaryMaintenance Maintenance;
+	LoadBank();
+	const bool Heavy = D.Damage >= 16.f || D.FuseTier >= 3;
+	const bool bLocalOwner = RotaryLocalOwner(WorldContext);
+	const FString Signature = FString::Printf(TEXT("%s:%d:%s"), *D.Name, D.FuseTier, *D.Fx);
+	FRotaryVoice* Existing = RotaryVoices().Find(Key);
+	if (Existing && (Existing->World.Get() != World || Existing->Owner.Get() != WorldContext || Existing->Signature != Signature || !Existing->Audio.IsValid()))
+	{
+		StopRotary(Key);
+		Existing = nullptr;
+	}
+	if (!Existing)
+	{
+		// Motors have their own small budget, leaving the one-shot budget for the
+		// actual reports. They are local continuous sources, never network events.
+		if (DistanceSq > FMath::Square(7000.f) || !AdmitRotaryVoice(bLocalOwner, DistanceSq)) return;
+		const TArray<FClip>* Takes = Bank().Clips.Find(Heavy ? TEXT("rotary_motor_heavy") : TEXT("rotary_motor"));
+		if (!Takes || Takes->IsEmpty()) return;
+		const FClip& Clip = (*Takes)[0];
+		USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>(GetTransientPackage());
+		Wave->SetSampleRate(Clip.Rate);
+		Wave->NumChannels = Clip.Channels;
+		Wave->Duration = INDEFINITELY_LOOPING_DURATION;
+		Wave->SoundGroup = SOUNDGROUP_Effects;
+		Wave->bLooping = false; // the seamless PCM is refilled, not respawned
+		const auto Pcm = MakeShared<TArray<uint8>, ESPMode::ThreadSafe>(Clip.Pcm);
+		Wave->OnSoundWaveProceduralUnderflow.BindLambda([Pcm](USoundWaveProcedural* InWave, int32 SamplesRequired)
+		{
+			const int32 BytesNeeded = FMath::Max(1, SamplesRequired) * int32(sizeof(int16));
+			for (int32 Bytes = 0; Bytes < BytesNeeded; Bytes += Pcm->Num())
+				InWave->QueueAudio(Pcm->GetData(), Pcm->Num());
+		});
+		Wave->QueueAudio(Pcm->GetData(), Pcm->Num());
+		UAudioComponent* Audio = UGameplayStatics::SpawnSoundAtLocation(World, Wave, Pos, FRotator::ZeroRotator,
+			0.001f, 0.35f + 0.9f * Speed, 0.f, Atten(65.f), nullptr, true);
+		if (!Audio) return;
+		FRotaryVoice Voice;
+		Voice.Audio = Audio;
+		Voice.World = World;
+		Voice.Owner = WorldContext;
+		Voice.Speed = Speed;
+		Voice.Pos = Pos;
+		Voice.ListenerDistanceSq = DistanceSq;
+		Voice.bLocalOwner = bLocalOwner;
+		Voice.Signature = Signature;
+		Existing = &RotaryVoices().Add(Key, MoveTemp(Voice));
+	}
+	FRotaryVoice& Voice = *Existing;
+	Voice.Updated = FPlatformTime::Seconds();
+	Voice.Pos = Pos;
+	Voice.ListenerDistanceSq = DistanceSq;
+	Voice.bLocalOwner = bLocalOwner;
+	// Smooth quantized remote snapshots, but keep the audible rise and fall
+	// locked to the mechanism instead of introducing a second spin-up timer.
+	Voice.Speed = FMath::FInterpTo(Voice.Speed, Speed, FMath::Clamp(Dt, 0.f, 0.1f), 24.f);
+	UAudioComponent* Audio = Voice.Audio.Get();
+	if (!Audio) return;
+	Audio->SetWorldLocation(Pos);
+	Audio->SetPitchMultiplier((Heavy ? 0.31f : 0.38f) + 0.92f * Voice.Speed);
+	const bool Own = CabinMuffle > 0.f && FVector::DistSquared(Pos, CabinPos) < FMath::Square(700.f);
+	const float CabinGain = Own ? 1.f + 0.1f * CabinMuffle : 1.f - 0.3f * CabinMuffle;
+	Audio->SetVolumeMultiplier(Volume * CabinGain * (Heavy ? 0.25f : 0.21f) * FMath::Pow(Voice.Speed, 0.75f));
+	Audio->SetLowPassFilterEnabled(CabinMuffle > 0.f && !Own);
+	if (CabinMuffle > 0.f && !Own) Audio->SetLowPassFilterFrequency(FMath::Lerp(16000.f, 2400.f, CabinMuffle));
 }
 
 void FRobotSound::Impact(const UObject* WorldContext, ERobotSurface Surface, float Damage, bool bRicochet, const FVector& Pos)
@@ -288,14 +591,169 @@ UAudioComponent* FRobotSound::RocketLoop(const UObject* WorldContext, const FVec
 	return Play(WorldContext, TEXT("rocket_loop"), Pos, 0.75f, 110.f, 0.06f, true);
 }
 
-void FRobotSound::Step(const UObject* WorldContext, float MassT, const FVector& Pos)
+UAudioComponent* FRobotSound::Loop(USceneComponent* Parent, const FString& Name, float Vol, float RangeM, float Pitch)
 {
-	Play(WorldContext, TEXT("step"), Pos, FMath::Clamp(MassT / 45.f, 0.3f, 1.f), 75.f, 0.07f);
+	if (!GEngine || !Parent || Volume <= 0.f) return nullptr;
+	UWorld* World = Parent->GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer || !World->IsGameWorld()) return nullptr;
+	LoadBank();
+	const TArray<FClip>* Takes = Bank().Clips.Find(Name);
+	if (!Takes || Takes->Num() == 0) return nullptr;
+	// the bank is loaded once and never changed, so the audio thread may read the clip for as long as the game runs
+	const FClip& C = (*Takes)[0];
+	const uint8* Data = C.Pcm.GetData();
+	const int32 Bytes = C.Pcm.Num(), Frame = 2 * C.Channels;
+	if (Bytes < Frame * 64) return nullptr;
+	USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>(GetTransientPackage());
+	Wave->SetSampleRate(C.Rate);
+	Wave->NumChannels = C.Channels;
+	Wave->Duration = 10000.f; // the engine's value for "goes on until stopped"
+	Wave->SoundGroup = SOUNDGROUP_Effects;
+	Wave->bLooping = false;
+	const int32 Start = FMath::RandRange(0, Bytes / Frame - 1) * Frame;
+	Wave->QueueAudio(Data + Start, Bytes - Start);
+	// whenever the mixer runs dry it is handed the whole loop again
+	Wave->OnSoundWaveProceduralUnderflow.BindLambda([Data, Bytes](USoundWaveProcedural* W, int32) { W->QueueAudio(Data, Bytes); });
+	return UGameplayStatics::SpawnSoundAttached(Wave, Parent, NAME_None, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset,
+		true, FMath::Max(0.001f, Vol * Volume), FMath::Clamp(Pitch, 0.4f, 2.5f), 0.f, Atten(RangeM), nullptr, false);
+}
+
+int32 FRobotSound::Voices()
+{
+	FBank& K = Bank();
+	const double Now = FPlatformTime::Seconds();
+	K.Ends.RemoveAll([Now](const FPlayingVoice& V) { return V.End < Now; });
+	return K.Ends.Num();
 }
 
 #if !UE_BUILD_SHIPPING
 namespace
 {
+	void WeaponAudioReview(const TArray<FString>& Args, UWorld* World)
+	{
+		if (!World) return;
+		LoadBank();
+		int32 Passed = 0, Failed = 0, Clips = 0;
+		auto Check = [&](bool Good, const TCHAR* Label)
+		{
+			Good ? ++Passed : ++Failed;
+			UE_LOG(LogTemp, Display, TEXT("WEAPON_AUDIO_TEST %s: %s"), Good ? TEXT("PASS") : TEXT("FAIL"), Label);
+		};
+		bool BankValid = true;
+		for (const TCHAR* Family : {TEXT("mg"), TEXT("minigun"), TEXT("hmg"), TEXT("cannon"), TEXT("shotgun"), TEXT("needler")})
+			for (int32 Mk = 1; Mk <= 6; ++Mk)
+				for (int32 Tier : {0, 2, 3})
+				{
+					FString Name = FString::Printf(TEXT("fire_%s_mk%d"), Family, Mk);
+					if (Tier) Name += FString::Printf(TEXT("_tier%d"), Tier);
+					const TArray<FClip>* Takes = Bank().Clips.Find(Name);
+					BankValid &= Takes && Takes->Num() == (Tier ? 2 : 4);
+					if (!Takes) continue;
+					for (const FClip& C : *Takes)
+					{
+						++Clips;
+						BankValid &= C.Rate == 44100 && C.Channels == 1 && C.Dur >= .1f && C.Dur <= .45f;
+						const int16* Samples = reinterpret_cast<const int16*>(C.Pcm.GetData());
+						for (int32 I = 0; I < C.Pcm.Num() / 2; ++I) BankValid &= FMath::Abs(int32(Samples[I])) <= 27853;
+					}
+				}
+		Check(BankValid && Clips == 288, TEXT("288 ballistic reports load with separate MK and fusion tiers, short tails and headroom"));
+		bool MotorsValid = true;
+		for (const TCHAR* Name : {TEXT("rotary_motor"), TEXT("rotary_motor_heavy")})
+		{
+			const TArray<FClip>* Takes = Bank().Clips.Find(Name);
+			MotorsValid &= Takes && Takes->Num() == 1;
+			if (!Takes || Takes->IsEmpty()) continue;
+			const FClip& C = (*Takes)[0];
+			MotorsValid &= C.Rate == 44100 && C.Channels == 1 && FMath::IsNearlyEqual(C.Dur, 2.f);
+			if (C.Pcm.Num() >= 4)
+			{
+				const int16* Samples = reinterpret_cast<const int16*>(C.Pcm.GetData());
+				MotorsValid &= FMath::Abs(int32(Samples[0]) - int32(Samples[C.Pcm.Num() / 2 - 1])) < 164;
+			}
+		}
+		Check(MotorsValid, TEXT("both positional drive loops load with continuous sample boundaries"));
+		FWeaponDef D; D.Name = TEXT("Audio review rotary"); D.Kind = TEXT("bullet"); D.FuseBase = TEXT("minigun"); D.Damage = 60.f; D.FuseTier = 3;
+		Check(FRobotSound::GunFamily(D) == TEXT("minigun"), TEXT("upgrading rotary damage does not change its report into a cannon"));
+		static int32 ReviewKey = 0;
+		FVector Pos = FVector::ZeroVector;
+		if (auto* PC = World->GetFirstPlayerController()) if (PC->PlayerCameraManager) Pos = PC->PlayerCameraManager->GetCameraLocation();
+		const float PreviousVolume = FRobotSound::Volume;
+		FRobotSound::Volume = .02f;
+		FRobotSound::UpdateRotary(World, D, Pos, &ReviewKey, .1f, .016f);
+		UAudioComponent* Initial = RotaryVoices().Contains(&ReviewKey) ? RotaryVoices()[&ReviewKey].Audio.Get() : nullptr;
+		const float SlowPitch = Initial ? Initial->PitchMultiplier : 0.f;
+		for (int32 I = 0; I < 60; ++I) FRobotSound::UpdateRotary(World, D, Pos, &ReviewKey, 1.f, .016f);
+		UAudioComponent* Fast = RotaryVoices().Contains(&ReviewKey) ? RotaryVoices()[&ReviewKey].Audio.Get() : nullptr;
+		Check(Initial && Fast == Initial && Fast->IsPlaying() && Fast->PitchMultiplier > SlowPitch, TEXT("60 speed updates retain one playing voice and raise its pitch"));
+		for (int32 I = 0; I < 30; ++I) FRobotSound::UpdateRotary(World, D, Pos, &ReviewKey, .12f, .016f);
+		Check(Fast && Fast->PitchMultiplier < .5f, TEXT("coasting lowers the same motor voice with the actual rotor"));
+		FRobotSound::UpdateRotary(World, D, Pos, &ReviewKey, 0.f, .016f);
+		Check(!RotaryVoices().Contains(&ReviewKey), TEXT("a stationary rotor releases its procedural voice"));
+		// Run in a quiet review world: this bounded stress test retires the current
+		// world's motors, which active robots can recreate on their next update.
+		FRobotSound::StopAllRotary(World);
+		static int32 BudgetKeys[18] = {};
+		for (int32 I = 0; I < 16; ++I)
+			FRobotSound::UpdateRotary(World, D, Pos + FVector(4000.f + I * 100.f, 0.f, 0.f), &BudgetKeys[I], 1.f, .016f);
+		const int32 FullCount = RotaryVoices().Num();
+		FRobotSound::UpdateRotary(World, D, Pos + FVector(6900.f, 0.f, 0.f), &BudgetKeys[16], 1.f, .016f);
+		FRobotSound::UpdateRotary(World, D, Pos + FVector(10000.f, 0.f, 0.f), &BudgetKeys[17], 1.f, .016f);
+		Check(FullCount == 16 && RotaryVoices().Num() == 16 && !RotaryVoices().Contains(&BudgetKeys[16]) && !RotaryVoices().Contains(&BudgetKeys[17]),
+			TEXT("16-motor budget rejects a seventeenth distant source and an inaudible source"));
+		FRobotSound::UpdateRotary(World, D, Pos, &ReviewKey, .8f, .016f);
+		UAudioComponent* Near = RotaryVoices().Contains(&ReviewKey) ? RotaryVoices()[&ReviewKey].Audio.Get() : nullptr;
+		Check(Near && RotaryVoices().Num() == 16 && !RotaryVoices().Contains(&BudgetKeys[15]),
+			TEXT("a close motor replaces the farthest budgeted source"));
+		FRobotSound::UpdateRotary(World, D, Pos, &ReviewKey, .9f, .016f);
+		Check(Near && RotaryVoices().Contains(&ReviewKey) && RotaryVoices()[&ReviewKey].Audio.Get() == Near,
+			TEXT("distance admission retains the same near voice across updates"));
+		FRobotSound::UpdateRotary(World, D, Pos + FVector(8000.f, 0.f, 0.f), &BudgetKeys[0], 1.f, .016f);
+		Check(!RotaryVoices().Contains(&BudgetKeys[0]), TEXT("an existing motor releases its slot after leaving audible range"));
+		for (const int32& Key : BudgetKeys) FRobotSound::StopRotary(&Key);
+		FRobotSound::StopRotary(&ReviewKey);
+		// Exercise the actual report path, not a synthetic priority model. Use the
+		// long cannon take so every voice remains live throughout this bounded test.
+		for (const FPlayingVoice& Voice : Bank().Ends) if (UAudioComponent* A = Voice.Audio.Get()) A->Stop();
+		Bank().Ends.Reset();
+		UAudioComponent* Protected = FRobotSound::Play(World, TEXT("fire_laser_mk6"), Pos, .1f, 160.f, 0.f, true);
+		TArray<TWeakObjectPtr<UAudioComponent>> FarReports;
+		for (int32 I = 0; I < 59; ++I)
+			FarReports.Add(FRobotSound::Play(World, TEXT("fire_cannon_mk6_tier3"), Pos + FVector(3000.f + I * 20.f, 0.f, 0.f), .1f, 220.f, 0.f));
+		Check(Protected && Bank().Ends.Num() == 60 && FarReports.Num() == 59 && FarReports.Last().IsValid(),
+			TEXT("normal report admission stays at 60 voices with one protected energy report"));
+		UAudioComponent* FarRejected = FRobotSound::Play(World, TEXT("fire_cannon_mk6_tier3"), Pos + FVector(10000.f, 0.f, 0.f), .1f, 220.f, 0.f);
+		UAudioComponent* EnergyRejected = FRobotSound::Play(World, TEXT("fire_laser_mk1"), Pos, .1f, 160.f, 0.f);
+		Check(!FarRejected && !EnergyRejected && Bank().Ends.Num() == 60,
+			TEXT("a farther ballistic and a normal energy report cannot grow or steal the full budget"));
+		APawn* LocalPawn = nullptr;
+		for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+			if (APlayerController* PC = It->Get(); PC && PC->IsLocalController()) { LocalPawn = PC->GetPawn(); break; }
+		const bool LocalPriority = RotaryLocalOwner(LocalPawn);
+		// With a possessed player, place its shot farther than the remote shots to
+		// prove owner priority wins. In a menu review world, verify nearest fallback.
+		const UObject* PriorityContext = LocalPriority ? static_cast<const UObject*>(LocalPawn) : static_cast<const UObject*>(World);
+		UAudioComponent* PriorityReport = FRobotSound::Play(PriorityContext, TEXT("fire_cannon_mk6_tier3"), Pos + FVector(LocalPriority ? 6000.f : 0.f, 0.f, 0.f), .1f, 220.f, 0.f);
+		auto Tracked = [](UAudioComponent* Audio)
+		{
+			return Audio && Bank().Ends.ContainsByPredicate([Audio](const FPlayingVoice& Voice) { return Voice.Audio.Get() == Audio; });
+		};
+		UAudioComponent* Evicted = FarReports.Last().Get();
+		Check(Tracked(PriorityReport) && Bank().Ends.Num() == 60 && !Tracked(Evicted) && (!Evicted || !Evicted->IsPlaying()),
+			TEXT("a local-owner or nearest report stops and replaces the exact lower-priority ballistic voice"));
+		if (!LocalPriority) UE_LOG(LogTemp, Display, TEXT("WEAPON_AUDIO_TEST_NOTE local owner assertion uses nearest fallback: no possessed local pawn"));
+		UAudioComponent* NearReport = FRobotSound::Play(World, TEXT("fire_cannon_mk6_tier3"), Pos, .1f, 220.f, 0.f);
+		FRobotSound::Play(World, TEXT("fire_cannon_mk6_tier3"), Pos + FVector(10000.f, 0.f, 0.f), .1f, 220.f, 0.f);
+		Check(Tracked(NearReport) && Tracked(PriorityReport) && Tracked(Protected) && Protected->IsPlaying() && Bank().Ends.Num() == 60,
+			TEXT("near and player-priority reports remain admitted while the nonballistic voice is protected"));
+		for (const FPlayingVoice& Voice : Bank().Ends) if (UAudioComponent* A = Voice.Audio.Get()) A->Stop();
+		Bank().Ends.Reset();
+		FRobotSound::Volume = PreviousVolume;
+		UE_LOG(LogTemp, Display, TEXT("WEAPON_AUDIO_TEST_COMPLETE passed=%d failed=%d"), Passed, Failed);
+		if (Args.Contains(TEXT("quit"))) { FTimerHandle H; World->GetTimerManager().SetTimer(H, [] { FPlatformMisc::RequestExit(false); }, 1.f, false); }
+	}
+	FAutoConsoleCommandWithWorldAndArgs WeaponAudioReviewCommand(TEXT("rd.WeaponAudioReview"), TEXT("Validate ballistic bank and continuous rotary voice lifecycle. [quit]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&WeaponAudioReview));
+
 	void SoundReview(const TArray<FString>& Args,UWorld* World)
 	{
 		if(!World)return;
