@@ -934,6 +934,7 @@ void ARobotDuelHUD::DrawSuperSignals(ARobotPawn* Pilot, int32 ViewTeam)
 	else if (Stock > SuperSignalStock)
 	{
 		SuperSignalAt = Now;
+		FRobotNetMute ForThisScreenOnly; // a host's HUD must not send its beep to the other players
 		FRobotSound::Play(this, TEXT("ui_beep"), Pilot->TorsoPos(), 0.8f, 60.f, 0.f, true);
 	}
 	SuperSignalStock = Stock;
