@@ -52,7 +52,7 @@ void RobotMuzzleFlash::Plan(const FRobotMuzzleFlash& F, const FVector& InDir, FR
 	Tongue.Length = Length; Tongue.Width = Width; Tongue.Bright = Bright; Tongue.Life = Life * Rand(0.85f, 1.2f); Tongue.Root = 0.02f; Tongue.Part = 0;
 	Out.Add(Tongue);
 	FCard Core = Tongue;
-	Core.Length = Length * Rand(0.4f, 0.55f); Core.Width = Width * 0.6f; Core.Bright = Bright * 1.5f; Core.Life = Tongue.Life * 0.7f; Core.Part = 1;
+	Core.Length = Length * Rand(0.4f, 0.55f); Core.Width = Width * 0.6f; Core.Bright = Bright * 1.25f; Core.Life = Tongue.Life * 0.7f; Core.Part = 1;
 	Out.Add(Core);
 
 	const int32 Petals = F.Petals <= 0 ? 0 : FMath::Clamp(F.Petals + Rng.RandRange(-1, 1), 2, 8);

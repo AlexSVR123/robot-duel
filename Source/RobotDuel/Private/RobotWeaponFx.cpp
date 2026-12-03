@@ -191,7 +191,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		// GunFeel ejects spent cases at the breech and tracks residual muzzle smoke.
 		if (bTherm && Chance(0.5f)) // thermite flecks shed at the muzzle
 			for (int32 i = 0; i < 3; ++i) Streak(H, O + Dir * 10.f, Cone(Dir, 25.f) * R(4.f, 9.f), 0.012f, Hot(WhiteHot, 0.5f, 12.f), Hot(Fire, 0.f, 3.f), R(0.2f, 0.4f));
-		FRobotFx::Flash(W, O, Fc, 2.f * P, 8.f);
+		FRobotFx::Flash(W, O, Fc, 2.f * P, 8.f, false); // light only: the flash itself is drawn above
 		return true;
 	}
 	case ERobotGunFx::Precision:
@@ -211,7 +211,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		FVector G;
 		if (LowToGround(W, O, 260.f, G)) // the blast lifts dust off the ground under the gun
 			for (int32 i = 0; i < 3; ++i) Dust(W, G + Rt * R(-80.f, 80.f), R(0.5f, 0.8f), 1.6f, 0.32f, (Rt * R(-2.f, 2.f) + Dir * 1.f) + FVector(0, 0, 0.5f));
-		FRobotFx::Flash(W, O, C, 2.6f, 9.f);
+		FRobotFx::Flash(W, O, C, 2.6f, 9.f, false); // light only: the flash itself is drawn above
 		return true;
 	}
 	case ERobotGunFx::Dragon:
@@ -226,7 +226,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		for (int32 i = 0; i < 3; ++i) FRobotFx::Smoke(W, O + Dir * R(40.f, 120.f), R(0.5f, 0.8f), R(1.2f, 1.8f), 0.6f, Dir * R(1.f, 3.f) + FVector(0, 0, 0.8f));
 		for (int32 i = 0; i < 5; ++i) Streak(H, O + Dir * 20.f, Cone(Dir, 35.f) * R(5.f, 12.f), 0.014f, Hot(Fire, 0.5f, 10.f), Hot(Fire, 0.f, 2.f), R(0.3f, 0.7f)); // embers
 		Chip(H, O - Dir * 50.f + Up * 8.f, Rt * R(2.f, 3.f) + Up * R(2.f, 3.f), FVector(0.06f, 0.035f, 0.035f), 1.8f, FLinearColor(0.5f, 0.12f, 0.08f)); // the spent shell (red plastic hull)
-		FRobotFx::Flash(W, O, Fire, 4.f, 12.f);
+		FRobotFx::Flash(W, O, Fire, 4.f, 12.f, false); // light only: the flash itself is drawn above
 		Shake(W, 0.12f);
 		return true;
 	}
@@ -240,7 +240,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		if (Chance(0.3f)) FRobotFx::Smoke(W, O + Dir * 120.f, 0.5f, 1.2f, 0.5f, Dir * 2.f + FVector(0, 0, 1.f)); // black, oily smoke off the jet
 		if (bPh && Chance(0.35f)) // burning gel drips off the jet and keeps burning where it lands
 			Streak(H,O+Dir*R(80.f,200.f),Dir*R(2.f,5.f),.012f,Hot(Fire,0.f,3.f),FLinearColor(.15f,.02f,.001f),R(.5f,.9f));
-		if (Chance(0.25f)) FRobotFx::Flash(W, O + Dir * 80.f, Fire, 1.5f * P, 7.f);
+		if (Chance(0.25f)) FRobotFx::Flash(W, O + Dir * 80.f, Fire, 1.5f * P, 7.f, false); // light only: the flash itself is drawn above
 		return true;
 	}
 	case ERobotGunFx::HighExplosive:
@@ -263,7 +263,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 			FRobotFx::ShockRing(W, G + FVector(0, 0, 3.f), 2.5f * Sq, FLinearColor(0.6f, 0.5f, 0.4f));
 			for (int32 i = 0; i < 6; ++i) { const float A = R(0.f, 2.f * PI); const FVector Out(FMath::Cos(A), FMath::Sin(A), 0.f); Dust(W, G + Out * 60.f, R(0.7f, 1.1f) * Sq, 2.2f, 0.34f, Out * R(2.f, 4.f) + FVector(0, 0, 0.5f)); }
 		}
-		FRobotFx::Flash(W, O, Fire, 5.f * P, 14.f);
+		FRobotFx::Flash(W, O, Fire, 5.f * P, 14.f, false); // light only: the flash itself is drawn above
 		Shake(W, 0.18f * P);
 		return true;
 	}
@@ -281,7 +281,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		}
 		for (int32 i = 0; i < 8; ++i) Streak(H, O + Dir * 15.f, Cone(Dir, 30.f) * R(10.f, 25.f), 0.012f, Hot(Rc, 0.7f, 14.f), Hot(Rc, 0.f, 3.f), R(0.15f, 0.35f), 2.f, 2.f);
 		FRobotFx::Smoke(W, O + Dir * 40.f, 0.5f * Sq, 2.2f, 0.12f, Dir * 1.5f + FVector(0, 0, 0.5f));
-		FRobotFx::Flash(W, O, Rc, 6.f * P, 14.f);
+		FRobotFx::Flash(W, O, Rc, 6.f * P, 14.f, false); // light only: the flash itself is drawn above
 		Shake(W, 0.15f * P);
 		return true;
 	}
@@ -292,7 +292,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		RobotMuzzleFlash::Corona(W, O + Dir * 4.f, Dir, C, 0.45f, 7, 0.06f, 10.f, Carry);
 		for (int32 i = 0; i < 4; ++i) // vented plasma curls away in thin wisps
 			Streak(H, O + Dir * 10.f, Carry + (Rt * R(-1.f, 1.f) + Up * R(-0.3f, 1.f)).GetSafeNormal() * R(1.f, 3.f), 0.02f, Hot(C, 0.4f, 6.f), Hot(C, 0.f, 0.5f), R(0.15f, 0.3f), -1.f, 2.f, 0.05f, false);
-		FRobotFx::Flash(W, O, C, 2.8f, 9.f);
+		FRobotFx::Flash(W, O, C, 2.8f, 9.f, false); // light only: the flash itself is drawn above
 		return true;
 	}
 	case ERobotGunFx::Fusion:
@@ -311,7 +311,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 			H->Spawn(Pz);
 		}
 		Ring(H, O + Dir * 6.f, Dir, 0.05f, 0.35f, Hot(C, 0.5f, 3.f), 0.1f);
-		FRobotFx::Flash(W, O, C, 2.f * P, 8.f);
+		FRobotFx::Flash(W, O, C, 2.f * P, 8.f, false); // light only: the flash itself is drawn above
 		return true;
 	}
 	case ERobotGunFx::Storm:
@@ -325,7 +325,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 			Bolt(W, A, B, Ac, 0.02f, 0.06f, 0.25f, nullptr);
 		}
 		RobotMuzzleFlash::Corona(W, O, Dir, Ac, 0.35f * Sq, 8, 0.08f, 9.f, Carry);
-		FRobotFx::Flash(W, O, Ac, 3.f * P, 10.f);
+		FRobotFx::Flash(W, O, Ac, 3.f * P, 10.f, false); // light only: the flash itself is drawn above
 		return true;
 	}
 	case ERobotGunFx::Missile:
@@ -343,7 +343,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		for (int32 i = 0; i < 4; ++i) FRobotFx::Smoke(W, O - Dir * R(100.f, 220.f), R(0.6f, 1.f) * Sq, R(2.f, 3.f), 0.25f, Back * R(2.f, 4.f) + FVector(R(-1.f, 1.f), R(-1.f, 1.f), 0.6f));
 		FVector G;
 		if (LowToGround(W, O - Dir * 150.f, 400.f, G)) for (int32 i = 0; i < 3; ++i) Dust(W, G + FVector(R(-60.f, 60.f), R(-60.f, 60.f), 0.f), R(0.7f, 1.f) * Sq, 2.5f, 0.32f, Back * 2.f + FVector(0, 0, 0.5f));
-		FRobotFx::Flash(W, O, Ex, 3.f * P, 10.f);
+		FRobotFx::Flash(W, O, Ex, 3.f * P, 10.f, false); // light only: the flash itself is drawn above
 		return true;
 	}
 	case ERobotGunFx::Artillery:
@@ -360,7 +360,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 			FRobotFx::ShockRing(W, G + FVector(0, 0, 3.f), 3.f * Sq, FLinearColor(0.55f, 0.45f, 0.35f));
 			for (int32 i = 0; i < 8; ++i) { const float A = i * PI / 4.f; const FVector Out(FMath::Cos(A), FMath::Sin(A), 0.f); Dust(W, G + Out * 120.f, R(0.8f, 1.2f) * Sq, 2.6f, 0.34f, Out * R(1.5f, 3.f) + FVector(0, 0, 0.3f)); }
 		}
-		FRobotFx::Flash(W, O, Fire, 5.f * P, 14.f);
+		FRobotFx::Flash(W, O, Fire, 5.f * P, 14.f, false); // light only: the flash itself is drawn above
 		Shake(W, 0.22f * P);
 		return true;
 	}

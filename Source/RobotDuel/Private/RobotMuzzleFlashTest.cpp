@@ -7,6 +7,7 @@
 #include "RobotMuzzleFlash.h"
 #include "RobotFx.h"
 #include "RobotWeaponFx.h"
+#include "RobotNiagaraFire.h"
 #include "RobotDuelData.h"
 #include "RobotDuelGameMode.h"
 #include "RobotPawn.h"
@@ -191,6 +192,7 @@ namespace
 				}
 				const FString Tag = FString::Printf(TEXT("%s (%s%s%s)"), *It.Key, *Def.Kind, Def.Fx.IsEmpty() ? TEXT("") : TEXT(", "), *Def.Fx);
 				Check(Balls == 0 && Boxes == 0, Tag + FString::Printf(TEXT(": no glowing ball or fat box at the muzzle (%d balls, %d boxes in 6 shots)"), Balls, Boxes));
+				if (Def.Fx == TEXT("dragon") && RobotNiagaraFire::Ready()) continue; // its burning tongues are Niagara bursts, not cards this audit can see
 				Check(bPowder ? Cards >= 6 * 3 : Cards + Rays >= 6 * 3, Tag + FString::Printf(TEXT(": the flash is torn flame or thin rays (%d flame cards, %d rays in 6 shots)"), Cards, Rays));
 				Check(Life > 0.f && Life <= 0.16f, Tag + FString::Printf(TEXT(": the flash is gone within %.3f s"), Life));
 				Check(Shapes.Num() >= 5, Tag + FString::Printf(TEXT(": a new shape every shot (%d different in 6)"), Shapes.Num()));

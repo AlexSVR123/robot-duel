@@ -945,12 +945,13 @@ void FRobotFx::BlastAt(const UObject* W, const FVector& Pos, float RadiusM, cons
 	}
 }
 
-void FRobotFx::Flash(const UObject* W, const FVector& Pos, const FLinearColor& Color, float Intensity, float RadiusM)
+void FRobotFx::Flash(const UObject* W, const FVector& Pos, const FLinearColor& Color, float Intensity, float RadiusM, bool bGlowBall)
 {
-	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::Flash); E.SetA(Pos).SetCol(Color).SetF(0, Intensity).SetF(1, RadiusM); return E; });
+	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::Flash); E.SetA(Pos).SetCol(Color).SetF(0, Intensity).SetF(1, RadiusM).SetFlag(FRobotNetEvent::FB1, !bGlowBall); return E; });
 	ARobotFxHost* H = ARobotFxHost::Get(W);
 	if (!H) return;
 	H->Flash(Pos, Color, Intensity, RadiusM, 0.1f);
+	if (!bGlowBall) return;
 	FRobotParticle F;
 	F.Pos = Pos;
 	F.Size0 = FVector(0.25f + 0.05f * Intensity);
