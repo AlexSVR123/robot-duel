@@ -1,6 +1,7 @@
 #include "RobotAIController.h"
 #include "RobotNav.h"
 #include "RobotPerception.h"
+#include "RobotTeamBrain.h"
 #include "RobotVillageScenery.h"
 #include "RobotWeather.h"
 
@@ -11,7 +12,9 @@
 #include "RobotModules.h"
 #include "RobotDuelGameMode.h"
 #include "RobotWar.h"
+#include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
 
 namespace
@@ -26,6 +29,18 @@ namespace
 		return FMath::Sqrt(-2.f * FMath::Loge(U)) * FMath::Cos(2.f * PI * V);
 	}
 	FVector2D V2(const FVector& V) { return FVector2D(V.X, V.Y); }
+	// A gun's authored range is where it is meant to be used, not where its rounds stop. Beyond it a pilot fires
+	// when enough of them can still hit, and turns to fight while walking somewhere when one of its guns can.
+	// 0 = the old behaviour: fire at any distance once lined up, face the enemy while walking only inside 40 m.
+	TAutoConsoleVariable<int32> CVarLongShots(TEXT("rd.AI.LongShots"), 1, TEXT("AI fire and facing by hit chance. 0 = off (old), 1 = both sides, 2 = blue only, 3 = red only."));
+	TAutoConsoleVariable<float> CVarMinHit(TEXT("rd.AI.MinHitChance"), 0.2f, TEXT("Beyond a gun's authored range an AI pilot fires it only when at least this share of its rounds is expected to hit."));
+	/** Abramowitz and Stegun 7.1.26, good to 1e-7. */
+	float Erf(float X)
+	{
+		const float S = X < 0.f ? -1.f : 1.f; X = FMath::Abs(X);
+		const float T = 1.f / (1.f + 0.3275911f * X);
+		return S * (1.f - (((((1.061405429f * T - 1.453152027f) * T) + 1.421413741f) * T - 0.284496736f) * T + 0.254829592f) * T * FMath::Exp(-X * X));
+	}
 	bool VisiblePoint(const ARobotPawn* R,const ARobotPawn* T,const FVector& O,const FVector& P)
 	{return RobotPerception::VisiblePoint(R,T,O,P);}
 
@@ -308,7 +323,7 @@ FString ARobotAIController::Decide()
 	ARobotPawn* T = Target.Get();
 	if (!R || !T) return TEXT("hold");
 	const bool Visible=HasCurrentVisual();
-	const FVector Known=Visible?T->GetActorLocation():MemoryTarget.Get()==T?LastSeenPoint:R->GetActorLocation()+R->GetActorForwardVector()*1200;
+	bool bKnown=false;const FVector Known=KnownTargetPoint(bKnown);
 	const float Dist = FVector::Dist(R->GetActorLocation(),Known) / RD_M;
 	if (FMath::FRand() > L.Tactics) return TEXT("hold");
 	const float Me = R->Health01(), Them = Visible?T->Health01():1.f;
@@ -368,24 +383,56 @@ void ARobotAIController::RefreshTeamTarget()
 {
 	ARobotPawn* R=Robot();auto* C=URobotCombatSubsystem::Get(this);if(!R || !C)return;
 	ARobotPawn* Previous=Target.Get();ARobotPawn* Best=nullptr;float Score=-1.f;
+	// The team's focus target and a guard's threat weigh more; so does an enemy that is nearly finished.
+	// Without a team brain (rd.AI.TeamBrain) the choice is exactly the old one: nearest, in plain view, the one already engaged.
+	const FRobotTeamBrain* Brain=FRobotTeamBrain::Peek(this,R->Team);const FRobotTeamOrder* Order=Brain?Brain->Order(R):nullptr;
+	ARobotPawn* Focus=Order?Order->Focus.Get():nullptr;const bool Guarding=Order && Order->Role==ERobotTeamRole::Guard;
+	float Nearest=1.e9f,FocusValue=-1.f,FocusDistance=0.f;bool PreviousSeen=false;const double Now=GetWorld()->GetTimeSeconds();
 	for(ARobotPawn* Candidate:C->AllRobots())
 	{
 		if(!IsValid(Candidate) || Candidate==R || Candidate->Team==R->Team || Candidate->IsOut() || Candidate->bSafe || Candidate->IsActorBeingDestroyed())continue;
 		const float Distance=FVector::Dist2D(R->GetActorLocation(),Candidate->GetActorLocation())/RD_M;
-		if(!RobotPerception::VisibleTarget(R,Candidate))continue;
+		// With rd.AI.Vision: an enemy counts when this pilot notices it (its view cone, close, firing nearby, or
+		// the one it is tracking), when a teammate has spotted it (the team radar), or when the minimap shows it.
+		// Without: any enemy in line of sight all round, as before.
+		const bool bCone=RobotPerception::UsesCone(R);FVector Reported;
+		const bool bEyes=bCone?(Candidate==Previous?HasCurrentVisual():RobotPerception::Noticed(R,Candidate)):RobotPerception::VisibleTarget(R,Candidate);
+		const bool bShotBy=bCone && RobotPerception::UnderFireFrom(R,Candidate);
+		const bool bRadar=bCone && !bEyes && (bShotBy || (Brain && Brain->Known(Candidate,Reported,2.f)) || RobotPerception::OnRadar(R,Candidate));
+		if(!bEyes && !bRadar)continue;
 		float Value=1.f/(Distance+12.f);
+		if(bRadar)Value*=.5f; // something to turn towards, not yet something to shoot
+		if(bShotBy)Value*=2.f; // whoever is shooting at us comes first
 		Value*=VisiblePoint(R,Candidate,R->TorsoPos(),Candidate->TorsoPos())?1.5f:1.f;
 		if(Candidate==Previous)Value*=1.25f;
+		if(Brain)Value*=1.f+.5f*L.Tactics*(1.f-Candidate->Health01());
+		Nearest=FMath::Min(Nearest,Distance);
 		if(Candidate->CloakT>0.f && Distance>22.f)Value*=.25f;
+		if(Candidate==Focus){FocusValue=Value;FocusDistance=Distance;}
+		if(Candidate==Previous && bEyes)PreviousSeen=true;
 		if(Value>Score){Score=Value;Best=Candidate;}
 	}
+	if(Brain)
+	{
+		// Every change of target costs the reaction time and the swing of the torso again. Measured: a side that
+		// kept changing shot less than one that did not. So a target in sight is kept for a few seconds,
+		// and the team's focus target is easier to stay on than to switch to.
+		const bool OnFocus=Previous==Focus && PreviousSeen;
+		if(PreviousSeen && Now-TargetSince<3.)Best=Previous;
+		// Shoot what the team shoots when that is practical for this robot: in its reach, and not far beyond a
+		// nearer enemy that would otherwise be left alone at its back.
+		else if(FocusValue>0.f && Focus!=Best && FocusDistance<=FMath::Max(R->Reach()*.95f,20.f)
+			&& FocusDistance<=(OnFocus?Nearest*2.5f+12.f:Nearest*1.6f+8.f)
+			&& (OnFocus || FocusValue*(Guarding?2.4f:1.f+1.2f*L.Tactics)>=Score))Best=Focus;
+	}
+	if(!Best && IsValid(Focus) && !Focus->IsOut() && !Focus->IsActorBeingDestroyed())Best=Focus; // nobody in sight: go for the one the team is fighting
 	if(!Best && IsValid(Previous) && !Previous->IsOut())Best=Previous;
 	// Keep navigation/objective steering alive when no enemy is visible. This
 	// handle supplies no location: unseen movement and aim still use memory only.
 	if(!Best)for(ARobotPawn* Candidate:C->AllRobots())
 		if(IsValid(Candidate) && Candidate->Team!=R->Team && !Candidate->IsOut() && !Candidate->IsActorBeingDestroyed()){Best=Candidate;break;}
 	Target=Best;R->Enemy=Best;
-	if(Best!=Previous){MemoryTarget.Reset();LastSeenAt=-1.e9;Seen=Hid=0.f;Zone=TEXT("torso");ZoneT=0.f;R->AimTarget=FRobotAimTarget();}
+	if(Best!=Previous){MemoryTarget.Reset();LastSeenAt=-1.e9;Seen=Hid=0.f;Zone=TEXT("torso");ZoneT=0.f;R->AimTarget=FRobotAimTarget();TargetSince=Now;}
 }
 
 void ARobotAIController::Tick(float Dt)
@@ -396,6 +443,8 @@ void ARobotAIController::Tick(float Dt)
 	if (!R || !C || R->Parts.Num() == 0) return;
 	FRobotInput& I = R->Input;
 	const FRobotDuelData& DD = URobotDuelDataSubsystem::D(this);
+	// What the team knows and wants (RobotTeamBrain.h). Thought through here at most twice a second.
+	FRobotTeamBrain* Brain = C->bFighting && !R->IsOut() ? FRobotTeamBrain::For(R) : nullptr;
 	if(const auto* G=GetWorld()->GetAuthGameMode<ARobotDuelGameMode>())if(G->IsTeamBattle())
 	{
 		if(R->IsOut() || G->State!=ERobotMatchState::Fight){I=FRobotInput();return;}
@@ -410,6 +459,12 @@ void ARobotAIController::Tick(float Dt)
 		Tactic = Decide();
 		if (InWave > 0.f && (Tactic == TEXT("heal") || Tactic == TEXT("kite")) && R->Health01() > 0.3f) Tactic = TEXT("hold"); // in a group attack: stay in the fight
 	}
+	const FRobotTeamOrder* Ord = Brain ? Brain->Order(R) : nullptr;
+	if (Ord && Tactic != TEXT("heal"))
+	{
+		if (Ord->Role == ERobotTeamRole::Flank) Tactic = TEXT("flank"); // the team's flanker goes for the enemy's back
+		else if (Ord->Role == ERobotTeamRole::Guard && Tactic == TEXT("kite")) Tactic = TEXT("hold"); // covering an ally: stay by it
+	}
 	if (R->IsOut()) { I = FRobotInput(); return; }
 	ARobotPawn* T = Target.Get();
 	if (!T) { I.Throttle = I.Turn = I.Strafe = 0.f; I.bFireL = I.bFireR = I.bFireS = false; return; }
@@ -418,7 +473,8 @@ void ARobotAIController::Tick(float Dt)
 
 	ObserveTarget();
 	const bool CurrentVisual=HasCurrentVisual();
-	const FVector P=R->GetActorLocation(),Tp=CurrentVisual?T->GetActorLocation():MemoryTarget.Get()==T?LastSeenPoint:P+R->GetActorForwardVector()*1200;
+	bool bKnown=false;
+	const FVector P=R->GetActorLocation(),Tp=KnownTargetPoint(bKnown);
 	FVector2D To = V2(Tp) - V2(P);
 	const float Dist = To.Size() / RD_M;
 	To.Normalize();
@@ -426,7 +482,40 @@ void ARobotAIController::Tick(float Dt)
 	// Choose a useful visible target, then let each gun solve its own interception.
 	ZoneT -= Dt;
 	if (ZoneT <= 0.f && CurrentVisual) { Zone = PickZone(); ZoneT = FMath::FRandRange(0.8f, 1.6f); }
-	const FVector Zp=CurrentVisual?TargetPoint(Zone):MemoryTarget.Get()==T?RememberedAim():R->TorsoPos()+R->GetActorForwardVector()*2000;
+	// Unseen: look where it was last seen, or where a teammate reports it. Only real memory is ever fired at.
+	FVector Scan=R->GetActorForwardVector();
+	if(RobotPerception::UsesCone(R))
+	{
+		const double Now=GetWorld()->GetTimeSeconds();
+		// Listening: something moving or firing that nobody has seen. The loudest one gives a rough place to look,
+		// off by about a fifth of its distance, for two and a half seconds; the eyes do the rest.
+		HearT-=Dt;
+		if(HearT<=0.f)
+		{
+			HearT=0.3f;const ARobotPawn* Loudest=nullptr;float Best=0.f;
+			for(const ARobotPawn* X:C->AllRobots())
+			{
+				if(!X || X->Team==R->Team || X->IsOut() || RobotPerception::Noticed(R,X))continue;
+				const float Loud=RobotPerception::Heard(R,X);
+				if(Loud>Best){Best=Loud;Loudest=X;}
+			}
+			if(Loudest && (Loudest!=HeardWho.Get() || Now>HeardUntil-1.5))
+			{
+				const float Far=float(FVector::Dist2D(P,Loudest->GetActorLocation()));const float A=FMath::FRand()*2.f*PI;
+				HeardPoint=Loudest->GetActorLocation()+FVector(FMath::Cos(A),FMath::Sin(A),0.f)*Far*0.2f*FMath::Sqrt(FMath::FRand());
+				HeardWho=Loudest;HeardUntil=Now+2.5;
+			}
+		}
+		if(R->IncomingFrom.IsValid() && Now-R->IncomingAt<3.){Scan=(R->IncomingOrigin-R->TorsoPos()).GetSafeNormal2D();if(Scan.IsNearlyZero())Scan=R->GetActorForwardVector();} // under fire: look where it came from
+		else if(Now<HeardUntil){Scan=(HeardPoint-R->TorsoPos()).GetSafeNormal2D();if(Scan.IsNearlyZero())Scan=R->GetActorForwardVector();}
+		else
+		{
+			// nothing to go on: sweep the view cone left and right of the way the legs face, as a person looks round
+			const float Yaw=R->HullYaw+0.9f*FMath::Sin(float(Now)*0.6f+float(R->GetUniqueID()%17));
+			Scan=FVector(FMath::Cos(Yaw),FMath::Sin(Yaw),0.f);
+		}
+	}
+	const FVector Zp=CurrentVisual?TargetPoint(Zone):MemoryTarget.Get()==T?RememberedAim():bKnown?FVector(Tp.X,Tp.Y,R->TorsoPos().Z):R->TorsoPos()+Scan*2000;
 	ErrT -= Dt;
 	if (ErrT <= 0.f)
 	{
@@ -472,6 +561,7 @@ void ARobotAIController::Tick(float Dt)
 	if (OrbitT <= 0.f) { OrbitDir *= -1.f; OrbitT = FMath::FRandRange(3.f, 6.f); }
 	Hid = bLos ? 0.f : Hid + Dt;
 	float WantR = InWave > 0.f ? FMath::Min(RangeM, InWave) : RangeM, OrbitK = 1.f;
+	if (Ord) WantR = FMath::Min(WantR * FMath::Clamp(Ord->RangeScale, 0.7f, 1.5f), FMath::Max(WantR, R->Reach() * 0.9f)); // the team plan: closer for a push, further for a line
 	if (Tactic == TEXT("kite") && CurrentVisual) { WantR = FMath::Min(R->Reach() * 0.9f, T->Reach() + 5.f); OrbitK = 1.5f; }
 	else if (Tactic == TEXT("rush")) { WantR = FMath::Min(RangeM, 7.f); OrbitK = 0.6f; }
 	else if (Tactic == TEXT("flank") && CurrentVisual)
@@ -483,19 +573,65 @@ void ARobotAIController::Tick(float Dt)
 		OrbitDir = Side > 0.f ? -1.f : 1.f;
 		OrbitT = FMath::Max(OrbitT, 1.f);
 	}
+	if (Ord && Ord->bSpread && CurrentVisual && Tactic != TEXT("rush") && Tactic != TEXT("flank") && Tactic != TEXT("heal"))
+	{
+		// Front plates are the thick ones. Pilots shooting the same enemy spread round it so that it cannot
+		// face them all: each circles away from the teammate nearest to it on that circle.
+		const float Mine = float(FMath::Atan2(P.Y - Tp.Y, P.X - Tp.X));
+		float Gap = PI;
+		for (ARobotPawn* X : C->AllRobots())
+		{
+			if (X == R || X->Team != R->Team || X->IsOut() || X->Enemy.Get() != T) continue;
+			const FVector Xp = X->GetActorLocation();
+			if (FVector::Dist2D(Xp, Tp) > 6000.f) continue;
+			const float Off = WrapAng(float(FMath::Atan2(Xp.Y - Tp.Y, Xp.X - Tp.X)) - Mine);
+			if (FMath::Abs(Off) < FMath::Abs(Gap)) Gap = Off;
+		}
+		// Only the direction is chosen, and only while a teammate is close on the circle: a pilot that kept
+		// circling faster lost sight of its target behind cover more often than it gained a side shot.
+		if (FMath::Abs(Gap) < 0.8f) { OrbitDir = Gap > 0.f ? 1.f : -1.f; OrbitT = FMath::Max(OrbitT, 1.f); }
+	}
 	if (Hid > 2.5f && Tactic != TEXT("heal")) { WantR = 7.f; OrbitK = 1.6f; } // the enemy is hiding: go round the cover after it
 	const float Radial = FMath::Clamp((Dist - WantR) / FMath::Max(4.f, WantR), -1.f, 1.f);
 	const FVector2D Tang = FVector2D(-To.Y, To.X) * (OrbitDir * L.Orbit * OrbitK * (bLos ? 0.8f : 1.4f));
 	FVector2D Mv = To * (Radial * 1.2f) + Tang;
 	if (Tactic == TEXT("rush")) Mv += FVector2D(-To.Y, To.X) * (FMath::Sin(C->Time * 2.3f + R->Team) * 0.7f); // weave on the way in
 
-	if (Goal.IsSet())
+	// Somewhere to walk to: the war mode's goal first, otherwise the team's order.
+	//  - a firm order (flank, regroup, fall back, cover an ally) is followed by a pilot that is not in a fight of
+	//    its own: nothing in sight, or its target beyond the reach of its guns. Measured in the arena: every
+	//    second a pilot walks somewhere instead of shooting costs more than the position gains;
+	//  - a search goes all the way to its point while nobody is in sight;
+	//  - closing in on a reported enemy only brings the pilot within fighting distance. From there its own way of
+	//    holding a range and working round cover takes over: walking up to the spot itself gets it killed.
+	TOptional<FVector2D> Travel = Goal;
+	if (!Travel.IsSet() && !Leash.IsSet() && Ord && Ord->Move.IsSet() && Tactic != TEXT("heal") && !R->IsImmobile())
 	{
-		// Maps cut up by mountains hand out a route (FRobotNav); elsewhere this leaves the goal as it is.
-		FVector2D Via = Goal.GetValue();
-		FRobotNav::Steer(this, V2(P), Goal.GetValue(), Via);
+		const float Away = FVector2D::Distance(Ord->Move.GetValue(), V2(P)) / RD_M;
+		const bool bGo = Ord->bHardMove ? (!CurrentVisual || Dist > FMath::Max(R->Reach() * 0.9f, 15.f))
+			: Ord->Role == ERobotTeamRole::Search ? !CurrentVisual
+			: (!CurrentVisual && Away > FMath::Max(RangeM * 1.25f, 20.f));
+		if (bGo) Travel = Ord->Move;
+	}
+	// On a route that was checked against the map's real collision the pilot walks it. The older helpers below
+	// (a side step when the straight-line distance stops shrinking, sliding along the block in front) are for
+	// walking blind: on a route round a building they kept pulling it off the route, and it never arrived.
+	// Only the nudge away from a block it is touching stays.
+	bool bRouted = false;
+	if (Travel.IsSet())
+	{
+		// The map's route grid (FRobotNav) hands out the next corner; without a route this leaves the goal as it is.
+		FVector2D Via = Travel.GetValue();
+		bRouted = FRobotNav::Steer(this, V2(P), Travel.GetValue(), Via) && FRobotNav::FromCollision(this);
 		const FVector2D G = Via - V2(P);
-		Mv = FVector2D::Distance(Goal.GetValue(), V2(P)) < 250.f ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
+		Mv = FVector2D::Distance(Travel.GetValue(), V2(P)) < 250.f ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
+	}
+	else if (Leash.IsSet() && Tactic != TEXT("heal"))
+	{
+		// holding a place: fight as usual, but never follow the enemy out of the circle
+		const FVector2D Off = V2(P) - Leash.GetValue();
+		const float Od = Off.Size(), Soft = LeashR * 0.7f;
+		if (Od > Soft) Mv -= Off.GetSafeNormal() * FMath::Clamp((Od - Soft) / FMath::Max(100.f, LeashR - Soft), 0.f, 2.f) * 1.6f;
 	}
 	else if (Tactic == TEXT("heal"))
 	{
@@ -512,10 +648,11 @@ void ARobotAIController::Tick(float Dt)
 		if (Dd < 7.f && Dd > 0.01f) Mv += D.GetSafeNormal() * ((7.f - Dd) / 7.f * 1.6f);
 	}
 	// no progress toward the goal for 3 s: take a detour to one side
-	if (Goal.IsSet())
+	if (bRouted) ProgD = -1.f;
+	else if (Travel.IsSet())
 	{
 		ProgT -= Dt;
-		const float Gd = FVector2D::Distance(Goal.GetValue(), V2(P)) / RD_M;
+		const float Gd = FVector2D::Distance(Travel.GetValue(), V2(P)) / RD_M;
 		if (ProgT <= 0.f) { if (ProgD >= 0.f && Gd > 4.f && ProgD - Gd < 1.5f && !Detour.IsSet()) MakeDetour(V2(P)); ProgD = Gd; ProgT = 3.f; }
 	}
 	if (Detour.IsSet())
@@ -544,7 +681,7 @@ void ARobotAIController::Tick(float Dt)
 			const float Nx = Ex / Dd, Ny = Ey / Dd, Clear = Dd - 1.9f;
 			if (Clear > 3.5f) continue;
 			const float Into = Mv.X * Nx + Mv.Y * Ny;
-			if (Into < 0.f)
+			if (Into < 0.f && !bRouted) // on a checked route the route decides the way; only the nudge off a wall below stays
 			{
 				Mv.X -= Nx * Into; Mv.Y -= Ny * Into;
 				const float Tx = -Ny, Ty = Nx, Along = Mv.X * Tx + Mv.Y * Ty;
@@ -565,7 +702,17 @@ void ARobotAIController::Tick(float Dt)
 	const FVector AimTo=DroneTarget.IsValid()?DroneTarget->GetActorLocation()-P:FVector(To.X,To.Y,0);
 	const float EnemyYaw = FMath::Atan2(AimTo.Y,AimTo.X), MoveYaw = FMath::Atan2(Mv.Y, Mv.X), Lim = R->Stats.TwistLimit * DEG * 0.7f;
 	float Face = FMath::Abs(WrapAng(MoveYaw - EnemyYaw)) <= PI / 2.f ? MoveYaw : MoveYaw + PI;
-	if (Goal.IsSet() && !DroneTarget.IsValid() && (bFlee || !(bLos && Dist < 40.f))) Face = Ml < 0.25f ? R->HullYaw : MoveYaw; // travelling: face the way we go
+	// Travelling: face the way we go, unless the enemy in sight is close or one of our guns can hit it from here
+	// (then the legs keep walking to the goal, forwards or backwards, and the torso fights).
+	bool bEngage = false;
+	if (bLos && Travel.IsSet() && Dist >= 40.f && LongShots())
+		for (const FRobotWeapon& W : R->Weapons)
+		{
+			const FRobotPart* Gun = R->Part(W.PartKey);
+			if (!Gun || !Gun->IsAlive()) continue;
+			if ((Dist <= W.Fit.Def.Range && W.Fit.Def.Kind != TEXT("flame")) || HitChance(W, T, Dist) >= CVarMinHit.GetValueOnGameThread()) { bEngage = true; break; }
+		}
+	if (Travel.IsSet() && !DroneTarget.IsValid() && (bFlee || !(bLos && (Dist < 40.f || bEngage)))) Face = Ml < 0.25f ? R->HullYaw : MoveYaw;
 	else Face = EnemyYaw + FMath::Clamp(WrapAng(Face - EnemyYaw), -Lim, Lim);
 	const float Diff = WrapAng(Face - R->HullYaw), MRel = WrapAng(MoveYaw - R->HullYaw), Fwd = FMath::Cos(MRel);
 	const FLegsDef* Lg = DD.Legs.Find(R->Loadout.Legs);
@@ -600,7 +747,12 @@ void ARobotAIController::Tick(float Dt)
 			if (W.Group != G) continue;
 			const FRobotPart* Pt = R->Part(W.PartKey);
 			FVector GunAim; FName GunZone;
-			if (Pt && Pt->IsAlive() && GetWeaponAim(W, GunAim, GunZone)) return true;
+			if (!Pt || !Pt->IsAlive() || !GetWeaponAim(W, GunAim, GunZone)) continue;
+			// Beyond its authored range a gun is fired only when enough rounds can still hit: no spraying at a
+			// target that every round will miss, while heat builds that the next close fight needs.
+			if (DroneTarget.IsValid() || !LongShots()) return true;
+			const float Far = float(FVector::Dist(W.Muzzle->GetComponentLocation(), T->TorsoPos()) / RD_M);
+			if (Far <= W.Fit.Def.Range || HitChance(W, T, Far) >= CVarMinHit.GetValueOnGameThread()) return true;
 		}
 		return false;
 	};
@@ -644,4 +796,54 @@ void ARobotAIController::Tick(float Dt)
 			if (Dist < (E ? E->Radius : 26.f) * 0.85f) I.bSuper = true;
 		}
 	}
+}
+
+FVector ARobotAIController::KnownTargetPoint(bool& bKnown) const
+{
+	const ARobotPawn* R = Robot(); const ARobotPawn* T = Target.Get();
+	bKnown = false;
+	if (!R) return FVector::ZeroVector;
+	if (T)
+	{
+		bKnown = true;
+		if (HasCurrentVisual()) return T->GetActorLocation();
+		if (MemoryTarget.Get() == T) return LastSeenPoint;
+		// A teammate's report is as good as a radio call: it moves the pilot, it does not aim its guns.
+		FVector Reported;
+		if (const FRobotTeamBrain* Brain = FRobotTeamBrain::Peek(this, R->Team)) if (Brain->Known(T, Reported, 6.f)) return Reported;
+		if (RobotPerception::UsesCone(R) && RobotPerception::OnRadar(R, T)) return T->GetActorLocation();
+		if (RobotPerception::UsesCone(R) && RobotPerception::UnderFireFrom(R, T)) return R->IncomingOrigin; // where its rounds came from
+	}
+	bKnown = false;
+	return R->GetActorLocation() + R->GetActorForwardVector() * 1200.f;
+}
+
+bool ARobotAIController::LongShots() const
+{
+	const int32 V = CVarLongShots.GetValueOnGameThread();
+	const ARobotPawn* R = Robot();
+	return V == 1 || (R && ((V == 2 && R->Team == 0) || (V == 3 && R->Team == 1)));
+}
+
+float ARobotAIController::HitChance(const FRobotWeapon& W, const ARobotPawn* T, float DistM) const
+{
+	const ARobotPawn* R = Robot();
+	if (!R || !T || !T->Body) return 0.f;
+	const FWeaponDef& D = W.Fit.Def;
+	if (D.Kind == TEXT("flame")) return DistM <= D.Range ? 1.f : 0.f;
+	// what can be hit: the robot's box, and for a blast also the ground round it
+	const FVector Ext = T->Body->GetScaledBoxExtent() / RD_M;
+	float HalfW = FMath::Max(0.5f, float(Ext.X + Ext.Y) * 0.5f), HalfH = FMath::Max(0.5f, float(Ext.Z));
+	if (D.IsSplashy() && D.Splash > 0.f) { HalfW += D.Splash * 0.5f; HalfH += D.Splash * 0.5f; }
+	// The gun's scatter as ARobotPawn::Fire draws it (a half-normal angle of 0.6 times the graded cone):
+	// about 0.42 of the cone per axis.
+	const float Cone = D.Spread * FMath::Max(0.7f, 1.45f - 0.15f * W.Fit.Grade - 0.06f * W.Fit.Level) * DEG;
+	const float Scatter = 0.42f * Cone * DistM;
+	// The pilot's own aim error, as it is drawn in Tick (the vertical part a quarter of it).
+	const float Skill = L.AimError * FMath::Max(0.5f, DistM / 30.f) * (T->CloakT > 0.f ? 3.f : 1.f);
+	// The part of the target's movement this pilot does not lead.
+	const float Miss = !D.IsHitscan() && D.Speed > 0.f ? (1.f - FMath::Clamp(L.Lead, 0.f, 1.f)) * float(T->Vel.Size2D()) * DistM / D.Speed : 0.f;
+	float Sx = FMath::Sqrt(Skill * Skill + Scatter * Scatter + Miss * Miss), Sz = FMath::Sqrt(FMath::Square(Skill * 0.25f) + Scatter * Scatter);
+	if (D.bGuided || R->Stats.Mod(TEXT("guidance"))) { Sx *= 0.5f; Sz *= 0.5f; } // the seeker takes up much of the error
+	return FMath::Clamp(Erf(HalfW / (Sx * UE_SQRT_2 + 1.e-3f)) * Erf(HalfH / (Sz * UE_SQRT_2 + 1.e-3f)), 0.f, 1.f);
 }

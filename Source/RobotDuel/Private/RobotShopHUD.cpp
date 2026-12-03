@@ -163,7 +163,7 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 		else if(ShopTab==2){Name=Id==TEXT("repair")?TEXT("Full repair"):TEXT("Weapon fusion");Sub=Id==TEXT("repair")?TEXT("Parts, plates and pilot"):TEXT("Combine matching arm guns");Price=Id==TEXT("repair")?FString::Printf(TEXT("%d cr"),War->RepairCost(R)):TEXT("View recipe");Icon=Id==TEXT("repair")?TEXT("repairDrone"):TEXT("autocannon");Module=Id==TEXT("repair");}
 		else {Name=War->LootLabel(Id);MK=War->SalvageLevel(P,Id)+1;Sub=FString::Printf(TEXT("%d / %d pieces"),War->SalvageCount(War->LocalEconomyIndex(),Id),D.War.Salvage.Need);Price=FString::Printf(TEXT("MK%d"),MK);Icon=Id.StartsWith(TEXT("w:"))?Id.Mid(2):TEXT("armor");Module=!Id.StartsWith(TEXT("w:"));}
 		DrawLoadoutIcon(Icon,Module,X+14.f*S,Y+17.f*S,38.f*S,MkColor(MK));
-		const auto Lines=Wrap(Name,.91f,CardW-78.f*S);for(int32 L=0;L<FMath::Min(2,Lines.Num());++L)Text(Lines[L],X+66.f*S,Y+(15.f+L*24.f)*S,ShopInk,.91f,0,false,CardW-78.f*S);
+		const auto Lines=Wrap(Name,.91f,CardW-78.f*S);for(int32 L=0;L<FMath::Min(2,Lines.Num());++L)Text(FRobotDisplay::Ready(Lines[L]),X+66.f*S,Y+(15.f+L*24.f)*S,ShopInk,.91f,0,false,CardW-78.f*S);
 		Text(Sub,X+14.f*S,Y+76.f*S,ShopMuted,.82f,0,false,CardW-140.f*S);Text(Price,X+CardW-12.f*S,Y+76.f*S,ShopGold,.85f,2,false,110.f*S);
 		const int32 Index=ShopCardIds.Add(Id);AddButton(X,Y,CardW,CardH,TEXT("shop_select"),Index);if(Hovered(X,Y,CardW,CardH))ItemTooltip=Name+TEXT(" | ")+Sub;
 	}
@@ -173,7 +173,7 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 	if(!ShopSelection.IsEmpty())
 	{
 		const FString Id=ShopSelection;const auto* Fusion=ShopTab==4?Recipe(D,Id):nullptr;FString Name=Fusion?TEXT("Tier ")+TierName(D.Weapons.FindChecked(Fusion->Result).FuseTier)+TEXT(": ")+GunName(D,Fusion->Result):ShopTab==0?D.Weapons.FindRef(Id).Name:ShopTab==1?D.Modules.FindRef(Id).Name:ShopTab==2?(Id==TEXT("repair")?TEXT("Full repair"):TEXT("Weapon fusion")):War->LootLabel(Id);
-		const auto Lines=Wrap(Name,1.f,RW-28.f*S);for(int32 I=0;I<FMath::Min(3,Lines.Num());++I)Text(Lines[I],RX+14.f*S,Y0+(108.f+I*27.f)*S,ShopInk,1.f,0,false,RW-28.f*S);
+		const auto Lines=Wrap(Name,1.f,RW-28.f*S);for(int32 I=0;I<FMath::Min(3,Lines.Num());++I)Text(FRobotDisplay::Ready(Lines[I]),RX+14.f*S,Y0+(108.f+I*27.f)*S,ShopInk,1.f,0,false,RW-28.f*S);
 		const bool Module=ShopTab==1 || (ShopTab==2 && Id==TEXT("repair")) || (ShopTab==3 && !Id.StartsWith(TEXT("w:")));const FString Icon=Fusion?Fusion->Result:ShopTab<2?Id:ShopTab==2?(Module?TEXT("repairDrone"):TEXT("autocannon")):Id.StartsWith(TEXT("w:"))?Id.Mid(2):TEXT("armor");
 		const float IconSize=(Fusion?44.f:68.f)*S;const int32 MK=ShopTab==1?FMath::Max(1,P.Mk.FindRef(Id)):ShopTab==0?P.Wl.FindRef(Id)+1:1;DrawLoadoutIcon(Icon,Module,RX+(RW-IconSize)*.5f,Y0+194.f*S,IconSize,MkColor(MK));
 		float DY=Y0+(Fusion?246.f:281.f)*S;FWarItem Item;bool CanPurchase=false;
@@ -209,7 +209,7 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 		else if(ShopTab==1)
 		{
 			const auto& V=D.Modules.FindChecked(Id);Detail(TEXT("Type"),V.Type);Detail(TEXT("Payload"),FString::Printf(TEXT("%.1f t"),V.Weight));Detail(TEXT("Current MK"),P.Lo.Modules.Contains(Id)?FString::Printf(TEXT("MK%d"),MK):TEXT("Not fitted"));
-			const auto Description=Wrap(V.Desc,.86f,RW-28.f*S);DY+=12.f*S;for(int32 I=0;I<FMath::Min(8,Description.Num());++I){Text(Description[I],RX+14.f*S,DY,ShopMuted,.86f);DY+=25.f*S;}
+			const auto Description=Wrap(V.Desc,.86f,RW-28.f*S);DY+=12.f*S;for(int32 I=0;I<FMath::Min(8,Description.Num());++I){Text(FRobotDisplay::Ready(Description[I]),RX+14.f*S,DY,ShopMuted,.86f);DY+=25.f*S;}
 			Item=P.Lo.Modules.Contains(Id)?FWarItem::MkUp(Id):FWarItem::Mod(Id);CanPurchase=true;
 		}
 		else if(Fusion)
@@ -241,13 +241,13 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 		}
 		else if(ShopTab==2)
 		{
-			Item=Id==TEXT("repair")?FWarItem::Fix():FWarItem::Fuse();CanPurchase=true;const auto Description=Wrap(Id==TEXT("repair")?TEXT("Restore damaged components, armor plates and the pilot. Your current weapons and modules stay fitted."):TEXT("Fit a compatible pair in the left and right arms. Fusion creates the recipe's stronger weapon."),.9f,RW-28.f*S);for(const auto& Line:Description){Text(Line,RX+14.f*S,DY,ShopMuted,.9f);DY+=27.f*S;}
+			Item=Id==TEXT("repair")?FWarItem::Fix():FWarItem::Fuse();CanPurchase=true;const auto Description=Wrap(Id==TEXT("repair")?TEXT("Restore damaged components, armor plates and the pilot. Your current weapons and modules stay fitted."):TEXT("Fit a compatible pair in the left and right arms. Fusion creates the recipe's stronger weapon."),.9f,RW-28.f*S);for(const auto& Line:Description){Text(FRobotDisplay::Ready(Line),RX+14.f*S,DY,ShopMuted,.9f);DY+=27.f*S;}
 		}
-		else {Detail(TEXT("Current MK"),FString::Printf(TEXT("MK%d"),War->SalvageLevel(P,Id)+1));Detail(TEXT("Collected"),FString::Printf(TEXT("%d / %d"),War->SalvageCount(War->LocalEconomyIndex(),Id),D.War.Salvage.Need));Detail(TEXT("Next"),War->SalvageLevel(P,Id)+1<D.War.Salvage.MaxMk?FString::Printf(TEXT("MK%d"),War->SalvageLevel(P,Id)+2):TEXT("MAX"));for(const auto& L:Wrap(TEXT("Pick up matching weapon pieces during combat. The next MK applies automatically; it is not a credit purchase."),.86f,RW-28.f*S)){Text(L,RX+14.f*S,DY+18.f*S,ShopMuted,.86f);DY+=27.f*S;}}
+		else {Detail(TEXT("Current MK"),FString::Printf(TEXT("MK%d"),War->SalvageLevel(P,Id)+1));Detail(TEXT("Collected"),FString::Printf(TEXT("%d / %d"),War->SalvageCount(War->LocalEconomyIndex(),Id),D.War.Salvage.Need));Detail(TEXT("Next"),War->SalvageLevel(P,Id)+1<D.War.Salvage.MaxMk?FString::Printf(TEXT("MK%d"),War->SalvageLevel(P,Id)+2):TEXT("MAX"));for(const auto& L:Wrap(TEXT("Pick up matching weapon pieces during combat. The next MK applies automatically; it is not a credit purchase."),.86f,RW-28.f*S)){Text(FRobotDisplay::Ready(L),RX+14.f*S,DY+18.f*S,ShopMuted,.86f);DY+=27.f*S;}}
 		if(CanPurchase)
 		{
 			const auto Q=War->Quote(War->LocalEconomyIndex(),Item);const int32 Index=War->ShopItems.Add(Item);const FString Current=Item.T==EWarItem::Weapon?P.Lo.Weapons.FindRef(Item.Slot):FString();const bool Replace=!Current.IsEmpty();const FString Reason=Q.bOk?(Replace?TEXT("REPLACES ")+GunName(D,Current):Item.T==EWarItem::Weapon?TEXT("Fits EMPTY ")+MountName(Item.Slot):Fusion?TEXT("Both inputs consumed"):TEXT("Ready to fit")):Q.Why;
-			const auto ReasonLines=Wrap(Reason,.82f,RW-28.f*S);for(int32 I=0;I<FMath::Min(2,ReasonLines.Num());++I)Text(ReasonLines[I],RX+14.f*S,Y0+(645.f+I*24.f)*S,Q.bOk?ShopBlue:ShopMuted,.82f);
+			const auto ReasonLines=Wrap(Reason,.82f,RW-28.f*S);for(int32 I=0;I<FMath::Min(2,ReasonLines.Num());++I)Text(FRobotDisplay::Ready(ReasonLines[I]),RX+14.f*S,Y0+(645.f+I*24.f)*S,Q.bOk?ShopBlue:ShopMuted,.82f);
 			const float BX=RX+14.f*S,BY=Y0+702.f*S,BW=RW-28.f*S;const FString Label=Q.bOk?FString::Printf(TEXT("%s / %d cr"),Fusion?TEXT("Fuse"):Replace?TEXT("Replace"):TEXT("Buy"),Q.Cost):Q.bShort?FString::Printf(TEXT("Need %d cr"),FMath::CeilToInt(Q.Cost-P.Credits)):Q.Why;
 			if(Q.bOk)TextButton(BX,BY,BW,42.f*S,Label,TEXT("buy"),Index,FLinearColor(.17f,.58f,.67f),FLinearColor(.02f,.04f,.05f),.94f);
 			else {DrawRect(ShopCard,BX,BY,BW,42.f*S);Text(Label,BX+BW*.5f,BY+11.f*S,ShopMuted,.86f,1,false,BW-10.f*S);}

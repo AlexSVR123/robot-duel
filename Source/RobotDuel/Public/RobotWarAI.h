@@ -37,5 +37,9 @@ private:
 	void Think(ARobotWar* W);
 	void ThinkMerc(ARobotWar* W);
 	float ThinkT = 0.f, DestT = 0.f, HoldT = 0.f;
+	/** Sector Control: standing on its beacon and fighting for it inside the ring. */
+	bool bHolding = false;
+	/** Sector Control: war time when this pilot last chose a different beacon. It keeps to one while on the way there. */
+	float ZoneSince = -1.e9f;
 	TOptional<FVector2D> Dest, Hold;
 };

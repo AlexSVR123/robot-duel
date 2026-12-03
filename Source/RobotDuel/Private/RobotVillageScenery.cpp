@@ -1,6 +1,7 @@
 // The village map's living scenery: instancing, trees that are pushed by shells and blasts, loose leaves, grass,
 // the lighting mood. The terrain itself is in RobotVillageGround.cpp. See RobotVillageScenery.h.
 #include "RobotVillageScenery.h"
+#include "CollisionQueryParams.h"
 #include "RobotBlastModel.h"
 
 #include "RobotArena.h"
@@ -85,6 +86,10 @@ void FRobotGround::IgnoreTerrain(UPrimitiveComponent* Mover)
 	ARobotVillageScenery* S = GScenery.Get();
 	if (!S || !Mover) return;
 	for (UProceduralMeshComponent* C : S->Chunks) if (C) Mover->IgnoreComponentWhenMoving(C, true);
+}
+void FRobotGround::IgnoreTerrain(FCollisionQueryParams& Query)
+{
+	if (ARobotVillageScenery* S = GScenery.Get()) for (UProceduralMeshComponent* C : S->Chunks) if (C) Query.AddIgnoredComponent(C);
 }
 void FRobotGround::AirPass(const FVector& A, const FVector& B, float Strength) { if (ARobotVillageScenery* S = GScenery.Get()) S->Push(A, B, Strength); }
 void FRobotGround::Blast(const FVector& P, float RadiusM, float Damage) { if (ARobotVillageScenery* S = GScenery.Get()) S->Blast(P, RadiusM, Damage); }

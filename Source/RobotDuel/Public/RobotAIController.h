@@ -53,6 +53,18 @@ public:
 	bool bFlee = false;
 	float InWave = 0.f;
 	FString Tactic = TEXT("hold");
+	/** Hold ground: fight inside this circle (centre and radius in Unreal cm) instead of following the enemy out of it.
+	 *  The war AI sets it while it contests a beacon. */
+	TOptional<FVector2D> Leash;
+	float LeashR = 0.f;
+	/** Where this pilot believes its target is: seen now, its own memory, or a teammate's report (RobotTeamBrain.h).
+	 *  bKnown is false when nobody on the team has seen it lately; the point is then only a heading. */
+	FVector KnownTargetPoint(bool& bKnown) const;
+	/** The share of this gun's rounds expected to hit Target at DistM metres: its spread, this pilot's aim error,
+	 *  the lead it misses on a moving target and the target's size. 0..1, an estimate for deciding, not a roll. */
+	float HitChance(const FRobotWeapon& Weapon, const ARobotPawn* Target, float DistM) const;
+	/** Long shots (rd.AI.LongShots) apply to this pilot's side. */
+	bool LongShots() const;
 
 protected:
 	FName PickZone() const;
@@ -75,8 +87,19 @@ protected:
 	float RangeM = 25.f;
 	float TacT = 0.f, HealCd = 0.f, HealT = 0.f;
 	float RetargetT = 0.f;
+	/** World seconds when the target last changed: a pilot under a team brain stays on a target it can see for a few seconds. */
+	double TargetSince = -1.e9;
 	bool bMemoryFire=false;
 	TWeakObjectPtr<ARobotPawn> MemoryTarget;
+	/** rd.AI.Vision: the target this pilot noticed and is tracking, and when it last had it in sight. */
+	TWeakObjectPtr<const ARobotPawn> TrackedTarget;
+	double TrackedAt = -1.e9;
+	/** rd.AI.Vision: an enemy heard but not seen (steps, motor, gunfire). Only a rough place to look at for a moment:
+	 *  never a target, never fired at, not passed to the team. */
+	TWeakObjectPtr<const ARobotPawn> HeardWho;
+	FVector HeardPoint = FVector::ZeroVector;
+	double HeardUntil = -1.e9;
+	float HearT = 0.f;
 	FVector LastSeenPoint=FVector::ZeroVector,LastSeenVelocity=FVector::ZeroVector;
 	double LastSeenAt=-1.e9;
 	float SlideSide = 0.f, SlideT = -9.f, ProgT = 0.f, ProgD = -1.f, LastThr = 1.f;

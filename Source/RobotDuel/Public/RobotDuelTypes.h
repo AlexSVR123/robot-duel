@@ -29,7 +29,8 @@ struct FUpgradeRules
 	GENERATED_BODY()
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxLevel = 5;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float StatPerLevel = 0.04f;
-	/** Low-damage guns (base DPS at or under LowDps) gain LowDpsPerLevel damage per MK level instead of StatPerLevel. */
+	/** Low-damage guns (authored DPS at or under LowDps, before the fusion compression) gain LowDpsPerLevel damage per MK
+	 *  level instead of StatPerLevel. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LowDps = 45.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LowDpsPerLevel = 0.10f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LevelCost = 120.f;
@@ -242,6 +243,9 @@ struct FWeaponDef
 
 	/** Set at runtime for the hunter missile super. */
 	UPROPERTY() bool bHunter = false;
+	/** Set when the data loads with the fusion compression on (URobotDuelDataSubsystem::CompressFusionGains): 1 when the gun is
+	 *  low-DPS by its authored damage, so the compression does not move it into the low-DPS MK rate. -1: decide by its DPS. */
+	UPROPERTY() int32 AuthoredLowDps = -1;
 
 	bool IsSplashy() const { return Kind == TEXT("rocket") || Kind == TEXT("shell") || Kind == TEXT("plasma"); }
 	bool IsHitscan() const { return Kind == TEXT("rail") || Kind == TEXT("beam") || Kind == TEXT("arc"); }
@@ -477,6 +481,9 @@ struct FRulesDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SlopeMinCos = 0.4f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRicochetRules Ricochet;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PlateSoak = 0.8f;
+	/** Most of a round's damage that may go past an intact plate it pierces; the rest lands on the plate (1 = by penetration
+	 *  alone). The cap eases off as the plate is cut through. Clamped to 0..1. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PlateBypassMax = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FShieldRules Shield;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WeaponArmorShare = 0.6f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LimbOverflowToTorso = 0.5f;
@@ -623,6 +630,9 @@ struct FMapDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FWarZone> Zones;
 	/** Sector Control beacons on this map; 0 = the default (3, or 5 for 5v5). See ARobotDuelGameMode::SectorPointCount. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 SectorPoints = 0;
+	/** Beacons that exist in Sector Control only (taken before the bCapture zones). A map whose other war modes have
+	 *  no control points lists its beacons here instead of in Zones. See ARobotWar::BuildSectorZones. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FWarZone> SectorBeacons;
 };
 
 // ---------------------------------------------------------------- salvage war
@@ -741,8 +751,21 @@ struct FFusionRules
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<float> CostRate; // data: [0.4, 0.3, 0.25]; empty = 0.4
 	/** MK levels lost: the result is the inputs' average MK (rounded down) minus this, never below MK1. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MkDrop = 1;
-	/** Design floor for the data (not used at runtime): a merged gun keeps at least this share of the pair's raw DPS. */
+	/** Design floor for Tools/fusion_tree.py (not used at runtime): the authored merged gun keeps at least this share of the
+	 *  pair's raw DPS. The game then shrinks the gain when it loads the data (GainKeep). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DpsShare = 0.82f;
+	/** Balance (docs/BALANCE.md), applied once when the data loads: each fused gun keeps this share of the direct damage gain
+	 *  the fusion tree gives it over its stronger input, so a fusion is a step up rather than a doubling. 1 = as authored.
+	 *  Fire, bomblet and chain damage scale with the direct damage. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GainKeep = 1.f;
+	/** The same for the kinds in HeavyKinds (single big hits: rail, shell), which lose more if compressed like the rest. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GainKeepHeavy = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> HeavyKinds;
+	/** A fusion always does at least this much more direct damage than its stronger input, and it is kept at or above its
+	 *  inputs at every MK level, although a fused gun starts one MK lower (FusedLevel). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MinGain = 1.05f;
+	/** Heat per shot follows the damage scale to this power (below 1: higher tiers sustain a little worse). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HeatFollow = 0.8f;
 };
 
 /** One line of the fusion tree in the codex (RobotCodex.h): the fused guns that lead to one tier III gun. */

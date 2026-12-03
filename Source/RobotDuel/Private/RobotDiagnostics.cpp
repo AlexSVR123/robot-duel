@@ -34,6 +34,7 @@ void RobotMenuPreviewPackageReview(UWorld* World);
 void RobotFrostPackageReview(UWorld* World);
 void RobotFrostNetPackageReview(UWorld* World);
 void RobotMenuFlowPackageReview(UWorld* World);
+bool RobotBotMatchPackageRun(UWorld* World);
 
 namespace
 {
@@ -54,6 +55,7 @@ namespace
 	// where the editor's review commands do not exist. Ordinary launches skip it.
 	void PackageCheck(UWorld* W)
 	{
+		if(RobotBotMatchPackageRun(W))return; // -RDBotMatch=: unattended AI matches with behaviour counters (RobotBotMatch.cpp)
 		if(FParse::Param(FCommandLine::Get(),TEXT("RDFrostReview"))){RobotFrostPackageReview(W);return;}
 		if(FParse::Param(FCommandLine::Get(),TEXT("RDFrostNetReview"))){RobotFrostNetPackageReview(W);return;}
 		if(FParse::Param(FCommandLine::Get(),TEXT("RDMenuFlowReview"))){RobotMenuFlowPackageReview(W);return;}

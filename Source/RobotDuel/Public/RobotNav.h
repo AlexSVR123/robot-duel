@@ -11,8 +11,15 @@ class ARobotArena;
 
 struct ROBOTDUEL_API FRobotNav
 {
-	/** Bounds in map metres (x across, z toward red), cell size in metres. Blocked(x, z, pad). Arena blocks are rasterised too. */
-	static void Build(const ARobotArena* Arena, float MinX, float MaxX, float MinZ, float MaxZ, float CellM, TFunctionRef<bool(float, float, float)> Blocked);
+	/** Bounds in map metres (x across, z toward red), cell size in metres. Blocked(x, z, pad). Arena blocks are rasterised too,
+	 *  unless bRasterBlocks is off (then RefineFromCollision is expected to find them). */
+	static void Build(const ARobotArena* Arena, float MinX, float MaxX, float MinZ, float MaxZ, float CellM, TFunctionRef<bool(float, float, float)> Blocked, bool bRasterBlocks = true);
+	/** Before the grid is first used, check every open cell against the map's real collision: a robot-sized box that
+	 *  touches anything a robot cannot walk through closes the cell. The block list only knows boxes; rubble, ramps,
+	 *  shafts and kit pieces are found this way. Deferred to first use so that every piece is in the physics scene. */
+	static void RefineFromCollision();
+	/** The grid of this world was checked against real collision: a route it hands out can be walked as it is. */
+	static bool FromCollision(const UObject* World);
 	static void Clear();
 	static bool Has(const UObject* World);
 	/** Unreal cm in and out. Asker keys a per-pilot path cache. */

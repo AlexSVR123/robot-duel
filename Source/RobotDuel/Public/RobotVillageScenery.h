@@ -40,6 +40,8 @@ struct ROBOTDUEL_API FRobotGround
 	static bool HasTerrain();
 	/** Robots slide over the terrain by height, not by collision: their sweeps must ignore it. */
 	static void IgnoreTerrain(UPrimitiveComponent* Mover);
+	/** The same for a scene query that stands in for a robot (the route grid). */
+	static void IgnoreTerrain(struct FCollisionQueryParams& Query);
 	/** A round flew from A to B this frame (Strength about 0.5 for small arms up to 4 for heavy shells). */
 	static void AirPass(const FVector& A, const FVector& B, float Strength);
 	/** A blast at P (radius m, damage): trees round it are thrown back, leaves torn off. */

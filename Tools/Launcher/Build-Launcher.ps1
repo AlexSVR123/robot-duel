@@ -4,7 +4,7 @@ $buildCompiler=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.e
 if(-not(Test-Path -LiteralPath $buildCompiler)){throw 'The Windows .NET Framework C# compiler is missing.'}
 New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null
 $buildExe=Join-Path $OutputDirectory 'RobotDuelLauncher.exe'
-& $buildCompiler /nologo /target:winexe /platform:x64 /optimize+ /utf8output "/out:$buildExe" "/win32manifest:$PSScriptRoot\Source\Launcher.manifest" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Net.Http.dll /reference:System.Runtime.Serialization.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'Source\Launcher.cs')
+& $buildCompiler /nologo /target:winexe /platform:x64 /optimize+ /utf8output "/out:$buildExe" "/win32manifest:$PSScriptRoot\Source\Launcher.manifest" /reference:System.dll /reference:System.Core.dll /reference:System.Drawing.dll /reference:System.Windows.Forms.dll /reference:System.Net.Http.dll /reference:System.Runtime.Serialization.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll (Join-Path $PSScriptRoot 'Source\Launcher.cs') (Join-Path $PSScriptRoot 'Source\Branches.cs')
 if($LASTEXITCODE -ne 0){throw 'Launcher compilation failed.'}
 $buildToolDir=Join-Path $PSScriptRoot 'ThirdParty\HDiffPatch'
 $buildZip=Join-Path $buildToolDir 'hdiffpatch_v5.1.3_bin_windows64.zip'

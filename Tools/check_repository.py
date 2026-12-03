@@ -69,6 +69,9 @@ def main():
     if errors:
         print('\n'.join(errors))
         return 1
+    locale = subprocess.run([sys.executable, str(ROOT / 'Tools' / 'check_dynamic_locale.py')], cwd=ROOT)
+    if locale.returncode != 0:
+        return locale.returncode
     print(f'Repository checks passed: {len(names)} files, {len(binary_names)} LFS assets; Python/JSON syntax and credential patterns checked. Unreal build/playtest not performed by this check.')
     return 0
 

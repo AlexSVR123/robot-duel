@@ -1,6 +1,7 @@
 #include "RobotWarAI.h"
 
 #include "RobotWar.h"
+#include "RobotTeamBrain.h"
 #include "RobotArena.h"
 #include "RobotPawn.h"
 #include "RobotCombat.h"
@@ -63,6 +64,18 @@ void ARobotWarAI::Think(ARobotWar* W)
 	const FSquadOrder Sq = W->SquadOrder(R);
 	bool bInSquad = Sq.Goal.IsSet() || Sq.T.IsValid();
 	if (Sq.T.IsValid()) Tg = Sq.T.Get(); // in a squad: shoot what the group shoots
+	else if (const FRobotTeamBrain* Brain = FRobotTeamBrain::Peek(this, Team))
+	{
+		// otherwise the enemy the whole side is shooting, when the team has it in sight and it is within reach;
+		// something on top of this robot still comes first
+		const FRobotTeamOrder* Ord = Brain->Order(R);
+		ARobotPawn* Focus = Ord ? Ord->Focus.Get() : nullptr;
+		FVector Seen3;
+		if (Focus && !Focus->IsOut() && !Focus->bSafe && Brain->Known(Focus, Seen3, 4.f) && DistM(R, V2(Seen3)) < 70.f
+			&& !(Near && Near != Focus && DistM(Near, R) < 16.f)) Tg = Focus;
+	}
+	const bool bWasHolding = bHolding;
+	bHolding = false; Leash.Reset();
 	Aim(Tg);
 	InWave = bInSquad ? Sq.Wave : 0.f;
 
@@ -117,7 +130,25 @@ void ARobotWarAI::Think(ARobotWar* W)
 	if(W->IsSectorControl())
 	{
 		Mode=EWarAIMode::Farm;DestT-=.5f;
-		if(Prev!=EWarAIMode::Farm || !Dest.IsSet() || DestT<=0.f){Dest=W->ControlGoal(R);DestT=FMath::FRandRange(5.f,8.f);}
+		if((Prev!=EWarAIMode::Farm && !bWasHolding) || !Dest.IsSet() || DestT<=0.f)
+		{
+			// On the way to a beacon: keep going to it. Choosing afresh every few seconds sent pilots back and
+			// forth between two beacons without reaching either.
+			const FVector2D Pick=W->ControlGoal(R);
+			const FWarZone* Old=Dest.IsSet()?W->ZoneAt(FVector(Dest.GetValue(),0.f)):nullptr;
+			const FWarZone* New=W->ZoneAt(FVector(Pick,0.f));
+			const bool bEnRoute=Old && Old!=New && W->ZoneAt(R->GetActorLocation())!=Old && W->T-ZoneSince<25.f;
+			if(!bEnRoute){if(Old!=New)ZoneSince=W->T;Dest=Pick;}
+			DestT=FMath::FRandRange(5.f,8.f);
+		}
+		// On its beacon with an enemy close and in sight: fight for the ring, moving and using cover inside it,
+		// instead of standing on one spot. Leaving the ring would give the beacon away.
+		if(const FWarZone* Z=W->ZoneAt(FVector(Dest.GetValue(),0.f));Z && Z->HalfX<=0.f && W->ZoneAt(R->GetActorLocation())==Z
+			&& bTgUp && !Tg->bSafe && D<45.f && Seen>.2f && !R->bSafe)
+		{
+			bHolding=true;Mode=EWarAIMode::Fight;
+			Leash=ARobotArena::ToUE(Z->CX,Z->CZ);LeashR=FMath::Max(4.f,Z->R*.85f)*RD_M;
+		}
 		return;
 	}
 	// salvage that fits our robot

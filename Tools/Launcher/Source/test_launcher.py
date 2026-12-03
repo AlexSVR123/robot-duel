@@ -36,6 +36,20 @@ def run(validation):
         (game / "RobotDuel.exe").write_bytes(b"MZ fixture v3 - do not execute")
         c = release.prepare(game, fixtures / "v3", "v3", "c" * 40, tools, fixtures / "v2")
         assert b["patch"]["bytes"] + c["patch"]["bytes"] < c["full"]["bytes"]
+        branch = "feature/menu-war-audio"
+        (fixtures / "branch-name.txt").write_bytes(branch.encode("utf-8"))
+        preview_tag = "preview-" + release.branch_id(branch)
+        p1 = release.prepare(game, fixtures / "p1", preview_tag + "-1-aabbcc", "d" * 40, tools, branch=branch)
+        data[2000:3000] = b"z" * 1000
+        (game / "Content/Paks/game.ucas").write_bytes(data)
+        p2 = release.prepare(game, fixtures / "p2", preview_tag + "-2-ddeeff", "e" * 40, tools, fixtures / "p1", branch=branch)
+        assert p2["patch"] and p2["branch"] == branch
+        try:
+            release.prepare(game, fixtures / "crossed", "crossed", "f" * 40, tools, fixtures / "v3", branch=branch)
+        except ValueError as error:
+            assert "different branches" in str(error) and not (fixtures / "crossed").exists()
+        else:
+            raise AssertionError("Publisher accepted a cross-branch patch baseline")
         compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
         binaries = fixtures / "bin"
         binaries.mkdir()
@@ -44,6 +58,7 @@ def run(validation):
         test = binaries / "LauncherTests.exe"
         subprocess.run([str(compiler), "/nologo", "/target:exe", "/platform:x64", f"/out:{test}",
                         f"/reference:{binaries / 'RobotDuelLauncher.exe'}", "/reference:System.Core.dll",
+                        "/reference:System.Net.Http.dll",
                         "/reference:System.IO.Compression.dll", "/reference:System.IO.Compression.FileSystem.dll",
                         str(launcher / "Source/LauncherTests.cs")], check=True)
         result = subprocess.run([str(test), str(fixtures)], text=True, capture_output=True)
