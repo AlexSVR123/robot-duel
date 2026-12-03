@@ -26,7 +26,7 @@ namespace
 		TEXT("Robot Duel: 1 = sculpted guns show wear, grime, dust and soot (applies to guns built afterwards). 0 = they always look new."), ECVF_Default);
 
 	// bump the version when the material's code changes, so an existing project builds the new one
-	const TCHAR* WornName = TEXT("M_RD_WornGunV2");
+	const TCHAR* WornName = TEXT("M_RD_WornGunV3");
 	FString WornPath() { return FRobotArt::Folder() / WornName; }
 
 	const FName NWear(TEXT("Wear")), NDust(TEXT("Dust")), NSoot(TEXT("Soot")), NDustColor(TEXT("DustColor"));
@@ -341,11 +341,14 @@ namespace
 		TEXT("		float b = lerp(lerp(Hs(i + float3(0, 0, 1)), Hs(i + float3(1, 0, 1)), f.x), lerp(Hs(i + float3(0, 1, 1)), Hs(i + float3(1, 1, 1)), f.x), f.y);\n")
 		TEXT("		return lerp(a, b, f.z);\n")
 		TEXT("	}\n")
-		TEXT("	float Fb(float3 x) { float s = 0.0; float a = 0.5; for (int k = 0; k < 4; k++) { s += a * Vn(x); x = x * 2.03 + float3(17.1, 3.7, 9.2); a *= 0.5; } return s / 0.9375; }\n")
+		// a fixed rotation, so the noise lattice never lines up with the gun's flat faces (which drew square patches)
+		TEXT("	float3 Rt(float3 p) { return float3(0.8 * p.y + 0.6 * p.z, -0.8 * p.x + 0.36 * p.y - 0.48 * p.z, -0.6 * p.x - 0.48 * p.y + 0.64 * p.z); }\n")
+		TEXT("	float Fb(float3 x) { float s = 0.0; float a = 0.5; for (int k = 0; k < 4; k++) { s += a * Vn(x); x = Rt(x) * 2.03 + float3(17.1, 3.7, 9.2); a *= 0.5; } return s / 0.9375; }\n")
 		TEXT("	float Cv(float n, float p, float soft) { p = clamp(p, 0.001, 0.98); float t = 0.5 + 0.06 * log((1.0 - p) / p); return smoothstep(t - soft, t + soft, n); }\n")
 		TEXT("};\n")
 		TEXT("RDW w;\n")
-		TEXT("float3 q = Pl + Seed * float3(37.17, 11.3, 23.9);\n");
+		TEXT("float3 qa = Pl + Seed * float3(37.17, 11.3, 23.9);\n") // along the gun's own axes, for scuffs that run along it
+		TEXT("float3 q = w.Rt(qa);\n");
 
 	/** x grime, y dust, z chipped paint and scuffs, w soot. */
 	const TCHAR* WornMasks =
@@ -368,7 +371,7 @@ namespace
 		TEXT("float chipEdge = edge * w.Cv(w.Fb(q * 0.45 + 3.1), 0.02 + Wear * 0.6, 0.04);\n")
 		TEXT("float spot = w.Cv(w.Fb(q * 0.6 + 2.0), Wear * 0.008, 0.012);\n")
 		// fine scuffs along the gun, in patches, only on the faces that run along it
-		TEXT("float s1 = 1.0 - abs(2.0 * w.Vn(float3(q.x * 0.02, q.y * 0.6, q.z * 0.6) + 5.0) - 1.0);\n")
+		TEXT("float s1 = 1.0 - abs(2.0 * w.Vn(float3(qa.x * 0.02, qa.y * 0.6, qa.z * 0.6) + 5.0) - 1.0);\n")
 		TEXT("float zone = w.Cv(w.Fb(q * 0.05 + 7.0), 0.08 + Wear * 0.5, 0.08);\n")
 		TEXT("float scuff = smoothstep(0.965, 0.99, s1) * zone * along * (0.25 + 0.75 * saturate(Wear * 1.6));\n")
 		TEXT("float chip = saturate(chipEdge + spot + 0.4 * scuff);\n")
@@ -380,7 +383,7 @@ namespace
 		TEXT("float drift = w.Fb(q * 0.06 + 13.0);\n")
 		TEXT("float grain = w.Fb(q * 0.8 + 17.0);\n")
 		TEXT("float film = Dust * up * sqrt(up) * (0.8 + 1.8 * (drift - 0.5)) * (0.7 + 0.6 * grain);\n")
-		TEXT("float side = Dust * 0.15 * (1.0 - up) * (1.0 - down) * smoothstep(0.42, 0.62, grain);\n")
+		TEXT("float side = Dust * 0.1 * (1.0 - up) * (1.0 - down) * saturate(0.5 + 2.5 * (grain - 0.5));\n")
 		TEXT("float dust = saturate((film + side) * (1.0 - 0.6 * edge) * (1.0 - 0.75 * soot));\n")
 		TEXT("return float4(grime, dust, chip, soot);\n");
 

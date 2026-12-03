@@ -76,26 +76,31 @@ namespace
 	const int32 ShotLooks[] = { 0, 0, 0, 1, 2, 2, 2, 2 };
 	static_assert(UE_ARRAY_COUNT(ShotNames) == UE_ARRAY_COUNT(ShotFrames) && UE_ARRAY_COUNT(ShotNames) == UE_ARRAY_COUNT(ShotLooks), "one view and one look a picture");
 
-	/** The shadow probe (set 8): which shadow setting keeps the edges of round parts smooth in a low sun, photographed
-	 *  on the close view and on the whole robot (to see whether a bias lets light leak where parts touch). The steps
-	 *  do not change with the shadow map's resolution, ray count, dither, page pool or the sun's size (run 4), and
-	 *  cascaded shadow maps do not show them: a self-shadowing artifact of faceted geometry. Each variant starts from
-	 *  the settings the review found; Sun 0 keeps the sun's own source angle. */
+	/** The shadow probe (set 8): what draws the stepped edges on round parts in a low sun, photographed on the close
+	 *  view and on the whole robot. So far (runs 4 and 5) the steps stay the same with a finer virtual shadow map, more
+	 *  shadow rays, more dither, a bigger page pool, a wider sun, any normal bias from 0.5 to 2.5 and any screen ray,
+	 *  and cascaded shadow maps do not show them. These variants switch off one candidate each. Each variant starts
+	 *  from the settings the review found; Sun 0 keeps the sun's own source angle. */
 	struct FShadowVariant { const TCHAR* Name; float Sun; const TCHAR* Cvars; };
 	const int32 ProbeSet = 7;
 	const FShadowVariant ShadowVariants[] = {
 		{ TEXT("base"), 0.f, TEXT("") },
-		{ TEXT("normalbias-0.5"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=0.5") },
-		{ TEXT("normalbias-1.0"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=1.0") },
-		{ TEXT("normalbias-2.5"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=2.5") },
-		{ TEXT("screenray-0"), 0.f, TEXT("r.Shadow.Virtual.ScreenRayLength=0") },
-		{ TEXT("screenray-0.05"), 0.f, TEXT("r.Shadow.Virtual.ScreenRayLength=0.05") },
+		{ TEXT("no-dynamic-shadows"), 0.f, TEXT("ShowFlag.DynamicShadows=0") },
+		{ TEXT("no-lumen-reflections"), 0.f, TEXT("r.Lumen.Reflections.Allow=0") },
+		{ TEXT("no-lumen-gi"), 0.f, TEXT("r.Lumen.DiffuseIndirect.Allow=0") },
+		{ TEXT("no-smrt"), 0.f, TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional=0") },
+		{ TEXT("lodbias-4"), 0.f, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-4 r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=-4") },
+		{ TEXT("no-df-shadows"), 0.f, TEXT("r.DistanceFieldShadowing=0") },
+		{ TEXT("no-megalights"), 0.f, TEXT("r.MegaLights.Allow=0") },
+		{ TEXT("no-contact-shadows"), 0.f, TEXT("r.ContactShadows=0") },
 		{ TEXT("csm"), 0.f, TEXT("r.Shadow.Virtual.Enable=0") },
 	};
 	// every console variable a variant touches, so each variant starts clean and the probe can put them all back
 	const TCHAR* const ShadowCvars[] = {
-		TEXT("r.Shadow.Virtual.NormalBias"), TEXT("r.Shadow.Virtual.ScreenRayLength"), TEXT("r.Shadow.Virtual.Enable"),
-		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"),
+		TEXT("ShowFlag.DynamicShadows"), TEXT("r.Lumen.Reflections.Allow"), TEXT("r.Lumen.DiffuseIndirect.Allow"),
+		TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"),
+		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving"), TEXT("r.DistanceFieldShadowing"), TEXT("r.MegaLights.Allow"),
+		TEXT("r.ContactShadows"), TEXT("r.Shadow.Virtual.Enable"), TEXT("r.Shadow.Virtual.NormalBias"),
 	};
 	FString CvarText(const TCHAR* Name) { const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name); return C ? C->GetString() : FString(TEXT("?")); }
 
