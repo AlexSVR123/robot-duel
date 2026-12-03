@@ -7,8 +7,16 @@
 //           barrel. Rail guns crack a ring of ionised air, rockets blow smoke out behind the tube. The tier II and
 //           III guns keep their own muzzle effects (RobotWeaponFx.cpp) and only gain the slide and the shimmer.
 //   after   Powder smoke keeps curling off a muzzle that has just fired a burst.
+//   sound   The report itself is the recorded one (RobotSound.h). A gun with a breech and a buffer adds what the
+//           recording has not got: the knock of the recoil for a listener close by, and the clack of the barrel
+//           coming home, a sharp one right after an autocannon's shot and a slow heavy one after a mortar's.
+//           Made on this machine from the clips in RobotCockpitSound.cpp; rd.GunFeelSound 0 leaves them out.
 //   heat    Hot air shimmers in front of a muzzle that has just fired and over any barrel that runs hot
-//           (RobotHazeArt.cpp; without that material the shimmer is left out).
+//           (RobotHazeArt.cpp; without that material the shimmer is left out). A gun fired until it overheats
+//           glows: dull red from the muzzle back, then orange, then yellow just before it locks out, and it
+//           fades as the gun cools (RobotHotMetalArt.cpp, laid over the gun's own model; rd.HotBarrels 0 = off).
+//   brass   Machine guns, cannon, shotguns and mortars throw their spent cases out of the breech, sized to the
+//           round; they tumble, fall and bounce (rd.Casings 0 = off).
 //
 // Looks only. The cradle moves along its own barrel line, so a shot leaves on the same line as before, and nothing
 // is sent over the network: the muzzle recipes call Shot() on every machine that draws the shot (the host, a
@@ -36,6 +44,20 @@ struct FRobotGunFeel
 	static float TravelCm(float Kick, bool bRocket);
 	/** How fast the buffer brings it forward again (1/s): light guns snap back, heavy ones settle. */
 	static float ReturnRate(float Kick) { return FMath::Lerp(24.f, 6.f, FMath::Clamp(Kick, 0.f, 1.f)); }
+	/** Has this kind of gun an action to hear: a breech that knocks back and a barrel that clacks home? */
+	static bool HasAction(const FString& Kind, float Kick);
+	/** How the clack of the barrel coming home is tuned: high for a light cannon, low for a siege gun. */
+	static float ActionPitch(float Kick) { return FMath::Lerp(1.3f, 0.75f, FMath::Clamp(Kick, 0.f, 1.f)); }
+	/** The spent case of one shot: length and diameter in metres, zero for guns that leave none. */
+	static FVector2D CaseSize(const FWeaponDef& D);
+	/** How strongly a barrel glows, 0..1, for a gun at this share of its heat limit: nothing below a third. */
+	static float HeatGlow(float HeatFraction) { return FMath::SmoothStep(0.3f, 0.95f, HeatFraction); }
+	/** The colour of that glow times its brightness: dull red, orange, then yellow. */
+	static FLinearColor HotColor(float Glow);
 	/** One frame of the slide. X is how far back the gun sits (cm); Push is above 0 while the shot still drives it. */
 	static void Slide(float& X, float& Push, float Travel, float Return, float Dt);
+	/** Local burnt-powder residue: a short cold shot leaves little; sustained fire builds a bounded dose. */
+	static float PowderDose(float Previous, float Kick, float HeatFraction);
+	/** Dose disperses with simulation time and reaches zero after a bounded cool-down. */
+	static float CoolPowder(float Dose, float Dt);
 };

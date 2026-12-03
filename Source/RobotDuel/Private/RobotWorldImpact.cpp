@@ -46,6 +46,12 @@ void FRobotFx::TagSurface(UPrimitiveComponent* C,const FString& Hint)
 	else if(Metallic>=.45f || Name.Contains(TEXT("metal")) || Name.Contains(TEXT("lamppole")) || Name.Contains(TEXT("lamparm")))Surface=ERobotImpactSurface::Metal;
 	else if(Name.Contains(TEXT("grass")) || Name.Contains(TEXT("dirt")) || Name.Contains(TEXT("soil")) || Name.Contains(TEXT("sand")) || Name.Contains(TEXT("field")) || Name.Contains(TEXT("v_bed")) || Name.Contains(TEXT("v_island")) || Name.Contains(TEXT("shoulder")) || Name.Contains(TEXT("hay")) || Name.Contains(TEXT("hedge")) || Name.Contains(TEXT("leaves")))Surface=ERobotImpactSurface::Soil;
 	C->ComponentTags.AddUnique(SurfaceTags[int32(Surface)]);
+	// How soil holds a foot (FRobotTread::FootingAt): loose sand and churned mud give more than turf.
+	if(Surface==ERobotImpactSurface::Soil)
+	{
+		if(Name.Contains(TEXT("sand")) || Name.Contains(TEXT("dune")))C->ComponentTags.AddUnique(TEXT("FootSand"));
+		else if(Name.Contains(TEXT("mud")) || Name.Contains(TEXT("v_bed")) || Name.Contains(TEXT("v_dirt")) || Name.Contains(TEXT("ploughed")))C->ComponentTags.AddUnique(TEXT("FootMud"));
+	}
 	// These authored road/lawn/pavement overlays were decorative. Query collision
 	// lets bullets strike their visible surface without changing robot movement.
 	if(Name.Contains(TEXT("asphalt")) || Name.Contains(TEXT("paving")) || Name.Contains(TEXT("grass")) || Name.Contains(TEXT("v_dirt")) || Name.Contains(TEXT("shoulder")) || Name.Contains(TEXT("v_bed")) || Name.Contains(TEXT("v_island")))C->ComponentTags.AddUnique(TEXT("ImpactGroundLayer"));
@@ -90,9 +96,9 @@ UStaticMesh* FRobotShapes::Shard()
 	TArray<const FMeshDescription*> Descriptions{&D};Mesh->BuildFromMeshDescriptions(Descriptions,Params);Cached=Mesh;return Mesh;
 }
 
-void FRobotFx::WorldImpact(const UObject* W,const FHitResult& Hit,const FVector& Incoming,float Damage,ERobotImpactSurface Surface)
+void FRobotFx::WorldImpact(const UObject* W,const FHitResult& Hit,const FVector& Incoming,float Damage,ERobotImpactSurface Surface,float IncomingSpeedMs)
 {
-	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::WorldImpact); E.SetA(Hit.ImpactPoint).SetN(Hit.ImpactNormal).SetB(Incoming.GetSafeNormal() * 1000.f).SetF(0, Damage).SetU2(uint8(Surface)); return E; });
+	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::WorldImpact); E.SetA(Hit.ImpactPoint).SetN(Hit.ImpactNormal).SetB(Incoming.GetSafeNormal() * 1000.f).SetF(0, Damage).SetU2(uint8(Surface)); if (FMath::IsFinite(IncomingSpeedMs) && IncomingSpeedMs > 0.f) E.SetF(1, IncomingSpeedMs); return E; });
 	if(Damage<=0.f || !FMath::IsFinite(Damage))return;
 	auto* H=ARobotFxHost::Get(W);if(!H)return;
 	const FVector N=Hit.ImpactNormal.GetSafeNormal(UE_SMALL_NUMBER,FVector::UpVector),Dir=Incoming.GetSafeNormal(UE_SMALL_NUMBER,-N),Origin=Hit.ImpactPoint+N*2.f;
@@ -104,7 +110,7 @@ void FRobotFx::WorldImpact(const UObject* W,const FHitResult& Hit,const FVector&
 	const float E=FMath::Sqrt(FMath::Clamp(Damage/24.f,.36f,2.5f)),Detail=H->FineDetail();
 	if(Surface==ERobotImpactSurface::Metal)
 	{
-		ImpactDebris(W,Hit.ImpactPoint,Dir,N,Damage,false,false,ERobotBlastSurface::Metal);
+		ImpactDebris(W,Hit.ImpactPoint,Dir,N,Damage,false,false,ERobotBlastSurface::Metal,IncomingSpeedMs);
 		// Dirty painted cover sheds a short oxide/paint cloud as well as sparks.
 		for(int32 I=0;I<2;++I)
 		{

@@ -46,7 +46,7 @@ void ARobotDuelHUD::DrawControlBadge(ARobotWar* War,int32 P,float X,float Y,floa
 	if(Hovered(X-R,Y-R,R*2,R*2) && War->PointZones.IsValidIndex(P))
 	{
 		const auto& Z=War->ZoneList()[War->PointZones[P]];
-		ItemTooltip=FRobotLocale::Format(TEXT("%s - %s\n%s%s"),*War->PointLetter(P),*Z.Name,*FRobotLocale::Tr(Holder==0?TEXT("Blue control"):Holder==1?TEXT("Red control"):TEXT("Neutral")),Contest?*FRobotLocale::Tr(TEXT(" / contested")):TEXT(""));
+		ItemTooltip=FRobotLocale::Format(TEXT("%s - %s\n%s%s"),*War->PointLetter(P),*FRobotLocale::Tr(Z.Name),*FRobotLocale::Tr(Holder==0?TEXT("Blue control"):Holder==1?TEXT("Red control"):TEXT("Neutral")),Contest?*FRobotLocale::Tr(TEXT(" / contested")):TEXT(""));
 	}
 }
 
@@ -146,7 +146,7 @@ void ARobotDuelHUD::DrawObjectives(ARobotDuelGameMode* G,ARobotWar* War)
 		const auto Col=Contest?Amber:TeamColor(R->Team);
 		const float Bx=W*.5f-172*S;
 		float By=H*.69f;
-		if(const auto* Pilot=Cast<ARobotPlayerController>(PC);Pilot && Pilot->bInspectionControlsVisible)
+		if(const auto* Pilot=Cast<ARobotPlayerController>(PC);Pilot && Pilot->bInspectionControlsVisible && (G->IsWatchMode() || G->IsPlayerSpectating() || G->IsSimulationPaused() || G->State==ERobotMatchState::Over)) // the camera panel is only up outside live piloting
 		{
 			const float ControlScale=FMath::Min(OriginalScale,W/650.f);
 			float ControlTop=H-258.f*ControlScale;
@@ -154,7 +154,7 @@ void ARobotDuelHUD::DrawObjectives(ARobotDuelGameMode* G,ARobotWar* War)
 			By=FMath::Min(H-84*S,ControlTop+142.f*ControlScale+10*S);
 		}
 		Panel(Bx,By,344*S,65*S,Fill,Col);
-		Text(FRobotLocale::Format(TEXT("%s  /  %s"),*War->PointLetter(Here),*Z.Name),W*.5f,By+5*S,White,.82f,1,false,324*S);
+		Text(FRobotLocale::Format(TEXT("%s  /  %s"),*War->PointLetter(Here),*FRobotLocale::Tr(Z.Name)),W*.5f,By+5*S,White,.82f,1,false,324*S);
 		// the comeback rule at work (ARobotWar::CaptureBoost): the trailing side sees its faster capture as a number
 		const float Boost=War->CaptureBoost(R->Team);
 		Text(!Contest && !Owned && Boost>1.f?FString::Printf(TEXT("%s  x%.1f"),*FRobotLocale::Tr(State),Boost):State,Bx+12*S,By+28*S,Col,.72f,0,false,255*S);

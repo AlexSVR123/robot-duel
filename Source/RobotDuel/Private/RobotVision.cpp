@@ -49,6 +49,7 @@ namespace RobotPerception
 		if (!Observer || !Target) return false;
 		const float Dist = float(FVector::Dist2D(Observer->GetActorLocation(), Target->GetActorLocation())) / RD_M;
 		if (Dist < NearM || InView(Observer, SeenPoint)) return true;
+		if (Target->SpotT > 0.f) return true; // a teammate's Spotter has it marked on everyone's screen
 		// under fire from it: tracers and hits give the direction, so look wider that way
 		if (UnderFireFrom(Observer, Target))
 		{
@@ -72,6 +73,7 @@ namespace RobotPerception
 	bool OnRadar(const ARobotPawn* Observer, const ARobotPawn* Target)
 	{
 		if (!Observer || !Target || Target->IsOut()) return false;
+		if (Target->SpotT > 0.f && Target->Team != Observer->Team) return true; // revealed by a Spotter: on the team's radar on any map
 		const ARobotWar* War = ARobotWar::Find(Observer);
 		if (!War) return false; // the minimap is drawn on the war maps only
 		const float Dist = float(FVector::Dist(Observer->GetActorLocation(), Target->GetActorLocation())) / RD_M;
@@ -87,7 +89,7 @@ namespace RobotPerception
 		if (Target->Input.bFireL || Target->Input.bFireR || Target->Input.bFireS) Range = GunfireM;
 		else if (Target->Vel.Size2D() > 1.5f)
 		{
-			// the step sound plays at mass / 45 t of full volume (FRobotSound::Step); a hover pod is quieter
+			// a heavier machine treads louder (the sound itself: RobotTread.cpp); a hover pod is quieter
 			const float Volume = FMath::Clamp(Target->Stats.Mass / 45.f, 0.3f, 1.f);
 			Range = (15.f + 25.f * Volume) * (Target->Loadout.Legs == TEXT("hover") ? 0.6f : 1.f);
 		}

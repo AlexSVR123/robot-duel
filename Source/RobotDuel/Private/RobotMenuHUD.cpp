@@ -726,7 +726,7 @@ void ARobotDuelHUD::DrawMenuLobbyList(URobotOnlineSubsystem* On, float X, float 
 		const int32 Open = I.OpenSeats();
 		const float Rh = RowH - 8.f;
 		MenuPanel(Ix, Ty, Iw, Rh, MenuHot(Ix, Ty, Iw, Rh) ? FLinearColor(0.1f, 0.13f, 0.16f, 0.94f) : FLinearColor(0.05f, 0.06f, 0.07f, 0.9f), MEdge);
-		MenuText(Row.Host, C0, Ty + 8.f, MInk, 20.f, 0, C1 - C0 - 16.f);
+		MenuText(FRobotDisplay::Ready(Row.Host), C0, Ty + 8.f, MInk, 20.f, 0, C1 - C0 - 16.f);
 		MenuText(FRobotRewards::RankName(Ranks, I.HostRank), C0, Ty + 34.f, MMute, 14.f, 0, C1 - C0 - 16.f);
 		MenuText(MapNames[FMath::Clamp(I.Map, 0, 7)], C1, Ty + 9.f, MInk, 18.f, 0, C2 - C1 - 12.f);
 		MenuText(I.bInMatch ? TEXT("Match in progress") : TEXT("In the lobby"), C1, Ty + 34.f, I.bInMatch ? MWarn : MMute, 14.f, 0, C2 - C1 - 12.f);

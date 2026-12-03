@@ -11,7 +11,13 @@
 //            behind a fast look to the side, and tilts with the view.
 //   motion   The cabin rides the walk cycle; the pilot's head hangs in it on springs and is pushed by
 //            acceleration, turning, footfalls, the recoil of each gun and every hit taken.
-//   lamps    Console lamps show each gun (ready / cycling / locked out), heat, and a caution light.
+//   lamps    Console lamps show each gun (ready / cycling / locked out), heat, and a caution light. Round the
+//            caution light a ring of eight lamps, laid out like a compass seen from above, shows where fire
+//            comes from: red on the side a hit came from, amber for a round that passed close.
+//   damage   A hit on the canopy leaves a star of cracks in the glass where it struck, bigger for a harder hit;
+//            when the canopy breaks the pane shatters. Hard hits and a failing cabin throw sparks from the frame.
+//   look     Hold C (or the mouse wheel button) to look round with the pilot's head: the mouse turns the view,
+//            the guns stay where they point, and the head swings back when the key is let go.
 //   sound    RobotCockpitSound.cpp: reactor hum, torso and leg servos, tracks or lift fans, recoil carried through
 //            the frame, hits ringing on the hull; the world outside is muffled while the canopy is whole.
 //
@@ -34,6 +40,8 @@ class UPrimitiveComponent;
 class USceneComponent;
 class UStaticMeshComponent;
 struct FRobotCabinSound;
+struct FRobotCabinDamage;
+class FRobotCabinGlass;
 
 struct ROBOTDUEL_API FRobotCockpit
 {
@@ -50,6 +58,11 @@ struct ROBOTDUEL_API FRobotCockpit
 	static bool Active(const APlayerController& PC);
 	/** Settings > Cockpit motion, 0..1.5. */
 	static float Motion();
+	/** Free look. The controller hands over this frame's mouse movement (degrees) while the look key is held;
+	 *  true when the pilot's head took it, so the guns must not turn. False outside the cabin. */
+	static bool LookAround(ARobotPlayerController& PC, bool bHeld, float YawDeg, float PitchDeg);
+	/** True while the head is turned away from the guns: the middle of the screen is then not where they aim. */
+	static bool Looking(const APlayerController& PC);
 };
 
 UCLASS()
@@ -65,12 +78,29 @@ public:
 	/** The pilot's eye at rest in torso space (m), and the camera that draws the view. Valid once built. */
 	FVector EyeRest() const { return EyeM; }
 	UCameraComponent* EyeCamera() const { return Eye; }
-	int32 CabinPieces() const { return Shell.Num(); }
+	int32 CabinPieces() const { return PieceCount; }
 	/** Head offset from rest (m, cabin space) and view kick (pitch, yaw, roll in degrees). */
 	FVector HeadOffset() const { return HeadX; }
 	FVector ViewKick() const { return RotX; }
 	/** A shove from outside the usual sources (reviews and tests): Dir in cabin space, Strength 0..1. */
 	void Jolt(const FVector& Dir, float Strength);
+	/** The head turned away from the guns by free look: degrees to the right and degrees up. */
+	FVector2D HeadLook() const { return FVector2D(LookYaw, LookPitch); }
+	bool IsLookingAround() const { return bEngaged && (LookYaw != 0.f || LookPitch != 0.f || LookHeld()); }
+	void TurnHead(float YawDeg, float PitchDeg);
+	/** A hit on the canopy that shows from the eye in direction Toward (cabin space), Strength 0..1: a star of cracks. */
+	void CrackGlass(const FVector& Toward, float Strength);
+	/** Stars of cracks in the pane so far, and the bars that draw them when the cabin has no windscreen layers. */
+	int32 CrackStars() const;
+	int32 CrackPieces() const { return Cracks.Num(); }
+	/** Mud thrown at the windscreen from direction Toward (cabin space), Size metres across (reviews and tests). */
+	void MuddyGlass(const FVector& Toward, float Size);
+	/** The windscreen with its dust, mud and cracks; null when the cabin has none (reviews and tests). */
+	const FRobotCabinGlass* Windscreen() const { return Glass.Get(); }
+	/** A hit from this direction (cabin space, pointing at where it came from) lights the threat ring. */
+	void ShowThreat(const FVector& From, bool bHurt);
+	/** Which lamp of the threat ring is lit right now, -1 when none (reviews and tests). */
+	int32 LitThreat() const;
 
 private:
 	ARobotPawn* Robot() const;
@@ -81,15 +111,23 @@ private:
 	void TickMotion(ARobotPawn& P, float Dt, float Motion);
 	void TickLamps(const ARobotPawn& P);
 	void TickSound(ARobotPawn& P, float Dt);
+	void TickDamage(ARobotPawn& P, float Dt);
+	void Sparks(const ARobotPawn& P, const FVector& AtCabin, const FVector& DirCabin, int32 Count, float Power);
+	bool LookHeld() const;
 
 	UPROPERTY() TObjectPtr<USceneComponent> Mount;
 	UPROPERTY() TObjectPtr<USceneComponent> Cabin;
 	UPROPERTY() TObjectPtr<UCameraComponent> Eye;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Shell;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> LampMats;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Cracks;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CrackMat;
 	TArray<int32> LampIds;
+	int32 PieceCount = 0;
 	TArray<TWeakObjectPtr<UPrimitiveComponent>> Hidden;
 	TSharedPtr<FRobotCabinSound> Sound;
+	TSharedPtr<FRobotCabinDamage> Damage;
+	TSharedPtr<FRobotCabinGlass> Glass;
 
 	bool bBuilt = false, bEngaged = false, bHavePrev = false;
 	FVector EyeM = FVector::ZeroVector;
@@ -99,6 +137,8 @@ private:
 	FVector PrevVel = FVector::ZeroVector, Accel = FVector::ZeroVector;
 	float CabinPitch = 0.f, DropMean = 0.f, PrevGait = 0.f, PrevTorsoYaw = 0.f, PrevHullYaw = 0.f, PrevViewPitch = 0.f;
 	float TorsoRate = 0.f, HullRate = 0.f, PitchRate = 0.f, HideT = 0.f, LastClang = 0.f, CautionT = 0.f;
+	float LookYaw = 0.f, LookPitch = 0.f;
+	uint64 LookFrame = 0;
 	TArray<float> LastShot;
 	TMap<FName, float> LastImpact;
 };

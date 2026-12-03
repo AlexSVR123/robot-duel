@@ -71,7 +71,7 @@ try{
     }
     Invoke-PoolApi 'Put' ($buildPath+'/paused') 'false' 'text/plain'|Out-Null
     $buildVerified=Invoke-PoolApi 'Get' '/agents?locator=authorized:true&fields=agent(id,name,connected,authorized,enabled)'
-    @{State='Configured';Agents=@($buildVerified.agent|Where-Object{$_.name -in $buildNames});Routing=$buildRouting;ReleaseCompilerActions=4;EditorCompilerActions=2;ShaderWorkers=4;EditorMinimumFreeGiB=10;UpdatedUtc=[DateTime]::UtcNow.ToString('o')}|ConvertTo-Json -Depth 7|Set-Content -LiteralPath D:\Dev\BuildMachine\AgentPoolReady.json -Encoding UTF8
+    @{State='Configured';Agents=@($buildVerified.agent|Where-Object{$_.name -in $buildNames});Routing=$buildRouting;ReleaseCompilerActions=4;EditorCompilerActions=4;ShaderWorkers=4;EditorMinimumFreeGiB=12;UpdatedUtc=[DateTime]::UtcNow.ToString('o')}|ConvertTo-Json -Depth 7|Set-Content -LiteralPath D:\Dev\BuildMachine\AgentPoolReady.json -Encoding UTF8
 }catch{
     $buildMessage=$_.Exception.Message
     if($buildRaw){$buildMessage=$buildMessage.Replace($buildRaw,'[redacted]')}

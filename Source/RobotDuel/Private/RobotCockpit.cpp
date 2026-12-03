@@ -1,6 +1,8 @@
 #include "RobotCockpit.h"
 #include "RobotCockpitShapes.h"
 #include "RobotCockpitSound.h"
+#include "RobotCabinGlass.h"
+#include "RobotCabinShell.h"
 #include "RobotPawn.h"
 #include "RobotPlayerController.h"
 #include "RobotOnline.h"
@@ -9,6 +11,7 @@
 #include "RobotCoreArmor.h"
 #include "RobotSound.h"
 #include "RobotArt.h"
+#include "RobotFx.h"
 #include "RobotProjectile.h"
 #include "RobotDuelData.h"
 #include "RobotDuelTypes.h"
@@ -45,6 +48,13 @@ namespace
 		RDCab::Spring(X.Z, V.Z, Target.Z, Drive.Z, Omega, Zeta, Dt);
 	}
 
+	/** Free look: how far the head turns from the guns (degrees), and how fast it swings back once the key is let go (1/s). */
+	constexpr float LookYawLimit = 115.f, LookPitchLimit = 55.f, LookReturn = 10.f;
+	/** Cracked glass: stars a pane can carry, how many of them wear alone may add, and a cap on the bars drawn. */
+	constexpr int32 MaxStars = 8, MaxWearStars = 5, MaxCrackPieces = 130;
+	/** Seconds a lamp of the threat ring stays lit. */
+	constexpr float ThreatLife = 2.5f;
+
 	FVector Random3() { return FVector(FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f), FMath::FRandRange(-1.f, 1.f)); }
 
 	/** World direction into the cabin's own axes (X forward along the torso, Y to its right). */
@@ -62,7 +72,64 @@ namespace
 		if (Slot == TEXT("shoulderR")) return RDCab::LampShoulderR;
 		return RDCab::LampNone;
 	}
+
+	TAutoConsoleVariable<int32> CVarCockpitFinish(TEXT("rd.Cockpit.Finish"), 1,
+		TEXT("1: the cabin's frame, panels and paint are solids with bevelled edges and fittings. 0: plain boxes. Read when a cockpit is built."), ECVF_Default);
+
+	/** One box of the cabin, or with Solid a whole solid of it, hidden until the view is taken. Seen by the pilot
+	 *  only; it takes no shots, throws no shadow and keeps out of the lighting of the world. */
+	UStaticMeshComponent* CabinMesh(ARobotPawn* P, USceneComponent* Parent, const RDCab::Piece& Piece, UMaterialInterface* Mat, UStaticMesh* Solid = nullptr)
+	{
+		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(P);
+		M->SetStaticMesh(Solid ? Solid : FRobotShapes::Cube());
+		M->SetupAttachment(Parent);
+		if (!Solid)
+		{
+			M->SetRelativeLocation(FVector(Piece.Loc.X, Piece.Loc.Y, Piece.Loc.Z) * RD_M);
+			M->SetRelativeRotation(FRotator(float(Piece.Pitch), float(Piece.Yaw), 0.f));
+			M->SetRelativeScale3D(FVector(Piece.Size.X, Piece.Size.Y, Piece.Size.Z));
+		}
+		M->SetMaterial(0, Mat);
+		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		M->SetGenerateOverlapEvents(false);
+		M->SetCanEverAffectNavigation(false);
+		M->SetCastShadow(false);
+		M->bReceivesDecals = false;
+		M->bAffectDynamicIndirectLighting = false;
+		M->bAffectDistanceFieldLighting = false;
+		M->ComponentTags.Add(NKeepLook);
+		M->SetOnlyOwnerSee(true);
+		M->SetVisibility(false);
+		M->RegisterComponent();
+		return M;
+	}
+
+	/** Where sparks fall from: the brow over the windscreen, on one side (m, cabin space). */
+	FVector BrowSpot(const RDCab::Fit& F, float Side)
+	{
+		return FVector(F.Depth - 0.06, Side * FMath::FRandRange(0.3f, 0.75f) * F.PillarU * F.Depth * RDCab::TanH, (F.BrowV - 0.02) * F.Depth * RDCab::TanV);
+	}
 }
+
+/** What the cabin remembers of the beating it took: the cracks in its glass and where fire last came from. */
+struct FRobotCabinDamage
+{
+	RDCab::Fit Fit;
+	/** Stars of cracks in the pane so far; each is drawn from Seed and its number, so a frame always cracks the same way. */
+	int32 Stars = 0;
+	uint32 Seed = 1;
+	float LastStar = -100.f, LastSpark = -100.f, LastSplat = -100.f, SparkT = 1.f;
+	bool bBroken = false;
+	double IncomingSeen = -1.e9;
+	/** Threat ring: when each lamp was last lit (world seconds), and whether by a hit (red) or a near miss (amber). */
+	float ThreatAt[RDCab::HitSegments];
+	bool bThreatHurt[RDCab::HitSegments];
+
+	FRobotCabinDamage()
+	{
+		for (int32 I = 0; I < RDCab::HitSegments; ++I) { ThreatAt[I] = -100.f; bThreatHurt[I] = false; }
+	}
+};
 
 // ------------------------------------------------------------------ the switch
 
@@ -103,6 +170,23 @@ bool FRobotCockpit::Active(const APlayerController& PC)
 	return C && C->IsEngaged();
 }
 
+bool FRobotCockpit::LookAround(ARobotPlayerController& PC, bool bHeld, float YawDeg, float PitchDeg)
+{
+	if (!bHeld) return false;
+	APawn* P = PC.GetPawn();
+	URobotCockpitComponent* C = P ? P->FindComponentByClass<URobotCockpitComponent>() : nullptr;
+	if (!C || !C->IsEngaged()) return false;
+	C->TurnHead(YawDeg, PitchDeg);
+	return true;
+}
+
+bool FRobotCockpit::Looking(const APlayerController& PC)
+{
+	const APawn* P = PC.GetPawn();
+	const URobotCockpitComponent* C = P ? P->FindComponentByClass<URobotCockpitComponent>() : nullptr;
+	return C && C->IsLookingAround();
+}
+
 // ------------------------------------------------------------------ the cabin
 
 URobotCockpitComponent::URobotCockpitComponent()
@@ -137,6 +221,9 @@ void URobotCockpitComponent::Build()
 	const RDCab::Fit Fit = RDCab::MakeFit(Frame);
 	EyeM = FVector(Fit.Eye.X, Fit.Eye.Y, Fit.Eye.Z);
 	Glow = P->Pal.Glow;
+	Damage = MakeShared<FRobotCabinDamage>();
+	Damage->Fit = Fit;
+	Damage->Seed = GetTypeHash(P->RobotName) | 1u;
 
 	Mount = NewObject<USceneComponent>(P);
 	Mount->SetupAttachment(P->TorsoPivot);
@@ -159,39 +246,34 @@ void URobotCockpitComponent::Build()
 	UMaterialInstanceDynamic* FrameMat = FRobotArt::Surface(P, FRobotSurface(FLinearColor(0.026f, 0.029f, 0.034f), 0.55f, 0.5f).Detail(TEXT("Grain"), 3.f, 0.3f));
 	UMaterialInstanceDynamic* PanelMat = FRobotArt::Surface(P, FRobotSurface(FLinearColor(0.075f, 0.08f, 0.09f), 0.3f, 0.6f));
 	UMaterialInstanceDynamic* PaintMat = FRobotArt::Surface(P, FRobotSurface(Paint, 0.35f, 0.42f).Detail(TEXT("Grain"), 3.f, 0.25f));
-	for (const RDCab::Piece& Piece : RDCab::MakeCabin(Fit))
+	// cracks are pale and catch a little light of their own, so they show against a dark wall and a bright sky alike
+	CrackMat = FRobotArt::Surface(P, FRobotSurface(FLinearColor(0.62f, 0.68f, 0.72f), 0.f, 0.25f).Glow(FLinearColor(0.75f, 0.88f, 1.f), 0.5f));
+	// Frame, panels and paint are one solid each, every edge bevelled and the fittings with them. A solid that
+	// cannot be made falls back to the plain boxes it was made from. Lamps stay single: each is lit on its own.
+	const std::vector<RDCab::Piece> Pieces = RDCab::MakeCabin(Fit);
+	PieceCount = int32(Pieces.size());
+	const bool bFinish = CVarCockpitFinish.GetValueOnGameThread() != 0;
+	const TPair<RDCab::EMat, UMaterialInstanceDynamic*> Solids[] = { { RDCab::EMat::Frame, FrameMat }, { RDCab::EMat::Panel, PanelMat }, { RDCab::EMat::Paint, PaintMat } };
+	for (const TPair<RDCab::EMat, UMaterialInstanceDynamic*>& Solid : Solids)
 	{
-		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(P);
-		M->SetStaticMesh(FRobotShapes::Cube());
-		M->SetupAttachment(Cabin);
-		M->SetRelativeLocation(FVector(Piece.Loc.X, Piece.Loc.Y, Piece.Loc.Z) * RD_M);
-		M->SetRelativeRotation(FRotator(float(Piece.Pitch), float(Piece.Yaw), 0.f));
-		M->SetRelativeScale3D(FVector(Piece.Size.X, Piece.Size.Y, Piece.Size.Z));
-		UMaterialInstanceDynamic* Mat = Piece.Mat == RDCab::EMat::Panel ? PanelMat : Piece.Mat == RDCab::EMat::Paint ? PaintMat : FrameMat;
-		if (Piece.Mat == RDCab::EMat::Lamp)
-		{
-			Mat = FRobotArt::Surface(P, FRobotSurface(FLinearColor(0.02f, 0.02f, 0.02f), 0.f, 0.4f).Glow(Glow, 0.f));
-			LampMats.Add(Mat);
-			LampIds.Add(Piece.Lamp);
-		}
-		M->SetMaterial(0, Mat);
-		// seen by the pilot only; it takes no shots, throws no shadow and keeps out of the lighting of the world
-		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		M->SetGenerateOverlapEvents(false);
-		M->SetCanEverAffectNavigation(false);
-		M->SetCastShadow(false);
-		M->bReceivesDecals = false;
-		M->bAffectDynamicIndirectLighting = false;
-		M->bAffectDistanceFieldLighting = false;
-		M->ComponentTags.Add(NKeepLook);
-		M->SetOnlyOwnerSee(true);
-		M->SetVisibility(false);
-		M->RegisterComponent();
-		Shell.Add(M);
+		UStaticMesh* Mesh = bFinish ? RobotCabinBakeKit(RDCab::MakeShell(Fit, Solid.Key)) : nullptr;
+		if (Mesh) { Shell.Add(CabinMesh(P, Cabin, RDCab::Piece(), Solid.Value, Mesh)); continue; }
+		for (const RDCab::Piece& Piece : Pieces)
+			if (Piece.Mat == Solid.Key) Shell.Add(CabinMesh(P, Cabin, Piece, Solid.Value));
 	}
+	for (const RDCab::Piece& Piece : Pieces)
+	{
+		if (Piece.Mat != RDCab::EMat::Lamp) continue;
+		UMaterialInstanceDynamic* Mat = FRobotArt::Surface(P, FRobotSurface(FLinearColor(0.02f, 0.02f, 0.02f), 0.f, 0.4f).Glow(Glow, 0.f));
+		LampMats.Add(Mat);
+		LampIds.Add(Piece.Lamp);
+		Shell.Add(CabinMesh(P, Cabin, Piece, Mat));
+	}
+	// the windscreen: dust, mud and cracks on thin layers behind the frame. Without it cracks are plain bars
+	Glass = FRobotCabinGlass::Make(P, Cabin, Fit, Damage->Seed);
 	bBuilt = true;
 	UE_LOG(LogTemp, Log, TEXT("Robot Duel: %s cockpit (%s) for %s, eye %.2f m forward and %.2f m above the hip, %d pieces"), *P->Loadout.Chassis,
-		UTF8_TO_TCHAR(RDCab::StyleName(Fit.Style)), *P->RobotName, EyeM.X, EyeM.Z, Shell.Num());
+		UTF8_TO_TCHAR(RDCab::StyleName(Fit.Style)), *P->RobotName, EyeM.X, EyeM.Z, PieceCount);
 }
 
 void URobotCockpitComponent::HideHull(bool bHide)
@@ -228,6 +310,11 @@ void URobotCockpitComponent::Engage()
 	if (P->Camera) P->Camera->SetActive(false);
 	Eye->SetActive(true);
 	for (UStaticMeshComponent* M : Shell) if (M) M->SetVisibility(true);
+	for (UStaticMeshComponent* M : Cracks) if (M) M->SetVisibility(true);
+	if (Glass) Glass->Show(true);
+	LookYaw = LookPitch = 0.f;
+	LookFrame = 0;
+	if (Damage) Damage->IncomingSeen = P->IncomingAt; // fire taken before the pilot sat down is not shown
 	HideHull(true);
 	HideT = 0.25f;
 	HeadX = HeadV = RotX = RotV = Accel = FVector::ZeroVector;
@@ -241,9 +328,13 @@ void URobotCockpitComponent::Disengage()
 {
 	bEngaged = false;
 	ARobotPawn* P = Robot();
-	if (Eye) { Eye->ClearAdditiveOffset(); Eye->SetActive(false); }
+	if (Eye) { Eye->ClearAdditiveOffset(); Eye->bUsePawnControlRotation = true; Eye->SetActive(false); }
 	if (P && P->Camera) P->Camera->SetActive(true);
 	for (UStaticMeshComponent* M : Shell) if (M) M->SetVisibility(false);
+	for (UStaticMeshComponent* M : Cracks) if (M) M->SetVisibility(false);
+	if (Glass) Glass->Show(false);
+	LookYaw = LookPitch = 0.f;
+	LookFrame = 0;
 	HideHull(false);
 	if (Sound) { Sound->Stop(); Sound.Reset(); }
 	FRobotSound::CabinMuffle = 0.f;
@@ -259,6 +350,166 @@ void URobotCockpitComponent::Jolt(const FVector& Dir, float Strength)
 {
 	HeadV += Dir * (0.55f * Strength);
 	RotV += FVector(-Dir.X * 6.f, Dir.Y * 10.f, Dir.Y * 16.f) * Strength;
+}
+
+// ------------------------------------------------------------------ free look
+
+// the controller turns the head every frame the key is down; one frame of slack covers either tick order
+bool URobotCockpitComponent::LookHeld() const { return LookFrame != 0 && GFrameCounter - LookFrame <= 1; }
+
+void URobotCockpitComponent::TurnHead(float YawDeg, float PitchDeg)
+{
+	LookFrame = GFrameCounter;
+	LookYaw = FMath::Clamp(LookYaw + YawDeg, -LookYawLimit, LookYawLimit);
+	LookPitch = FMath::Clamp(LookPitch + PitchDeg, -LookPitchLimit, LookPitchLimit);
+}
+
+// ------------------------------------------------------------------ damage
+
+void URobotCockpitComponent::CrackGlass(const FVector& Toward, float Strength)
+{
+	ARobotPawn* P = Robot();
+	if (!bBuilt || !P || !Damage || !Cabin) return;
+	if (Glass)
+	{
+		Glass->Crack(Toward, Strength);
+		++Damage->Stars;
+		return;
+	}
+	if (Cracks.Num() >= MaxCrackPieces) return;
+	const RDCab::Glass G = RDCab::GlassOf(Damage->Fit);
+	// where the hit shows on the pane; one from the side or from behind cracks it anywhere
+	double U = FMath::FRandRange(float(G.U0), float(G.U1)) * 0.8, V = FMath::FRandRange(float(G.V0), float(G.V1)) * 0.8;
+	const double Reach = Toward.Size();
+	if (Reach > 1e-6 && Toward.X > 0.15 * Reach)
+	{
+		U = Toward.Y / (Toward.X * RDCab::TanH);
+		V = Toward.Z / (Toward.X * RDCab::TanV);
+	}
+	const uint32 Seed = Damage->Seed + uint32(Damage->Stars) * 7919u;
+	++Damage->Stars;
+	for (const RDCab::Piece& Piece : RDCab::MakeCrack(Damage->Fit, U, V, 0.07 + 0.23 * FMath::Clamp(Strength, 0.f, 1.f), Seed))
+	{
+		if (Cracks.Num() >= MaxCrackPieces) break;
+		UStaticMeshComponent* M = CabinMesh(P, Cabin, Piece, CrackMat);
+		M->SetVisibility(bEngaged);
+		Cracks.Add(M);
+	}
+}
+
+void URobotCockpitComponent::Sparks(const ARobotPawn& P, const FVector& AtCabin, const FVector& DirCabin, int32 Count, float Power)
+{
+	ARobotFxHost* H = ARobotFxHost::Get(&P);
+	if (!H || !Cabin) return;
+	// the pilot's own show: nothing is sent to other players, who could not see into the cabin anyway
+	const FTransform T = Cabin->GetComponentTransform();
+	const FVector At = T.TransformPositionNoScale(AtCabin * RD_M), Dir = T.TransformVectorNoScale(DirCabin).GetSafeNormal();
+	const FLinearColor Hot(1.f, 0.62f, 0.2f), Cool(1.f, 0.25f, 0.05f);
+	for (int32 I = 0; I < Count; ++I)
+	{
+		FRobotParticle S;
+		S.Look = ERobotFxLook::Glow; S.Shape = ERobotFxShape::Cube;
+		S.Pos = At + Random3() * 2.f;
+		S.Vel = P.Vel + (Dir * FMath::FRandRange(0.6f, 2.2f) + Random3() * 1.1f) * Power; // the cabin's own speed carries them along
+		S.Gravity = 6.f; S.Drag = 1.5f;
+		S.Size0 = FVector(0.014f, 0.005f, 0.005f); S.Size1 = FVector(0.005f, 0.003f, 0.003f);
+		S.Stretch = 0.012f;
+		S.Color0 = Hot * FMath::FRandRange(10.f, 18.f); S.Color1 = Cool * 3.f;
+		S.Life = FMath::FRandRange(0.25f, 0.6f);
+		H->Spawn(S);
+	}
+	H->Flash(At, Hot, 0.4f * Power, 2.5f, 0.08f);
+}
+
+void URobotCockpitComponent::ShowThreat(const FVector& From, bool bHurt)
+{
+	if (!Damage || !GetWorld() || From.SizeSquared2D() < 1e-8) return;
+	const int32 I = RDCab::HitSegment(From.X, From.Y);
+	const float Now = GetWorld()->GetTimeSeconds();
+	// a round that only passed close does not take the red off a lamp that still shows a hit
+	if (!bHurt && Damage->bThreatHurt[I] && Now - Damage->ThreatAt[I] < ThreatLife) return;
+	Damage->ThreatAt[I] = Now;
+	Damage->bThreatHurt[I] = bHurt;
+}
+
+int32 URobotCockpitComponent::CrackStars() const { return Damage ? Damage->Stars : 0; }
+
+void URobotCockpitComponent::MuddyGlass(const FVector& Toward, float Size)
+{
+	if (Glass) Glass->Splat(Toward, Size);
+}
+
+int32 URobotCockpitComponent::LitThreat() const
+{
+	if (!Damage || !GetWorld()) return -1;
+	const float Now = GetWorld()->GetTimeSeconds();
+	int32 Best = -1;
+	for (int32 I = 0; I < RDCab::HitSegments; ++I)
+		if (Now - Damage->ThreatAt[I] < ThreatLife && (Best < 0 || Damage->ThreatAt[I] > Damage->ThreatAt[Best])) Best = I;
+	return Best;
+}
+
+void URobotCockpitComponent::TickDamage(ARobotPawn& P, float Dt)
+{
+	if (!Damage) return;
+	FRobotCabinDamage& D = *Damage;
+	const float Now = GetWorld()->GetTimeSeconds();
+
+	// ---- a round that passed close. Only the machine that runs the fight knows of those; a friend who joined sees the hits.
+	if (P.IncomingAt != D.IncomingSeen)
+	{
+		D.IncomingSeen = P.IncomingAt;
+		bool bJustHit = false; // the same round, already shown in red by the hit it made
+		for (int32 I = 0; I < RDCab::HitSegments; ++I) bJustHit |= D.bThreatHurt[I] && Now - D.ThreatAt[I] < 0.3f;
+		if (!bJustHit && double(Now) - P.IncomingAt < 1.) ShowThreat(ToCabin(P.IncomingOrigin - P.GetActorLocation(), P.TorsoYaw), false);
+	}
+
+	// ---- the canopy gives way: the pane stars over and bits of it fly into the cabin
+	const FRobotPart* Canopy = P.Part(NCockpit);
+	if (Canopy && Canopy->bDestroyed && !D.bBroken)
+	{
+		D.bBroken = true;
+		const RDCab::Glass G = RDCab::GlassOf(D.Fit);
+		for (int32 I = 0; I < 2; ++I)
+			CrackGlass(FVector(1., FMath::FRandRange(float(G.U0), float(G.U1)) * 0.6 * RDCab::TanH, FMath::FRandRange(float(G.V0), float(G.V1)) * 0.6 * RDCab::TanV), 1.f);
+		ARobotFxHost* H = bHavePrev ? ARobotFxHost::Get(&P) : nullptr; // not when the pilot sits down in a cabin that broke earlier
+		if (H && Cabin)
+		{
+			const FTransform T = Cabin->GetComponentTransform();
+			for (int32 I = 0; I < 10; ++I)
+			{
+				FRobotParticle S;
+				S.Look = ERobotFxLook::Glass; S.Shape = ERobotFxShape::Shard;
+				S.Pos = T.TransformPositionNoScale(FVector(G.Depth - 0.03, FMath::FRandRange(float(G.U0), float(G.U1)) * 0.8 * G.Depth * RDCab::TanH,
+					FMath::FRandRange(float(G.V0), float(G.V1)) * 0.8 * G.Depth * RDCab::TanV) * RD_M);
+				S.Vel = P.Vel + T.TransformVectorNoScale(FVector(FMath::FRandRange(-1.2f, -0.2f), FMath::FRandRange(-0.8f, 0.8f), FMath::FRandRange(-0.3f, 0.9f)));
+				S.Gravity = 9.8f; S.Drag = 0.4f;
+				S.Size0 = S.Size1 = FVector(FMath::FRandRange(0.012f, 0.03f));
+				S.Rot = FQuat(Random3().GetSafeNormal(1e-4, FVector::UpVector), FMath::FRandRange(-PI, PI));
+				S.Spin = FMath::FRandRange(-14.f, 14.f);
+				S.Color0 = S.Color1 = FLinearColor(0.75f, 0.85f, 0.9f);
+				S.Alpha0 = 1.f; S.Alpha1 = 1.f;
+				S.Life = FMath::FRandRange(0.5f, 0.8f);
+				H->Spawn(S);
+			}
+			const float Side = FMath::RandBool() ? 1.f : -1.f;
+			Sparks(P, BrowSpot(D.Fit, Side), FVector(-0.3f, -Side * 0.3f, -1.f), 8, 1.2f);
+			D.LastSpark = Now;
+		}
+	}
+
+	// ---- a broken or failing cabin spits sparks now and then
+	if (!P.IsOut() && (D.bBroken || P.PilotHp < P.PilotMax * 0.35f))
+	{
+		D.SparkT -= Dt;
+		if (D.SparkT <= 0.f)
+		{
+			D.SparkT = FMath::FRandRange(1.2f, 4.f);
+			const float Side = FMath::RandBool() ? 1.f : -1.f;
+			Sparks(P, BrowSpot(D.Fit, Side), FVector(-0.3f, -Side * 0.3f, -1.f), 5, 0.8f);
+			if (Sound) Sound->Crackle(Side * 0.6f);
+		}
+	}
 }
 
 void URobotCockpitComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -279,6 +530,8 @@ void URobotCockpitComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	HideT -= Dt;
 	if (HideT <= 0.f) { HideT = 0.25f; HideHull(true); } // a plate can change its mesh when it is first hit
 	TickMotion(*P, Dt, FRobotCockpit::Motion());
+	if (Glass) Glass->Tick(*P, Dt, Eye->GetComponentLocation());
+	TickDamage(*P, Dt);
 	TickLamps(*P);
 	TickSound(*P, Dt);
 	bHavePrev = true;
@@ -364,6 +617,8 @@ void URobotCockpitComponent::TickMotion(ARobotPawn& P, float Dt, float Motion)
 		HeadV += FVector(-0.45f, -Side * 0.10f, W.Group == 'S' ? -0.10f : 0.05f) * R;
 		RotV += FVector(30.f, Side * 14.f, Side * 10.f) * R;
 		if (Sound && Gap > 0.03f) Sound->Thump(R, Side);
+		// the flash of your own gun lights the dust on the glass and the cracks in it
+		if (Glass) Glass->Flash(FMath::Min(1.f, 0.2f + R), FLinearColor(2.4f, 1.7f, 1.0f));
 	}
 
 	// ---- hits taken: RecordImpact stamps the part on the host and on a client alike
@@ -383,6 +638,36 @@ void URobotCockpitComponent::TickMotion(ARobotPawn& P, float Dt, float Motion)
 		RotV += Random3() * (6.f * J);
 		CautionT = Now + 0.5f;
 		if (Sound && Now - LastClang > 0.07f) { LastClang = Now; Sound->Clang(J, -float(Dir.Y), bCanopy); }
+		ShowThreat(-Dir, true); // the lamp on the side it came from
+		if (!Damage) continue;
+		if (Glass)
+		{
+			// a blow close by lights the glass for a moment, and a hard one throws soot and dirt at it
+			const FVector Toward = Cabin->GetComponentTransform().InverseTransformVectorNoScale(Part.ImpactPoint - Eye->GetComponentLocation());
+			Glass->Flash(0.6f * FMath::Min(J, 1.f), FLinearColor(2.2f, 1.5f, 0.9f));
+			if (J > 0.45f && Now - Damage->LastSplat > 0.35f && FMath::FRand() < 0.6f)
+			{
+				Damage->LastSplat = Now;
+				Glass->Splat(Toward, 0.012f + 0.03f * FMath::Min(J, 1.f));
+			}
+		}
+		if (bCanopy)
+		{
+			// the pane cracks as the canopy wears down, and at once under a heavy blow
+			const float Lost = Part.MaxHp > 0.f ? 1.f - FMath::Clamp(Part.Hp / Part.MaxHp, 0.f, 1.f) : 0.f;
+			const bool bWear = Damage->Stars < FMath::CeilToInt(Lost * MaxWearStars), bBlow = J > 0.6f && Now - Damage->LastStar > 0.3f;
+			if (Damage->Stars < MaxStars && (bWear || bBlow))
+			{
+				Damage->LastStar = Now;
+				CrackGlass(Cabin->GetComponentTransform().InverseTransformVectorNoScale(Part.ImpactPoint - Eye->GetComponentLocation()), FMath::Max(J / 1.2f, 0.2f + 0.5f * Lost));
+			}
+		}
+		if (J > (bCanopy ? 0.3f : 0.75f) && Now - Damage->LastSpark > 0.15f)
+		{
+			Damage->LastSpark = Now;
+			const float Side = FMath::Abs(Dir.Y) > 0.2 ? (Dir.Y > 0. ? -1.f : 1.f) : FMath::RandBool() ? 1.f : -1.f; // the side the blow landed on
+			Sparks(P, BrowSpot(Damage->Fit, Side), FVector(-0.3f, -Side * 0.3f, -1.f), FMath::Clamp(FMath::RoundToInt(3.f + 6.f * J), 3, 10), 0.7f + 0.6f * FMath::Min(J, 1.f));
+		}
 	}
 
 	// ---- the head on its springs
@@ -397,6 +682,16 @@ void URobotCockpitComponent::TickMotion(ARobotPawn& P, float Dt, float Motion)
 	// ---- place the cabin and the eye
 	CabinPitch = bHavePrev ? CabinPitch + (ViewPitch - CabinPitch) * (1.f - FMath::Exp(-Dt * 22.f)) : ViewPitch; // the tilt servo is a moment behind the eye
 	Cabin->SetRelativeRotation(FRotator(CabinPitch, 0.f, 0.f));
+	// free look: the head turns away from the guns while the key is held and swings back when it is let go
+	if (!LookHeld() && (LookYaw != 0.f || LookPitch != 0.f))
+	{
+		const float Keep = FMath::Exp(-Dt * LookReturn);
+		LookYaw *= Keep; LookPitch *= Keep;
+		if (FMath::Abs(LookYaw) < 0.05f && FMath::Abs(LookPitch) < 0.05f) LookYaw = LookPitch = 0.f;
+	}
+	const bool bTurned = LookYaw != 0.f || LookPitch != 0.f;
+	Eye->bUsePawnControlRotation = !bTurned;
+	if (bTurned) Eye->SetWorldRotation(FRotator(FMath::Clamp(ViewPitch + LookPitch, -80.f, 80.f), P.GetControlRotation().Yaw + LookYaw, 0.f));
 	Eye->SetRelativeLocation(HeadX.BoundToCube(HeadLimit) * (Motion * RD_M));
 	Eye->ClearAdditiveOffset();
 	const FVector Kick = RotX.BoundToCube(KickLimit) * Motion;
@@ -420,6 +715,14 @@ void URobotCockpitComponent::TickLamps(const ARobotPawn& P)
 		FLinearColor Col = Glow;
 		float Strength = 0.f;
 		if (P.IsOut()) Strength = 0.f; // dead board
+		else if (Id >= RDCab::LampHit0)
+		{
+			// threat ring: bright for a moment, then fading; red for a hit, amber for a round that passed close
+			const int32 Segment = Id - RDCab::LampHit0;
+			const float Age = Damage && Segment < RDCab::HitSegments ? Now - Damage->ThreatAt[Segment] : ThreatLife;
+			Col = Damage && Segment < RDCab::HitSegments && Damage->bThreatHurt[Segment] ? Red : Amber;
+			Strength = Age < 0.25f ? 8.f : Age < ThreatLife ? 5.f * (1.f - (Age - 0.25f) / (ThreatLife - 0.25f)) : 0.f;
+		}
 		else if (Id >= RDCab::LampHeat0)
 		{
 			const int32 Segment = Id - RDCab::LampHeat0;

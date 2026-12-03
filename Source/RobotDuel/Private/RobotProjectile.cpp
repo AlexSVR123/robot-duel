@@ -25,6 +25,8 @@
 #include "RobotNiagaraFire.h"
 #include "RobotPlasma.h"
 #include "RobotPlasmaFx.h"
+#include "RobotShellArt.h"
+#include "RobotShellShapes.h"
 #include "Components/SceneComponent.h"
 #include "Components/BoxComponent.h"
 
@@ -292,13 +294,45 @@ void ARobotProjectile::SetupLook()
 	}
 	else if (K == TEXT("shell"))
 	{
-		const bool bBomblet = Shot.WeaponKey == TEXT("cluster_bomblet");
-		Mesh->SetStaticMesh(FRobotShapes::Cube());
-		Mesh->SetWorldScale3D(bBomblet ? FVector(0.14f, 0.07f, 0.07f) : FVector(0.45f, 0.22f, 0.22f));
-		Mesh->SetMaterial(0, FRobotArt::Surface(this, FRobotSurface(FLinearColor(0.3f, 0.29f, 0.26f), 0.7f, 0.4f)));
-		ShowGlow(FRobotShapes::Cube(), FVector(-30.f, 0.f, 0.f), FVector(0.4f, 0.035f, 0.035f), Tracer, 2.f, .65f);
+		const int32 Model = RobotShellArt::ModelFor(D, Shot.WeaponKey);
+		const bool bBomblet = Model == int32(RDShell::EModel::Bomblet);
+		RobotShellArt::FBuilt Built;
+		bool bSculpted = false;
+		if (RobotShellArt::Enabled() && Model >= 0)
+		{
+			// a sculpted grenade, mortar bomb or bomblet (RobotShellShapes.h); the root carries no shape, the layers
+			// hang off a frame that rolls in flight: grenades spin from the rifling, fin-stabilised bombs barely roll
+			Mesh->SetStaticMesh(nullptr);
+			Mesh->SetWorldScale3D(FVector(1.f));
+			Airframe = NewObject<USceneComponent>(this);
+			Airframe->SetupAttachment(Mesh);
+			Airframe->RegisterComponent();
+			bSculpted = RobotShellArt::Build(this, Airframe, Model, RocketParts, Built);
+			if (bSculpted)
+			{
+				RollRate = Built.SpinDeg * (bBomblet ? (FMath::RandBool() ? 1.f : -1.f) : 1.f) * FMath::FRandRange(0.85f, 1.15f);
+				RollDeg = FMath::FRandRange(0.f, 360.f);
+				Airframe->SetRelativeRotation(FRotator(0.f, 0.f, RollDeg));
+				NozzleBackCm = -Built.BackCm;
+				// the base tracer of a grenade: a small hot glow in the primer recess, not a bar behind the round
+				if (Built.bTracer) ShowGlow(FRobotShapes::Sphere(), FVector(Built.BackCm - 1.f, 0.f, 0.f), FVector(0.075f), Tracer, 2.4f, .8f);
+			}
+			else
+			{
+				Airframe->DestroyComponent();
+				Airframe = nullptr;
+			}
+		}
+		if (!bSculpted)
+		{
+			Mesh->SetStaticMesh(FRobotShapes::Cube());
+			Mesh->SetWorldScale3D(bBomblet ? FVector(0.14f, 0.07f, 0.07f) : FVector(0.45f, 0.22f, 0.22f));
+			Mesh->SetMaterial(0, FRobotArt::Surface(this, FRobotSurface(FLinearColor(0.3f, 0.29f, 0.26f), 0.7f, 0.4f)));
+			ShowGlow(FRobotShapes::Cube(), FVector(-30.f, 0.f, 0.f), FVector(0.4f, 0.035f, 0.035f), Tracer, 2.f, .65f);
+			if (bBomblet) Glow->SetVisibility(false);
+		}
 		TrailEvery = bBomblet ? 0.08f : 0.05f; TrailSize = bBomblet ? 0.14f : 0.45f; TrailLife = bBomblet ? 0.45f : 0.8f; TrailDark = 0.5f;
-		if (bBomblet) Glow->SetVisibility(false);
+		if (bSculpted && Built.bTracer) TrailSize = 0.32f; // a launcher grenade's thin smoke, not a mortar's plume
 	}
 	else if (K == TEXT("flame"))
 	{
@@ -416,7 +450,7 @@ void ARobotProjectile::TickLook(float Dt)
 	if (D.Kind == TEXT("plasma")) { TickPlasmaLook(Dt); return; }
 	const bool Motor=D.Kind!=TEXT("rocket") || FRobotBallistics::Powered(D,FlightAge);
 	if(D.Kind==TEXT("rocket") && !Motor){Glow->SetVisibility(false);if(Plume)Plume->SetVisibility(false);Light->SetVisibility(false);if(FlightSound){FlightSound->FadeOut(.2f,0.f);FlightSound=nullptr;}}
-	if (D.Kind == TEXT("rocket") && Airframe && RollRate != 0.f)
+	if ((D.Kind == TEXT("rocket") || D.Kind == TEXT("shell")) && Airframe && RollRate != 0.f)
 	{
 		RollDeg = FMath::Fmod(RollDeg + RollRate * Dt, 360.f);
 		Airframe->SetRelativeRotation(FRotator(0.f, 0.f, RollDeg));
@@ -482,7 +516,8 @@ void ARobotProjectile::TickLook(float Dt)
 		if (TrailT <= 0.f)
 		{
 			TrailT = TrailEvery;
-			const float Offset = Shot.WeaponKey == TEXT("drone_rocket") ? 14.f : 50.f;
+			// a sculpted shell trails its smoke a little behind its own base, so the round itself stays in view
+			const float Offset = Shot.WeaponKey == TEXT("drone_rocket") ? 14.f : (D.Kind == TEXT("shell") && NozzleBackCm > 0.f) ? NozzleBackCm + 30.f : 50.f;
 			const FVector Back = GetActorLocation() - GetActorForwardVector() * Offset;
 			FRobotFx::Smoke(this, Back, TrailSize, TrailLife, TrailDark, FVector(0, 0, 0.4f));
 		}
@@ -559,7 +594,7 @@ void ARobotProjectile::SetHoming(ARobotPawn* Target, FName Key, float TurnDeg, f
 void ARobotProjectile::Steer(float Dt)
 {
 	ARobotPawn* T = HomingTarget.Get();
-	if (!T || T->bDead || T->CloakT > 0.f) { bHoming = false; return; }
+	if (!T || T->bDead || T->IsCamoHidden()) { bHoming = false; return; }
 	const FRobotPart* P = T->Part(HomingKey);
 	const FVector Tp = (P && !P->bDetached) ? T->PartPos(HomingKey) : T->TorsoPos();
 	const FVector To = (Tp - GetActorLocation()).GetSafeNormal();

@@ -1,6 +1,7 @@
 #include "RobotArt.h"
 
 #include "RobotProjectile.h" // FRobotShapes fallback
+#include "RobotGunWear.h"
 #include "RobotVillageArt.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -651,6 +652,8 @@ void FRobotArt::EnsureGenerated()
 	EnsureSmokeGenerated();
 	EnsureFlameGenerated();
 	EnsureHazeGenerated();
+	EnsureHotMetalGenerated();
+	FRobotGunWear::EnsureGenerated(); // the worn gun material (RobotGunWear.cpp)
 	EnsureScarsGenerated();
 	FRobotVillageArt::EnsureGenerated(); // the village's ground, foliage and house textures (RobotVillageArt.cpp)
 	if (Exists(TEXT("M_RD_Surface")) && Exists(TEXT("M_RD_Decal")) && Exists(TEXT("M_RD_FxAdd")) && Exists(TEXT("M_RD_FxSmoke"))) return;
@@ -672,6 +675,7 @@ void FRobotArt::EnsureGenerated()
 	MakeDecal(White);
 	MakeFx(White, true);
 	MakeFx(White, false);
+	FRobotGunWear::EnsureGenerated(); // on a first run it waits for T_White, made just above
 }
 
 static FAutoConsoleCommand GRobotArtCmd(

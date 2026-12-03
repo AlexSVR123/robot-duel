@@ -1,5 +1,6 @@
 #include "RobotDuelHUD.h"
 #include "RobotLocale.h"
+#include "RobotNames.h"
 #include "RobotHudInput.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotHudLayout.h"
@@ -113,7 +114,7 @@ FString ARobotDuelHUD::WeaponInfo(const ARobotPawn& R,const FRobotWeapon& Gun) c
 	const FString State=Off?TEXT("Destroyed"):!Gun.HasShotHeatRoom()?FString::Printf(TEXT("Cooling for next shot: %.2f s"),Gun.HeatWaitSeconds()):!RobotWeaponHeatBudget::CoreRoom(R,Gun,Gun.SalvoLeft>0)?TEXT("Core cooling for next shot"):Gun.RecoveryLeft>0.f?FString::Printf(TEXT("Recovering %.2f s"),Gun.RecoveryLeft):TEXT("Ready to fire");
 	Info+=FString::Printf(TEXT("\nHeat %.0f%% | %s"),Gun.HeatFraction()*100.f,*State);
 	if(D.Kind==TEXT("beam"))Info+=FString::Printf(TEXT("\nBeam delivery %.0f%% | Dust/smoke loss %.0f%%"),Gun.LastBeamEfficiency*100.f,(1.f-Gun.LastDustTransmission)*100.f);
-	if(R.IsPlayerControlled())Info+=Gun.Group=='L'?TEXT("\nFire: LMB"):Gun.Group=='R'?TEXT("\nFire: RMB"):TEXT("\nFire: Space");
+	if(RobotHudInput::ShowsKeys(*this,R))Info+=Gun.Group=='L'?TEXT("\nFire: LMB"):Gun.Group=='R'?TEXT("\nFire: RMB"):TEXT("\nFire: Space");
 	return Info;
 }
 
@@ -135,9 +136,10 @@ void ARobotDuelHUD::DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& G
 	const FLinearColor HeatColor = bOff ? FLinearColor(0.55f,0.6f,0.65f) : Gun.bThermalLocked ? FLinearColor(1.f,0.3f,0.25f) : Gun.RecoveryLeft > 0.f ? FLinearColor(1.f,0.76f,0.25f) : HpColor(1.f-Load);
 	const FString Status = bOff ? FString(TEXT("OFF")) : FString::Printf(TEXT("%.0f%%"), Load*100.f);
 	float Sw=0.f, Sh=0.f; GetTextSize(Status,Sw,Sh,GEngine->GetMediumFont(),TextFontScale(0.82f));
-	const float BindW=50.f*S,BindX=X+W-Sw-BindW-7.f*S;
+	const bool bKeys=RobotHudInput::ShowsKeys(*this,R);
+	const float BindW=bKeys?50.f*S:0.f,BindX=X+W-Sw-BindW-7.f*S;
 	const float Tx=X+IconSize+Gap, Right=X+W, NameWidth=FMath::Max(12.f*S,BindX-Tx-5.f*S);
-	RobotHudInput::Draw(*this,Gun.Group,BindX,Y,BindW,Height-8.f*S,bOff?FLinearColor(.55f,.6f,.65f,.45f):FLinearColor(.72f,.84f,.9f));
+	if(bKeys)RobotHudInput::Draw(*this,Gun.Group,BindX,Y,BindW,Height-8.f*S,bOff?FLinearColor(.55f,.6f,.65f,.45f):FLinearColor(.72f,.84f,.9f));
 	const FString MkLabel=FString::Printf(TEXT(" MK%d"),Mk);
 	float Mw=0.f,Mh=0.f; GetTextSize(MkLabel,Mw,Mh,GEngine->GetMediumFont(),TextFontScale(0.82f));
 	const auto* Description=Weapon(Gun.Fit.Id);
@@ -219,9 +221,11 @@ void ARobotDuelHUD::DrawTeamMates(ARobotDuelGameMode* G)
 		const FWarSide* Wallet=Idx>=0?&G->War->Economy(Idx):nullptr;
 		if(Hovered(X,Top,Cw,Height))
 		{
-			ItemTooltip=R.RobotName+(Wallet?FString::Printf(TEXT(": %d credits, +%.0f/s"),FMath::FloorToInt(Wallet->Credits),Wallet->Rate):FString());
-			if(Wallet)for(const auto& N:Wallet->Purchases)ItemTooltip+=TEXT("\n")+N.Text;
-			if(G->War && G->War->SpawnProtectionRemaining(&R)>0.f)ItemTooltip+=TEXT("\nSpawn guard: +20% damage / 20% damage resistance");
+			// Each line is a sentence of its own in the catalog, so the lines are translated one by one and the name is put back as shown.
+			FString Tip=RobotNames::Line(GetWorld(),R.RobotName+(Wallet?FString::Printf(TEXT(": %d credits, +%.0f/s"),FMath::FloorToInt(Wallet->Credits),Wallet->Rate):FString()));
+			if(Wallet)for(const auto& N:Wallet->Purchases)Tip+=TEXT("\n")+FRobotLocale::Tr(N.Text);
+			if(G->War && G->War->SpawnProtectionRemaining(&R)>0.f)Tip+=TEXT("\n")+FRobotLocale::Tr(TEXT("Spawn guard: +20% damage / 20% damage resistance"));
+			ItemTooltip=FRobotDisplay::Ready(Tip);
 		}
 		const float Flash=Wallet && Wallet->Purchases.Num()?Wallet->Purchases.Last().Opacity(Now):0.f;
 		Panel(X,Top,Cw,Height,FLinearColor(.02f,.035f,.05f,.9f),Flash>0.f?FLinearColor(.3f,.85f,.55f,.5f*Flash+.3f):FLinearColor(.28f,.48f,.65f,.7f));
@@ -237,7 +241,7 @@ void ARobotDuelHUD::DrawTeamMates(ARobotDuelGameMode* G)
 		BodyPart(TEXT("cockpit"),8,0,8,5);BodyPart(TEXT("torso"),5,7,14,9);
 		BodyPart(TEXT("armL"),0,7,3,11);BodyPart(TEXT("armR"),21,7,3,11);
 		BodyPart(TEXT("legL"),5,18,5,7);BodyPart(TEXT("legR"),14,18,5,7);
-		Text(R.RobotName,X+35.f*S,Top+5.f*S,LabelColor,.82f,0,false,Cw-106.f*S);
+		Text(FRobotDisplay::Ready(RobotNames::Shown(R)),X+35.f*S,Top+5.f*S,LabelColor,.82f,0,false,Cw-106.f*S);
 		const FString Credits=!Wallet?FString(TEXT("Arena")):Wallet->Credits>=1000.f?FString::Printf(TEXT("%.1fk"),Wallet->Credits/1000.f):FString::FromInt(FMath::FloorToInt(Wallet->Credits));
 		Text(Credits,X+Cw-Pad,Top+5.f*S,FLinearColor(1.f,.84f,.36f),.82f,2,false,66.f*S);
 		Text(R.IsOut()?(Wallet?FString::Printf(TEXT("%s %ds"),*FRobotLocale::Tr(TEXT("Back")),FMath::Max(0,FMath::CeilToInt(Wallet->RespawnAt-G->War->T))):FString(TEXT("OUT"))):FString::Printf(TEXT("HP %.0f%%"),Health*100.f),X+35.f*S,Top+5.f*S+Line,R.IsOut()?FLinearColor(1.f,.5f,.35f):Tint,.82f,0,false,Cw-89.f*S);

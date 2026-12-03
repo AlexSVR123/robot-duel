@@ -416,8 +416,12 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	const float ZoomLook=FRobotAimZoom::MouseScale(*this);
 	FRotator R = GetControlRotation();
 	const float Look = MouseSensitivity * 10.f * FRobotVideo::Get().MouseSens * ZoomLook;
-	R.Yaw += Mx * Look;
-	R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch + My * Look), -55.f, 30.f);
+	// in the cabin, C or the mouse wheel button turns the pilot's head and leaves the guns where they point
+	if (!FRobotCockpit::LookAround(*this, IsPilotKeyDown(EKeys::C) || IsPilotKeyDown(EKeys::MiddleMouseButton), Mx * Look, My * Look))
+	{
+		R.Yaw += Mx * Look;
+		R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch + My * Look), -55.f, 30.f);
+	}
 	R.Roll = 0.f;
 	// camera shake from big hits and blasts
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
@@ -436,7 +440,8 @@ void ARobotPlayerController::PlayerTick(float Dt)
 
 	// aim: trace from the camera through the crosshair
 	const FVector CamLoc = PlayerCameraManager->GetCameraLocation();
-	const FVector CamDir = PlayerCameraManager->GetCameraRotation().Vector();
+	// with the head turned away the guns keep aiming where they pointed, not where the pilot looks
+	const FVector CamDir = FRobotCockpit::Looking(*this) ? GetControlRotation().Vector() : PlayerCameraManager->GetCameraRotation().Vector();
 	FHitResult Hit;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(RobotAim), false);
 	Q.AddIgnoredActor(P);
