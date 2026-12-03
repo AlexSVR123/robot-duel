@@ -798,7 +798,7 @@ void ARobotProjectile::Tick(float Dt)
 				BH.Dir = Seg;
 				BH.Surface = ERobotBlastSurface::Air;
 				BH.Point = Sp; BH.bHasPoint = true;
-				C->Explode(Sp + BH.Normal * 8.f, FMath::Max(D.Splash, 1.5f), Dmg, Shot.Pen, D.Impulse, FiringRobot, D.Blast, &BH);
+				C->Explode(Sp + BH.Normal * 8.f, FMath::Max(D.Splash, 1.5f), Dmg, Shot.Pen, D.Impulse, FiringRobot, D.Blast, &BH, nullptr, FRobotSound::GunFamily(D));
 				Finish();
 				return;
 			}
@@ -841,7 +841,7 @@ void ARobotProjectile::Tick(float Dt)
 				{
 					FRobotBlastHit BH; BH.Normal = Hit.ImpactNormal; BH.Dir = Seg; BH.Surface = ERobotBlastSurface::Metal;
 					BH.Point = Hit.ImpactPoint; BH.bHasPoint = true;
-					C->Explode(Hit.ImpactPoint + Hit.ImpactNormal * 8.f, FMath::Max(D.Splash, 1.5f), Dmg * 0.6f, Shot.Pen, D.Impulse, FiringRobot, D.Blast, &BH, &Hit);
+					C->Explode(Hit.ImpactPoint + Hit.ImpactNormal * 8.f, FMath::Max(D.Splash, 1.5f), Dmg * 0.6f, Shot.Pen, D.Impulse, FiringRobot, D.Blast, &BH, &Hit, FRobotSound::GunFamily(D));
 					Finish(); return;
 				}
 				C->FxFlash(Hit.ImpactPoint, FLinearColor(0.8f, 0.94f, 1.f), 9.f, 16.f);
@@ -883,7 +883,7 @@ void ARobotProjectile::Tick(float Dt)
 				BH.Point = Hit.ImpactPoint; BH.bHasPoint = true;
 				const bool bMetal = HitRobot || Cast<ARobotBarrel>(Hit.GetActor()) || (Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Metal")));
 				BH.Surface = bMetal ? ERobotBlastSurface::Metal : Hit.ImpactNormal.Z > 0.7f ? ERobotBlastSurface::Ground : ERobotBlastSurface::Wall;
-				C->Explode(Bp, SplashM, Dmg, Shot.Pen, D.Impulse * 0.8f * Stuck, FiringRobot, D.Blast, &BH, &Hit);
+				C->Explode(Bp, SplashM, Dmg, Shot.Pen, D.Impulse * 0.8f * Stuck, FiringRobot, D.Blast, &BH, &Hit, FRobotSound::GunFamily(D));
 				FRobotWeaponFx::Blast(this, D, Bp, SplashM, BH.Normal, BH.Surface == ERobotBlastSurface::Ground);
 				if (D.Kind == TEXT("plasma"))
 				{
@@ -945,7 +945,7 @@ void ARobotProjectile::Tick(float Dt)
 		}
 		else if (D.IsSplashy() && !Shot.bSpray) // a loose spray just cools and goes out
 		{
-			C->Explode(GetActorLocation(), D.Splash * 0.7f, Dmg * 0.5f, Shot.Pen, D.Impulse * 0.5f, FiringRobot, D.Blast);
+			C->Explode(GetActorLocation(), D.Splash * 0.7f, Dmg * 0.5f, Shot.Pen, D.Impulse * 0.5f, FiringRobot, D.Blast, nullptr, nullptr, FRobotSound::GunFamily(D));
 		}
 		Finish();
 		return;

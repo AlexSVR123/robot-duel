@@ -39,6 +39,7 @@ namespace
 		{
 		case ERobotNetEv::Muzzle: case ERobotNetEv::GunMuzzle: case ERobotNetEv::Beam: case ERobotNetEv::GunHitscan: case ERobotNetEv::Proj: return true;
 		case ERobotNetEv::SndPlay: return E.Str.StartsWith(TEXT("fire_"));
+		case ERobotNetEv::SndBeam: return true;
 		default: return false;
 		}
 	}
@@ -87,6 +88,7 @@ int32 FRobotNetEvent::Priority() const
 		return 0;
 	case ERobotNetEv::Muzzle: case ERobotNetEv::GunMuzzle: case ERobotNetEv::Beam: case ERobotNetEv::GunHitscan: case ERobotNetEv::Float:
 	case ERobotNetEv::RobotMark: case ERobotNetEv::GunImpact: case ERobotNetEv::Flash: case ERobotNetEv::PlasmaSplat:
+	case ERobotNetEv::SndBeam:
 		return 1;
 	case ERobotNetEv::SndPlay: return F[1] >= 200.f ? 0 : 1;
 	default: return 2;
@@ -104,6 +106,7 @@ float FRobotNetEvent::CullCm() const
 	case ERobotNetEv::PlasmaSplat:
 		return 20000.f;
 	case ERobotNetEv::SndPlay: return FMath::Max(2000.f, F[1] * 100.f);
+	case ERobotNetEv::SndBeam: return 10000.f; // the hum carries 90 m
 	default: return 0.f; // blasts, beams, rounds, log: always
 	}
 }
@@ -587,6 +590,10 @@ void URobotNetSubsystem::ReplayOne(const FRobotNetEvent& E)
 	case ERobotNetEv::GunBlast: FRobotWeaponFx::Blast(Ctx, FRobotNet::UnpackWeapon(this, E), E.A, E.F[0], E.N, b1); break;
 	case ERobotNetEv::PlasmaSplat: FRobotPlasmaFx::Splat(Ctx, E.Col, E.F[1], FRobotNet::MakeHit(this, E.A, E.N), E.B / 1000.f, E.F[0], b1); break;
 	case ERobotNetEv::SndPlay: FRobotSound::Play(Ctx, E.Str, E.A, E.F[0], E.F[1], E.F[2], b1); break;
+	case ERobotNetEv::SndBeam:
+		if (ARobotPawn* R = Robot(E.Src))
+			FRobotSound::Beam(R, E.U, E.U2, E.F[1], E.Flag(FRobotNetEvent::FB3), E.A, E.B, b1, b2, E.F[0]);
+		break;
 	case ERobotNetEv::Log: if (C) C->Log(E.Str, E.Col, int32(E.U)-1, E.U2!=0); break;
 	case ERobotNetEv::Float: if (C) C->Float(E.A, E.Str, E.Col, E.F[0]); break;
 	case ERobotNetEv::RobotMark:
