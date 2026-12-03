@@ -17,6 +17,7 @@ void ARobotWar::BuildSectorZones()
 	const int32 Count=GM->SectorPointCount();
 	// Maps with authored beacons retain their landmarks. Other maps get three
 	// cross-map objectives and two mirrored flanking objectives for larger teams.
+	for(const auto& Z:Map.SectorBeacons)if(SectorZones.Num()<Count){SectorZones.Add(Z);SectorZones.Last().bCapture=true;}
 	for(const auto& Z:Map.Zones)if(Z.bCapture && SectorZones.Num()<Count)SectorZones.Add(Z);
 	const float Across=Map.Radius*.48f,Along=Map.SpawnDistance*.47f;
 	const FVector2D Fallback[]={FVector2D(-Across,0),FVector2D(0,0),FVector2D(Across,0),FVector2D(0,-Along),FVector2D(0,Along)};
@@ -59,6 +60,14 @@ float ARobotWar::DrainRate(int32 Team) const
 	if(!IsSectorControl() || Team<0 || Team>1 || PointZones.IsEmpty())return 0;
 	const int32 Enemy=PointsHeld(1-Team),Majority=PointZones.Num()/2+1;
 	return Enemy>=Majority?1.f+.5f*(Enemy-Majority):0.f;
+}
+
+float ARobotWar::CaptureBoost(int32 Team) const
+{
+	// The comeback rule: the side that holds fewer beacons than its enemy works a beacon half as fast again.
+	// Taking the first one back is quicker than it was to lose it; level or ahead, nothing changes.
+	if(!IsSectorControl() || Team<0 || Team>1)return 1.f;
+	return PointsHeld(Team)<PointsHeld(1-Team)?UnderdogCapture:1.f;
 }
 
 float ARobotWar::BattleProgress() const

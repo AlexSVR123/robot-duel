@@ -733,6 +733,7 @@ ARobotPawn* ARobotWar::SwapRobot(int32 Idx, bool bRespawn, bool bFresh)
 		// a purchase: same place, same damage (destroyed parts come back at 10%), lost plates stay lost
 		R->TorsoYaw = Old->TorsoYaw; R->Pitch = Old->Pitch;
 		R->Heat = Old->Heat; R->bOverheated = Old->bOverheated; R->SuperCd = Old->SuperCd;
+		if (R->SuperId == Old->SuperId) { R->SuperCharges = Old->SuperCharges; R->SuperCredit = Old->SuperCredit; }
 		if (bFresh) R->PilotHp = R->PilotMax;
 		else
 		{
@@ -1860,7 +1861,7 @@ void ARobotWar::TickPoints(float Dt)
 		{
 			// one side alone on the point: the bar swings its way, faster with more robots (up to three count)
 			const int32 Team = N[0] ? 0 : 1;
-			const float Sign = Team ? 1.f : -1.f, Speed = 0.09f * FMath::Min(3, N[Team]);
+			const float Sign = Team ? 1.f : -1.f, Speed = 0.09f * FMath::Min(3, N[Team]) * CaptureBoost(Team);
 			PointProg[p] = FMath::Clamp(PointProg[p] + Sign * Speed * Dt, -1.f, 1.f);
 			if (OldOwner != INDEX_NONE && OldOwner != Team && PointProg[p]*Sign >= 0.f) PointOwner[p] = INDEX_NONE; // lost at the middle
 			if (FMath::Abs(PointProg[p]) >= 1.f) PointOwner[p] = Team;

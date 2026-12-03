@@ -1,4 +1,5 @@
 #include "RobotProjectile.h"
+#include "RobotPerception.h"
 #include "RobotVillageScenery.h"
 #include "RobotSound.h"
 #include "Components/AudioComponent.h"
@@ -22,7 +23,10 @@
 #include "RobotTracerVisual.h"
 #include "RobotTracerArt.h"
 #include "RobotNiagaraFire.h"
+#include "RobotPlasma.h"
+#include "RobotPlasmaFx.h"
 #include "Components/SceneComponent.h"
+#include "Components/BoxComponent.h"
 
 // ------------------------------------------------------------------ shapes
 
@@ -181,6 +185,7 @@ void ARobotProjectile::NetAnnounce()
 	if (bHoming) E.SetF(0, FMath::RadiansToDegrees(HomingTurn)).SetF(1, HomingCone);
 	if (FlightAge > 0.f) E.SetF(2, FlightAge);
 	E.SetFlag(FRobotNetEvent::FB1, Shot.WeaponKey == TEXT("drone_rocket"));
+	E.SetFlag(FRobotNetEvent::FB2, Shot.bSpray);
 	if (Shot.Def.Kind == TEXT("rocket")) E.SetU2(uint8(FMath::Clamp(Shot.Mk, 1, 255))); // the clients paint it the same
 	FRobotNet::PackWeapon(this, Shot.Def, E);
 	// recorded directly (not through an effect scope): a round is announced even from inside a muted update
@@ -223,11 +228,36 @@ void ARobotProjectile::SetupLook()
 	if (K == TEXT("plasma"))
 	{
 		const FLinearColor Col = URobotDuelDataSubsystem::HexColor(D.Col, FLinearColor(0.5f, 0.9f, 1.f));
-		Mesh->SetStaticMesh(FRobotShapes::Sphere());
-		Mesh->SetWorldScale3D(FVector(D.Size * 1.5f, D.Size, D.Size));
-		SetGlowLook(Mesh, this, FMath::Lerp(Col, FLinearColor::White, 0.2f), 4.f);
-		ShowGlow(FRobotShapes::Sphere(), FVector::ZeroVector, FVector(D.Size * 2.f), Col, 1.f, 0.45f);
-		ShowLight(Col, 120.f, 4.f);
+		// The bolt is pinched off at the muzzle as a drop with a tail and draws itself into a ball within a
+		// fraction of a second (RobotPlasma.h). The root carries no shape: the body and tail hang off it.
+		PlasmaCol = Col;
+		PlasmaSize = FMath::Max(0.05f, D.Size);
+		PlasmaPhase = FMath::FRandRange(0.f, 2.f * PI);
+		Mesh->SetStaticMesh(nullptr);
+		Mesh->SetWorldScale3D(FVector(1.f));
+		auto Body = [this](UStaticMesh* Shape) -> UStaticMeshComponent*
+		{
+			if (!Shape) return nullptr;
+			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+			C->SetupAttachment(Mesh);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false);
+			C->SetStaticMesh(Shape);
+			C->RegisterComponent();
+			return C;
+		};
+		PlasmaHead = Body(FRobotShapes::Sphere());
+		if (PlasmaHead) SetGlowLook(PlasmaHead, this, FMath::Lerp(Col, FLinearColor::White, 0.2f), 4.f);
+		// a loose lump thrown off a grazing bolt has no sheath to shape it: no tail, a dimmer light
+		PlasmaTail = Shot.bSpray ? nullptr : Body(FRobotShapes::Cone());
+		if (PlasmaTail)
+		{
+			PlasmaTail->SetRelativeRotation(FRotator(90.f, 0.f, 0.f)); // the cone's point trails behind
+			SetGlowLook(PlasmaTail, this, FMath::Lerp(Col, FLinearColor::White, 0.1f), 2.6f, 0.8f);
+		}
+		ShowGlow(FRobotShapes::Sphere(), FVector::ZeroVector, FVector(PlasmaSize * 2.f), Col, 1.f, 0.45f);
+		ShowLight(Col, Shot.bSpray ? 45.f : 120.f, Shot.bSpray ? 2.5f : 4.f);
+		TickPlasmaLook(0.f);
 	}
 	else if (K == TEXT("rocket"))
 	{
@@ -295,6 +325,50 @@ void ARobotProjectile::SetupLook()
 		Glow->SetStaticMesh(FRobotShapes::Plane());Glow->SetVisibility(true);
 		Glow->SetMaterial(0,RobotTracerArt::Material()?RobotTracerArt::Material():FRobotArt::FxAdd(this,NAME_None,false));
 		Glow->SetCastShadow(false);Glow->SetReceivesDecals(false);
+		// No two rounds leave the barrel alike: the charge, the tracer mix and how evenly it burns all vary a
+		// little. About one in three burns clean and bright; the rest are duller. Flight and damage are untouched.
+		TraceLen = FMath::FRandRange(0.78f, 1.22f);
+		TraceWide = FMath::FRandRange(1.f, 1.25f); // never thinner than the readable minimum
+		TraceBright = FMath::FRand() < 0.3f ? FMath::FRandRange(1.f, 1.18f) : FMath::FRandRange(0.68f, 0.95f);
+		TraceFlicker = FMath::FRandRange(0.04f, 0.2f);
+		TracePhase = FMath::FRandRange(0.f, 2.f * PI);
+		TracerCol = FLinearColor(Tracer.R, Tracer.G * FMath::FRandRange(0.9f, 1.06f), Tracer.B * FMath::FRandRange(0.75f, 1.2f), Tracer.A);
+		// now and then a few grains of unburnt powder leave with the round (a bigger charge a little more often;
+		// a shotgun's pellets share one charge)
+		MuzzlePos = GetActorLocation();
+		bGrainsDue = FMath::FRand() < (0.1f + FMath::Clamp(D.Damage / 250.f, 0.f, 0.1f)) / float(FMath::Max(1, D.Pellets));
+	}
+}
+
+void ARobotProjectile::TickPlasmaLook(float Dt)
+{
+	if (!PlasmaHead) return;
+	const RobotPlasma::FShape S = Shot.bSpray ? RobotPlasma::SprayShapeAt(FlightAge, PlasmaPhase) : RobotPlasma::ShapeAt(FlightAge);
+	const float Sz = PlasmaSize;
+	PlasmaHead->SetRelativeScale3D(FVector(S.Length, S.Width, S.Width) * Sz);
+	Glow->SetWorldScale3D(FVector(S.Length, S.Width, S.Width) * (Sz * 2.f));
+	// the tail: a cone from inside the body's back half, shrinking into it as the drop rounds off
+	const float TailM = Sz * 1.7f * S.Tail;
+	if (PlasmaTail)
+	{
+		const bool bShow = S.Tail > 0.05f;
+		PlasmaTail->SetVisibility(bShow);
+		if (bShow)
+		{
+			const float BackCm = S.Length * Sz * 50.f * 0.5f;
+			PlasmaTail->SetRelativeLocation(FVector(-(BackCm + TailM * 50.f), 0.f, 0.f));
+			PlasmaTail->SetRelativeScale3D(FVector(S.Width * Sz * 0.86f, S.Width * Sz * 0.86f, TailM));
+		}
+	}
+	if (FRobotArt::HasArt())
+		SetGlowValue(PlasmaHead, FMath::Lerp(PlasmaCol, FLinearColor::White, 0.2f), 4.f * (1.f + 0.1f * FMath::Sin(FlightAge * 47.f + PlasmaPhase)), 1.f); // the sheath shimmers
+	if (Dt <= 0.f) return;
+	// droplets: a few break off the tail as it is drawn in; a loose lump sheds them all the way
+	TrailT -= Dt;
+	if (TrailT <= 0.f && (Shot.bSpray || S.Tail > 0.25f))
+	{
+		TrailT = Shot.bSpray ? 0.035f : 0.03f;
+		FRobotPlasmaFx::Shed(this, PlasmaCol, GetActorLocation() - Vel.GetSafeNormal() * (S.Length * Sz * 50.f + TailM * 100.f), Vel, Sz);
 	}
 }
 
@@ -310,10 +384,22 @@ void ARobotProjectile::TickLook(float Dt)
 		// and a minimum pixel footprint. Collision, gravity, aim and speed stay unchanged.
 		const float Sp = Vel.Size();
 		Travel += Sp * Dt;
-		const auto Trace=CameraTrace(this,GetActorLocation(),Vel,StreakTh,Travel);
+		auto Trace=CameraTrace(this,GetActorLocation(),Vel,StreakTh,Travel);
+		// this round's own look: the streak keeps its tip on the bullet and varies behind it
+		const FVector Tip = GetActorLocation();
+		Trace.Centre = Tip + (Trace.Centre - Tip) * TraceLen;
+		Trace.Length *= TraceLen;
+		Trace.Width *= TraceWide;
+		const float Burn = 1.f + TraceFlicker * FMath::Sin(Travel * 2.3f + TracePhase);
 		Glow->SetWorldLocationAndRotation(Trace.Centre,FRotationMatrix::MakeFromXY(Trace.Along,Trace.Across).ToQuat());
 		Glow->SetWorldScale3D(FVector(Trace.Length,Trace.Width,1.f));
-		SetGlowValue(Glow,TracerCol,1.f,Trace.Opacity);
+		SetGlowValue(Glow,TracerCol,1.f,FMath::Clamp(Trace.Opacity*TraceBright*Burn,0.f,1.f));
+		if (bGrainsDue)
+		{
+			// only a round seen leaving the barrel throws them (not one a client first hears of in mid-flight)
+			bGrainsDue = false;
+			if (FlightAge <= Dt + 0.03f) FRobotPlasmaFx::MuzzleGrains(this, MuzzlePos, Vel, Sp, D.Damage);
+		}
 		return;
 	}
 	if (D.Kind == TEXT("flame"))
@@ -327,6 +413,7 @@ void ARobotProjectile::TickLook(float Dt)
 		}
 		return;
 	}
+	if (D.Kind == TEXT("plasma")) { TickPlasmaLook(Dt); return; }
 	const bool Motor=D.Kind!=TEXT("rocket") || FRobotBallistics::Powered(D,FlightAge);
 	if(D.Kind==TEXT("rocket") && !Motor){Glow->SetVisibility(false);if(Plume)Plume->SetVisibility(false);Light->SetVisibility(false);if(FlightSound){FlightSound->FadeOut(.2f,0.f);FlightSound=nullptr;}}
 	if (D.Kind == TEXT("rocket") && Airframe && RollRate != 0.f)
@@ -472,7 +559,7 @@ void ARobotProjectile::SetHoming(ARobotPawn* Target, FName Key, float TurnDeg, f
 void ARobotProjectile::Steer(float Dt)
 {
 	ARobotPawn* T = HomingTarget.Get();
-	if (!T || T->bDead || T->CloakT > 0.f) { bHoming = false; return; }
+	if (!T || T->bDead || T->IsCamoHidden()) { bHoming = false; return; }
 	const FRobotPart* P = T->Part(HomingKey);
 	const FVector Tp = (P && !P->bDetached) ? T->PartPos(HomingKey) : T->TorsoPos();
 	const FVector To = (Tp - GetActorLocation()).GetSafeNormal();
@@ -500,6 +587,77 @@ void ARobotProjectile::Bounce(const FHitResult& Hit, const FVector& Dir, const F
 	bHoming = false;
 	if(!FRobotBallistics::Unlimited(Shot.Def))Life=FMath::Min(Life,.7f);
 	if (NetId) NetAnnounce(); // the clients' copy takes the new path
+}
+
+bool ARobotProjectile::Graze(URobotCombatSubsystem* C, const FVector& Prev, const FVector& Seg, float LenCm, bool& bHit, FHitResult& Hit,
+	float& Stuck, float& Carried, FVector& SprayFrom, FVector& SprayDir) const
+{
+	Stuck = 1.f; Carried = 0.f;
+	const ARobotPawn* Mine = ShotOwner.Get();
+	auto Hostile = [Mine](const ARobotPawn* T) { return T && T != Mine && !T->bDead && !T->bSafe && !URobotCombatSubsystem::Friendly(T, Mine); };
+	ARobotPawn* Target = bHit ? Cast<ARobotPawn>(Hit.GetActor()) : nullptr;
+	// the centre struck the ground, a wall or a prop: the whole bolt lands there
+	if (bHit && !Hostile(Target)) return false;
+	const float ReachCm = bHit ? float(FVector::Dist(Prev, Hit.ImpactPoint)) : LenCm;
+	const float RimCm = RobotPlasma::RadiusM(Shot.Def.Size) * RobotPlasma::RimFraction * RD_M;
+	if (!Target)
+	{
+		// the centre is flying free: only look closer when a hostile robot is beside this stretch of the flight
+		bool bNear = false;
+		const FVector End = Prev + Seg * ReachCm;
+		for (const ARobotPawn* T : C->AllRobots())
+		{
+			if (!Hostile(T)) continue;
+			const float Reach = (T->Body ? float(T->Body->Bounds.SphereRadius) : 600.f) + 400.f + RimCm;
+			if (FMath::PointDistToSegmentSquared(T->GetActorLocation(), Prev, End) < double(Reach) * Reach) { bNear = true; break; }
+		}
+		if (!bNear) return false;
+	}
+	// four points on the bolt's rim, flown along the same step
+	FVector Rt = FVector::CrossProduct(FVector::UpVector, Seg);
+	if (Rt.SizeSquared() < 1e-4) Rt = FVector::RightVector;
+	Rt.Normalize();
+	const FVector Up = FVector::CrossProduct(Seg, Rt).GetSafeNormal();
+	const FVector Offs[4] = { Rt * RimCm, Rt * -RimCm, Up * RimCm, Up * -RimCm };
+	// A rim point may land a little deeper than the centre and still be the same hit (a sloped plate).
+	const float DepthCm = Target ? FMath::Max(50.f, RimCm * 4.f) : 0.f;
+	FHitResult RimHit[4];
+	ARobotPawn* RimRobot[4] = { nullptr, nullptr, nullptr, nullptr };
+	int32 Nearest = INDEX_NONE;
+	float NearestCm = TNumericLimits<float>::Max();
+	for (int32 I = 0; I < 4; ++I)
+	{
+		if (!C->FirstHit(Prev + Offs[I], Seg, (ReachCm + DepthCm) / RD_M + 0.05f, Mine, RimHit[I])) continue;
+		ARobotPawn* R = Cast<ARobotPawn>(RimHit[I].GetActor());
+		if (!Hostile(R)) continue;
+		RimRobot[I] = R;
+		const float Cm = float(FVector::Dist(Prev + Offs[I], RimHit[I].ImpactPoint));
+		if (Cm < NearestCm) { NearestCm = Cm; Nearest = I; }
+	}
+	if (!Target)
+	{
+		if (Nearest == INDEX_NONE) return false; // a clean miss
+		Target = RimRobot[Nearest];
+	}
+	int32 Hits = bHit ? 1 : 0;
+	FVector Missed = FVector::ZeroVector;
+	for (int32 I = 0; I < 4; ++I)
+	{
+		if (RimRobot[I] == Target) ++Hits;
+		else Missed += Offs[I];
+	}
+	const RobotPlasma::FSplit Parts = RobotPlasma::Split(Hits);
+	if (!Parts.bGraze) return false;
+	if (!bHit) { Hit = RimHit[Nearest]; bHit = true; } // the part that touched lands where the rim met the robot
+	// the rest leaves on the side that found nothing, turned a little away from the robot
+	FVector Away = Missed.GetSafeNormal();
+	if (Away.IsNearlyZero()) Away = FVector::VectorPlaneProject(FVector(Hit.ImpactNormal), Seg).GetSafeNormal();
+	if (Away.IsNearlyZero()) Away = Up;
+	const FVector OnLine = Prev + Seg * FMath::Max(0., FVector::DotProduct(FVector(Hit.ImpactPoint) - Prev, Seg) - 5.);
+	SprayFrom = OnLine + Away * RimCm;
+	SprayDir = (Seg + Away * 0.16f + FMath::VRand() * 0.04f).GetSafeNormal();
+	Stuck = Parts.Stuck; Carried = Parts.Carried;
+	return true;
 }
 
 void ARobotProjectile::Finish()
@@ -566,8 +724,11 @@ void ARobotProjectile::Tick(float Dt)
 	Seg /= FMath::Max(Len, 0.001f);
 
 	FHitResult Hit;
-	const bool bHit = C->FirstHit(Prev, Seg, Len / RD_M + 0.05f, ShotOwner.Get(), Hit);
+	bool bHit = C->FirstHit(Prev, Seg, Len / RD_M + 0.05f, ShotOwner.Get(), Hit);
 	PathDistanceM+=FVector::Dist(Prev,bHit?FVector(Hit.ImpactPoint):Next)/RD_M;
+	RobotPerception::NoteNearMiss(ShotOwner.Get(), Prev, bHit ? FVector(Hit.ImpactPoint) : Next); // a tracer past a robot shows where it came from
+	if (!bHit && (D.Kind == TEXT("rocket") || D.Kind == TEXT("shell") || D.Kind == TEXT("plasma")))
+		RobotPerception::NoteIncomingRound(ShotOwner.Get(), Next, Vel, Warned); // a rocket or a shell seen coming leads back to its launcher
 	const float VelocityRatio=FMath::Clamp(float(Vel.Size())/FMath::Max(1.f,D.Speed),0.f,1.5f);
 	const float MotionEnergy=VelocityRatio*VelocityRatio;
 	const float ThermalEnergy=D.Kind==TEXT("plasma")?FRobotBallistics::EnergyEfficiency(D,PathDistanceM):1.f;
@@ -621,12 +782,18 @@ void ARobotProjectile::Tick(float Dt)
 			return;
 		}
 	}
+	// A plasma bolt has a width. One that only clips a robot leaves that share of itself on it; the rest is
+	// thrown on as a loose spray, a real round of its own (so the server alone decides what it then hits).
+	float Stuck = 1.f, Carried = 0.f;
+	FVector SprayFrom = FVector::ZeroVector, SprayDir = Seg;
+	const bool bGraze = D.Kind == TEXT("plasma") && !Shot.bSpray && Graze(C, Prev, Seg, Len, bHit, Hit, Stuck, Carried, SprayFrom, SprayDir);
 	if (bHit || Life <= 0.f)
 	{
 		if(bHit)ContactTrace(this,Prev,Hit.ImpactPoint,StreakTh,TracerCol);
 		ARobotPawn* FiringRobot = ShotOwner.Get();
-		const float Dmg=Shot.Damage*DmgMult*ThermalEnergy;
-		const float DirectDmg=Shot.Damage*DmgMult*DirectEfficiency;
+		const float Dmg=Shot.Damage*DmgMult*ThermalEnergy*Stuck;
+		const float DirectDmg=Shot.Damage*DmgMult*DirectEfficiency*Stuck;
+		const float SplashM=D.Splash*FMath::Sqrt(Stuck);
 		if (bHit)
 		{
 			ARobotPawn* HitRobot = Cast<ARobotPawn>(Hit.GetActor());
@@ -671,7 +838,7 @@ void ARobotProjectile::Tick(float Dt)
 				// fractions, not a claim that the warhead is a shaped charge or an SI solver.
 				FRobotShot ContactShot = Delivered;
 				ContactShot.Def.Ric = 0.f; // an armed contact fuze detonates instead of bouncing intact
-				ContactShot.Def.Impulse *= 0.2f;
+				ContactShot.Def.Impulse *= 0.2f * Stuck;
 				ContactShot.Pen *= 0.65f;
 				C->Impact(FiringRobot, ContactShot, Hit, Seg, DirectDmg * 0.25f, true, Bounces);
 				const FVector Bp = Hit.ImpactPoint + Hit.ImpactNormal.GetSafeNormal() * 8.f;
@@ -681,8 +848,31 @@ void ARobotProjectile::Tick(float Dt)
 				BH.Point = Hit.ImpactPoint; BH.bHasPoint = true;
 				const bool bMetal = HitRobot || Cast<ARobotBarrel>(Hit.GetActor()) || (Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Metal")));
 				BH.Surface = bMetal ? ERobotBlastSurface::Metal : Hit.ImpactNormal.Z > 0.7f ? ERobotBlastSurface::Ground : ERobotBlastSurface::Wall;
-				C->Explode(Bp, D.Splash, Dmg, Shot.Pen, D.Impulse * 0.8f, FiringRobot, D.Blast, &BH, &Hit);
-				FRobotWeaponFx::Blast(this, D, Bp, D.Splash, BH.Normal, BH.Surface == ERobotBlastSurface::Ground);
+				C->Explode(Bp, SplashM, Dmg, Shot.Pen, D.Impulse * 0.8f * Stuck, FiringRobot, D.Blast, &BH, &Hit);
+				FRobotWeaponFx::Blast(this, D, Bp, SplashM, BH.Normal, BH.Surface == ERobotBlastSurface::Ground);
+				if (D.Kind == TEXT("plasma"))
+				{
+					// it lands as a hot, thick mass: a splash, a few heavy drops, a print that cools from orange to red
+					FRobotPlasmaFx::Splat(this, URobotDuelDataSubsystem::HexColor(D.Col, FLinearColor(0.5f, 0.9f, 1.f)), FMath::Max(0.05f, D.Size), Hit, Seg, Stuck, HitRobot != nullptr);
+					if (bGraze && Carried > 0.f)
+					{
+						// The part that missed. Its sheath is broken, so it is slower, cools within a few metres
+						// and bites less deep, but it still burns whatever stands behind, or marks the wall there.
+						FRobotShot Spray = Shot;
+						Spray.bSpray = true; Spray.bNoMods = true; Spray.bPastShield = false;
+						Spray.Damage = Spray.Def.Damage = Shot.Damage * DmgMult * ThermalEnergy * Carried;
+						Spray.Pen *= 0.5f;
+						Spray.Def.Size = FMath::Max(0.08f, D.Size * FMath::Pow(Carried, 1.f / 3.f));
+						Spray.Def.Splash = D.Splash * FMath::Sqrt(Carried);
+						Spray.Def.Impulse *= Carried;
+						Spray.Def.Incend.Chance *= Carried;
+						Spray.Def.bGuided = false;
+						Spray.Def.Speed = FMath::Max(8.f, float(Vel.Size()) * 0.6f);
+						Spray.Def.Range = FMath::Clamp(D.Range * 0.2f, 6.f, 14.f);
+						if (ARobotProjectile* Loose = C->SpawnProjectile(FiringRobot, Spray, SprayFrom, SprayDir))
+							Loose->Life = Loose->MaxLife = 2.f * Spray.Def.Range / Spray.Def.Speed; // then it has cooled to nothing
+					}
+				}
 				if (D.bHasCluster)
 				{
 					// Bomblets are actual finite-speed ballistic bodies. Their own traces
@@ -718,7 +908,7 @@ void ARobotProjectile::Tick(float Dt)
 				FRobotWeaponFx::Blast(this, D, Bp, D.Splash, BH.Normal, BH.Surface == ERobotBlastSurface::Ground);
 			}
 		}
-		else if (D.IsSplashy())
+		else if (D.IsSplashy() && !Shot.bSpray) // a loose spray just cools and goes out
 		{
 			C->Explode(GetActorLocation(), D.Splash * 0.7f, Dmg * 0.5f, Shot.Pen, D.Impulse * 0.5f, FiringRobot, D.Blast);
 		}

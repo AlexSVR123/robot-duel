@@ -114,7 +114,7 @@ FString ARobotDuelHUD::WeaponInfo(const ARobotPawn& R,const FRobotWeapon& Gun) c
 	const FString State=Off?TEXT("Destroyed"):!Gun.HasShotHeatRoom()?FString::Printf(TEXT("Cooling for next shot: %.2f s"),Gun.HeatWaitSeconds()):!RobotWeaponHeatBudget::CoreRoom(R,Gun,Gun.SalvoLeft>0)?TEXT("Core cooling for next shot"):Gun.RecoveryLeft>0.f?FString::Printf(TEXT("Recovering %.2f s"),Gun.RecoveryLeft):TEXT("Ready to fire");
 	Info+=FString::Printf(TEXT("\nHeat %.0f%% | %s"),Gun.HeatFraction()*100.f,*State);
 	if(D.Kind==TEXT("beam"))Info+=FString::Printf(TEXT("\nBeam delivery %.0f%% | Dust/smoke loss %.0f%%"),Gun.LastBeamEfficiency*100.f,(1.f-Gun.LastDustTransmission)*100.f);
-	if(R.IsPlayerControlled())Info+=Gun.Group=='L'?TEXT("\nFire: LMB"):Gun.Group=='R'?TEXT("\nFire: RMB"):TEXT("\nFire: Space");
+	if(RobotHudInput::ShowsKeys(*this,R))Info+=Gun.Group=='L'?TEXT("\nFire: LMB"):Gun.Group=='R'?TEXT("\nFire: RMB"):TEXT("\nFire: Space");
 	return Info;
 }
 
@@ -136,9 +136,10 @@ void ARobotDuelHUD::DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& G
 	const FLinearColor HeatColor = bOff ? FLinearColor(0.55f,0.6f,0.65f) : Gun.bThermalLocked ? FLinearColor(1.f,0.3f,0.25f) : Gun.RecoveryLeft > 0.f ? FLinearColor(1.f,0.76f,0.25f) : HpColor(1.f-Load);
 	const FString Status = bOff ? FString(TEXT("OFF")) : FString::Printf(TEXT("%.0f%%"), Load*100.f);
 	float Sw=0.f, Sh=0.f; GetTextSize(Status,Sw,Sh,GEngine->GetMediumFont(),TextFontScale(0.82f));
-	const float BindW=50.f*S,BindX=X+W-Sw-BindW-7.f*S;
+	const bool bKeys=RobotHudInput::ShowsKeys(*this,R);
+	const float BindW=bKeys?50.f*S:0.f,BindX=X+W-Sw-BindW-7.f*S;
 	const float Tx=X+IconSize+Gap, Right=X+W, NameWidth=FMath::Max(12.f*S,BindX-Tx-5.f*S);
-	RobotHudInput::Draw(*this,Gun.Group,BindX,Y,BindW,Height-8.f*S,bOff?FLinearColor(.55f,.6f,.65f,.45f):FLinearColor(.72f,.84f,.9f));
+	if(bKeys)RobotHudInput::Draw(*this,Gun.Group,BindX,Y,BindW,Height-8.f*S,bOff?FLinearColor(.55f,.6f,.65f,.45f):FLinearColor(.72f,.84f,.9f));
 	const FString MkLabel=FString::Printf(TEXT(" MK%d"),Mk);
 	float Mw=0.f,Mh=0.f; GetTextSize(MkLabel,Mw,Mh,GEngine->GetMediumFont(),TextFontScale(0.82f));
 	const auto* Description=Weapon(Gun.Fit.Id);

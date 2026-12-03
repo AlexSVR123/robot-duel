@@ -10,6 +10,72 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogRobotData, Log, All);
 
+float URobotDuelDataSubsystem::WeaponDps(const FWeaponDef& W)
+{
+	return W.Damage * FMath::Max(1, W.Pellets) * FMath::Max(1, W.Salvo) * W.FireRate;
+}
+
+// Balance (docs/BALANCE.md): each fusion keeps only part of the direct damage gain the fusion tree gives it over its stronger
+// input, so a fused gun is a step up rather than a doubling. ReloadData runs this once, so the shop, codex, AI and combat all
+// see the same numbers. Guns go tier by tier, so a tier II gun is compared with its already scaled tier I inputs.
+void URobotDuelDataSubsystem::CompressFusionGains(FRobotDuelData& D)
+{
+	const FFusionRules& F = D.FusionRules;
+	if (F.GainKeep >= 1.f && F.GainKeepHeavy >= 1.f) return;
+	TMap<FString, float> Old;
+	TArray<FString> Order;
+	for (TPair<FString, FWeaponDef>& P : D.Weapons)
+	{
+		Old.Add(P.Key, WeaponDps(P.Value));
+		// the MK rate stays decided by the authored damage, not by the compressed one
+		P.Value.AuthoredLowDps = Old[P.Key] <= D.Upgrades.LowDps ? 1 : 0;
+		if (P.Value.FuseTier > 0) Order.Add(P.Key);
+	}
+	Order.Sort([&D](const FString& A, const FString& B)
+	{
+		const int32 TA = D.Weapons[A].FuseTier, TB = D.Weapons[B].FuseTier;
+		return TA != TB ? TA < TB : A < B;
+	});
+	int32 Scaled = 0;
+	for (const FString& Id : Order)
+	{
+		FWeaponDef& W = D.Weapons[Id];
+		const float Keep = FMath::Clamp(F.HeavyKinds.Contains(W.Kind) ? F.GainKeepHeavy : F.GainKeep, 0.f, 1.f);
+		float Want = 0.f;
+		for (const FFusionRecipe& R : D.Fusions)
+		{
+			const FWeaponDef* A = R.Result == Id ? D.Weapons.Find(R.A) : nullptr;
+			const FWeaponDef* B = A ? D.Weapons.Find(R.B) : nullptr;
+			if (!B) continue;
+			if (A->FuseTier >= W.FuseTier || B->FuseTier >= W.FuseTier)
+			{
+				UE_LOG(LogRobotData, Warning, TEXT("Fusion %s + %s -> %s: an input is not of a lower tier; left out of the compression"), *R.A, *R.B, *Id);
+				continue;
+			}
+			const float OldIn = FMath::Max(Old[R.A], Old[R.B]), NewIn = FMath::Max(WeaponDps(*A), WeaponDps(*B));
+			if (OldIn <= 0.f) continue;
+			Want = FMath::Max(Want, NewIn * FMath::Max(F.MinGain, 1.f + (Old[Id] / OldIn - 1.f) * Keep));
+			// a fused gun starts one MK below its inputs (FusedLevel) and may grow more slowly per MK than a low-DPS input:
+			// at every level it must still match the stronger input
+			for (int32 Level = 1; Level <= D.Upgrades.MaxLevel; ++Level)
+			{
+				FItemState In, Out;
+				In.Level = Level;
+				Out.Level = FusedLevel(D, Level, Level);
+				const float InAtLevel = FMath::Max(WeaponDps(*A) * WeaponDamageMult(D, *A, In), WeaponDps(*B) * WeaponDamageMult(D, *B, In));
+				Want = FMath::Max(Want, InAtLevel / FMath::Max(.01f, WeaponDamageMult(D, W, Out)));
+			}
+		}
+		if (Want <= 0.f || Old[Id] <= 0.f) continue;
+		// usually below 1; above 1 only where the authored gun misses the MinGain floor, which keeps the promise
+		const float S = Want / Old[Id];
+		if (S > 1.f) UE_LOG(LogRobotData, Log, TEXT("Fusion %s raised x%.2f to stay %.0f%% above its inputs"), *Id, S, (F.MinGain - 1.f) * 100.f);
+		W.Damage *= S; W.Burn.Dps *= S; W.Incend.Dps *= S; W.Cluster.Damage *= S;
+		W.Heat *= FMath::Pow(S, F.HeatFollow);
+		++Scaled;
+	}
+	UE_LOG(LogRobotData, Log, TEXT("Fusion gains compressed for %d guns (keep %.2f, heavy %.2f, floor %.2f)"), Scaled, F.GainKeep, F.GainKeepHeavy, F.MinGain);
+}
 void URobotDuelDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -34,6 +100,7 @@ bool URobotDuelDataSubsystem::ReloadData()
 		return false;
 	}
 	Data = MoveTemp(Fresh);
+	CompressFusionGains(Data);
 	LoadCosmeticPacks(Data, FPaths::ProjectContentDir() / TEXT("Data/Cosmetics"));
 	Data.CityMap = MakeCityMap(Data);
 	Data.VillageMap = MakeVillageMap(Data);
@@ -112,7 +179,8 @@ float URobotDuelDataSubsystem::ItemMult(const FRobotDuelData& Data, const FItemS
 
 bool URobotDuelDataSubsystem::IsLowDps(const FRobotDuelData& Data, const FWeaponDef& Def)
 {
-	return Def.Damage * FMath::Max(1, Def.Pellets) * FMath::Max(1, Def.Salvo) * Def.FireRate <= Data.Upgrades.LowDps;
+	if (Def.AuthoredLowDps >= 0) return Def.AuthoredLowDps > 0; // set at load when the fusion compression is on
+	return WeaponDps(Def) <= Data.Upgrades.LowDps;
 }
 
 float URobotDuelDataSubsystem::WeaponDamageMult(const FRobotDuelData& Data, const FWeaponDef& Def, const FItemState& S)

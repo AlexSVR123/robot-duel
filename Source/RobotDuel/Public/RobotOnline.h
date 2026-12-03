@@ -8,6 +8,10 @@
 //              people can share a team against AI, or play on opposite teams, in any mix. The host picks the mode,
 //              the AI skill and the gear; each person picks their own robot. Empty slots are flown by the AI.
 //   Leaving    a friend who drops mid-match hands their robot to the AI; the slot is free again in the lobby.
+//   Public     a Steam host can list the lobby for everyone (RobotLobby.h, RobotOnlineLobby.cpp): the Play online
+//              page shows the public lobbies with map, mode, open seats and the host's rank. In a public lobby
+//              the host's game seats people by rank, and the host can remove a player. When the host leaves,
+//              every guest is told so in plain words: the match cannot go on without the host's PC.
 // Arena elimination and all large-map war modes share the same human/AI slots.
 #pragma once
 
@@ -15,7 +19,10 @@
 #include "GameFramework/GameStateBase.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Interfaces/OnlineSessionInterface.h"
+#include "OnlineSessionSettings.h"
+#include "Engine/EngineBaseTypes.h"
 #include "RobotDuelGameMode.h"
+#include "RobotLobby.h"
 #include "RobotWeather.h"
 #include "RobotOnline.generated.h"
 
@@ -24,6 +31,7 @@ class ACameraActor;
 class APlayerState;
 class ARobotPawn;
 class UPackageMap;
+class UNetDriver;
 
 USTRUCT()
 struct FRobotNetPurchase
@@ -94,6 +102,9 @@ struct ROBOTDUEL_API FRobotNetSlot
 	UPROPERTY() FString Name;
 	/** robot preset; -1 = random */
 	UPROPERTY() int32 Preset = -1;
+	/** The person's pilot rank as their own game reported it (-1 for the AI). Shown in the lobby and used to
+	 *  split teams; it is not checked and never changes a robot. */
+	UPROPERTY() int32 Rank = -1;
 	bool IsHuman() const { return Player != nullptr; }
 };
 
@@ -149,6 +160,9 @@ public:
 	UPROPERTY(Replicated) FString GearLabel;
 	/** a perk choice is open on the host: clients wait (they get a random perk) */
 	UPROPERTY(Replicated) bool bWaitingForPerk = false;
+	/** The lobby is in the public list / the host's game deals the seats by rank (people cannot pick a side). */
+	UPROPERTY(Replicated) bool bPublicLobby = false;
+	UPROPERTY(Replicated) bool bBalanced = false;
 
 	static ARobotNetGameState* Get(const UObject* WorldContext);
 	/** The slot this player state sits in, or INDEX_NONE. */
@@ -187,6 +201,17 @@ struct FRobotHostSetup
 	ERobotBattleRule BattleRule=ERobotBattleRule::SectorControl;
 };
 
+/** Why an online match ended for a guest. The host says it just before the connection closes. */
+enum class ERobotSessionEnd : uint8 { None, HostLeft, Removed };
+
+/** One public lobby in the list. */
+struct FRobotLobbyRow
+{
+	FRobotLobbyInfo Info;
+	FString Host;
+	FOnlineSessionSearchResult Result;
+};
+
 /** Hosting and joining (Steam sessions with invites, or a plain IP address). Lives as long as the game. */
 UCLASS()
 class ROBOTDUEL_API URobotOnlineSubsystem : public UGameInstanceSubsystem
@@ -218,15 +243,65 @@ public:
 	/** This PC's local IPv4 addresses (for "tell your friend this address"). */
 	FString LocalAddresses() const;
 
+	// ---- public lobbies (RobotOnlineLobby.cpp) ----
+	/** The host's choice: listed for everyone on Steam, or friends and invited people only. Friends-only until
+	 *  the host says otherwise; it can be switched while the lobby is open. Hosting by IP is never listed. */
+	bool bPublicLobby = false;
+	void SetPublicLobby(bool bPublic) { bPublicLobby = bPublic; }
+	/** Host: keep the Steam lobby's listing in step with the match (called often; writes only on a change). */
+	void Advertise(const FRobotLobbyInfo& Info);
+	/** Ask Steam for the public lobbies. The answer fills Lobbies. */
+	void FindLobbies();
+	bool IsSearching() const;
+	/** Join row Index of Lobbies. */
+	void JoinLobby(int32 Index);
+	TArray<FRobotLobbyRow> Lobbies;
+	/** What the list is doing, or why it is empty. */
+	FString BrowserStatus;
+	/** FPlatformTime::Seconds of the last search, for the page's own refresh. */
+	double LastSearchAt = -1000.;
+	/** Review only (rd.LobbyPreview): Lobbies holds sample rows, so the page draws them and does not search. */
+	bool bLobbyPreview = false;
+	/** A message the menu shows over every page until the person closes it (the host left, you were removed). */
+	FString Notice;
+	/** Guest: the host said why the match is ending. Leaves the match and puts the reason on the menu. */
+	void SessionEnded(APlayerController* PC, ERobotSessionEnd Why);
+	static FString EndText(ERobotSessionEnd Why);
+	/** Host: the game is about to quit from its menu. The guests are told why their match ends before it does. */
+	void HostClosing();
+	/** Host: a removed person stays out until hosting stops. Id = their account id, Address = where they connected from. */
+	void RememberRemoved(const FString& Id, const FString& Address);
+	bool WasRemoved(const FString& Id, const FString& Address) const;
+
 private:
 	void OnCreateSession(FName Name, bool bOk);
 	void OnJoinSession(FName Name, EOnJoinSessionCompleteResult::Type Result);
 	void OnInviteAccepted(bool bOk, int32 ControllerId, FUniqueNetIdPtr UserId, const FOnlineSessionSearchResult& Invite);
 	void OnDestroySession(FName Name, bool bOk);
+	void OnFindSessions(bool bOk);
+	void OnNetFailure(UWorld* World, UNetDriver* Driver, ENetworkFailure::Type Type, const FString& Error);
+	/** Join a session found by an invite or in the list, leaving the current one first. */
+	void JoinFound(const FOnlineSessionSearchResult& Found, const FString& Text);
+	/** The lobby's public flag and packed description, written into session settings. */
+	void WriteLobby(FOnlineSessionSettings& Set, const FRobotLobbyInfo& Info) const;
+	/** What the lobby is before its listen server has loaded: the menu choices carried in Setup. */
+	FRobotLobbyInfo SetupInfo() const;
+	/** Host: tell every guest why the match is ending, and push that out before the connection closes. */
+	void TellGuests(UWorld* W, ERobotSessionEnd Why);
+	void FinishLeave();
 	void OpenListen();
 	IOnlineSessionPtr Sessions() const;
-	FDelegateHandle CreateH, JoinH, InviteH, DestroyH;
+	FDelegateHandle CreateH, JoinH, InviteH, DestroyH, FindH;
 	bool bPendingSteamHost = false;
 	FString PendingJoinAfterDestroy;
 	TSharedPtr<FOnlineSessionSearchResult> PendingInvite;
+	FString PendingJoinText;
+	TSharedPtr<FOnlineSessionSearch> Search;
+	FRobotLobbyInfo Advertised;
+	bool bAdvertised = false;
+	double NextAdvertAt = 0.;
+	double NoticeAt = -1000.;
+	TSet<FString> Removed;
+	/** Host: the guests were told and the lobby closes in a moment. */
+	bool bLeaving = false;
 };

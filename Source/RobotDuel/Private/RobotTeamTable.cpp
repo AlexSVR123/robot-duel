@@ -8,6 +8,7 @@
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Misc/ScopeExit.h"
+#include "Engine/World.h"
 
 TArray<FRobotTeamRow> FRobotTeamTable::Rows(const ARobotDuelGameMode* G,int32 Team)
 {
@@ -37,6 +38,45 @@ FString FRobotTeamTable::DamageLabel(float Damage)
 	return FString::Printf(TEXT("%.0f"),Damage);
 }
 
+float FRobotTeamRowFlash::Severity(float Fraction)
+{
+	return Fraction>0.f?FMath::Clamp(FMath::Sqrt(Fraction/.25f),.18f,1.f):0.f;
+}
+
+float FRobotTeamRowFlash::Level(float Strength,double At,double Now)
+{
+	// stronger blinks also last longer; every blink fades out instead of cutting off
+	const float Age=float(Now-At),Duration=.55f+.75f*Strength;
+	return Strength>0.f && Age>=0.f && Age<Duration?Strength*FMath::Pow(1.f-Age/Duration,1.4f):0.f;
+}
+
+void FRobotTeamRowFlash::Feed(float Health,float Damage,float Durability,double Now)
+{
+	auto Add=[Now](float& Strength,double& At,float Fraction)
+	{
+		// steady fire builds on the blink still showing, so a beam reads stronger than one of its ticks
+		const float New=Severity(Fraction);
+		Strength=FMath::Min(1.f,FMath::Max(New,Level(Strength,At,Now))+New*.2f);At=Now;
+	};
+	// a respawn, repair or new match only moves the baseline
+	if(PreviousHealth>=0.f && PreviousHealth-Health>.0005f)Add(HurtStrength,HurtAt,PreviousHealth-Health);
+	if(PreviousDamage>=0.f && Damage-PreviousDamage>.01f)Add(DealtStrength,DealtAt,(Damage-PreviousDamage)/FMath::Max(1.f,Durability));
+	PreviousHealth=Health;PreviousDamage=Damage;
+}
+
+namespace
+{
+	// Polled from values every machine already has (health and damage totals replicate), so joined clients blink too.
+	TMap<TWeakObjectPtr<const ARobotPawn>,FRobotTeamRowFlash> RowFlashes;
+	float Durability(const ARobotPawn& R)
+	{
+		float Sum=R.PilotMax;
+		for(const auto& Part:R.Parts)Sum+=Part.Value.MaxHp;
+		for(const auto& Tile:R.Tiles)Sum+=Tile.MaxHp;
+		return Sum;
+	}
+}
+
 float ARobotDuelHUD::DrawTeamTable(ARobotDuelGameMode* G,float LeftTop,float RightTop,int32 LeftTeam)
 {
 	const float H=Canvas->ClipY,W=Canvas->ClipX;
@@ -49,9 +89,13 @@ float ARobotDuelHUD::DrawTeamTable(ARobotDuelGameMode* G,float LeftTop,float Rig
 	const auto* PC=Cast<ARobotPlayerController>(GetOwningPlayerController());
 	const auto* Highlight=G->IsWatchMode() || G->IsPlayerSpectating()?G->ViewedRobot():PC?Cast<ARobotPawn>(PC->GetPawn()):nullptr;
 	float Bottom=0.f;
+	const double Now=GetWorld()->GetRealTimeSeconds();
+	for(auto It=RowFlashes.CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();
 	for(int32 Team=0;Team<2;++Team)
 	{
 		const auto Rows=FRobotTeamTable::Rows(G,Team);const bool Left=Team==LeftTeam;
+		// a pilot sees their own team's situation; a spectator of the whole match sees both
+		const bool Blinks=Left || G->IsWatchMode();
 		const float X=Left?8.f*S:W-Cw-8.f*S,Top=(Left?LeftTop:RightTop)+6.f*S;
 		const auto Color=Team==0?FLinearColor(.29f,.58f,.85f):FLinearColor(.84f,.35f,.25f);
 		const float Height=TitleH+HeadingH+Rows.Num()*RowH+7.f*S;Bottom=FMath::Max(Bottom,Top+Height);
@@ -73,6 +117,22 @@ float ARobotDuelHUD::DrawTeamTable(ARobotDuelGameMode* G,float LeftTop,float Rig
 			const auto& Row=Rows[I];const auto& R=*Row.Robot;const float Y=Top+TitleH+HeadingH+I*RowH;
 			const auto Ink=R.IsOut()?FLinearColor(.55f,.61f,.65f):FLinearColor(.92f,.94f,.95f);
 			if(&R==Highlight)DrawRect(FLinearColor(Color.R,Color.G,Color.B,.16f),X+4.f*S,Y-1.f*S,Cw-8.f*S,RowH);
+			{
+				auto& Flash=RowFlashes.FindOrAdd(&R);Flash.Feed(Row.Health,Row.Damage,Durability(R),Now);
+				const float Hurt=Blinks?FRobotTeamRowFlash::Level(Flash.HurtStrength,Flash.HurtAt,Now):0.f;
+				const float Dealt=Blinks?FRobotTeamRowFlash::Level(Flash.DealtStrength,Flash.DealtAt,Now):0.f;
+				// taking damage is the more urgent news: red fills the row, green stays a lighter wash with an edge on the damage side
+				if(Dealt>.01f)
+				{
+					DrawRect(FLinearColor(.12f,.95f,.3f,.3f*Dealt),X+4.f*S,Y-1.f*S,Cw-8.f*S,RowH);
+					DrawRect(FLinearColor(.2f,1.f,.4f,.9f*Dealt),X+Cw-4.f*S-(2.f+3.f*Dealt)*S,Y-1.f*S,(2.f+3.f*Dealt)*S,RowH);
+				}
+				if(Hurt>.01f)
+				{
+					DrawRect(FLinearColor(1.f,.06f,.03f,.5f*Hurt),X+4.f*S,Y-1.f*S,Cw-8.f*S,RowH);
+					DrawRect(FLinearColor(1.f,.12f,.06f,.95f*Hurt),X+4.f*S,Y-1.f*S,(2.f+3.f*Hurt)*S,RowH);
+				}
+			}
 			Text(FString::FromInt(Row.Rank),X+Pad,Y,Row.Rank==1?FLinearColor(1.f,.8f,.36f):Color,.82f);
 			Text(FRobotDisplay::Ready(RobotNames::Shown(R)),NameX,Y,Ink,.82f,0,false,NameW);
 			const FString Health=R.IsOut()?TEXT("OUT"):FString::Printf(TEXT("%.0f%%"),Row.Health*100.f);
@@ -87,3 +147,27 @@ float ARobotDuelHUD::DrawTeamTable(ARobotDuelGameMode* G,float LeftTop,float Rig
 	}
 	return Bottom;
 }
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotTeamRowFlashTest,"RobotDuel.Hud.TeamRowFlash",EAutomationTestFlags::EditorContext|EAutomationTestFlags::EngineFilter)
+bool FRobotTeamRowFlashTest::RunTest(const FString&)
+{
+	FRobotTeamRowFlash F;F.Feed(1.f,0.f,1000.f,10.);
+	TestTrue(TEXT("the first sample is only a baseline"),F.HurtStrength==0.f && F.DealtStrength==0.f);
+	F.Feed(.98f,0.f,1000.f,11.);const float Light=F.HurtStrength;
+	FRobotTeamRowFlash Heavy;Heavy.Feed(1.f,0.f,1000.f,10.);Heavy.Feed(.7f,0.f,1000.f,11.);
+	TestTrue(TEXT("losing health blinks red only"),Light>0.f && F.DealtStrength==0.f);
+	TestTrue(TEXT("a bigger share of health blinks harder"),Heavy.HurtStrength>Light+.3f && Heavy.HurtStrength<=1.f);
+	TestTrue(TEXT("the blink fades out and ends"),FRobotTeamRowFlash::Level(Light,11.,11.)>FRobotTeamRowFlash::Level(Light,11.,11.3) && FRobotTeamRowFlash::Level(Light,11.,11.3)>0.f && FRobotTeamRowFlash::Level(Light,11.,13.)==0.f);
+	TestTrue(TEXT("a harder blink lasts longer"),FRobotTeamRowFlash::Level(1.f,0.,1.)>0.f && FRobotTeamRowFlash::Level(.2f,0.,1.)==0.f);
+	F.Feed(.98f,40.f,1000.f,20.);const float Small=F.DealtStrength;
+	FRobotTeamRowFlash Big;Big.Feed(1.f,0.f,1000.f,10.);Big.Feed(1.f,300.f,1000.f,11.);
+	TestTrue(TEXT("dealing damage blinks green, harder for more damage"),Small>0.f && Big.DealtStrength>Small+.3f && Big.HurtStrength==0.f);
+	const float HurtBefore=F.HurtStrength;F.Feed(1.f,0.f,1000.f,30.);
+	TestTrue(TEXT("a respawn or a new match does not blink"),F.HurtStrength==HurtBefore && F.DealtStrength==Small);
+	FRobotTeamRowFlash Beam;Beam.Feed(1.f,0.f,1000.f,0.);for(int32 I=1;I<=30;++I)Beam.Feed(1.f-I*.002f,0.f,1000.f,I*.016);
+	TestTrue(TEXT("steady fire builds a stronger blink than one tick"),Beam.HurtStrength>FRobotTeamRowFlash::Severity(.002f)+.2f);
+	return true;
+}
+#endif
