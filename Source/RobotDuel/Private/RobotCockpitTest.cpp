@@ -2,6 +2,8 @@
 #include "RobotCockpit.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "RobotCockpitShapes.h"
+#include "RobotGlassShapes.h"
+#include "RobotCabinShell.h"
 #include "RobotCockpitSound.h"
 #include "RobotGunFeel.h"
 #include "RobotDuelData.h"
@@ -184,6 +186,186 @@ bool FRobotCockpitDamageTest::RunTest(const FString&)
 			};
 			TestTrue(Who + FString::Printf(TEXT(": a heavy hit cracks further than a light one (%.2f against %.2f m)"), Spread(0.30), Spread(0.07)), Spread(0.30) > Spread(0.07) * 2.0);
 		}
+	return true;
+}
+
+// The windscreen: dust that lies along the frame and not in the middle, cracks that sort by the way they run and
+// light by the angle of the sun, mud that lands and thins out, and a glass that gets dustier only when driven.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotCockpitGlassTest, "RobotDuel.Cockpit.Glass", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotCockpitGlassTest::RunTest(const FString&)
+{
+	using namespace RDGlass;
+	FRobotDuelData D;
+	if (!TestTrue(TEXT("data file reads"), ReadGame(D))) return false;
+	for (const TPair<FString, FChassisDef>& Entry : D.Chassis)
+	{
+		const RDCab::Fit Ft = RDCab::MakeFit(FrameWithGuns(Entry.Key, Entry.Value, 0));
+		const Pane P = PaneOf(Ft);
+		const FString Who = Entry.Key;
+		TestTrue(Who + FString::Printf(TEXT(": a sheet behind the frame (%.2f by %.2f m, %.2f m from the eye)"), P.Width(), P.Height(), P.Depth),
+			P.Width() > 1.0 && P.Height() > 0.45 && P.Depth > Ft.Depth && P.Depth < Ft.Depth + 0.035);
+		// the opening lies inside the sheet: its corners have pane coordinates between 0 and 1
+		const double TopZ = Ft.BrowV * Ft.Depth * TanV, LowZ = Ft.RailV * Ft.Depth * TanV, SideY = (Ft.PillarU + Ft.PillarLean) * Ft.Depth * TanH;
+		TestTrue(Who + TEXT(": the sheet reaches under the frame all round"), P.V(TopZ) > 0.0 && P.V(LowZ) < 1.0 && P.U(-SideY) > 0.0 && P.U(SideY) < 1.0);
+
+		Canvas Dust;
+		Dust.Init(DustW, DustH);
+		PaintDust(Dust, Ft, 5u, 0, Dust.H);
+		const double MidZ = (Ft.BrowV + Ft.SillV) * 0.5 * P.Depth * TanV;
+		double Mid = 0, Sill = 0, BrowLo = 1, BrowHi = 0;
+		int32 N = 0;
+		for (double Y = -0.15; Y <= 0.15; Y += 0.01)
+			for (double Z = MidZ - 0.08; Z <= MidZ + 0.08; Z += 0.01) { Mid += Dust.Sample(P.U(Y), P.V(Z)); ++N; }
+		Mid /= N; N = 0;
+		for (double Y = -Ft.ConsoleU * P.Depth * 0.8; Y <= Ft.ConsoleU * P.Depth * 0.8; Y += 0.01) { Sill += Dust.Sample(P.U(Y), P.V(Ft.SillV * P.Depth * TanV + 0.015)); ++N; }
+		Sill /= N;
+		for (double Y = -Ft.PillarU * Ft.Depth * 0.8; Y <= Ft.PillarU * Ft.Depth * 0.8; Y += 0.01)
+		{
+			const double V = Dust.Sample(P.U(Y), P.V(TopZ - 0.02));
+			BrowLo = FMath::Min(BrowLo, V); BrowHi = FMath::Max(BrowHi, V);
+		}
+		TestTrue(Who + FString::Printf(TEXT(": the middle of the glass is nearly clean (%.3f)"), Mid), Mid > 0.005 && Mid < 0.12);
+		TestTrue(Who + FString::Printf(TEXT(": dust lies thick along the console (%.2f against %.3f in the middle)"), Sill, Mid), Sill > 0.4 && Sill > 4.0 * Mid);
+		TestTrue(Who + FString::Printf(TEXT(": the dust under the brow is uneven (%.2f to %.2f)"), BrowLo, BrowHi), BrowHi - BrowLo > 0.08 && BrowLo > Mid);
+		// the same seed paints the same glass, another seed another
+		Canvas Again, Other;
+		Again.Init(DustW, DustH); Other.Init(DustW, DustH);
+		PaintDust(Again, Ft, 5u, 200, 210); PaintDust(Other, Ft, 6u, 200, 210);
+		int32 Same = 0, Differ = 0;
+		for (int32 X = 0; X < DustW; ++X) { Same += Again.Byte(X, 205) == Dust.Byte(X, 205) ? 1 : 0; Differ += Other.Byte(X, 205) != Dust.Byte(X, 205) ? 1 : 0; }
+		TestTrue(Who + TEXT(": a robot's glass is dusty the same way every time, and not as another's"), Same == DustW && Differ > DustW / 4);
+
+		// the cabin as solids: something of every material, bevels that stay inside their boxes, fittings out of the view
+		for (int32 Pair = 0; Pair < 4; ++Pair)
+		{
+			const RDCab::Fit Fp = RDCab::MakeFit(FrameWithGuns(Entry.Key, Entry.Value, Pair));
+			const Pane Pp = PaneOf(Fp);
+			int32 Seen = 0, Outside = 0;
+			for (RDCab::EMat Mat : { RDCab::EMat::Frame, RDCab::EMat::Panel, RDCab::EMat::Paint })
+			{
+				TestTrue(Who + FString::Printf(TEXT(", guns %d: a solid of material %d"), Pair, int32(Mat)), RDCab::MakeShell(Fp, Mat).T.size() > 100);
+				RDCore::Kit Fittings;
+				Fittings.bCollide = false;
+				RDCab::AddFittings(Fittings, Fp, Mat);
+				for (const RDCore::Tri& Tr : Fittings.T)
+					for (const RDCore::V3& V : Tr.P)
+					{
+						double Low = 0;
+						if (V.X > 0.05 && Inside(Fp, V.Y / V.X * Pp.Depth, V.Z / V.X * Pp.Depth, Low) > 0) ++Seen;
+					}
+			}
+			for (const RDCab::Piece& Pc : RDCab::MakeCabin(Fp))
+			{
+				if (Pc.Mat == RDCab::EMat::Lamp) continue;
+				RDCore::Kit Box;
+				Box.bCollide = false;
+				RDCab::AddBevelled(Box, Pc);
+				const double Rad = Pi / 180.0, Cp = std::cos(Pc.Pitch * Rad), Sp = std::sin(Pc.Pitch * Rad), Cy = std::cos(Pc.Yaw * Rad), Sy = std::sin(Pc.Yaw * Rad);
+				const RDCab::V3 Ax[3] = { RDCab::V3(Cp * Cy, Cp * Sy, Sp), RDCab::V3(-Sy, Cy, 0), RDCab::V3(-Sp * Cy, -Sp * Sy, Cp) };
+				const double Half[3] = { Pc.Size.X * 0.5, Pc.Size.Y * 0.5, Pc.Size.Z * 0.5 };
+				Outside += Box.T.empty() ? 1 : 0;
+				for (const RDCore::Tri& Tr : Box.T)
+					for (const RDCore::V3& V : Tr.P)
+						for (int32 I = 0; I < 3; ++I)
+							Outside += std::fabs(RDCab::Dot(RDCab::V3(V.X - Pc.Loc.X, V.Y - Pc.Loc.Y, V.Z - Pc.Loc.Z), Ax[I])) > Half[I] + 1e-6 ? 1 : 0;
+			}
+			TestEqual(Who + FString::Printf(TEXT(", guns %d: no fitting shows in the windscreen"), Pair), Seen, 0);
+			TestEqual(Who + FString::Printf(TEXT(", guns %d: every bevelled piece keeps inside the box it was"), Pair), Outside, 0);
+		}
+	}
+
+	// cracks: a star has rays in every class, grows with the blow, covers little of the glass and repeats
+	RDCab::Frame Plain;
+	Plain.W = 2.6; Plain.H = 2.4; Plain.D = 2.6;
+	const RDCab::Fit Ft = RDCab::MakeFit(Plain);
+	const Pane P = PaneOf(Ft);
+	double Short = 0, Long = 0;
+	for (uint32 Seed = 1; Seed <= 6; ++Seed)
+		for (int32 Big = 0; Big < 2; ++Big)
+		{
+			Canvas Glint[GlintClasses], Grime, Dust, Glint2[GlintClasses], Grime2, Dust2;
+			for (Canvas& C : Glint) C.Init(CrackW, CrackH);
+			for (Canvas& C : Glint2) C.Init(CrackW, CrackH);
+			Grime.Init(DustW, DustH); Dust.Init(DustW, DustH); Grime2.Init(DustW, DustH); Dust2.Init(DustW, DustH);
+			Star S;
+			S.Reach = Big ? 0.44 : 0.10; S.Seed = Seed; S.U = 0.4; S.V = 0.45;
+			const StarStats St = PaintStar(Glint, Grime, Dust, P, S), St2 = PaintStar(Glint2, Grime2, Dust2, P, S);
+			(Big ? Long : Short) += St.Length;
+			int32 Lit = 0, Differ = 0;
+			bool bEvery = true;
+			for (int32 K = 0; K < GlintClasses; ++K)
+			{
+				int32 Mine = 0;
+				for (size_t I = 0; I < Glint[K].Px.size(); I += 4) { Mine += Glint[K].Px[I] > 40 ? 1 : 0; Differ += Glint[K].Px[I] != Glint2[K].Px[I] ? 1 : 0; }
+				bEvery &= St.PerClass[K] > 0 && Mine > 30;
+				Lit += Mine;
+			}
+			const FString Who = FString::Printf(TEXT("star %u, reach %.2f"), Seed, S.Reach);
+			TestTrue(Who + FString::Printf(TEXT(": rays, forks and rungs (%d, %d, %d; %.2f m of crack)"), St.Rays, St.Forks, St.Rungs, St.Length), St.Rays >= 7 && St.Rays <= 12 && St.Length > 0.4 && St.Chips >= 26);
+			TestTrue(Who + TEXT(": cracks of every class"), bEvery);
+			TestTrue(Who + FString::Printf(TEXT(": cracks are hairlines, not a sheet of white (%d pixels lit)"), Lit), Lit > 300 && Lit < CrackW * CrackH / 50);
+			TestTrue(Who + TEXT(": the same blow cracks the same way"), Differ == 0 && St2.Rays == St.Rays);
+			TestTrue(Who + TEXT(": a trace in the grime and a frosted spot in the dust"), Grime.Mean() > 0.00005 && Grime.Mean() < 0.01 && Dust.Mean() > 0.0);
+		}
+	TestTrue(FString::Printf(TEXT("a hard blow cracks further than a light one (%.1f m against %.1f m over six stars)"), Long, Short), Long > 2.0 * Short);
+	TestTrue(TEXT("cracks sort into three classes by the way they run, and a crack is the same class from either end"),
+		ClassOf(1, 0) != ClassOf(std::cos(Pi / 3), std::sin(Pi / 3)) && ClassOf(1, 0) != ClassOf(std::cos(2 * Pi / 3), std::sin(2 * Pi / 3))
+		&& ClassOf(std::cos(Pi / 3), std::sin(Pi / 3)) != ClassOf(std::cos(2 * Pi / 3), std::sin(2 * Pi / 3)) && ClassOf(1, 0) == ClassOf(-1, 0) && ClassOf(0.3, 0.8) == ClassOf(-0.3, -0.8));
+
+	// light: which cracks show depends on where the sun stands; behind the robot or behind a wall none do
+	auto SunAt = [](double YawDeg, double UpDeg)
+	{
+		Light L;
+		const double Ry = YawDeg * Pi / 180.0, Ru = UpDeg * Pi / 180.0;
+		L.Sun = V3(std::cos(Ru) * std::cos(Ry), std::cos(Ru) * std::sin(Ry), std::sin(Ru));
+		return L;
+	};
+	const V3 Eye(0, 0, 0);
+	const Look Right = Shade(P, SunAt(40, 24), Eye, 0.6, 0.3), Left = Shade(P, SunAt(-40, 24), Eye, 0.6, 0.3), High = Shade(P, SunAt(0, 52), Eye, 0.6, 0.3);
+	const Look Behind = Shade(P, SunAt(170, 24), Eye, 0.6, 0.3), Off = Shade(P, SunAt(85, 52), Eye, 0.6, 0.3);
+	TestTrue(FString::Printf(TEXT("sun up on the right lights the first class of crack (%.2f %.2f %.2f)"), Right.Glint[0].X, Right.Glint[1].X, Right.Glint[2].X),
+		Right.Glint[0].X > 1.0 && Right.Glint[0].X > 8.0 * Right.Glint[1].X && Right.Glint[0].X > 8.0 * Right.Glint[2].X);
+	TestTrue(FString::Printf(TEXT("sun up on the left lights the third (%.2f %.2f %.2f)"), Left.Glint[0].X, Left.Glint[1].X, Left.Glint[2].X),
+		Left.Glint[2].X > 1.0 && Left.Glint[2].X > 8.0 * Left.Glint[1].X && Left.Glint[2].X > 8.0 * Left.Glint[0].X);
+	TestTrue(FString::Printf(TEXT("sun high ahead lights the second (%.2f %.2f %.2f)"), High.Glint[0].X, High.Glint[1].X, High.Glint[2].X),
+		High.Glint[1].X > 1.0 && High.Glint[1].X > 8.0 * High.Glint[0].X && High.Glint[1].X > 8.0 * High.Glint[2].X);
+	for (int32 K = 0; K < GlintClasses; ++K)
+	{
+		TestTrue(FString::Printf(TEXT("class %d: with the sun behind the robot a crack is all but clear (%.3f)"), K, Behind.Glint[K].X), Behind.Glint[K].X < 0.08);
+		TestTrue(FString::Printf(TEXT("class %d: with the sun far off to one side too (%.3f)"), K, Off.Glint[K].X), Off.Glint[K].X < 0.3);
+	}
+	TestTrue(FString::Printf(TEXT("dust glows with the sun ahead and hardly at all with it behind (%.2f against %.2f)"), High.Dust.X, Behind.Dust.X),
+		Shade(P, SunAt(0, 24), Eye, 0.6, 0.3).Dust.X > 4.0 * Behind.Dust.X && Behind.Dust.X > 0.0);
+	TestTrue(TEXT("more dust glows more and hides more"), Shade(P, SunAt(0, 24), Eye, 1.0, 0.3).Dust.X > 1.5 * Shade(P, SunAt(0, 24), Eye, 0.6, 0.3).Dust.X
+		&& Shade(P, SunAt(0, 24), Eye, 1.0, 0.3).DustCover > Right.DustCover && Shade(P, SunAt(0, 24), Eye, 1.0, 0.3).DustCover < 0.7);
+	Light Hidden = SunAt(40, 24);
+	Hidden.SunSeen = 0;
+	const Look Shadow = Shade(P, Hidden, Eye, 0.6, 0.3);
+	TestTrue(TEXT("behind a building there is no glint and no glare"), Shadow.Glint[0].X < 0.08 && Shadow.GlareSize == 0.0 && Shadow.Dust.X < 0.5 * Right.Dust.X);
+	Light Fire = SunAt(170, 24);
+	Fire.Flash = V3(2.4, 1.7, 1.0);
+	const Look Flashed = Shade(P, Fire, Eye, 0.6, 0.3);
+	TestTrue(TEXT("a muzzle flash lights the dust and every crack for a moment"),
+		Flashed.Dust.X > 3.0 * Behind.Dust.X && Flashed.Glint[0].X > 1.0 && Flashed.Glint[1].X > 1.0 && Flashed.Glint[2].X > 1.0);
+	const Look Sunward = Shade(P, SunAt(20, 15), Eye, 0.8, 0.7), Cleaner = Shade(P, SunAt(20, 15), Eye, 0.8, 0.05);
+	TestTrue(FString::Printf(TEXT("the sun glares through dirty glass, wider and brighter the dirtier (%.2f m against %.2f m)"), Sunward.GlareSize, Cleaner.GlareSize),
+		Sunward.GlareSize > Cleaner.GlareSize && Cleaner.GlareSize > 0.3 && Sunward.Glare.X > 2.0 * Cleaner.Glare.X
+		&& Sunward.GlareU > 0.5 && Sunward.GlareU < 1.0 && Sunward.GlareV > 0.0 && Sunward.GlareV < 0.6);
+
+	// dirt: the glass gets dusty by being driven; the ground throws a speck every seventy metres or so; mud thins out
+	Soil Driven, Parked;
+	int32 Specks = 0, Idle = 0;
+	for (int32 I = 0; I < 6000; ++I) { Specks += Driven.Drive(10.0, 0.01, 1.0) ? 1 : 0; Idle += Parked.Drive(0.0, 0.01, 1.0) ? 1 : 0; }
+	TestTrue(FString::Printf(TEXT("600 m of driving: dust %.2f, %d specks; a minute parked: dust %.3f"), Driven.Dust, Specks, Parked.Dust),
+		Driven.Dust > 0.40 && Driven.Dust < 0.6 && Specks >= 7 && Specks <= 9 && Idle == 0 && Parked.Dust < 0.36);
+	for (int32 I = 0; I < 200000; ++I) Driven.Drive(12.0, 0.02, 1.6);
+	TestTrue(TEXT("dust stops at full"), Driven.Dust <= 1.0 && Driven.Dust > 0.99);
+	Canvas Mud;
+	Mud.Init(DustW, DustH);
+	PaintSplat(Mud, P, 0.5, 0.5, 0.05, 1.0, 3u);
+	const double Wet = Mud.Mean();
+	Mud.Fade(0.7);
+	TestTrue(FString::Printf(TEXT("a splat covers a little of the glass (%.4f) and thins out when shaken off (%.4f)"), Wet, Mud.Mean()), Wet > 0.0005 && Wet < 0.01 && Mud.Mean() < 0.8 * Wet && Mud.Mean() > 0.5 * Wet);
 	return true;
 }
 

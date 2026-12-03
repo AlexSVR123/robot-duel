@@ -40,6 +40,7 @@ class USceneComponent;
 class UStaticMeshComponent;
 struct FRobotCabinSound;
 struct FRobotCabinDamage;
+class FRobotCabinGlass;
 
 struct ROBOTDUEL_API FRobotCockpit
 {
@@ -71,7 +72,7 @@ public:
 	/** The pilot's eye at rest in torso space (m), and the camera that draws the view. Valid once built. */
 	FVector EyeRest() const { return EyeM; }
 	UCameraComponent* EyeCamera() const { return Eye; }
-	int32 CabinPieces() const { return Shell.Num(); }
+	int32 CabinPieces() const { return PieceCount; }
 	/** Head offset from rest (m, cabin space) and view kick (pitch, yaw, roll in degrees). */
 	FVector HeadOffset() const { return HeadX; }
 	FVector ViewKick() const { return RotX; }
@@ -83,7 +84,13 @@ public:
 	void TurnHead(float YawDeg, float PitchDeg);
 	/** A hit on the canopy that shows from the eye in direction Toward (cabin space), Strength 0..1: a star of cracks. */
 	void CrackGlass(const FVector& Toward, float Strength);
+	/** Stars of cracks in the pane so far, and the bars that draw them when the cabin has no windscreen layers. */
+	int32 CrackStars() const;
 	int32 CrackPieces() const { return Cracks.Num(); }
+	/** Mud thrown at the windscreen from direction Toward (cabin space), Size metres across (reviews and tests). */
+	void MuddyGlass(const FVector& Toward, float Size);
+	/** The windscreen with its dust, mud and cracks; null when the cabin has none (reviews and tests). */
+	const FRobotCabinGlass* Windscreen() const { return Glass.Get(); }
 	/** A hit from this direction (cabin space, pointing at where it came from) lights the threat ring. */
 	void ShowThreat(const FVector& From, bool bHurt);
 	/** Which lamp of the threat ring is lit right now, -1 when none (reviews and tests). */
@@ -110,9 +117,11 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Cracks;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CrackMat;
 	TArray<int32> LampIds;
+	int32 PieceCount = 0;
 	TArray<TWeakObjectPtr<UPrimitiveComponent>> Hidden;
 	TSharedPtr<FRobotCabinSound> Sound;
 	TSharedPtr<FRobotCabinDamage> Damage;
+	TSharedPtr<FRobotCabinGlass> Glass;
 
 	bool bBuilt = false, bEngaged = false, bHavePrev = false;
 	FVector EyeM = FVector::ZeroVector;
