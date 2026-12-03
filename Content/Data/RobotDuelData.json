@@ -4933,6 +4933,20 @@
    "gunLeave": 27,
    "kamikaze": 24
   },
+  "droneArmor": {
+   "tierHp": [
+    1,
+    1.3,
+    1.45,
+    1.6
+   ],
+   "levelFollow": 1,
+   "maxScale": 2.5,
+   "fieldShare": 0.2,
+   "deflectChance": 1.5,
+   "reactiveMin": 18,
+   "bKamikazeModules": false
+  },
   "ram": {
    "minSpeed": 6.5,
    "damagePerMs": 7,

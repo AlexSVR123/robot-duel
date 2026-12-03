@@ -442,6 +442,29 @@ struct FDroneEngage
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Kamikaze = 24.f;
 };
 
+/** Drone armour (docs/BALANCE.md): drones get tougher as their robot's guns grow, and the robot's defensive modules cover
+ *  its drones too. */
+USTRUCT(BlueprintType)
+struct FDroneArmorRules
+{
+	GENERATED_BODY()
+	/** Hit point factor by the fusion tier (0, I, II, III) of the owner's best gun: the growth of the median gun DPS per tier.
+	 *  Tiers past the end use the last entry; empty = 1. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<float> TierHp;
+	/** Share of that gun's MK and grade damage bonus the drones get as hit points too (1 = all of it). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LevelFollow = 1.f;
+	/** The gear factor never goes above this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxScale = 2.5f;
+	/** Energy shield: each drone gets its own field with this share of the robot's field hit points and recharge. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float FieldShare = 0.2f;
+	/** Deflector coating: a bullet or rail round glances off a drone with this times the coating's ricochet bonus. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DeflectChance = 1.5f;
+	/** Reactive armour: each drone carries one reactive charge, set off by the first hit of at least this much damage. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ReactiveMin = 18.f;
+	/** Kamikaze drones (flying bombs) get the gear factor but not the robot's defensive modules. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bKamikazeModules = false;
+};
+
 USTRUCT(BlueprintType)
 struct FRamRules
 {
@@ -534,6 +557,7 @@ struct FRulesDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SplashShare = 0.35f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ExplosionPilotJolt = 0.06f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FDroneEngage DroneEngage;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FDroneArmorRules DroneArmor;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRamRules Ram;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CritChance = 0.08f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CritBelowCore = 0.6f;
