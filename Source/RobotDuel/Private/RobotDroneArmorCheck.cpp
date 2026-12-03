@@ -26,7 +26,13 @@ namespace
 		G->PlayerLoadout = G->EnemyLoadout = Lo; G->StartMatch(); G->FinishPerks(); G->Countdown = 0; G->Tick(.016f); G->SetActorTickEnabled(false);
 		for (ARobotPawn* P : G->Robots) { P->SetActorTickEnabled(false); P->bSafe = false; if (auto* C = P->GetController()) C->SetActorTickEnabled(false); if (auto* M = URobotModuleComponent::Of(P)) M->SetComponentTickEnabled(false); }
 		for (TActorIterator<ARobotDrone> It(W); It; ++It) It->Destroy();
-		for (ARobotPawn* P : G->Robots) if (P) P->Stats.Modules.Reset(); // watch mode handed out random perks
+		// watch mode may hand out a preset robot and random perks: make both robots plain tier 0 MG robots without modules
+		const FRobotDuelData& Dd = URobotDuelDataSubsystem::D(W);
+		for (ARobotPawn* P : G->Robots) if (P)
+		{
+			P->Stats.Modules.Reset();
+			for (FRobotWeapon& Wp : P->Weapons) { Wp.Fit.Def = Dd.Weapons.FindChecked(TEXT("mg")); Wp.Fit.Damage = Wp.Fit.Def.Damage; }
+		}
 		ARobotPawn* Shooter = G->Robots[0].Get();
 		ARobotPawn* Owner = G->Robots[1].Get();
 		Shooter->Place(FVector2D(50000, 50000), 0); Owner->Place(FVector2D(54000, 50000), PI);
@@ -38,7 +44,6 @@ namespace
 		FRobotWeapon& Gun = Owner->Weapons[0];
 
 		// gear factor
-		for (FRobotWeapon& Wp : Owner->Weapons) Wp.Fit.Damage = Wp.Fit.Def.Damage;
 		ARobotDrone* Base = Spawn(ERobotDroneKind::Gun);
 		Check(FMath::IsNearlyEqual(Base->MaxHp, 40.f, .01f) && Base->Hp == Base->MaxHp, TEXT("a tier 0 gun at MK0 keeps the authored hit points"));
 		Base->Destroy();
