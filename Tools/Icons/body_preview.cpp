@@ -3,7 +3,7 @@
 //   Tools\Icons\body_preview.cmd       builds this with the Visual Studio C++ tools and writes Saved\Icons\bodies.bmp
 //
 // The first rows show every frame on its usual legs, large and at the HUD's 1080p size, tinted the way the HUD tints
-// the parts by health. The last rows show one frame on every leg type and every gun family.
+// the parts by health. The last rows show frames on every leg type and with every gun family.
 #include "../../Source/RobotDuel/Private/RobotBodyIconArt.cpp"
 
 #include <cstdio>
@@ -153,13 +153,13 @@ int main(int Argc, char** Argv)
 	const int LegY = Pad + Rows * RowH;
 	for (int i = 0; i < NLegs; ++i)
 	{
-		Draw(Sheet, Pad + i * (Big + Pad), LegY, Big, Spec(Frames[2], Legs[i], i + 2), 0, true);
-		Draw(Sheet, Pad + i * (Big + Pad), LegY + Big + Pad, Big, Spec(Frames[10 + (i % 3)], Legs[i], i + 4), 0, true);
+		Draw(Sheet, Pad + i * (Big + Pad), LegY, Big, Spec(Frames[2], Legs[i], i + 2), 0, false);
+		Draw(Sheet, Pad + i * (Big + Pad), LegY + Big + Pad, Big, Spec(Frames[10 + (i % 3)], Legs[i], i + 4), 0, false);
 	}
-	Draw(Sheet, Pad + 5 * (Big + Pad), LegY, Big, Spec(Frames[5], Legs[1], 1), 0, true);
-	Draw(Sheet, Pad + 6 * (Big + Pad), LegY, Big, Spec(Frames[1], Legs[3], 3), 0, true);
-	Draw(Sheet, Pad + 5 * (Big + Pad), LegY + Big + Pad, Big, Spec(Frames[9], Legs[2], 0), 0, true);
-	Draw(Sheet, Pad + 6 * (Big + Pad), LegY + Big + Pad, Big, Spec(Frames[0], Legs[4], 5), 0, true);
+	Draw(Sheet, Pad + 5 * (Big + Pad), LegY, Big, Spec(Frames[5], Legs[1], 1), 0, false);
+	Draw(Sheet, Pad + 6 * (Big + Pad), LegY, Big, Spec(Frames[1], Legs[3], 3), 0, false);
+	Draw(Sheet, Pad + 5 * (Big + Pad), LegY + Big + Pad, Big, Spec(Frames[9], Legs[2], 0), 0, false);
+	Draw(Sheet, Pad + 6 * (Big + Pad), LegY + Big + Pad, Big, Spec(Frames[0], Legs[4], 5), 0, false);
 	if (!Sheet.Save(Out)) { std::printf("cannot write %s\n", Out); return 1; }
 	std::printf("%s: %d frames\n", Out, NFrames);
 	return 0;
