@@ -13,6 +13,7 @@
 #include "Engine/Engine.h"
 #include "Engine/Texture2D.h"
 #include "TextureResource.h"
+#include "HAL/IConsoleManager.h"
 
 namespace
 {
@@ -37,14 +38,10 @@ namespace
 		return Slot == TEXT("armL") ? 0 : Slot == TEXT("armR") ? 1 : Slot == TEXT("shoulderL") ? 2 : Slot == TEXT("shoulderR") ? 3 : INDEX_NONE;
 	}
 
-	const FDollAtlas* DollAtlas(const ARobotPawn& R, int32 Size)
+	/** The picture of one build; painted on first use. */
+	const FDollAtlas* DollAtlas(const FChassisDef& Ch, const FString& Chassis, const FString& Legs, float Hip, const RobotBodyIcon::EGun (&Guns)[4], int32 Size)
 	{
-		const FChassisDef* Ch = URobotDuelDataSubsystem::D(&R).Chassis.Find(R.Loadout.Chassis);
-		if (!Ch) return nullptr;
-		RobotBodyIcon::EGun Guns[4] = {};
-		for (const FRobotWeapon& W : R.Weapons)
-			if (const int32 Slot = DollSlot(W.Fit.Slot); Slot != INDEX_NONE) Guns[Slot] = DollGun(W.Fit.Def.Kind);
-		const FString Key = FString::Printf(TEXT("%s|%s|%.2f|%d%d%d%d|%d"), *R.Loadout.Chassis, *R.Loadout.Legs, R.HipM, int32(Guns[0]), int32(Guns[1]), int32(Guns[2]), int32(Guns[3]), Size);
+		const FString Key = FString::Printf(TEXT("%s|%s|%.2f|%d%d%d%d|%d"), *Chassis, *Legs, Hip, int32(Guns[0]), int32(Guns[1]), int32(Guns[2]), int32(Guns[3]), Size);
 		TMap<FString, FDollAtlas>& Map = DollAtlases();
 		if (FDollAtlas* Found = Map.Find(Key); Found && Found->Texture.IsValid()) { Found->UsedFrame = GFrameCounter; return Found; }
 
@@ -53,7 +50,7 @@ namespace
 			// the least recently drawn picture makes room
 			FString Oldest; uint64 Frame = MAX_uint64;
 			for (const auto& Pair : Map) if (Pair.Value.UsedFrame < Frame) { Frame = Pair.Value.UsedFrame; Oldest = Pair.Key; }
-			if (UTexture2D* T = Map[Oldest].Texture.Get()) { T->RemoveFromRoot(); T->MarkAsGarbage(); }
+			if (UTexture2D* Old = Map[Oldest].Texture.Get()) { Old->RemoveFromRoot(); Old->MarkAsGarbage(); }
 			Map.Remove(Oldest);
 		}
 
@@ -66,11 +63,11 @@ namespace
 		T->AddressY = TA_Clamp;
 		T->NeverStream = true;
 
-		const FTCHARToUTF8 Chassis(*R.Loadout.Chassis), Legs(*R.Loadout.Legs), Cockpit(*Ch->CockpitStyle);
+		const FTCHARToUTF8 ChassisId(*Chassis), LegsId(*Legs), Cockpit(*Ch.CockpitStyle);
 		RobotBodyIcon::FSpec Spec;
-		Spec.Chassis = Chassis.Get(); Spec.Legs = Legs.Get(); Spec.CockpitStyle = Cockpit.Get();
-		Spec.W = Ch->Size.W; Spec.H = Ch->Size.H; Spec.D = Ch->Size.D; Spec.Hip = R.HipM; Spec.ArmScale = Ch->ArmScale;
-		Spec.PlateCols = Ch->PlateCols; Spec.PlateRows = Ch->PlateRows;
+		Spec.Chassis = ChassisId.Get(); Spec.Legs = LegsId.Get(); Spec.CockpitStyle = Cockpit.Get();
+		Spec.W = Ch.Size.W; Spec.H = Ch.Size.H; Spec.D = Ch.Size.D; Spec.Hip = Hip; Spec.ArmScale = Ch.ArmScale;
+		Spec.PlateCols = Ch.PlateCols; Spec.PlateRows = Ch.PlateRows;
 		for (int32 I = 0; I < 4; ++I) Spec.Guns[I] = Guns[I];
 
 		FDollAtlas Entry;
@@ -85,6 +82,30 @@ namespace
 		Entry.UsedFrame = GFrameCounter;
 		return &Map.Add(Key, Entry);
 	}
+
+	const FDollAtlas* DollAtlas(const ARobotPawn& R, int32 Size)
+	{
+		const FChassisDef* Ch = URobotDuelDataSubsystem::D(&R).Chassis.Find(R.Loadout.Chassis);
+		if (!Ch) return nullptr;
+		RobotBodyIcon::EGun Guns[4] = {};
+		for (const FRobotWeapon& W : R.Weapons)
+			if (const int32 Slot = DollSlot(W.Fit.Slot); Slot != INDEX_NONE) Guns[Slot] = DollGun(W.Fit.Def.Kind);
+		return DollAtlas(*Ch, R.Loadout.Chassis, R.Loadout.Legs, R.HipM, Guns, Size);
+	}
+
+	/** One tile of a picture atlas: rows From..To of the Size-pixel tile, drawn at X, Y. */
+	void DrawDollTile(UCanvas* Canvas, UTexture2D* Tex, int32 Size, float X, float Y, int32 Index, const FLinearColor& Tint, int32 From = 0, int32 To = -1)
+	{
+		if (To < 0) To = Size;
+		if (To <= From || Tint.A <= 0.f || !Tex || !Tex->GetResource()) return;
+		const double Step = 1. / RobotBodyIcon::Grid, U = (Index % RobotBodyIcon::Grid) * Step, V = (Index / RobotBodyIcon::Grid) * Step;
+		FCanvasTileItem Item(FVector2D(X, Y + From), Tex->GetResource(), FVector2D(Size, To - From),
+			FVector2D(U, V + Step * From / Size), FVector2D(U + Step, V + Step * To / Size), Tint);
+		Item.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Item);
+	}
+
+	TAutoConsoleVariable<int32> BodyGallery(TEXT("rd.BodyGallery"), 0, TEXT("Development sheet of the HUD robot pictures: 1 every frame, healthy and damaged."), ECVF_Default);
 }
 
 void ARobotDuelHUD::DrawBodyDoll(const ARobotPawn& R, float Cx, float Top, float Height)
@@ -96,17 +117,7 @@ void ARobotDuelHUD::DrawBodyDoll(const ARobotPawn& R, float Cx, float Top, float
 	if (!Tex || !Tex->GetResource()) return;
 	const FIcon& Icon = Atlas->Icon;
 	const float X0 = FMath::RoundToFloat(Cx - Size * 0.5f), Y0 = FMath::RoundToFloat(Top);
-	const double Step = 1. / Grid;
-	// rows From..To of one tile, in pixels
-	auto Tile = [&](int32 Index, const FLinearColor& Tint, int32 From, int32 To)
-	{
-		if (To <= From || Tint.A <= 0.f) return;
-		const double U = (Index % Grid) * Step, V = (Index / Grid) * Step;
-		FCanvasTileItem Item(FVector2D(X0, Y0 + From), Tex->GetResource(), FVector2D(Size, To - From),
-			FVector2D(U, V + Step * From / Size), FVector2D(U + Step, V + Step * To / Size), Tint);
-		Item.BlendMode = SE_BLEND_Translucent;
-		Canvas->DrawItem(Item);
-	};
+	auto Tile = [&](int32 Index, const FLinearColor& Tint, int32 From, int32 To) { DrawDollTile(Canvas, Tex, Size, X0, Y0, Index, Tint, From, To); };
 
 	static const FName Keys[] = { TEXT("cockpit"), TEXT("torso"), TEXT("armL"), TEXT("armR"), TEXT("legL"), TEXT("legR") };
 	FName PartKeys[PartCount];
@@ -213,7 +224,7 @@ void ARobotDuelHUD::DrawBodyDoll(const ARobotPawn& R, float Cx, float Top, float
 	{
 		// top left corner of the picture, with a line to the cockpit
 		const FPartInfo& Info = Icon.Parts[Cockpit];
-		const FLinearColor Col = HpColor(States[Cockpit].Hp01).Desaturate(0.25f) * 1.15f;
+		const FLinearColor Col = (HpColor(States[Cockpit].Hp01).Desaturate(0.25f) * 1.15f).CopyWithNewOpacity(1.f);
 		const float Tx = X0 - 6.f * S - Nw, Ty = Y0 + 1.f * S;
 		const float Px = X0 + (Info.X0 + Info.X1) * 0.5f * Size, Py = Y0 + (Info.Y0 + (Info.Y1 - Info.Y0) * 0.3f) * Size;
 		Lead(Tx + Nw + 2.f * S, Ty + Nh * 0.5f, Px, Py, Col);
@@ -223,8 +234,62 @@ void ARobotDuelHUD::DrawBodyDoll(const ARobotPawn& R, float Cx, float Top, float
 		if (Number(P, Num, Nw, Nh))
 		{
 			const FPartInfo& Info = Icon.Parts[P];
-			const FLinearColor Col = HpColor(States[P].Hp01).Desaturate(0.25f) * 1.15f;
+			const FLinearColor Col = (HpColor(States[P].Hp01).Desaturate(0.25f) * 1.15f).CopyWithNewOpacity(1.f);
 			const float Ty = FMath::Min(Y0 + (Info.Y0 + (Info.Y1 - Info.Y0) * 0.62f) * Size - Nh * 0.5f, Y0 + Size - Nh);
 			Put(Num, P == LegL ? X0 + Info.X0 * Size - 5.f * S - Nw : X0 + Info.X1 * Size + 5.f * S, Ty, Nw, Nh, Col);
 		}
+}
+
+bool ARobotDuelHUD::DrawBodyGallery()
+{
+	using namespace RobotBodyIcon;
+	if (BodyGallery.GetValueOnGameThread() == 0) return false;
+	const auto& Data = URobotDuelDataSubsystem::D(this);
+	const float Wd = Canvas->ClipX, Ht = Canvas->ClipY;
+	DrawRect(FLinearColor(.025f, .035f, .05f, .98f), 0, 0, Wd, Ht);
+	TGuardValue<bool> Status(bStatusText, true);
+	Text(TEXT("HUD robot pictures: every frame, healthy (top) and damaged (bottom), at the 1080p panel size"), Wd * .5f, 8.f, FLinearColor(.93f, .95f, .98f), .9f, 1);
+	const int32 Count = Data.Chassis.Num(), Columns = 7, Rows = FMath::DivideAndRoundUp(Count, Columns);
+	const float CellW = (Wd - 24.f) / Columns, CellH = (Ht - 50.f) / Rows;
+	const int32 Big = FMath::Clamp(FMath::FloorToInt(FMath::Min(CellW * .5f, CellH * .62f)), 48, 320), Small = FMath::Clamp(FMath::RoundToInt(108.f * Ht / 1080.f), 48, 256);
+	// health of cockpit, torso, arms, legs, guns: a robot after a hard fight
+	const float Hurt[PartCount] = { .75f, .45f, 0.f, .9f, .2f, .65f, 0.f, 1.f, .5f, 1.f };
+	int32 I = 0;
+	for (const auto& Pair : Data.Chassis)
+	{
+		const FChassisDef& Ch = Pair.Value;
+		const FString Legs = Pair.Key == TEXT("panther") ? TEXT("paws") : TEXT("walker");
+		const FLegsDef* Lg = Data.Legs.Find(Legs);
+		EGun Guns[4] = { EGun::Bullet, EGun::Rocket, EGun::None, EGun::None };
+		if (Ch.Slots.Contains(TEXT("shoulderL"))) Guns[2] = EGun::Rail;
+		if (Ch.Slots.Contains(TEXT("shoulderR"))) Guns[3] = EGun::Shell;
+		const float Cx = 12.f + (I % Columns) * CellW, Cy = 34.f + (I / Columns) * CellH;
+		auto Draw = [&](int32 Size, float X, float Y, bool bHurt)
+		{
+			const FDollAtlas* Atlas = DollAtlas(Ch, Pair.Key, Legs, Ch.Hip * (Lg ? Lg->HipMult : 1.f), Guns, Size);
+			UTexture2D* Tex = Atlas ? Atlas->Texture.Get() : nullptr;
+			if (!Tex) return;
+			X = FMath::RoundToFloat(X); Y = FMath::RoundToFloat(Y);
+			for (int32 P = 0; P < PartCount; ++P)
+			{
+				if (!Atlas->Icon.Parts[P].bVisible) continue;
+				const float Hp = bHurt ? Hurt[P] : 1.f;
+				if (Hp <= 0.f) { DrawDollTile(Canvas, Tex, Size, X, Y, P, FLinearColor(.05f, .06f, .07f, .85f)); continue; }
+				const FPartInfo& Info = Atlas->Icon.Parts[P];
+				const FLinearColor Full = HpColor(Hp);
+				const int32 Level = FMath::RoundToInt(FMath::Lerp(Info.Y1 * Size, Info.Y0 * Size, Hp));
+				DrawDollTile(Canvas, Tex, Size, X, Y, P, FLinearColor(Full.R * .5f, Full.G * .5f, Full.B * .5f, 1.f), 0, Level);
+				DrawDollTile(Canvas, Tex, Size, X, Y, P, Full, Level, Size);
+				if (P < GunArmL) DrawDollTile(Canvas, Tex, Size, X, Y, PartCount + P, FLinearColor(.78f, .84f, .9f, bHurt ? .12f + .5f * Hp : .7f));
+			}
+			DrawDollTile(Canvas, Tex, Size, X, Y, InkTile, FLinearColor::White);
+		};
+		Draw(Big, Cx + CellW * .5f - Big, Cy, false);
+		Draw(Big, Cx + CellW * .5f, Cy, true);
+		Draw(Small, Cx + CellW * .5f - Small - 2.f, Cy + Big + 6.f, false);
+		Draw(Small, Cx + CellW * .5f + 2.f, Cy + Big + 6.f, true);
+		Text(Ch.Name, Cx + CellW * .5f, Cy + Big + Small + 10.f, FLinearColor(.93f, .95f, .98f), .8f, 1, false, CellW - 8.f);
+		++I;
+	}
+	return true;
 }

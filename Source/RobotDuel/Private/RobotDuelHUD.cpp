@@ -657,7 +657,7 @@ void ARobotDuelHUD::DrawHUD()
 		Text(TEXT("Robot Duel: game data not loaded (see Output Log)"), W * 0.5f, H * 0.5f, Warn, 1.5f, 1);
 		return;
 	}
-	if (DrawIconGallery()) return;
+	if (DrawIconGallery() || DrawBodyGallery()) return;
 	switch (G->State)
 	{
 	case ERobotMatchState::Menu: DrawMenu(G); break;
