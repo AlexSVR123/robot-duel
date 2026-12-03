@@ -91,6 +91,8 @@ public:
 	const FString& ReviewTooltip() const{return ItemTooltip.Text;}
 	const TArray<FString>& ReviewFeedMessages() const{return CombatFeedMessages;}
 	TOptional<FVector2D> ReviewMouse;
+	/** The spectator's view outline on the minimap as last drawn (screen points: top-left, top-right, bottom-right, bottom-left); empty when not shown. */
+	TArray<FVector2D> ReviewMinimapView;
 #endif
 
 private:

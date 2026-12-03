@@ -422,6 +422,23 @@ Local diagnostic session logs are written to `Saved/Diagnostics/RobotDuel-<UTC t
 
 Check: `Automation RunTests RobotDuel.Combat.Plasma` (shape, energy bookkeeping of the split, the event's wire trip).
 
+## Sculpted grenades and mortar bombs; the spectator's view on the minimap
+
+Lobbed rounds (kind `shell`) are no longer a grey block. `RobotShellShapes.h` turns them on a lathe from a profile:
+launcher grenades with a copper driving band, filling band, ogive nose and a knurled fuze (cluster and carpet
+carriers in grey with ejection seams and a time-fuze ring, the firebomb red with a filler plug), fin-stabilised
+mortar bombs with bourrelet grooves, propellant horseshoes and eight braced fins (heavy, thunder and earthshaker
+larger and painted apart, the barrage superpower's shell too) and slim bomblets. `RobotShellArt.cpp` builds one
+shared mesh per material layer and hangs them on the round; grenades spin from the rifling and carry a small base
+tracer, bombs barely roll. The model comes from the weapon definition alone, so a client's copy matches the host's.
+`rd.SculptedShells 0` brings back the block. `python -I Tools/Shells/preview.py` draws the models without the engine.
+
+While spectating (AI matches, or after the player is out) the minimap draws the outline of what the screen shows:
+the four screen corners projected onto the ground, the camera as a dot and the sides of its view (`RobotMinimapView.h`).
+
+`rd.ShellReview capture quit` photographs both in the engine into `Saved/ShellReview` (minimap in three camera
+modes, rounds seen from the cockpit, every model close up). Tests: `RobotDuel.Shells.Models`, `RobotDuel.Hud.MinimapView`.
+
 ## Aegis assault chassis
 
 Aegis is an original selectable frame/preset: a layered breastplate and raised collar around a recessed sensor head, rounded shoulder housings, twin rear heat exchangers, hydraulic actuators and four real weapon mounts. It reuses normal armour, cockpit, limb and weapon damage zones and the Fortress super. Its 42-tonne payload, 430 core HP and moderate mobility trade capacity and protection for a little more speed than Juggernaut. All instances share the generated meshes.

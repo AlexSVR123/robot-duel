@@ -30,6 +30,9 @@
 #include "RobotWeaponIcons.h"
 #include "RobotHudInput.h"
 #include "RobotSound.h"
+#include "RobotMinimapView.h"
+#include "RobotVillageScenery.h" // FRobotGround
+#include "Camera/PlayerCameraManager.h"
 #include "EngineUtils.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/PlayerState.h"
@@ -1140,6 +1143,44 @@ void ARobotDuelHUD::DrawMinimap(ARobotDuelGameMode* G, ARobotWar* War, float Cx,
 		DrawControlBadge(War,I,P.X,P.Y,10.f*S,true);
 	}
 
+	// Spectating (AI matches, or out of the fight): the outline of what the screen shows, where its four corners
+	// meet the ground, with the camera as a dot and the sides of its view running out to the near corners.
+	ReviewMinimapView.Reset();
+	const APlayerCameraManager* ViewCam = PlayerOwner ? PlayerOwner->PlayerCameraManager.Get() : nullptr;
+	if ((G->IsWatchMode() || G->IsPlayerSpectating() || War->bWatch) && ViewCam && Canvas->ClipY > 0.f)
+	{
+		const FVector Eye = ViewCam->GetCameraLocation();
+		const FRotator Rot = ViewCam->GetCameraRotation();
+		// the ground under the middle of the view (the hill maps are not flat)
+		float Gz = FRobotGround::Z(Eye.X, Eye.Y);
+		const FVector Ahead = Rot.Vector();
+		if (Ahead.Z < -0.05f && Eye.Z > Gz)
+		{
+			const FVector At = Eye + Ahead * ((Gz - Eye.Z) / Ahead.Z);
+			Gz = FRobotGround::Z(At.X, At.Y);
+		}
+		FVector2D Ground[4];
+		RobotMinimapView::Footprint(Eye, Rot, ViewCam->GetFOVAngle(), Canvas->ClipX / Canvas->ClipY, Gz, Rcm * 1.5f, Ground);
+		const FBox2D Box(FVector2D(Cx - Rpx, Cy - Rpx), FVector2D(Cx + Rpx, Cy + Rpx));
+		for (const FVector2D& Gp : Ground) ReviewMinimapView.Add(Px(Gp));
+		const FVector2D Cam = Px(FVector2D(Eye.X, Eye.Y));
+		const FLinearColor Edge(1.f, 0.95f, 0.72f, 0.95f), Side(1.f, 0.95f, 0.72f, 0.4f);
+		for (int32 I = 2; I <= 3; ++I)
+		{
+			FVector2D A = Cam, B = ReviewMinimapView[I];
+			if (RobotMinimapView::ClipSegment(A, B, Box)) DrawLine(A.X, A.Y, B.X, B.Y, Side, 1.f * S);
+		}
+		for (int32 I = 0; I < 4; ++I)
+		{
+			FVector2D A = ReviewMinimapView[I], B = ReviewMinimapView[(I + 1) % 4];
+			if (RobotMinimapView::ClipSegment(A, B, Box)) DrawLine(A.X, A.Y, B.X, B.Y, Edge, 2.f * S);
+		}
+		if (Box.IsInside(Cam))
+		{
+			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Cam.X - 4.f * S, Cam.Y - 4.f * S, 8.f * S, 8.f * S);
+			DrawRect(Edge, Cam.X - 2.5f * S, Cam.Y - 2.5f * S, 5.f * S, 5.f * S);
+		}
+	}
 }
 
 void ARobotDuelHUD::DrawHangar(ARobotWar* War)
