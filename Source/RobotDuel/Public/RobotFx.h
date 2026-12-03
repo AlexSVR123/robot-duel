@@ -41,7 +41,9 @@ enum class ERobotFxLook : uint8
 	/** Frostpeak: clods of snow, chips of blue ice. */
 	Snow, Ice,
 	/** Hot air: draws nothing itself and bends the picture behind it (RobotHazeArt.cpp). Alpha is the strength. */
-	Haze
+	Haze,
+	/** Spent cartridge cases: polished brass lit by the arena (RobotGunFeel.cpp). */
+	Brass
 };
 
 UENUM()

@@ -345,3 +345,8 @@ void FRobotCabinSound::Step(float Strength, float Pan)
 {
 	Play(ERobotCabinShot::Step, 0.22f + 0.5f * FMath::Clamp(Strength, 0.f, 1.3f), Pan * 0.5f, 1.15f - 0.25f * FMath::Clamp(Strength, 0.f, 1.f) + FMath::FRandRange(-0.04f, 0.04f));
 }
+
+void FRobotCabinSound::Crackle(float Pan)
+{
+	Play(ERobotCabinShot::Glass, 0.14f, Pan, 1.7f + FMath::FRandRange(-0.2f, 0.2f)); // the glass tick, pitched up and quiet
+}
