@@ -105,7 +105,7 @@ property teamcity:branchSpec so the
 server discovers the same logical branch names used by the trigger filter.
 Build-Check.ps1 lives outside the checkout, fetches the requested branch from the
 fixed owner repository, verifies
-the exact commit, builds RobotDuelEditor with two compiler actions and runs
+the exact commit, builds RobotDuelEditor with four compiler actions and runs
 RobotDuel automation tests with
 NullRHI. It fails on missing reports, failures, incomplete tests or zero successes.
 It does not cook, package or publish a game. The separate manual checkout is
@@ -124,8 +124,8 @@ the command-center/build-host workflow for both coding agents.
 Three-worker pool on the 32 GiB ASUS:
 - ASUS-RobotDuel: main Shipping build, generated effects, City checks and release
   publication. Four compiler actions; owns the release/authoring heavy-work lock.
-- ASUS-EditorChecks: feature/codex Editor and game automation checks. Two compiler
-  actions; separate branch-check lock and a 10 GiB free-RAM start threshold.
+- ASUS-EditorChecks: feature/codex Editor and game automation checks. Four compiler
+  actions; separate branch-check lock and a 12 GiB free-RAM start threshold.
 - ASUS-LightChecks: source hygiene, PowerShell parsing and launcher integration
   tests. It skips Git LFS asset downloads and does not invoke Unreal.
 Unreal -WaitMutex still serializes compiler phases when required by the engine;
