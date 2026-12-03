@@ -76,9 +76,9 @@ namespace
 		{ TEXT("outskirts"), FVector(0.f, 60.f, 70.f), FVector(0.f, 240.f, 10.f), 65.f },             // the street grid and blocks beyond the wall
 		// Sector Control's layout: the falls across the boulevard, the yards, the passage past the west wing
 		{ TEXT("fall-east"), FVector(20.f, -3.f, 5.f), FVector(43.f, -5.f, 3.f), 75.f },                // from the crossing's side: the road is shut
-		{ TEXT("fall-gap"), FVector(52.f, -11.f, 4.5f), FVector(67.f, 6.f, 3.f), 78.f },                // between the two east falls, to the far one
+		{ TEXT("fall-gap"), FVector(50.f, -3.f, 5.f), FVector(62.f, 5.f, 3.f), 78.f },                // between the two east falls, to the far one
 		{ TEXT("east-yard"), FVector(53.f, -9.f, 6.f), FVector(58.f, -28.f, 2.f), 80.f },               // into the east yard from the road
-		{ TEXT("west-fall"), FVector(-82.f, 6.f, 5.f), FVector(-67.f, -6.f, 3.f), 75.f },               // the west fall from the station end
+		{ TEXT("west-fall"), FVector(-80.f, 5.f, 5.f), FVector(-62.f, -6.f, 3.f), 75.f },               // the west fall from the station end
 		{ TEXT("west-passage"), FVector(-82.f, -17.f, 5.f), FVector(-66.f, -35.f, 3.f), 78.f },        // past the shortened wing into the west court
 		{ TEXT("falls-top"), FVector(55.f, -0.5f, 75.f), FVector(55.f, 0.f, 0.f), 60.f },
 	};	struct FCityReview

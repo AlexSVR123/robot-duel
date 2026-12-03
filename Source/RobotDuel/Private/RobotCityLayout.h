@@ -65,7 +65,7 @@ namespace RobotCity
 	/** A fall: the wall's middle line (x), how far it reaches from the facade (z = -14) across the road, which block it came off. */
 	struct FFall { float X, Reach; int32 Block; };
 	/** blue half as listed (the red half's are the mirror). Half the fall's width. */
-	inline const FFall GFalls[] = { { 43.f, 16.f, 2 }, { -67.f, 17.f, 0 } };
+	inline const FFall GFalls[] = { { 43.f, 16.f, 2 }, { -62.f, 17.f, 0 } };
 	constexpr float FallHalf = 3.4f, FallFacadeZ = -14.f;
 	/** inside a fall's footprint (either half), grown by Pad */
 	inline bool InFall(const FVector2D& P, float Pad = 0.f)

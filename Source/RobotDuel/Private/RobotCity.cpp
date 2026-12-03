@@ -72,14 +72,14 @@ namespace
 		{ 3, -30.f, -58.f, 9.f, 3.4f },   // the west residential block: its court-side east corner, from the roof down
 		{ 6, 69.f, -48.f, 6.5f, 2.6f },   // the east wing: its south end
 		{ 2, 43.f, -14.f, 6.f, 3.2f },    // the east boulevard block: its road-side east bays came down across the street (a fall, GFalls)
-		{ 0, -67.f, -14.f, 5.5f, 3.2f },  // the west boulevard block: the same, at its west end (the other fall)
+		{ 0, -62.f, -14.f, 6.5f, 3.4f },  // the west boulevard block: its atrium front and the bays beside it (the other fall)
 		{ 0, -72.f, -26.f, 4.f, 1.2f },   // the west boulevard block: only the parapet and a bay at the back corner
 	};
 	const FWound GWoundsRed[] = {
 		{ 4, 26.f, -58.f, 8.f, 3.f },     // the east residential block: its court-side west corner
 		{ 5, -81.f, -36.f, 6.f, 2.2f },   // the west wing: its north end
 		{ 2, 43.f, -14.f, 5.5f, 3.f },    // the two falls: the same bays as in the blue half, fallen a little differently
-		{ 0, -67.f, -14.f, 6.f, 3.2f },
+		{ 0, -62.f, -14.f, 7.f, 3.4f },
 		{ 0, -44.f, -14.f, 5.5f, 2.4f },  // the west boulevard block: the road-side corner by the lift's alley, two floors
 		{ 3, -64.f, -70.f, 5.f, 1.4f },   // the west residential block: a bite out of its far back corner
 	};
@@ -652,7 +652,8 @@ void ARobotArena::BuildCity(const FMapDef& Map, bool bWar)
 			}
 
 			// ================= an ordinary block
-			const bool bAtriumRoad = B.Kind == 0 && NLong >= 5 && Top >= 2;
+			// (the west boulevard block's atrium front is what lies across the street: GFalls)
+			const bool bAtriumRoad = B.Kind == 0 && NLong >= 5 && Top >= 2 && Bi != GFalls[1].Block;
 			const bool bAtriumCourt = B.Kind == 1 && NLong >= 5;
 			Facade(B, Bi, Sg, RoadRun, true, [&](int32 K, int32 L, int32 N) { return (bAtriumRoad && L >= 1 && L <= 2 && K >= A0 && K < A0 + 3) ? -1 : 0; });
 			Facade(B, Bi, Sg, CourtRun, true, [&](int32 K, int32 L, int32 N) { return (bAtriumCourt && L >= 1 && L <= 2 && K >= A0 && K < A0 + 3) ? -1 : 0; });
@@ -1060,53 +1061,67 @@ void ARobotArena::BuildCity(const FMapDef& Map, bool bWar)
 				auto W = [&](float U, float V) { return FVector2D((F.X + V) * Sg, (FallFacadeZ + U) * Sg); };
 				auto Hh = [&](int32 K) { return Hash01(F.X + K * 1.37f, Sg * 3.f + K * 0.61f, Seed + K); };
 				auto G0 = [&](const FVector2D& Q) { return Gz(Q.X, Q.Y); };
-				// ---- what stops robots and shots
+				// ---- what stops robots and shots: a broad foot and a narrower ridge on it, like the heap itself
 				const float Cut[4] = { 0.f, 6.f, 11.5f, F.Reach };
-				const float High[3] = { 6.2f, 6.f, 5.8f }, Wide[3] = { 6.2f, 6.f, 5.6f }, Off[3] = { 0.f, 0.3f, 0.5f };
+				const float High[3] = { 6.2f, 6.f, 5.8f }, Off[3] = { 0.f, 0.25f, 0.4f };
+				const float FootH = 3.1f, FootW = 6.4f, RidgeW = 3.2f;
 				for (int32 k = 0; k < 3; ++k)
 				{
 					const FVector2D C = W((Cut[k] + Cut[k + 1]) * 0.5f, Off[k]);
 					const float Lu = Cut[k + 1] - Cut[k];
-					if (UStaticMeshComponent* Bk = Solid(CityAt(C.X, C.Y, G0(C) + High[k] * 0.5f - 0.2f), FVector(Lu, Wide[k], High[k]), 0.f, nullptr))
+					for (int32 Part = 0; Part < 2; ++Part)
 					{
-						Bk->SetVisibility(false); Bk->SetHiddenInGame(true); Bk->SetCastShadow(false);
-						Bk->ComponentTags.Add(TEXT("CityFall"));
+						const float Lo = Part == 0 ? -0.2f : FootH - 0.2f, Hi = Part == 0 ? FootH - 0.2f : High[k] - 0.2f;
+						if (UStaticMeshComponent* Bk = Solid(CityAt(C.X, C.Y, G0(C) + (Lo + Hi) * 0.5f), FVector(Lu, Part == 0 ? FootW : RidgeW, Hi - Lo), 0.f, nullptr))
+						{
+							Bk->SetVisibility(false); Bk->SetHiddenInGame(true); Bk->SetCastShadow(false);
+							Bk->ComponentTags.Add(TEXT("CityFall"));
+						}
 					}
 					// the packed heart of the heap (seen only in the gaps between the plates)
-					S->Box(TEXT("sc_fallcore concrete"), Cube, MRubble, CityAt(C.X, C.Y, G0(C) + (High[k] - 1.7f) * 0.5f - 0.2f), FRotator(0.f, (Hh(k) - 0.5f) * 9.f, 0.f),
-						FVector(Lu + 0.5f, Wide[k] - 1.1f, High[k] - 1.7f), false, true, 0.f);
+					S->Box(TEXT("sc_fallcore concrete"), Cube, MRubble, CityAt(C.X, C.Y, G0(C) + (High[k] - 1.9f) * 0.5f - 0.2f), FRotator(0.f, (Hh(k) - 0.5f) * 9.f, 0.f),
+						FVector(Lu + 0.5f, 2.2f, High[k] - 1.9f), false, true, 0.f);
+					// floor plates leaning on it from both sides: their outer edges on the street, their inner edges at the ridge
+					for (float Side : { -1.f, 1.f })
+					{
+						const int32 Hk = 200 + k * 10 + (Side > 0.f ? 0 : 5);
+						const float Lean = 56.f + 10.f * Hh(Hk), Top = High[k] - 0.5f + 0.4f * Hh(Hk + 1);
+						const float Si = FMath::Sin(FMath::DegreesToRadians(Lean)), Co = FMath::Cos(FMath::DegreesToRadians(Lean));
+						const float Wd = Top / Si, Edge = FootW * 0.5f + 0.15f + 0.3f * Hh(Hk + 2);
+						const FVector2D P = W((Cut[k] + Cut[k + 1]) * 0.5f + (Hh(Hk + 3) - 0.5f) * 0.6f, Off[k] + Side * (Edge - Wd * 0.5f * Co));
+						S->Box(TEXT("sc_fallplate concrete"), Cube, MKitFloor, CityAt(P.X, P.Y, G0(P) + Wd * 0.5f * Si - 0.05f),
+							FRotator((Hh(Hk + 4) - 0.5f) * 7.f, YawAdd + (Hh(Hk + 5) - 0.5f) * 9.f, Side * Lean), FVector(Lu - 0.25f - 0.5f * Hh(Hk + 6), Wd, 0.42f), false, true, 0.f);
+						if (Hh(Hk + 7) < 0.7f)
+						{
+							const FVector2D E = W((Cut[k] + Cut[k + 1]) * 0.5f, Off[k] + Side * (Edge - Wd * Co + 0.3f));
+							Grow(TEXT("IvyHang"), Tf(E.X, E.Y, G0(E) + Top - 0.5f, YawOf(Side * Sg, 0.f), FVector(1.f, 1.3f, 1.f + 0.5f * Hh(Hk + 8))), -1.f, 0.f, 170.f);
+						}
+					}
 				}
-				// ---- the plates
-				const int32 NumPlates = 4;
+				// ---- the plates that stand through the ridge, and the one that closes the heap's end
+				const int32 NumPlates = 3;
 				for (int32 i = 0; i < NumPlates; ++i)
 				{
-					const float Foot = FMath::Lerp(4.6f, F.Reach - 0.3f, float(i) / (NumPlates - 1));
-					const float Lean = 54.f + 9.f * Hh(20 + i), Rise = 5.9f + 0.45f * Hh(10 + i);
+					const float Foot = i == NumPlates - 1 ? F.Reach + 0.5f : 5.2f + i * 5.4f;
+					const float Lean = 56.f + 8.f * Hh(20 + i), Rise = 6.f + 0.4f * Hh(10 + i);
 					const float Si = FMath::Sin(FMath::DegreesToRadians(Lean)), Co = FMath::Cos(FMath::DegreesToRadians(Lean));
-					const float Len = Rise / Si, Wd = 5.5f + 0.8f * Hh(30 + i);
-					const FVector2D C = W(Foot - Len * 0.5f * Co, (Hh(40 + i) - 0.5f) * 0.7f + i * 0.15f);
+					const float Len = Rise / Si, Wd = i == NumPlates - 1 ? 5.6f : 3.4f + 0.8f * Hh(30 + i);
+					const FVector2D C = W(Foot - Len * 0.5f * Co, (Hh(40 + i) - 0.5f) * 0.6f + 0.3f);
 					const FRotator Rot(-Lean, YawAdd + (Hh(50 + i) - 0.5f) * 11.f, (Hh(60 + i) - 0.5f) * 8.f);
 					S->Box(TEXT("sc_fallplate concrete"), Cube, MKitFloor, CityAt(C.X, C.Y, G0(C) + Len * 0.5f * Si), Rot, FVector(Len, Wd, 0.42f), false, true, 0.f);
-					// what hangs off its top edge
-					if (Hh(65 + i) < 0.75f)
-					{
-						const float Side = i % 2 ? -1.f : 1.f;
-						const FVector2D E = W(Foot - Len * Co + 0.5f, Side * (Wd * 0.5f + 0.05f));
-						Grow(TEXT("IvyHang"), Tf(E.X, E.Y, G0(E) + Rise - 0.9f, YawOf(Side * Sg, 0.f), FVector(1.f, 1.3f, 1.1f + 0.5f * Hh(66 + i))), -1.f, 0.f, 170.f);
-					}
 				}
 				// ---- rubble packed along it, broken slabs canted against its flanks
 				for (int32 i = 0; i < 4; ++i)
 				{
-					const FVector2D C = W(2.2f + i * (F.Reach - 3.4f) / 3.f, (i % 2 ? 1.f : -1.f) * (0.7f + 0.7f * Hh(70 + i)));
-					Place(SM(TEXT("RubbleB")), Tf(C.X, C.Y, G0(C) - 0.05f, Hh(80 + i) * 360.f, FVector(0.72f, 0.72f, 1.9f + 0.7f * Hh(90 + i))), 0, false, 0.f, true);
+					const FVector2D C = W(2.2f + i * (F.Reach - 3.4f) / 3.f, (i % 2 ? 1.f : -1.f) * (1.6f + 0.7f * Hh(70 + i)));
+					Place(SM(TEXT("RubbleB")), Tf(C.X, C.Y, G0(C) - 0.05f, Hh(80 + i) * 360.f, FVector(0.6f, 0.6f, 1.5f + 0.6f * Hh(90 + i))), 0, false, 0.f, true);
 				}
 				for (int32 i = 0; i < 3; ++i)
 				{
 					const float Side = i % 2 ? -1.f : 1.f;
-					const FVector2D C = W(3.4f + i * (F.Reach - 6.f) * 0.5f, Side * 2.5f);
+					const FVector2D C = W(3.4f + i * (F.Reach - 6.f) * 0.5f, Side * 3.1f);
 					Place(SM(TEXT("SlabChunk")), FTransform(FRotator(20.f + 18.f * Hh(100 + i), YawAdd + 90.f * Side + (Hh(110 + i) - 0.5f) * 40.f, 0.f),
-						CityAt(C.X, C.Y, G0(C) + 1.2f + 1.1f * Hh(120 + i)), FVector(0.85f)), 0, false, 0.f, true);
+						CityAt(C.X, C.Y, G0(C) + 0.5f + 0.5f * Hh(120 + i)), FVector(0.6f)), 0, false, 0.f, true);
 				}
 				// ---- what ran out past its end and its sides: low, walked over
 				{ const FVector2D C = W(F.Reach + 1.4f, 0.4f); Place(SM(TEXT("RubbleLow")), Tf(C.X, C.Y, G0(C) - 0.02f, Hh(130) * 360.f, FVector(1.15f)), 0, false, 160.f, false); }
@@ -1115,8 +1130,8 @@ void ARobotArena::BuildCity(const FMapDef& Map, bool bWar)
 				// ---- years of growth on it
 				for (int32 i = 0; i < 3; ++i)
 				{
-					const FVector2D C = W(2.6f + i * (F.Reach - 5.f) * 0.5f, (Hh(140 + i) - 0.5f) * 3.4f);
-					Grow(TEXT("RoofScrub"), Tf(C.X, C.Y, G0(C) + 2.3f + 0.8f * Hh(150 + i), Hh(160 + i) * 360.f, FVector(0.9f + 0.6f * Hh(170 + i))), -1.f, 0.f, 160.f);
+					const FVector2D C = W(2.6f + i * (F.Reach - 5.f) * 0.5f, (i % 2 ? -1.f : 1.f) * (2.9f + 0.5f * Hh(140 + i)));
+					Grow(TEXT("RoofScrub"), Tf(C.X, C.Y, G0(C) + 0.9f + 0.5f * Hh(150 + i), Hh(160 + i) * 360.f, FVector(0.9f + 0.6f * Hh(170 + i))), -1.f, 0.f, 160.f);
 				}
 				for (float Side : { -1.f, 1.f })
 				{
@@ -1124,8 +1139,8 @@ void ARobotArena::BuildCity(const FMapDef& Map, bool bWar)
 					Grow(TEXT("GroundCreep"), Tf(C.X, C.Y, G0(C) + 0.02f, Hh(180) * 360.f + Side * 40.f, FVector(1.2f)), -1.f, 0.f, 80.f);
 				}
 				{
-					const FVector2D C = W(F.Reach * 0.5f, 1.1f);
-					StaticTree(TEXT("BirchB"), CityAt(C.X, C.Y, G0(C) + 2.6f), 0.5f, Seed * 13.f + YawAdd, 0.22f, 0.12f);
+					const FVector2D C = W(F.Reach * 0.5f, 0.3f);
+					StaticTree(TEXT("BirchB"), CityAt(C.X, C.Y, G0(C) + 5.2f), 0.45f, Seed * 13.f + YawAdd, 0.22f, 0.12f);
 				}
 			}
 		});
