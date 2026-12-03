@@ -180,6 +180,7 @@ namespace RDGlass
 	struct Pane
 	{
 		double Depth = 0.8, Y0 = -0.8, Y1 = 0.8, Z0 = -0.4, Z1 = 0.4;
+		double DividerY = 0, DividerWidth = 0;
 		double Width() const { return Y1 - Y0; }
 		double Height() const { return Z1 - Z0; }
 		/** Pane coordinates of the point on the sheet with cabin Y, Z. */
@@ -192,6 +193,8 @@ namespace RDGlass
 	{
 		Pane P;
 		P.Depth = F.Depth + 0.03;
+		P.DividerY = F.DividerU * F.Depth * TanH;
+		P.DividerWidth = F.DividerWidth;
 		P.Y1 = (F.PillarU + F.PillarLean + 0.06) * F.Depth * TanH;
 		P.Y0 = -P.Y1;
 		P.Z1 = (F.BrowV + 0.07) * F.Depth * TanV;
@@ -218,7 +221,8 @@ namespace RDGlass
 		const double Cy = Ay - F.ConsoleU * Dp * TanH, Cz = Z - F.SillV * Dp * TanV;
 		const double Console = Cy > 0 ? (Cz > 0 ? std::sqrt(Cy * Cy + Cz * Cz) : Cy) : Cz;
 		const double Low = std::min(Rail, Console);
-		const double Side = std::min(Brow, Pillar);
+		const double Divider = F.DividerWidth > 0 ? std::fabs(Y - F.DividerU * D * TanH) - F.DividerWidth * 0.5 : 1e9;
+		const double Side = std::min(Brow, std::min(Pillar, Divider));
 		OutLow = Low < Side ? 1.0 : Low < Side + 0.05 ? 1.0 - (Low - Side) / 0.05 : 0.0;
 		return std::min(Low, Side);
 	}
@@ -324,6 +328,15 @@ namespace RDGlass
 		Rng R(S.Seed);
 		const double Reach = std::max(0.05, std::min(0.6, S.Reach));
 		const double Cy = P.Y(Clamp01(S.U)), Cz = P.Z(Clamp01(S.V));
+		// A crack belongs to the pane that took the hit. It cannot jump the Titan's metal mullion and
+		// continue through the neighbouring glass. Keep texture coordinates on the common backing sheet.
+		double GlassY0 = P.Y0, GlassY1 = P.Y1;
+		if (P.DividerWidth > 0)
+		{
+			if (std::fabs(Cy - P.DividerY) <= P.DividerWidth * 0.5) return Out;
+			if (Cy < P.DividerY) GlassY1 = P.DividerY - P.DividerWidth * 0.5;
+			else GlassY0 = P.DividerY + P.DividerWidth * 0.5;
+		}
 		const double Gx = Glint[0].W / P.Width(), Gz = Glint[0].H / P.Height();
 		const double Mx = Grime.W / P.Width(), Mz = Grime.H / P.Height();
 		const unsigned Wave = S.Seed * 7919u + 13u;
@@ -332,6 +345,18 @@ namespace RDGlass
 		// one straight piece of crack between two points of the sheet (m)
 		auto Piece = [&](double Ay, double Az, double By, double Bz, double Width, double Strength)
 		{
+			if (P.DividerWidth > 0)
+			{
+				if ((Ay < GlassY0 && By < GlassY0) || (Ay > GlassY1 && By > GlassY1)) return;
+				const double Dy0 = By - Ay;
+				if (std::fabs(Dy0) > 1e-9)
+				{
+					const double ClipA = std::max(GlassY0, std::min(GlassY1, Ay)), ClipB = std::max(GlassY0, std::min(GlassY1, By));
+					const double Dz0 = Bz - Az, OriginalAz = Az;
+					Az = OriginalAz + Dz0 * ((ClipA - Ay) / Dy0); Bz = OriginalAz + Dz0 * ((ClipB - Ay) / Dy0);
+					Ay = ClipA; By = ClipB;
+				}
+			}
 			const double Dy = By - Ay, Dz = Bz - Az, Len = std::sqrt(Dy * Dy + Dz * Dz);
 			if (Len < 1e-4) return;
 			const int K = ClassOf(Dy, Dz);
@@ -353,7 +378,7 @@ namespace RDGlass
 			Out.PerClass[K]++;
 			Out.Length += Len;
 		};
-		auto InPane = [&P](double Y, double Z) { return Y > P.Y0 && Y < P.Y1 && Z > P.Z0 && Z < P.Z1; };
+		auto InPane = [&P, GlassY0, GlassY1](double Y, double Z) { return Y > GlassY0 && Y < GlassY1 && Z > P.Z0 && Z < P.Z1; };
 
 		// the crushed spot: glass powdered where it was struck, splinters every way
 		const double Core = Reach * R.Range(0.035, 0.06);

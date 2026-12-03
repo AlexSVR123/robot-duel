@@ -6,6 +6,11 @@
 #include "RobotWar.h"
 #include "RobotCombat.h"
 #include "RobotModules.h"
+#include "RobotCockpit.h"
+#include "RobotVideoSettings.h"
+#include "RobotDuelData.h"
+#include "RobotZoomWeaponView.h"
+#include "Components/StaticMeshComponent.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -145,5 +150,205 @@ namespace
   FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([T](float){return T->Tick();}));
  }
  FAutoConsoleCommandWithWorldAndArgs Cmd(TEXT("rd.ZoomReview"),TEXT("Optical zoom, native input, projection, UI/focus gates, frame rates, remapping and refits. [capture] [quit]"),FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Run));
+
+ // Actual installed meshes, actual camera first-person projection, every frame,
+ // both player views and every optical level. Captures are for rendered review;
+ // projected bounds alone are deliberately not claimed as pixel acceptance.
+ struct FZoomWeaponReview
+ {
+  TWeakObjectPtr<UWorld> World;
+  TArray<FRobotLoadout> Frames;
+  int32 Index=-1,View=0,Phase=0,Level=0,Passed=0,Failed=0;
+  bool Capture=false,Quit=false,OldCockpit=false,OldCustom=false;
+  float OldMotion=1.f;
+  double Ready=0,Started=0;
+  FString Dir;
+  TArray<FTransform> Muzzles;
+  FTransform CameraPose;
+  static constexpr float Levels[]={1.5f,2.f,2.5f,3.f,4.f,6.f};
+  ARobotPlayerController* PC()const{return Cast<ARobotPlayerController>(World->GetFirstPlayerController());}
+  ARobotDuelGameMode* G()const{return World->GetAuthGameMode<ARobotDuelGameMode>();}
+  ARobotPawn* P()const{return Cast<ARobotPawn>(PC()->GetPawn());}
+  APlayerCameraManager* M()const{return PC()->PlayerCameraManager.Get();}
+  void Check(bool Good,const FString& Label){Good?++Passed:++Failed;UE_LOG(LogTemp,Display,TEXT("ZOOM_WEAPON %s: %s %s"),Good?TEXT("PASS"):TEXT("FAIL"),*Frames[Index].Chassis,*Label);}
+  void Key(bool Down)
+  {
+   PC()->InputKey(FInputKeyEventArgs(World->GetGameViewport()->Viewport,FInputDeviceId::CreateFromInternalId(0),EKeys::LeftShift,Down?IE_Pressed:IE_Released,FPlatformTime::Cycles64()));
+   PC()->PlayerInput->ProcessInputStack(TArray<UInputComponent*>(),1.f/60.f,false);
+  }
+  void Steps(int32 Count){for(int32 I=0;I<Count;++I){FRobotAimZoom::ReviewStep(*PC(),1.f/60.f);M()->UpdateCamera(1.f/60.f);}}
+  TArray<UStaticMeshComponent*> Copies()const
+  {
+   TArray<UStaticMeshComponent*> Out;
+   if(P()){TInlineComponentArray<UStaticMeshComponent*> Meshes;P()->GetComponents(Meshes);for(auto* Mesh:Meshes)if(Mesh->ComponentHasTag(TEXT("RobotZoomReference")))Out.Add(Mesh);}
+   return Out;
+  }
+  void Shot(const FString& Suffix)
+  {
+   if(Capture)FScreenshotRequest::RequestScreenshot(Dir/FString::Printf(TEXT("%02d-%s-%s-%s.png"),Index,*Frames[Index].Chassis,View?TEXT("cockpit"):TEXT("chase"),*Suffix),false,false);
+  }
+  void Inspect()
+  {
+   const FString Context=FString::Printf(TEXT("%s %.1fx"),View?TEXT("cockpit"):TEXT("chase"),Levels[Level]);
+   Check(FMath::IsNearlyEqual(FRobotAimZoom::Magnification(*PC()),Levels[Level],.003f),Context+TEXT(" optical lens reaches chosen level"));
+   const FMinimalViewInfo& POV=M()->GetCameraCachePOV();
+   Check(POV.bUseFirstPersonParameters,Context+TEXT(" renderer uses separate weapon projection"));
+   Check(FTransform(POV.Rotation,POV.Location).Equals(CameraPose,.05f),Context+TEXT(" camera pose stays fixed"));
+   int32 W=0,H=0;PC()->GetViewportSize(W,H);
+   const auto Refs=Copies();
+   Check(Refs.Num()>0,Context+TEXT(" installed arms and gun surfaces exist as local references"));
+   bool OnScreen=false,Mirrors=true,NoCollision=true;
+   for(auto* Ref:Refs)
+   {
+    auto* Source=Cast<UStaticMeshComponent>(Ref->GetAttachParent());
+    Mirrors&=Source && Ref->GetStaticMesh()==Source->GetStaticMesh() && Ref->GetComponentTransform().Equals(Source->GetComponentTransform(),.01f);
+    NoCollision&=Ref->GetCollisionEnabled()==ECollisionEnabled::NoCollision && Ref->bOnlyOwnerSee && !Ref->CastShadow && P()->ZoneOf(Ref)==nullptr;
+    if(Source)for(int32 Slot=0;Slot<Source->GetNumMaterials();++Slot)Mirrors&=Ref->GetMaterial(Slot)==Source->GetMaterial(Slot);
+    if(Ref->IsVisible() && !Ref->bHiddenInGame)
+    {
+     const FBox Box=Ref->Bounds.GetBox();
+     for(int32 Corner=0;Corner<8;++Corner)
+     {
+      const FVector Point((Corner&1)?Box.Max.X:Box.Min.X,(Corner&2)?Box.Max.Y:Box.Min.Y,(Corner&4)?Box.Max.Z:Box.Min.Z);
+      FVector2D At;
+      OnScreen|=PC()->ProjectWorldLocationToScreen(POV.TransformWorldToFirstPerson(Point,false),At) && At.X>0 && At.X<W && At.Y>H*.45f && At.Y<H;
+     }
+    }
+   }
+   Check(OnScreen,Context+TEXT(" real weapon surface bounds intersect the lower picture"));
+   int32 FunctionalGuns=0;
+   for(const FRobotWeapon& Gun:P()->Weapons)
+   {
+    const FRobotPart* Part=P()->Part(Gun.PartKey);
+    const FRobotPart* Arm=P()->Part(FName(*Gun.Fit.Slot));
+    if(Gun.Group=='S' || !Part || Part->bDetached || Part->bDestroyed || !Arm || Arm->bDetached || Arm->bDestroyed)continue;
+    ++FunctionalGuns;bool GunOnScreen=false;
+    for(auto* Ref:Refs)
+    {
+     auto* Source=Cast<UStaticMeshComponent>(Ref->GetAttachParent());
+     if(!Part->Meshes.Contains(Source) || !Ref->IsVisible() || Ref->bHiddenInGame)continue;
+     const FBox Box=Ref->Bounds.GetBox();
+     for(int32 Corner=0;Corner<8;++Corner)
+     {
+      const FVector Point((Corner&1)?Box.Max.X:Box.Min.X,(Corner&2)?Box.Max.Y:Box.Min.Y,(Corner&4)?Box.Max.Z:Box.Min.Z);
+      FVector2D At;
+      GunOnScreen|=PC()->ProjectWorldLocationToScreen(POV.TransformWorldToFirstPerson(Point,false),At) && At.X>0 && At.X<W && At.Y>H*.45f && At.Y<H;
+     }
+    }
+    Check(GunOnScreen,Context+TEXT(" actual ")+Gun.Fit.Slot+TEXT(" gun surface bounds intersect the lower picture independently of the arm"));
+   }
+   Check(FunctionalGuns==2,Context+TEXT(" both fitted arm guns participate in the visibility test"));
+   Check(Mirrors,Context+TEXT(" references preserve source transforms meshes and live materials"));
+   Check(NoCollision,Context+TEXT(" references are owner-only and cannot take hits or cast extra shadows"));
+   bool SameMuzzles=Muzzles.Num()==P()->Weapons.Num();
+   for(int32 I=0;I<Muzzles.Num() && I<P()->Weapons.Num();++I)
+    if(P()->Weapons[I].Muzzle)SameMuzzles&=Muzzles[I].Equals(P()->Weapons[I].Muzzle->GetComponentTransform(),.01f);
+   Check(SameMuzzles,Context+TEXT(" original ballistic muzzle transforms stay unchanged"));
+   Shot(FString::Printf(TEXT("%.1fx-reference"),Levels[Level]));
+  }
+  bool Tick()
+  {
+   if(!World.IsValid() || !G() || !PC())return false;
+   const double Now=FPlatformTime::Seconds();if(Now<Ready)return true;
+   if(Now-Started>300.){Check(false,TEXT("weapon-reference review finishes within five minutes"));return End();}
+   if(Phase==0)
+   {
+    if(View==0){if(++Index>=Frames.Num())return End();}
+    Key(false);FRobotAimZoom::Reset(*PC());
+    FRobotVideo::Get().bCockpitView=View!=0;FRobotVideo::Get().CockpitMotion=0.f;
+    G()->SetActorTickEnabled(true);PC()->SetActorTickEnabled(true);G()->EnterMenu();G()->SetMode(ERobotMatchMode::VsAI);G()->SetMapChoice(0);
+    G()->bUseCustomLoadouts=true;G()->PlayerLoadout=Frames[Index];G()->EnemyLoadout=Frames[(Index+1)%Frames.Num()];G()->StartMatch();
+    G()->Perk.bOpen=false;PC()->NetPerk.bOpen=false;G()->State=ERobotMatchState::Fight;G()->MatchTime=10;
+    URobotCombatSubsystem::Get(World.Get())->bFighting=true;
+    for(ARobotPawn* R:G()->Robots)if(R){R->Input=FRobotInput();if(R->GetController()!=PC() && R->GetController())R->GetController()->SetActorTickEnabled(false);}
+    PC()->SetControlRotation(FRotator(-5.f,0.f,0.f));
+    Phase=1;Ready=Now+1.8;return true;
+   }
+   if(!P())return End();
+   if(Phase==1)
+   {
+    G()->SetActorTickEnabled(false);PC()->SetActorTickEnabled(false);if(G()->War)G()->War->SetActorTickEnabled(false);
+    for(ARobotPawn* R:G()->Robots)if(R)R->SetActorTickEnabled(false);
+    if(auto* Seat=P()->FindComponentByClass<URobotCockpitComponent>())Seat->SetComponentTickEnabled(false);
+    M()->UpdateCamera(.016f);CameraPose=FTransform(M()->GetCameraRotation(),M()->GetCameraLocation());
+    Muzzles.Reset();for(const auto& Gun:P()->Weapons)Muzzles.Add(Gun.Muzzle?Gun.Muzzle->GetComponentTransform():FTransform::Identity);
+    Key(true);FRobotAimZoom::ReviewStep(*PC(),.016f,true,-1);FRobotAimZoom::ReviewStep(*PC(),.016f,true,-1);Steps(45);Level=0;
+    Inspect();Phase=2;Ready=Now+.25;return true;
+   }
+   if(Phase==2)
+   {
+    // An A/B frame at identical pose proves rendered coverage during screenshot
+    // review, rather than treating projected bounds as a visible-pixel test.
+    // Keep the runtime mirror from restoring Source->IsVisible before the
+    // renderer actually services this deferred screenshot request.
+    if(auto* ReferenceView=PC()->FindComponentByClass<URobotZoomWeaponView>())ReferenceView->SetComponentTickEnabled(false);
+    for(auto* Ref:Copies())Ref->SetVisibility(false);
+    Shot(FString::Printf(TEXT("%.1fx-without-reference"),Levels[Level]));
+    Phase=3;Ready=Now+.25;return true;
+   }
+   if(Phase==3)
+   {
+    if(++Level<UE_ARRAY_COUNT(Levels))
+    {FRobotAimZoom::ReviewStep(*PC(),.016f,true,1);Steps(40);Inspect();Phase=2;Ready=Now+.25;return true;}
+    // Include real muzzle effects and a real shot in the acceptance images:
+    // their world-space origin must not silently be mistaken for the separate
+    // local reference projection when evaluating alignment.
+    P()->bSafe=false;P()->Input.bFireL=P()->Input.bFireR=true;P()->Tick(.016f);
+    bool Fired=false;for(const auto& Gun:P()->Weapons)Fired|=World->GetTimeSeconds()-Gun.LastShot<.1f;
+    Check(Fired,TEXT("actual arm weapons fire while the zoom reference is present"));
+    P()->Input=FRobotInput();Steps(1);Shot(TEXT("6.0x-firing"));
+    Phase=4;Ready=Now+.15;return true;
+   }
+   if(Phase==4)
+   {
+    // A real detached gun must not leave a cosmetic copy on the arm.
+    if(P()->Weapons.Num())if(auto* Part=P()->Part(P()->Weapons[0].PartKey))
+    {
+     const auto GunMeshes=Part->Meshes;Part->bDetached=true;Steps(1);
+     bool Gone=true;for(auto* Ref:Copies())Gone&=!GunMeshes.Contains(Cast<UStaticMeshComponent>(Ref->GetAttachParent()));
+     Check(Gone,TEXT("detaching the real gun removes its local optical reference"));Part->bDetached=false;
+    }
+    Key(false);Steps(50);Check(Copies().Num()==0,TEXT("release destroys all owner-only reference components"));
+    Check(!M()->GetCameraCachePOV().bUseFirstPersonParameters,TEXT("release restores camera projection settings"));
+    // Exercise the real cockpit transition while the zoom snapshot owns the
+    // same hull flags, in both directions, rather than testing cleanup alone.
+    Key(true);Steps(35);
+    FRobotVideo::Get().bCockpitView=View==0;FRobotCockpit::Update(*PC());
+    if(auto* Seat=P()->FindComponentByClass<URobotCockpitComponent>())Seat->TickComponent(.016f,LEVELTICK_All,nullptr);
+    M()->UpdateCamera(.016f);
+    bool CorrectHull=true;
+    for(const FName Zone:{FName(TEXT("torso")),FName(TEXT("cockpit"))})if(const auto* Part=P()->Part(Zone))
+     for(UStaticMeshComponent* Mesh:Part->Meshes)if(Mesh)CorrectHull&=bool(Mesh->bOwnerNoSee)==(View==0);
+    Check(Copies().Num()==0 && CorrectHull,TEXT("real cockpit switch during zoom restores correct hull visibility ownership"));
+    FRobotVideo::Get().bCockpitView=View!=0;
+    if(auto* Seat=P()->FindComponentByClass<URobotCockpitComponent>())Seat->TickComponent(.016f,LEVELTICK_All,nullptr);
+    M()->UpdateCamera(.016f);Key(false);FRobotAimZoom::Reset(*PC());
+    Key(true);Steps(35);FRobotAimZoom::ReviewStep(*PC(),.016f,false);M()->UpdateCamera(.016f);
+    Check(Copies().Num()==0,TEXT("focus loss removes references immediately"));Key(false);FRobotAimZoom::Reset(*PC());
+    View=1-View;Phase=0;Ready=Now+.1;return true;
+   }
+   return true;
+  }
+  bool End()
+  {
+   if(PC()){Key(false);FRobotAimZoom::Reset(*PC());PC()->SetActorTickEnabled(true);}
+   FRobotVideo::Get().bCockpitView=OldCockpit;FRobotVideo::Get().CockpitMotion=OldMotion;
+   if(G()){G()->SetActorTickEnabled(true);G()->bUseCustomLoadouts=OldCustom;G()->EnterMenu();}
+   UE_LOG(LogTemp,Display,TEXT("ZOOM_WEAPON_TEST_COMPLETE passed=%d failed=%d frames=%d"),Passed,Failed,Frames.Num());
+   if(Quit)FPlatformMisc::RequestExit(false);return false;
+  }
+ };
+ void RunWeapons(const TArray<FString>& Args,UWorld* W)
+ {
+  if(!W || !W->GetAuthGameMode<ARobotDuelGameMode>() || !W->GetFirstPlayerController())return;
+  auto T=MakeShared<FZoomWeaponReview>();T->World=W;T->Capture=Args.Contains(TEXT("capture"));T->Quit=Args.Contains(TEXT("quit"));
+  T->OldCockpit=FRobotVideo::Get().bCockpitView;T->OldMotion=FRobotVideo::Get().CockpitMotion;T->OldCustom=T->G()->bUseCustomLoadouts;
+  const auto& Data=URobotDuelDataSubsystem::D(W);TArray<FString> Keys;Data.Chassis.GetKeys(Keys);Keys.Sort();
+  for(const FString& Chassis:Keys){FRobotLoadout Load;Load.Chassis=Chassis;for(const auto& Preset:Data.Presets)if(Preset.Loadout.Chassis==Chassis){Load=Preset.Loadout;break;}Load.Weapons.Add(TEXT("armL"),TEXT("mg"));Load.Weapons.Add(TEXT("armR"),TEXT("mg"));T->Frames.Add(Load);}
+  if(!T->Frames.Num())return;
+  T->Dir=FPaths::ProjectSavedDir()/TEXT("ZoomWeaponReview");IFileManager::Get().MakeDirectory(*T->Dir,true);T->Started=FPlatformTime::Seconds();
+  FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([T](float){return T->Tick();}));
+ }
+ FAutoConsoleCommandWithWorldAndArgs WeaponCmd(TEXT("rd.ZoomWeaponReview"),TEXT("Real installed gun references in every frame, both views and every zoom level. [capture] [quit]"),FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RunWeapons));
 }
 #endif

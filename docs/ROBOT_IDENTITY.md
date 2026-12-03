@@ -8,23 +8,25 @@ The pilot should recognize a chassis from its cockpit structure as well as from 
 
 | Frame | Cabin and external identity | Issue |
 | --- | --- | --- |
-| Scout | Light recon bubble, roll hoop, compact navigation instruments, protected optics | #91 |
+| Scout | Light recon bubble, roll hoop, sparse navigation instruments, protected optics and paired search lamps | #91 |
 | Panther | Low feline visor, swept cheeks, dark disruptive predatory bands | #92 |
 | Brawler | Squared assault cage, heavy corner gussets and jaw armour, olive/ochre finish | #93 |
-| Juggernaut | Deep bunker slit, segmented blast framing and siege cooling banks | #94 |
-| Raider | Raked tactical hood, offset instruments, desert bands and navigation sensors | #95 |
-| Titan | Wide command bridge, thick structural beam, fortress shields and heavy radiators | #96 |
+| Juggernaut | Deep bunker slit, external stand-off blast screen and siege cooling banks | #94 |
+| Raider | Raked tactical hood, offset instruments, desert bands and asymmetric search lamp | #95 |
+| Titan | Split command windshield, off-centre mullion, broad instruments and heavy radiators | #96 |
 | Specter | Faceted stealth framing, angled consoles, flush optical apertures | #97 |
 | Hornet | Compact EW cupola, asymmetric radio equipment, ochre/charcoal identification | #98 |
-| Warden | Protected support bridge, service panels, repair equipment and military finish | #99 |
+| Warden | Armour-rimmed support window, repair equipment and paired service lights | #99 |
 | Corvid | Split forward prow, swept ribs, dark avian accents and dorsal cooling | #100 |
 | Anvil | Recessed head under massive brow, structural arches and reactor service housing | #101 |
 | Heron | Tall marksman bay, narrow optical hood and rangefinding instruments | #102 |
-| Aegis | Protected split sensor brow, layered cheek shields and rear heat exchangers | #103 |
+| Aegis | Layered external sensor brow, cheek shields and rear heat exchangers | #103 |
 
 ## Construction and operation
 
-Details should explain how the machine works: recessed sensors with protective bezels, gasketed access panels, fasteners placed along joins, supported cable routes, and grilles with actual recessed rotating blades. A few coherent assemblies are preferable to unrelated surface clutter. Fine metal, painted armour, rubber seals and optical glass must remain visually distinct. Details attach to the corresponding damaged part and respect cockpit owner visibility and camouflage.
+Details should explain how the machine works: recessed sensors with protective bezels, gasketed access panels, fasteners placed along joins, supported cable routes, and grilles with actual recessed rotating blades. A few coherent assemblies are preferable to unrelated surface clutter. Fine metal, painted armour, rubber seals and optical glass must remain visually distinct. Details attach to the corresponding damaged part and respect cockpit owner visibility and camouflage. Prominent external guards use the existing torso hit zone and HP; bolts, cables and fan blades have no collision. No new armour tiles or hit points are introduced.
+
+Recessed cabin light strips have distinct per-frame placements. Separate guide, thermal and service-warning groups illuminate the controls and structure without drawing a glowing band across the aim aperture. At most two short-range, shadowless cabin fill lights affect a private lighting channel; the windscreen and outside world must remain clear. Working exterior headlights are limited to selected reconnaissance/service frames and culled, bounded and disabled on cloaked or disabled robots.
 
 Cooling is a cosmetic response to measured core heat and the map's ambient conditions. It grants no cooling bonus. Fans use hysteresis and gradual spin-up/down; sound follows their speed and remains spatial, culled and cleaned up at refit/destruction. Geometry is batched and cached per frame; rivets do not get individual ticking components. No decorative parts enter the stepping-leg envelope.
 

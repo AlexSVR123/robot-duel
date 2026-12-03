@@ -6,13 +6,13 @@
 //   view     The eye sits inside the torso, placed per frame so both arm guns end in the lower corner windows
 //            (RobotCockpitShapes.h). The robot's own torso and cockpit meshes are hidden from the pilot (they
 //            still cast their shadow); arms, guns and legs stay, so the barrels you see are the barrels that fire.
-//   cabin    A frame built from boxes in one of seven shapes, chosen from the chassis: bubble canopy, faceted
-//            canopy, prow, low visor, cupola, armoured slit, sensor head. It turns with the torso, so it lags
+//   cabin    Thirteen rooms fitted to their hulls: open canopy, predator visor, split bridge, protected slit,
+//            EW/service racks and precision optics, with bolted instruments and service lighting. It turns with the torso, so it lags
 //            behind a fast look to the side, and tilts with the view.
 //   motion   The cabin rides the walk cycle; the pilot's head hangs in it on springs and is pushed by
 //            acceleration, turning, footfalls, the recoil of each gun and every hit taken.
 //   lamps    Console lamps show each gun (ready / cycling / locked out), heat, and a caution light. Round the
-//            caution light a ring of eight lamps, laid out like a compass seen from above, shows where fire
+//            caution light a ring of eight lamps on an upright compass panel shows where fire
 //            comes from: red on the side a hit came from, amber for a round that passed close.
 //   damage   A hit on the canopy leaves a star of cracks in the glass where it struck, bigger for a harder hit;
 //            when the canopy breaks the pane shatters. Hard hits and a failing cabin throw sparks from the frame.
@@ -36,6 +36,7 @@ class ARobotPlayerController;
 class UCameraComponent;
 class UMaterialInstanceDynamic;
 class UPrimitiveComponent;
+class UPointLightComponent;
 class USceneComponent;
 class UStaticMeshComponent;
 struct FRobotCabinSound;
@@ -73,6 +74,7 @@ public:
 	FVector EyeRest() const { return EyeM; }
 	UCameraComponent* EyeCamera() const { return Eye; }
 	int32 CabinPieces() const { return PieceCount; }
+	int32 InteriorLightCount() const { return InteriorLights.Num(); }
 	/** Head offset from rest (m, cabin space) and view kick (pitch, yaw, roll in degrees). */
 	FVector HeadOffset() const { return HeadX; }
 	FVector ViewKick() const { return RotX; }
@@ -99,6 +101,7 @@ public:
 private:
 	ARobotPawn* Robot() const;
 	void Build();
+	void ClearCabin();
 	void Engage();
 	void Disengage();
 	void HideHull(bool bHide);
@@ -114,6 +117,7 @@ private:
 	UPROPERTY() TObjectPtr<UCameraComponent> Eye;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Shell;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> LampMats;
+	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> InteriorLights;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Cracks;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CrackMat;
 	TArray<int32> LampIds;
@@ -124,8 +128,10 @@ private:
 	TSharedPtr<FRobotCabinGlass> Glass;
 
 	bool bBuilt = false, bEngaged = false, bHavePrev = false;
+	FString BuiltChassis;
 	FVector EyeM = FVector::ZeroVector;
 	FLinearColor Glow = FLinearColor::White;
+	FLinearColor InteriorGlow = FLinearColor::White;
 	/** Head on its springs: offset (m, cabin space) and speed; view kick (pitch, yaw, roll degrees) and its speed. */
 	FVector HeadX = FVector::ZeroVector, HeadV = FVector::ZeroVector, RotX = FVector::ZeroVector, RotV = FVector::ZeroVector;
 	FVector PrevVel = FVector::ZeroVector, Accel = FVector::ZeroVector;

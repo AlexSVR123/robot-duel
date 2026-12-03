@@ -89,6 +89,7 @@ namespace
 			Check(C && C->IsEngaged(), Who + TEXT(": the picture is drawn from the cockpit"));
 			if (!C || !C->IsEngaged()) return;
 			Check(C->CabinPieces() > 20, Who + FString::Printf(TEXT(": a cabin is built round the pilot (%d pieces)"), C->CabinPieces()));
+			Check(C->InteriorLightCount() == 2, Who + TEXT(": two bounded local lights illuminate recessed cabin guide and warning circuits"));
 			const UCameraComponent* Eye = C->EyeCamera();
 			const APlayerCameraManager* Cam = PC()->PlayerCameraManager.Get();
 			Check(Eye && Eye->IsActive() && P->Camera && !P->Camera->IsActive(), Who + TEXT(": the cockpit camera has taken over from the chase camera"));

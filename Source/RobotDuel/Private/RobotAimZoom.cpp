@@ -4,6 +4,7 @@
 #include "RobotPawn.h"
 #include "RobotWar.h"
 #include "RobotWeaponRange.h"
+#include "RobotZoomWeaponView.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -19,6 +20,7 @@ namespace
  struct FZoomState
  {
   TWeakObjectPtr<APlayerCameraManager> Manager;
+  TWeakObjectPtr<URobotZoomWeaponView> WeaponView;
   float PreviousLock=0.f,BaseFov=70.f,LastFov=70.f;
   float LogMag=0.f,Velocity=0.f,ChosenMag=2.5f,ActualMag=1.f;
   bool OwnsLock=false,Engaged=false,NeedsRelease=false;
@@ -29,6 +31,7 @@ namespace
 
  void Restore(FZoomState& S)
  {
+  if(auto* View=S.WeaponView.Get())View->Restore();
   if(S.OwnsLock)if(auto* M=S.Manager.Get())
   {
    // Yield if another camera system has deliberately replaced our override.
@@ -37,15 +40,20 @@ namespace
   }
   S.OwnsLock=false;S.Engaged=false;S.LogMag=S.Velocity=0.f;S.ActualMag=1.f;
  }
- float ViewFov(const ARobotPlayerController& PC)
+ UCameraComponent* ViewCamera(const ARobotPlayerController& PC)
  {
   const AActor* View=PC.GetViewTarget();
   if(!IsValid(View) || View->IsActorBeingDestroyed())View=PC.GetPawn();
   if(View)
   {
    TInlineComponentArray<UCameraComponent*> Cameras;View->GetComponents(Cameras);
-   for(const auto* C:Cameras)if(C && C->IsActive())return FMath::Clamp(C->FieldOfView,5.f,140.f);
+   for(auto* C:Cameras)if(C && C->IsActive())return C;
   }
+  return nullptr;
+ }
+ float ViewFov(const ARobotPlayerController& PC)
+ {
+  if(const auto* Camera=ViewCamera(PC))return FMath::Clamp(Camera->FieldOfView,5.f,140.f);
   return PC.PlayerCameraManager?PC.PlayerCameraManager->DefaultFOV:70.f;
  }
  bool Allowed(const ARobotPlayerController& PC,bool Focused)
@@ -91,6 +99,20 @@ namespace
   S.LastFov=FMath::Clamp(FMath::RadiansToDegrees(2.f*FMath::Atan(BaseTan/FMath::Exp(S.LogMag))),5.f,140.f);
   S.ActualMag=BaseTan/FMath::Tan(FMath::DegreesToRadians(S.LastFov*.5f));
   PC.PlayerCameraManager->SetFOV(S.LastFov);
+  ARobotPawn* Robot=Cast<ARobotPawn>(PC.GetPawn());
+  if(Robot && PC.GetViewTarget()==Robot && !Robot->IsOut())
+  {
+   auto* View=S.WeaponView.Get();
+   if(!View)View=PC.FindComponentByClass<URobotZoomWeaponView>();
+   if(!View)
+   {
+    View=NewObject<URobotZoomWeaponView>(&PC,NAME_None,RF_Transient);
+    PC.AddInstanceComponent(View);View->RegisterComponent();
+   }
+   S.WeaponView=View;
+   View->UpdateView(Robot,ViewCamera(PC),S.BaseFov);
+  }
+  else if(auto* View=S.WeaponView.Get())View->Restore();
   if(!S.Engaged && S.LogMag<.0001f && FMath::Abs(S.Velocity)<.001f)Restore(S);
  }
 }

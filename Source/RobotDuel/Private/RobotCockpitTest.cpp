@@ -83,7 +83,7 @@ bool FRobotCockpitFitTest::RunTest(const FString&)
 				}
 			TestFalse(Who + TEXT(": a cabin piece within 30 cm of the eye"), bNear);
 			int32 Lamps = 0;
-			for (const Piece& P : Cabin) Lamps += P.Lamp != LampNone ? 1 : 0;
+			for (const Piece& P : Cabin) Lamps += P.Lamp >= 0 && P.Lamp < LampGuide ? 1 : 0;
 			TestEqual(Who + TEXT(": four gun lamps, the caution lamp, the heat bar and the threat ring"), Lamps, 5 + int32(HeatSegments) + int32(HitSegments));
 		}
 	}
@@ -93,6 +93,105 @@ bool FRobotCockpitFitTest::RunTest(const FString&)
 	Frame Bare;
 	Bare.Chassis = "scout"; Bare.Style = "nose"; Bare.W = 1.8; Bare.H = 1.6; Bare.D = 1.5;
 	TestTrue(TEXT("no arm guns: still a cabin"), MakeCabin(MakeFit(Bare)).size() > 20);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotCockpitLightingTest, "RobotDuel.Cockpit.Lighting", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotCockpitLightingTest::RunTest(const FString&)
+{
+	FRobotDuelData D;
+	if (!TestTrue(TEXT("data file reads"), ReadGame(D))) return false;
+	for (const TPair<FString, FChassisDef>& Entry : D.Chassis)
+	{
+		const RDCab::Fit Fit = RDCab::MakeFit(FrameWithGuns(Entry.Key, Entry.Value, 0));
+		std::vector<RDCab::Piece> Diffusers;
+		int32 Circuits[3] = { 0, 0, 0 };
+		for (const RDCab::Piece& P : RDCab::MakeCabin(Fit))
+		{
+			if (P.Lamp < RDCab::LampGuide) continue;
+			TestTrue(Entry.Key + TEXT(": service diffuser belongs to one of the three bounded circuits"), P.Lamp <= RDCab::LampService);
+			if (P.Lamp > RDCab::LampService) continue;
+			++Circuits[P.Lamp - RDCab::LampGuide];
+			TestTrue(Entry.Key + TEXT(": diffuser geometry is finite, narrow and in front of the pilot"),
+				std::isfinite(P.Loc.X) && std::isfinite(P.Loc.Y) && std::isfinite(P.Loc.Z)
+				&& std::isfinite(P.Pitch) && std::isfinite(P.Yaw) && P.Loc.X > 0.3
+				&& P.Size.X > 0 && P.Size.Y > 0 && P.Size.Z > 0 && std::min(P.Size.Y, P.Size.Z) <= 0.012);
+			Diffusers.push_back(P);
+		}
+		for (int32 I = 0; I < 3; ++I)
+		{
+			TestTrue(Entry.Key + FString::Printf(TEXT(": circuit %d has a bounded set of authored diffuser segments"), I), Circuits[I] >= 1 && Circuits[I] <= 16);
+			TestTrue(Entry.Key + FString::Printf(TEXT(": circuit %d bakes into one material mesh"), I), RDCab::MakeLightingShell(Fit, RDCab::LampGuide + I).T.size() > 0);
+		}
+		bool Clear = true;
+		for (int32 X = -3; X <= 3; ++X)
+			for (int32 Y = -2; Y <= 3; ++Y)
+				Clear &= !RDCab::Blocked(Diffusers, RDCab::V3(), RDCab::Builder::At(X * 0.1, Y * 0.1 + 0.05, 30.0));
+		TestTrue(Entry.Key + TEXT(": no diffuser crosses the central target aperture"), Clear);
+	}
+	return true;
+}
+
+// Compare the actual projected structure, not style names or paint. The old shared family layouts made the
+// Scout/Raider, cupola frames and heavy collar frames indistinguishable from the seat. Every current hull now
+// needs a visibly different outline while retaining the target/gun clearance checked above.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotCockpitIdentityTest, "RobotDuel.Cockpit.Identity", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotCockpitIdentityTest::RunTest(const FString&)
+{
+	FRobotDuelData D;
+	if (!TestTrue(TEXT("data file reads"), ReadGame(D))) return false;
+	TArray<FString> Names;
+	TArray<TArray<uint8>> Masks;
+	constexpr int32 Width = 80, Height = 45;
+	for (const TPair<FString, FChassisDef>& Entry : D.Chassis)
+	{
+		const RDCab::Fit Fit = RDCab::MakeFit(FrameWithGuns(Entry.Key, Entry.Value, 0));
+		TestEqual(Entry.Key + TEXT(": the fitted room retains its hull identity"), FString(UTF8_TO_TCHAR(Fit.Chassis.c_str())), Entry.Key);
+		const std::vector<RDCab::Piece> Cabin = RDCab::MakeCabin(Fit);
+		TArray<uint8> Mask;
+		Mask.Reserve(Width * Height);
+		for (int32 Y = 0; Y < Height; ++Y)
+			for (int32 X = 0; X < Width; ++X)
+				Mask.Add(RDCab::Blocked(Cabin, RDCab::V3(), RDCab::Builder::At((X + 0.5) / Width * 2.0 - 1.0, (Y + 0.5) / Height * 2.0 - 1.0, 30.0)) ? 1 : 0);
+		Names.Add(Entry.Key);
+		Masks.Add(MoveTemp(Mask));
+	}
+	for (int32 A = 0; A < Names.Num(); ++A)
+		for (int32 B = A + 1; B < Names.Num(); ++B)
+		{
+			int32 Different = 0;
+			for (int32 I = 0; I < Width * Height; ++I) Different += Masks[A][I] != Masks[B][I] ? 1 : 0;
+			TestTrue(FString::Printf(TEXT("%s vs %s: different cabin structure across at least 1.5%% of the view (%d / %d cells)"),
+				*Names[A], *Names[B], Different, Width * Height), Different >= Width * Height * 15 / 1000);
+		}
+	if (const FChassisDef* Titan = D.Chassis.Find(TEXT("titan")))
+	{
+		const RDCab::Fit Fit = RDCab::MakeFit(FrameWithGuns(TEXT("titan"), *Titan, 0));
+		const std::vector<RDCab::Piece> Cabin = RDCab::MakeCabin(Fit);
+		TestTrue(TEXT("Titan: a physical vertical separator between the two windscreen panes"),
+			RDCab::Blocked(Cabin, RDCab::V3(), RDCab::Builder::At(Fit.DividerU, 0.0, 30.0)));
+		TestFalse(TEXT("Titan: the sightline in the pilot's main pane stays clear"),
+			RDCab::Blocked(Cabin, RDCab::V3(), RDCab::Builder::At(0.0, 0.0, 30.0)));
+		TestFalse(TEXT("Titan: the observation pane beside the separator remains transparent"),
+			RDCab::Blocked(Cabin, RDCab::V3(), RDCab::Builder::At(Fit.DividerU + 0.15, 0.0, 30.0)));
+		const RDGlass::Pane Pane = RDGlass::PaneOf(Fit);
+		double Low = 0;
+		TestTrue(TEXT("Titan: the glass mask excludes the metal separator"), RDGlass::Inside(Fit, Pane.DividerY, 0.0, Low) < 0.0);
+		TestTrue(TEXT("Titan: both sides of the separator are glass"), RDGlass::Inside(Fit, Pane.DividerY - 0.10, 0.0, Low) > 0.0
+			&& RDGlass::Inside(Fit, Pane.DividerY + 0.10, 0.0, Low) > 0.0);
+		RDGlass::Canvas Glints[RDGlass::GlintClasses], Grime, Dust;
+		for (RDGlass::Canvas& C : Glints) C.Init(384, 192);
+		Grime.Init(384, 192); Dust.Init(384, 192);
+		RDGlass::Star Star;
+		Star.U = Pane.U(Pane.DividerY - 0.08); Star.V = Pane.V(0.0); Star.Reach = 0.6; Star.Seed = 431;
+		RDGlass::PaintStar(Glints, Grime, Dust, Pane, Star);
+		int32 OppositePanePixels = 0;
+		for (const RDGlass::Canvas& C : Glints)
+			for (int32 Y = 0; Y < C.H; ++Y)
+				for (int32 X = 0; X < C.W; ++X)
+					if (Pane.Y((X + 0.5) / C.W) > Pane.DividerY + Pane.DividerWidth * 0.5 + 0.015 && C.Byte(X, Y) != 0) ++OppositePanePixels;
+		TestEqual(TEXT("Titan: a crack in the pilot pane does not jump into the observation pane"), OppositePanePixels, 0);
+	}
 	return true;
 }
 
@@ -129,12 +228,12 @@ bool FRobotCockpitDamageTest::RunTest(const FString&)
 			for (size_t I = 0; I < Cabin.size(); ++I)
 			{
 				const Piece& A = Cabin[I];
-				if (A.Lamp == LampNone) continue;
+				if (A.Lamp == LampNone || A.Lamp >= LampGuide) continue;
 				Ring += A.Lamp >= LampHit0 && A.Lamp < LampHit0 + HitSegments ? 1 : 0;
 				for (size_t J = I + 1; J < Cabin.size(); ++J)
 				{
 					const Piece& B = Cabin[J];
-					if (B.Lamp == LampNone) continue;
+					if (B.Lamp == LampNone || B.Lamp >= LampGuide) continue;
 					bApart &= !(std::fabs(A.Loc.X - B.Loc.X) < (A.Size.X + B.Size.X) * 0.5 && std::fabs(A.Loc.Y - B.Loc.Y) < (A.Size.Y + B.Size.Y) * 0.5
 						&& std::fabs(A.Loc.Z - B.Loc.Z) < (A.Size.Z + B.Size.Z) * 0.5);
 				}
@@ -239,6 +338,7 @@ bool FRobotCockpitGlassTest::RunTest(const FString&)
 		for (int32 Pair = 0; Pair < 4; ++Pair)
 		{
 			const RDCab::Fit Fp = RDCab::MakeFit(FrameWithGuns(Entry.Key, Entry.Value, Pair));
+			const std::vector<RDCab::Piece> Cabin = RDCab::MakeCabin(Fp);
 			const Pane Pp = PaneOf(Fp);
 			int32 Seen = 0, Outside = 0;
 			for (RDCab::EMat Mat : { RDCab::EMat::Frame, RDCab::EMat::Panel, RDCab::EMat::Paint })
@@ -251,7 +351,11 @@ bool FRobotCockpitGlassTest::RunTest(const FString&)
 					for (const RDCore::V3& V : Tr.P)
 					{
 						double Low = 0;
-						if (V.X > 0.05 && Inside(Fp, V.Y / V.X * Pp.Depth, V.Z / V.X * Pp.Depth, Low) > 0) ++Seen;
+						const RDCab::V3 At(V.X, V.Y, V.Z);
+						// A visible panel screw is legitimate when its supporting instrument housing is within
+						// 2 cm behind it. Any fitting floating over the otherwise clear pane is a regression.
+						const RDCab::V3 Behind = At * (1.0 + 0.02 / std::max(0.01, RDCab::Len(At)));
+						if (V.X > 0.05 && Inside(Fp, V.Y / V.X * Pp.Depth, V.Z / V.X * Pp.Depth, Low) > 0 && !RDCab::Blocked(Cabin, RDCab::V3(), Behind)) ++Seen;
 					}
 			}
 			for (const RDCab::Piece& Pc : RDCab::MakeCabin(Fp))
@@ -269,7 +373,7 @@ bool FRobotCockpitGlassTest::RunTest(const FString&)
 						for (int32 I = 0; I < 3; ++I)
 							Outside += std::fabs(RDCab::Dot(RDCab::V3(V.X - Pc.Loc.X, V.Y - Pc.Loc.Y, V.Z - Pc.Loc.Z), Ax[I])) > Half[I] + 1e-6 ? 1 : 0;
 			}
-			TestEqual(Who + FString::Printf(TEXT(", guns %d: no fitting shows in the windscreen"), Pair), Seen, 0);
+			TestEqual(Who + FString::Printf(TEXT(", guns %d: no fitting floats across an uncovered part of the windscreen"), Pair), Seen, 0);
 			TestEqual(Who + FString::Printf(TEXT(", guns %d: every bevelled piece keeps inside the box it was"), Pair), Outside, 0);
 		}
 	}
