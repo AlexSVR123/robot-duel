@@ -541,7 +541,7 @@ void ARobotPawn::NetCosmetics(float Dt)
 			W.HeatFxTime = 0.45f;
 			FRobotFx::Smoke(this, W.Muzzle->GetComponentLocation(), 0.35f, 0.8f, 0.4f, FVector(0.f, 0.f, 0.5f));
 		}
-		if (W.Fit.Def.FuseTier >= 2) TickFusedLook(W, Dt);
+		if (W.Fit.Def.FuseTier >= 2 || GunSpinners.Contains(W.PartKey)) TickFusedLook(W, Dt);
 	}
 }
 
