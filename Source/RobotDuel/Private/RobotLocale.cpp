@@ -192,7 +192,8 @@ namespace
 			else if (Notation == EJsonNotation::String && bObject && Depth == 1)
 				Pairs.Add(TPair<FString, FString>(Reader->GetIdentifier(), Reader->GetValueAsString()));
 		}
-		if (!bObject || Depth != 0 || !Reader->GetErrorMessage().IsEmpty())
+		// A file that is cut short or malformed leaves an error message in the reader.
+		if (!bObject || !Reader->GetErrorMessage().IsEmpty())
 		{
 			UE_LOG(LogTemp, Warning, TEXT("Robot Duel: Russian catalog is not a JSON object (%s)"), *Path);
 			return;
