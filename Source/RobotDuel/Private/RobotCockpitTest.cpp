@@ -172,11 +172,14 @@ bool FRobotGunFeelTest::RunTest(const FString&)
 {
 	FRobotDuelData D;
 	if (!TestTrue(TEXT("data file reads"), ReadGame(D))) return false;
-	int32 Sliding = 0;
+	int32 Sliding = 0, Actions = 0;
 	for (const TPair<FString, FWeaponDef>& Entry : D.Weapons)
 	{
 		const FWeaponDef& W = Entry.Value;
 		const float K = FRobotGunFeel::Kick(W), Travel = FRobotGunFeel::TravelCm(K, W.Kind == TEXT("rocket"));
+		const bool bAction = FRobotGunFeel::HasAction(W.Kind, K);
+		if (bAction) ++Actions;
+		if (W.Kind != TEXT("bullet") && W.Kind != TEXT("shell") && W.Kind != TEXT("rail")) TestFalse(Entry.Key + TEXT(": no breech to hear"), bAction);
 		TestTrue(Entry.Key + TEXT(": kick in range"), K >= 0.03f && K <= 1.f);
 		TestTrue(Entry.Key + FString::Printf(TEXT(": slide between nothing and a hand's breadth (%.1f cm)"), Travel), Travel >= 0.f && Travel <= 26.f);
 		if (W.Kind == TEXT("beam") || W.Kind == TEXT("arc") || W.Kind == TEXT("flame")) TestEqual(Entry.Key + TEXT(": nothing to throw back"), Travel, 0.f);
@@ -185,19 +188,27 @@ bool FRobotGunFeelTest::RunTest(const FString&)
 		const float Return = FRobotGunFeel::ReturnRate(K);
 		for (const float Fps : { 30.f, 60.f, 144.f })
 		{
-			float X = 0.f, Push = 1.f, Most = 0.f, Early = 0.f;
+			float X = 0.f, Push = 1.f, Most = 0.f, Early = 0.f, Home = -1.f;
 			for (float T = 0.f; T < 1.2f; T += 1.f / Fps)
 			{
 				FRobotGunFeel::Slide(X, Push, Travel, Return, 1.f / Fps);
 				Most = FMath::Max(Most, X);
 				if (T < 0.07f) Early = FMath::Max(Early, X);
+				if (Home < 0.f && Push <= 0.f && X < Travel * 0.2f) Home = T + 1.f / Fps; // where the game sounds the clack
 			}
+			// the barrel is heard to come home as a second beat after the shot, and before the gun fires again
+			if (bAction)
+				TestTrue(Entry.Key + FString::Printf(TEXT(": the barrel clacks home %.2f s after the shot at %.0f fps"), Home, Fps),
+					Home > 0.05f && Home < 0.45f && Home < 1.f / FMath::Max(0.1f, W.FireRate));
 			TestTrue(Entry.Key + FString::Printf(TEXT(": thrown back at once at %.0f fps (%.1f of %.1f cm)"), Fps, Early, Travel), Early >= Travel * 0.85f);
 			TestTrue(Entry.Key + FString::Printf(TEXT(": never past its stop at %.0f fps"), Fps), Most <= Travel + 0.001f);
 			TestTrue(Entry.Key + FString::Printf(TEXT(": back in battery at %.0f fps (%.2f cm left)"), Fps, X), X < Travel * 0.05f);
 		}
 	}
 	TestTrue(TEXT("most guns have a slide"), Sliding > D.Weapons.Num() / 2);
+	TestTrue(FString::Printf(TEXT("the heavy guns have an action to hear (%d of %d)"), Actions, D.Weapons.Num()), Actions >= 8 && Actions < Sliding);
+	TestTrue(TEXT("a machine gun has none, a siege gun has"), !FRobotGunFeel::HasAction(TEXT("bullet"), 0.08f) && FRobotGunFeel::HasAction(TEXT("shell"), 0.9f));
+	TestTrue(TEXT("a heavier gun clacks lower"), FRobotGunFeel::ActionPitch(0.9f) < FRobotGunFeel::ActionPitch(0.2f) && FRobotGunFeel::ActionPitch(1.f) >= 0.5f);
 	// a paused game moves nothing
 	float X = 3.f, Push = 1.f;
 	FRobotGunFeel::Slide(X, Push, 10.f, 12.f, 0.f);

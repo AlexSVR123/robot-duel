@@ -1,6 +1,7 @@
 #include "RobotCockpitSound.h"
 #include "RobotSound.h"
 #include "Sound/SoundWaveProcedural.h"
+#include "Sound/SoundAttenuation.h"
 #include "Components/AudioComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/Actor.h"
@@ -69,6 +70,36 @@ namespace
 		}
 	}
 
+	/** A heavy gun's barrel coming home: steel meets the stop, and the lock drops in behind it a moment later. */
+	void MakeClack(TArray<int16>& Out)
+	{
+		const int32 N = int32(0.24f * SampleRate);
+		Out.SetNumUninitialized(N);
+		FNoise Noise(0x7A3C91E5u);
+		const float Freqs[] = { 310.f, 523.f, 871.f, 1390.f, 2260.f }, Decays[] = { 30.f, 38.f, 50.f, 66.f, 85.f };
+		float Low = 0.f;
+		for (int32 I = 0; I < N; ++I)
+		{
+			const float T = float(I) / SampleRate;
+			Low += (Noise.Next() - Low) * 0.35f;
+			float S = 0.f;
+			// two strikes: the heavy one, then a lighter and brighter one
+			for (int32 Hit = 0; Hit < 2; ++Hit)
+			{
+				const float Th = T - (Hit == 0 ? 0.f : 0.055f);
+				if (Th < 0.f) continue;
+				const float Gain = Hit == 0 ? 1.f : 0.55f, Tune = Hit == 0 ? 1.f : 1.37f;
+				float Ring = 0.f;
+				for (int32 K = 0; K < 5; ++K)
+					Ring += FMath::Sin(TwoPi * Freqs[K] * Tune * Th + K * 1.9f) * FMath::Exp(-Th * Decays[K]) / (1.f + K * 0.35f);
+				S += Gain * (Ring * 0.20f + Low * FMath::Exp(-Th * 120.f) * 0.7f) * (1.f - FMath::Exp(-Th * 3000.f));
+			}
+			// the weight of it: a low knock under the first strike
+			S += FMath::Sin(TwoPi * 92.f * T) * FMath::Exp(-T * 38.f) * 0.4f * (1.f - FMath::Exp(-T * 900.f));
+			Out[I] = ToPcm(S * FMath::Min(1.f, float(N - I) / 400.f));
+		}
+	}
+
 	struct FShots
 	{
 		TArray<int16> Clip[int32(ERobotCabinShot::Count)];
@@ -82,8 +113,29 @@ namespace
 			const float GlassF[] = { 2350.f, 3120.f, 4410.f, 5630.f, 7200.f }, GlassD[] = { 28.f, 36.f, 44.f, 52.f, 60.f };
 			MakeRing(Clip[int32(ERobotCabinShot::Glass)], 0.17f, GlassF, GlassD, 5, 0.35f);
 			MakeThump(Clip[int32(ERobotCabinShot::Step)], 0.22f, 74.f, 36.f, 0.25f);
+			MakeClack(Clip[int32(ERobotCabinShot::Breech)]);
 		}
 	};
+
+	/** How a clip played out in the world fades with distance: a gun's action carries across a street, not across the map. */
+	USoundAttenuation* WorldFalloff()
+	{
+		static TWeakObjectPtr<USoundAttenuation> Made;
+		if (USoundAttenuation* A = Made.Get()) return A;
+		USoundAttenuation* A = NewObject<USoundAttenuation>(GetTransientPackage());
+		A->AddToRoot();
+		FSoundAttenuationSettings& S = A->Attenuation;
+		S.bAttenuate = true;
+		S.bSpatialize = true;
+		S.bEnableReverbSend = false;
+		S.AttenuationShape = EAttenuationShape::Sphere;
+		S.AttenuationShapeExtents = FVector(400.f, 0.f, 0.f); // full volume close by
+		S.FalloffDistance = 7000.f;
+		S.DistanceAlgorithm = EAttenuationDistanceModel::NaturalSound;
+		S.dBAttenuationAtMax = -48.f;
+		Made = A;
+		return A;
+	}
 }
 
 const TArray<int16>& FRobotCabinSound::Shot(ERobotCabinShot Kind)
@@ -233,6 +285,39 @@ void FRobotCabinSound::Play(ERobotCabinShot Kind, float Volume, float Pan, float
 	Pitch = FMath::Clamp(Pitch, 0.5f, 2.f);
 	UAudioComponent* AC = UGameplayStatics::SpawnSound2D(World, W, FMath::Min(Volume, 1.5f), Pitch);
 	if (!AC) return;
+	// a procedural wave never reports its end by itself: stop it when the clip is done
+	const float Len = Dur / Pitch + 0.1f;
+	Ends.Add(Now + Len);
+	TWeakObjectPtr<UAudioComponent> Weak = AC;
+	FTimerHandle Handle;
+	World->GetTimerManager().SetTimer(Handle, FTimerDelegate::CreateLambda([Weak]() { if (UAudioComponent* C = Weak.Get()) C->Stop(); }), Len, false);
+}
+
+void FRobotCabinSound::PlayAt(UWorld* World, ERobotCabinShot Kind, const FVector& Pos, float Volume, float Pitch)
+{
+	Volume *= FRobotSound::Volume;
+	if (!World || !World->IsGameWorld() || World->GetNetMode() == NM_DedicatedServer || !GEngine || !GEngine->UseSound() || Volume <= 0.002f) return;
+	static TArray<double> Ends; // when each of these voices finishes
+	const double Now = FPlatformTime::Seconds();
+	Ends.RemoveAll([Now](double E) { return E < Now; });
+	if (Ends.Num() >= 6) return;
+	const TArray<int16>& Mono = Shot(Kind);
+	if (Mono.Num() == 0) return;
+	// in the cabin your own guns are heard through the frame; anything further off comes through armour and glass
+	const bool bDull = FRobotSound::CabinMuffle > 0.f && FVector::DistSquared(Pos, FRobotSound::CabinPos) > FMath::Square(700.f);
+	if (bDull) Volume *= 1.f - 0.5f * FRobotSound::CabinMuffle;
+	const float Dur = float(Mono.Num()) / Rate;
+	USoundWaveProcedural* W = NewObject<USoundWaveProcedural>(GetTransientPackage());
+	W->SetSampleRate(Rate);
+	W->NumChannels = 1;
+	W->Duration = Dur;
+	W->SoundGroup = SOUNDGROUP_Effects;
+	W->bLooping = false;
+	W->QueueAudio(reinterpret_cast<const uint8*>(Mono.GetData()), Mono.Num() * int32(sizeof(int16)));
+	Pitch = FMath::Clamp(Pitch, 0.5f, 2.f);
+	UAudioComponent* AC = UGameplayStatics::SpawnSoundAtLocation(World, W, Pos, FRotator::ZeroRotator, FMath::Min(Volume, 1.5f), Pitch, 0.f, WorldFalloff(), nullptr, true);
+	if (!AC) return;
+	if (bDull) { AC->SetLowPassFilterEnabled(true); AC->SetLowPassFilterFrequency(FMath::Lerp(16000.f, 2400.f, FRobotSound::CabinMuffle)); }
 	// a procedural wave never reports its end by itself: stop it when the clip is done
 	const float Len = Dur / Pitch + 0.1f;
 	Ends.Add(Now + Len);
