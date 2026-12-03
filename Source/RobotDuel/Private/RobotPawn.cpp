@@ -613,6 +613,13 @@ void ARobotPawn::BuildWeapon(const FFittedWeapon& Wp, USceneComponent* Mount, FN
 	else if (K == TEXT("rail")) { WeaponArt = TEXT("SM_BastionGunRail"); Front = 2.0f; }
 	else if (K == TEXT("flame")) { WeaponArt = TEXT("SM_BastionGunFlame"); Front = 1.29f; }
 	else if (K == TEXT("beam") || K == TEXT("plasma") || K == TEXT("arc")) { WeaponArt = TEXT("SM_BastionGunEnergy"); Front = 1.32f; }
+	// sculpted model first (RobotGunArt.cpp, which carries its own tier II/III look); the muzzle stays at the family's Front
+	float SculptedFront = Front;
+	if (BuildSculptedGun(Wp, Mount, Zone, Sc, SculptedFront))
+	{
+		AddPivot(Mount, FVector(Front + 0.05f, 0, 0) * Sc, FName(*(TEXT("muzzle_") + Wp.Slot)));
+		return;
+	}
 	if (UStaticMeshComponent* GunMesh = AddRobotMesh(WeaponArt, Mount, FVector::ZeroVector, FVector(Sc), D.bFused ? Acc : Pal.Primary, Zone))
 	{
 		// the gun body takes a gun skin; without one a shop gun follows the frame's paint and a fused gun keeps its own colour
@@ -1014,7 +1021,7 @@ void ARobotPawn::UpdateWeapons(float Dt)
 			if (W.bThermalLocked && W.HeatFxTime <= 0.f) { W.HeatFxTime = 0.3f; FRobotFx::Smoke(this, Mz, 0.3f, 0.9f, 0.6f, FVector(0, 0, 1.f)); }
 		}
 		W.bWasLocked = W.bThermalLocked;
-		if (W.Fit.Def.FuseTier >= 2) TickFusedLook(W, Dt);
+		if (W.Fit.Def.FuseTier >= 2 || GunSpinners.Contains(W.PartKey)) TickFusedLook(W, Dt);
 		FVector AiAim; FName AiZone;
 		const bool bAimReady = !Ai || Ai->GetWeaponAim(W, AiAim, AiZone);
 		bool FiredSalvo=false;
