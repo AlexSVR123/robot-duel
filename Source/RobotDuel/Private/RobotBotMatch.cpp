@@ -1,6 +1,8 @@
 // Unattended AI vs AI matches for looking at what the bots do, not only who wins.
 //   Editor / development builds, console:
 //     rd.BotMatch [map=0+2+5|all] [size=1+3+5] [rule=sector|elim] [skill=normal] [blue=normal] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [quit]
+//   player: the first robot is the local player's, standing still (for looking at the HUD while it is shot at:
+//   a rendered run saves pictures while incoming-fire arcs are up).
 //   preset=same (the default) gives both sides the same random robot each match, so a result says something
 //   about the pilots; with rd.AI.TeamBrain 2 or 3 only one side has the team brain.
 //   Any build, including the packaged Shipping game, command line (the game quits when the matches are done):
@@ -22,6 +24,8 @@
 #include "RobotPerception.h"
 #include "RobotTeamBrain.h"
 #include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
@@ -41,6 +45,8 @@ namespace
 		bool bQuit = false, bSector = true, bPending = true, bPictured = false;
 		/** trace: every ten seconds one BOT_TRACE line per robot (where it is, what it is doing, what it shoots at). */
 		bool bTrace = false; float NextTrace = 0.f;
+		/** player: the local player has the first robot and does nothing; up to three pictures per match of its incoming-fire arcs. */
+		bool bPlayer = false; int32 ArcShots = 0; double ArcShotAt = -1.e9;
 		/** -1: the same random robot on both sides, -2: whatever the menu has, else that preset on both sides. */
 		int32 Preset = -1, Wins[2] = { 0, 0 }, Leads[2] = { 0, 0 }, Unfinished = 0;
 		float Limit = 240.f, Speed = 4.f;
@@ -74,7 +80,8 @@ namespace
 			}
 			const FBotMatchCase& Case = Cases[Index];
 			M->EnterMenu();
-			M->SetMode(Case.Size >= 5 ? ERobotMatchMode::Team5v5Watch : Case.Size >= 3 ? ERobotMatchMode::Team3v3Watch : ERobotMatchMode::Watch);
+			if (bPlayer) M->SetMode(Case.Size >= 5 ? ERobotMatchMode::Team5v5 : Case.Size >= 3 ? ERobotMatchMode::Team3v3 : ERobotMatchMode::VsAI);
+			else M->SetMode(Case.Size >= 5 ? ERobotMatchMode::Team5v5Watch : Case.Size >= 3 ? ERobotMatchMode::Team3v3Watch : ERobotMatchMode::Watch);
 			M->SetMapChoice(Case.Map);
 			M->BattleRule = bSector ? ERobotBattleRule::SectorControl : ERobotBattleRule::Elimination;
 			M->Difficulty = Red; M->BlueDifficulty = Blue;
@@ -87,7 +94,7 @@ namespace
 			M->StartMatch();
 			M->FinishPerks();
 			M->Countdown = 0.f;
-			T0 = -1.; Waited = 0; FirstSight = FirstDamage = -1.f; Stuck = 0.f; StuckBy.Reset(); bPictured = false; NextTrace = 0.f;
+			T0 = -1.; Waited = 0; FirstSight = FirstDamage = -1.f; Stuck = 0.f; StuckBy.Reset(); bPictured = false; NextTrace = 0.f; ArcShots = 0; ArcShotAt = -1.e9;
 			FMemory::Memzero(PlanTime);
 			ShareSum[0] = ShareSum[1] = ShareTime[0] = ShareTime[1] = 0.f;
 			for (int32 Team = 0; Team < 2; ++Team) { PilotTime[Team] = Firing[Team] = Sight[Team] = 0.f; Retargets[Team] = 0; }
@@ -222,6 +229,22 @@ namespace
 							M->War && M->War->EconomyIndex(R) != INDEX_NONE ? M->War->Economy(M->War->EconomyIndex(R)).Credits : 0.f);
 					}
 				}
+				// player mode: a picture while the player's incoming-fire arcs are up (RobotIncomingHUD.cpp)
+				if (bPlayer && ArcShots < 3 && Now - ArcShotAt > 2.)
+					if (const APlayerController* PC = W->GetFirstPlayerController())
+						if (const ARobotPawn* Me = Cast<ARobotPawn>(PC->GetPawn()); Me && !Me->IsOut() && Me->IncomingAt > T0 && Now - Me->IncomingAt < 0.4)
+						{
+							ArcShotAt = Now; ++ArcShots;
+							const FVector D = Me->IncomingOrigin - Me->GetActorLocation();
+							UE_LOG(LogTemp, Display, TEXT("BOT_MATCH_ARC map=%d t=%.1f traced=%d from=%s bearing_deg=%.0f camera_yaw_deg=%.0f"), Cases[Index].Map, T, Me->bIncomingTraced ? 1 : 0,
+								Me->IncomingFrom.IsValid() ? *Me->IncomingFrom->RobotName : TEXT("?"), FMath::RadiansToDegrees(FMath::Atan2(D.Y, D.X)), PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraRotation().Yaw : 0.f);
+							if (!FParse::Param(FCommandLine::Get(), TEXT("nullrhi")))
+							{
+								const FString Dir = FPaths::ProjectSavedDir() / TEXT("BotMatch");
+								IFileManager::Get().MakeDirectory(*Dir, true);
+								FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("arc-map-%d-%d.png"), Cases[Index].Map, ArcShots), true, false);
+							}
+						}
 				// a rendered run keeps one picture of each match, taken once the sides have met (or after a while)
 				if (!bPictured && !FParse::Param(FCommandLine::Get(), TEXT("nullrhi")) && (T > 45.f || (FirstDamage >= 0.f && T > FirstDamage + 6.f)))
 				{
@@ -262,6 +285,7 @@ namespace
 		if (FParse::Value(*Line, TEXT("preset="), PresetArg)) Run->Preset = PresetArg == TEXT("menu") ? -2 : PresetArg.IsNumeric() ? FCString::Atoi(*PresetArg) : -1;
 		Run->bQuit = bQuit;
 		Run->bTrace = Line.Contains(TEXT("trace"));
+		Run->bPlayer = Line.Contains(TEXT("player"));
 		if (Maps == TEXT("all")) Maps = TEXT("0,1,2,3,4,5,6,7");
 		TArray<FString> MapList, SizeList;
 		Maps.ParseIntoArray(MapList, TEXT(","));
