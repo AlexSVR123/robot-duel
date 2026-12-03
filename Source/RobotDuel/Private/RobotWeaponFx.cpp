@@ -199,7 +199,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		// muzzle brake: most of the gas goes out sideways in two torn jets, a short flash with a few petals straight
 		// ahead, and the brake's smoke thrown out to both sides
 		FRobotMuzzleFlash F;
-		F.Color = C; F.Length = 0.32f; F.Width = 0.17f; F.Petals = 3; F.PetalAngle = 32.f; F.PetalLength = 0.5f;
+		F.Color = C; F.Length = 0.38f; F.Width = 0.18f; F.Petals = 3; F.PetalAngle = 32.f; F.PetalLength = 0.5f;
 		F.Ports = { FVector(0.25f, -1.f, 0.f), FVector(0.25f, 1.f, 0.f) }; F.PortLength = 0.6f;
 		F.Bright = 8.f; F.Life = 0.045f; F.Smoke = 0.45f;
 		Flash(O, Dir, F);
@@ -281,7 +281,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		}
 		for (int32 i = 0; i < 8; ++i) Streak(H, O + Dir * 15.f, Cone(Dir, 30.f) * R(10.f, 25.f), 0.012f, Hot(Rc, 0.7f, 14.f), Hot(Rc, 0.f, 3.f), R(0.15f, 0.35f), 2.f, 2.f);
 		FRobotFx::Smoke(W, O + Dir * 40.f, 0.5f * Sq, 2.2f, 0.12f, Dir * 1.5f + FVector(0, 0, 0.5f));
-		FRobotFx::Flash(W, O, Rc, 6.f * P, 14.f, false); // light only: the flash itself is drawn above
+		FRobotFx::Flash(W, O, Rc, 3.5f * P, 14.f, false); // light only: the flash itself is drawn above
 		Shake(W, 0.15f * P);
 		return true;
 	}
@@ -297,19 +297,8 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	}
 	case ERobotGunFx::Fusion:
 	{
-		// lens flare: a burst of short rays with a four-armed star across the emitter's aperture
+		// the emitter's discharge: a burst of short rays (the old four-armed lens star read as stray lines across the picture)
 		RobotMuzzleFlash::Corona(W, O + Dir * 3.f, Dir, C, 0.35f * Sq, 6, 0.07f, 12.f, Carry);
-		for (int32 i = 0; i < 2; ++i)
-		{
-			const FVector Ax = i == 0 ? Rt : Up;
-			FRobotParticle Pz;
-			Pz.Shape = ERobotFxShape::Cube;
-			Pz.Pos = O + Dir * 5.f;
-			Pz.Rot = FRotationMatrix::MakeFromX(Ax).ToQuat();
-			Pz.Size0 = FVector(1.4f * Sq, 0.02f, 0.02f); Pz.Size1 = FVector(0.4f, 0.01f, 0.01f);
-			Pz.Color0 = Hot(C, 0.7f, 8.f); Pz.Color1 = Hot(C, 0.f, 1.f); Pz.Life = 0.09f;
-			H->Spawn(Pz);
-		}
 		Ring(H, O + Dir * 6.f, Dir, 0.05f, 0.35f, Hot(C, 0.5f, 3.f), 0.1f);
 		FRobotFx::Flash(W, O, C, 2.f * P, 8.f, false); // light only: the flash itself is drawn above
 		return true;
@@ -325,7 +314,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 			Bolt(W, A, B, Ac, 0.02f, 0.06f, 0.25f, nullptr);
 		}
 		RobotMuzzleFlash::Corona(W, O, Dir, Ac, 0.35f * Sq, 8, 0.08f, 9.f, Carry);
-		FRobotFx::Flash(W, O, Ac, 3.f * P, 10.f, false); // light only: the flash itself is drawn above
+		FRobotFx::Flash(W, O, Ac, 2.f * P, 10.f, false); // light only: the flash itself is drawn above
 		return true;
 	}
 	case ERobotGunFx::Missile:

@@ -3,6 +3,8 @@
 #include "RobotArt.h"
 #include "RobotPawn.h"
 #include "RobotDuelTypes.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
 
 // See RobotMuzzleFlash.h. Units: positions in cm, sizes in metres, velocities in m/s.
 
@@ -26,7 +28,7 @@ namespace
 	{
 		FRobotParticle P;
 		P.Shape = ERobotFxShape::Cube;
-		P.Pos = Root + Axis * (L0 + L1) * 0.25f * RD_M;
+		P.Pos = Root + Axis * L0 * 0.5f * RD_M; // starts at the root (it grows about its middle)
 		P.Rot = FRotationMatrix::MakeFromX(Axis).ToQuat() * FQuat(FVector::ForwardVector, FMath::FRandRange(-PI, PI));
 		P.Vel = Carry;
 		P.Size0 = FVector(L0, W0, W0); P.Size1 = FVector(L1, W1, W1);
@@ -73,7 +75,7 @@ void RobotMuzzleFlash::Plan(const FRobotMuzzleFlash& F, const FVector& InDir, FR
 		if (Port.IsNearlyZero() || F.PortLength <= 0.f) continue;
 		FCard J;
 		J.Axis = (Port + (Rt * Rand(-0.1f, 0.1f) + Up * Rand(-0.12f, 0.12f) + Dir * Rand(-0.05f, 0.1f))).GetSafeNormal();
-		J.Length = F.PortLength * S * Rand(0.75f, 1.2f); J.Width = Width * 0.75f * Rand(0.85f, 1.15f);
+		J.Length = F.PortLength * S * Rand(0.75f, 1.2f); J.Width = Width * 0.55f * Rand(0.85f, 1.15f);
 		J.Bright = Bright * Rand(0.75f, 0.95f); J.Life = Life * Rand(0.8f, 1.1f); J.Root = 0.f; J.Part = 3;
 		Out.Add(J);
 	}
@@ -83,10 +85,18 @@ bool RobotMuzzleFlash::Card(ARobotFxHost* H, const FVector& Root, const FVector&
 {
 	if (!H || !FRobotArt::FlameMaterial()) return false;
 	const FVector Axis = InAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
+	// The card turns about its axis to face the camera, so a jet pointing at the viewer would otherwise be drawn at its
+	// full length in whatever direction it happens to lean on screen. Shorten it as it turns toward the eye.
+	if (const APlayerController* PC = H->GetWorld() ? H->GetWorld()->GetFirstPlayerController() : nullptr)
+	{
+		FVector Eye; FRotator View; PC->GetPlayerViewPoint(Eye, View);
+		const float Along = FMath::Abs(float(FVector::DotProduct(Axis, (Eye - Root).GetSafeNormal(UE_SMALL_NUMBER, -View.Vector()))));
+		Length *= FMath::Max(0.3f, FMath::Sqrt(FMath::Max(0.f, 1.f - Along * Along)));
+	}
 	FRobotParticle P;
 	P.Look = ERobotFxLook::Flame; P.Shape = ERobotFxShape::Plane;
-	// the card is centred: its root edge sits at Root (as the surface flames place theirs)
-	P.Pos = Root + Axis * Length * 0.47f * RD_M;
+	// the card is centred; its root edge (cut straight in the flame art) starts a little inside the bore or brake port
+	P.Pos = Root + Axis * Length * 0.37f * RD_M;
 	P.FlameAxis = Axis;
 	P.Vel = Carry + Axis * FMath::FRandRange(0.5f, 2.f);
 	P.Size0 = FVector(Width, Length * 0.8f, 1.f); P.Size1 = FVector(Width * 0.75f, Length * 1.2f, 1.f);
@@ -139,7 +149,7 @@ void RobotMuzzleFlash::Corona(const UObject* W, const FVector& O, const FVector&
 		// most rays leave forward; a few crawl out sideways across the emitter's face
 		const FVector D = FMath::VRandCone(Dir, FMath::DegreesToRadians(I % 3 == 2 ? 85.f : 40.f));
 		const float L = SizeM * FMath::FRandRange(0.3f, 1.f);
-		Ray(H, O + D * 2.f, D, L * 0.5f, L, Th, Th * 0.3f, Hot(Color, 0.55f, Bright * FMath::FRandRange(0.7f, 1.1f)), Hot(Color, 0.f, Bright * 0.2f), Life * FMath::FRandRange(0.6f, 1.1f), Carry);
+		Ray(H, O + D * 2.f, D, L * 0.8f, L, Th, Th * 0.3f, Hot(Color, 0.55f, Bright * FMath::FRandRange(0.7f, 1.1f)), Hot(Color, 0.f, Bright * 0.2f), Life * FMath::FRandRange(0.6f, 1.1f), Carry);
 	}
 }
 

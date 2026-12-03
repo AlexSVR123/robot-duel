@@ -329,7 +329,13 @@ namespace
 			const FShotPlan& S = Plan[Index];
 			const FRobotWeapon* Wp = Gun(S.Slot);
 			if (!Wp || !H) { Check(false, FString::Printf(TEXT("set %d: %s has a gun with a muzzle"), Set + 1, Slots[S.Slot])); Step = (Index + 1) * 3; return; }
-			if (Part == 0) { H->SetActorTickEnabled(true); Frame(S); ++Step; Ready = Now + 1.2; return; }
+			if (Part == 0)
+			{
+				H->SetActorTickEnabled(true); Frame(S);
+				// a warm-up shot: the flame and ray materials compile their shaders for this view before the picture waits on them
+				FRobotWeaponFx::ShotLook(Robot.Get(), Wp->Fit.Def, Wp->ShotOrigin(), Wp->ShotDirection());
+				++Step; Ready = Now + 1.2; return;
+			}
 			if (Part == 1)
 			{
 				if (WaitForShaders()) return;
