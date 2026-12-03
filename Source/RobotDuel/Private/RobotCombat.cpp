@@ -500,8 +500,12 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 	if (!bSplash && Pen > A && Part && Part->IsAlive())
 	{
 		// the round out-pierces the plate: it punches a hole and goes on into the part with the pen it has left
-		// the bypass is capped (rules.plateBypassMax) so even the hardest round leaves part of its damage in the plate
-		const float Pf = FMath::Min((Pen - A) / Pen, R.PlateBypassMax), Keep = Raw * (1.f - Pf) * R.PlateSoak;
+		// the bypass is capped (rules.plateBypassMax) so even the hardest round leaves part of its damage in an intact plate;
+		// the cap eases off as the plate is cut through, since a plate with no material left on the shot line holds nothing back
+		const float Nominal = Cos >= 0.f ? Tl.Armor / FMath::Max(Cos, R.SlopeMinCos) : Tl.Armor;
+		const float Intact = Nominal > 0.f ? FMath::Clamp(A / Nominal, 0.f, 1.f) : 0.f;
+		const float Cap = FMath::Lerp(1.f, FMath::Clamp(R.PlateBypassMax, 0.f, 1.f), Intact);
+		const float Pf = FMath::Min((Pen - A) / Pen, Cap), Keep = Raw * (1.f - Pf) * R.PlateSoak;
 		float Dealt = DamageTileRaw(T, TileIdx, Keep, Src, 0.f, true);
 		const FArmorResult R2 = URobotDuelDataSubsystem::ResolveArmor(R, Raw * Pf, Pen - A, Part->Armor, Cos);
 		if (!T->bDead) Dealt += ApplyPartDamage(T, Zone, R2.Dmg, Src);

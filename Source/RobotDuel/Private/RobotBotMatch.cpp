@@ -55,10 +55,12 @@ namespace
 		float PilotTime[2] = { 0.f, 0.f }, Firing[2] = { 0.f, 0.f }, Sight[2] = { 0.f, 0.f };
 		int32 Retargets[2] = { 0, 0 };
 		TMap<TWeakObjectPtr<const ARobotAIController>, TWeakObjectPtr<const ARobotPawn>> LastTarget;
-		/** Balance counters, per robot life: when it first lost health, the last time it was above 75%, the best gun tier it
-		 *  carried. A kill gives two times: from the first hit and from the last moment above 75% (the decisive exchange). */
-		struct FLife { float FirstHit = -1.f, LastHealthy = 0.f, Prev = 1.f; int32 Tier = 0, Kills = 0; bool bOut = false; };
-		TMap<TWeakObjectPtr<const ARobotPawn>, FLife> Lives;
+		/** Balance counters, per robot life. A life is keyed by side and robot name, so a war refit (a new pawn that keeps its
+		 *  damage) continues it and the pawn after a death starts a new one. FirstHit: the first loss of any part, plate or pilot
+		 *  hit point; LastHealthy: the last time Health01 was at or above 75%. A kill gives two times: from the first hit and
+		 *  from the last healthy moment (the decisive exchange). */
+		struct FLife { TWeakObjectPtr<const ARobotPawn> Pawn; float FirstHit = -1.f, LastHealthy = 0.f, Prev = 0.f; int32 Team = 0, Tier = 0, Kills = 0; bool bOut = false; };
+		TMap<FString, FLife> Lives;
 		TArray<float> KillSpan, KillBurst;
 		/** kills with the killer's best tier above, equal to and below the victim's; kills within 1 s of the first hit */
 		int32 TierUp = 0, TierEven = 0, TierDown = 0, Quick = 0, FirstKill = INDEX_NONE;
@@ -71,6 +73,13 @@ namespace
 			for (const FRobotWeapon& Wp : R->Weapons) Best = FMath::Max(Best, Wp.Fit.Def.FuseTier);
 			return Best;
 		}
+		static float Integrity(const ARobotPawn* R)
+		{
+			float Sum = FMath::Max(0.f, R->PilotHp);
+			for (const TPair<FName, FRobotPart>& P : R->Parts) Sum += FMath::Max(0.f, P.Value.Hp);
+			for (const FArmorTile& X : R->Tiles) if (X.bAlive) Sum += FMath::Max(0.f, X.Hp);
+			return Sum;
+		}
 		static float Median(TArray<float> V)
 		{
 			if (V.IsEmpty()) return -1.f;
@@ -80,37 +89,44 @@ namespace
 		void TrackLives(float T)
 		{
 			ARobotDuelGameMode* M = G();
-			TArray<const ARobotPawn*> Fallen, Scorers;
+			TArray<FString> Fallen, Scorers;
 			for (ARobotPawn* R : M->Robots)
 			{
 				if (!R || R->Team < 0 || R->Team > 1) continue;
-				FLife* L = Lives.Find(R);
-				if (!L) { L = &Lives.Add(R); L->Kills = R->Tally.Kills; L->LastHealthy = T; L->Prev = R->Health01(); } // a refit or respawn may carry the match tally over
-				if (R->Tally.Kills > L->Kills) { L->Kills = R->Tally.Kills; Scorers.Add(R); }
+				const FString Key = FString::Printf(TEXT("%d:%s"), R->Team, *R->RobotName);
+				FLife* L = Lives.Find(Key);
+				if (!L || (L->bOut && L->Pawn.Get() != R && !R->IsOut()))
+				{
+					L = &Lives.Add(Key, FLife());
+					L->Pawn = R; L->Team = R->Team; L->Kills = R->Tally.Kills; L->LastHealthy = T; L->Prev = Integrity(R);
+				}
+				if (R->Tally.Kills > L->Kills) Scorers.Add(Key);
+				L->Kills = R->Tally.Kills; // a new pawn may start its tally again
 				if (L->bOut) continue;
+				const float H = Integrity(R);
+				if (L->Pawn.Get() != R) L->Pawn = R; // a refit: the new pawn's parts and plates differ, so no hit is read from the change
+				else if (H < L->Prev - .01f && L->FirstHit < 0.f) L->FirstHit = T;
+				L->Prev = H;
 				L->Tier = FMath::Max(L->Tier, BestTier(R));
 				for (int32 K = 0; K < 3; ++K) if (L->Tier > K && TierAt[R->Team][K] < 0.f) TierAt[R->Team][K] = T;
-				const float H = R->Health01();
-				if (H < L->Prev - .001f && L->FirstHit < 0.f) L->FirstHit = T;
-				if (H >= .75f) L->LastHealthy = T;
-				L->Prev = H;
-				if (R->IsOut()) { L->bOut = true; if (L->FirstHit >= 0.f) Fallen.Add(R); }
+				if (R->Health01() >= .75f) L->LastHealthy = T;
+				if (R->IsOut()) { L->bOut = true; if (L->FirstHit >= 0.f) Fallen.Add(Key); }
 			}
-			for (const ARobotPawn* V : Fallen)
+			for (const FString& K : Fallen)
 			{
-				const FLife& L = Lives.FindChecked(V);
+				const FLife& L = Lives.FindChecked(K);
 				KillSpan.Add(T - L.FirstHit); KillBurst.Add(T - FMath::Max(L.FirstHit, L.LastHealthy));
 				if (T - L.FirstHit <= 1.f) ++Quick;
-				if (FirstKill == INDEX_NONE) FirstKill = 1 - V->Team;
-				// the killer: the one enemy whose tally rose in this step (a shared step leaves the tier comparison out)
-				const ARobotPawn* By = nullptr; int32 N = 0;
-				for (const ARobotPawn* S : Scorers) if (S->Team != V->Team) { By = S; ++N; }
+				// the killer: an enemy whose tally rose in this step. A death no enemy scored (own splash, the map) counts for the
+				// kill times only, and a step in which two enemies scored is left out of the tier comparison.
+				const FLife* By = nullptr; int32 N = 0;
+				for (const FString& S : Scorers) if (const FLife& X = Lives.FindChecked(S); X.Team != L.Team) { By = &X; ++N; }
+				if (N == 0) continue;
+				if (FirstKill == INDEX_NONE) FirstKill = By->Team;
 				if (N != 1) continue;
-				const int32 A = Lives.FindChecked(By).Tier, B = L.Tier;
-				if (A > B) ++TierUp; else if (A == B) ++TierEven; else ++TierDown;
+				if (By->Tier > L.Tier) ++TierUp; else if (By->Tier == L.Tier) ++TierEven; else ++TierDown;
 			}
 		}
-
 		ARobotDuelGameMode* G() const { return World.IsValid() ? World->GetAuthGameMode<ARobotDuelGameMode>() : nullptr; }
 
 		void Next()
@@ -179,7 +195,9 @@ namespace
 				Retargets[0] * 60.f / FMath::Max(0.01f, PilotTime[0]), Retargets[1] * 60.f / FMath::Max(0.01f, PilotTime[1]), *Plans[0], *Plans[1]);
 			// balance: how long kills take, whether tiers decide them, whether heat ever binds (docs/BALANCE.md)
 			FString Times;
-			for (int32 I = 0; I < KillSpan.Num(); ++I) Times += FString::Printf(TEXT("%s%.1f/%.1f"), I ? TEXT(",") : TEXT(""), KillSpan[I], KillBurst[I]);
+			// the list is capped: the Shipping diagnostics log keeps 1600 characters of a line
+			for (int32 I = 0; I < FMath::Min(KillSpan.Num(), 40); ++I) Times += FString::Printf(TEXT("%s%.1f/%.1f"), I ? TEXT(",") : TEXT(""), KillSpan[I], KillBurst[I]);
+			if (KillSpan.Num() > 40) Times += FString::Printf(TEXT(",+%d"), KillSpan.Num() - 40);
 			Line += FString::Printf(TEXT(" timed_kills=%d ttk_median_s=%.1f ttk_burst_median_s=%.1f quick_kills=%d tier_kills=%d/%d/%d first_kill=%s hot=%.3f/%.3f tier1_s=%.0f/%.0f tier2_s=%.0f/%.0f tier3_s=%.0f/%.0f kill_times=[%s]"),
 				KillSpan.Num(), Median(KillSpan), Median(KillBurst), Quick, TierUp, TierEven, TierDown, FirstKill == 0 ? TEXT("blue") : FirstKill == 1 ? TEXT("red") : TEXT("none"),
 				Hot[0] / FMath::Max(0.01f, Firing[0]), Hot[1] / FMath::Max(0.01f, Firing[1]),
@@ -302,6 +320,7 @@ namespace
 			}
 			if (M->State == ERobotMatchState::Over)
 			{
+				if (T0 >= 0.) TrackLives(T); // the deciding kill ends the fight in the same frame: count it here
 				const int32 Won = M->WinningTeam >= 0 ? M->WinningTeam : M->Winner ? M->Winner->Team : INDEX_NONE;
 				Finish(Won == 0 ? TEXT("blue") : Won == 1 ? TEXT("red") : TEXT("draw"), T);
 			}
