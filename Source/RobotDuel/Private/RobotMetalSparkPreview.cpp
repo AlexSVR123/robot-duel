@@ -96,7 +96,7 @@ namespace
 			}
 			bool Requested = false;
 			if (Capture && !PendingCapture.IsEmpty() && T >= CaptureAt) { FScreenshotRequest::RequestScreenshot(Dir / PendingCapture, false, false); PendingCapture.Reset(); Requested = true; }
-			if (Video && !Requested && T >= VideoAt) { FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("frame-%05d.png"), VideoFrame), false, false); FrameTimes += FString::Printf(TEXT("%d,%.4f\n"), VideoFrame++, T); VideoAt = T + .1; }
+			if (Video && !Requested && T >= VideoAt) { FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("frame-%05d.png"), VideoFrame), false, false); FrameTimes += FString::Printf(TEXT("%d,%.4f\n"), VideoFrame++, T); VideoAt += 1. / 30.; }
 		}
 	};
 	void RunScene(const TArray<FString>& Args, UWorld* World) { RobotMetalSparks::Preview(World, Args.Contains(TEXT("capture")), Args.Contains(TEXT("video")), Args.Contains(TEXT("quit"))); }

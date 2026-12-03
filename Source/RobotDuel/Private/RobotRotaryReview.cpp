@@ -160,7 +160,7 @@ struct FRotaryReview : TSharedFromThis<FRotaryReview>
 		}
 		else if (Video && Time >= FrameAt)
 		{
-			FrameAt = Time + .1f; const FString Filename = FString::Printf(TEXT("frames/f%05d.png"), Frame++);
+			FrameAt += 1.f / 30.f; const FString Filename = FString::Printf(TEXT("frames/f%05d.png"), Frame++);
 			FScreenshotRequest::RequestScreenshot(Dir / Filename, false, false);
 			FFileHelper::SaveStringToFile(FString::Printf(TEXT("%s\t%.6f\t%.6f\t%s\t%.4f\t%s\n"), *Filename, AudioSimulationSeconds, FPlatformTime::Seconds() - AudioStarted, Id(), Time, Stage()), *(Dir / TEXT("frames.tsv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 		}
