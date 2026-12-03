@@ -21,6 +21,8 @@ public:
 	void Init(ARobotPawn* InOwner, const FRobotShot& InShot, const FVector& Origin, const FVector& Dir);
 	void SetHoming(ARobotPawn* Target, FName Key, float TurnDeg, float ConeCos);
 	void ClearHoming() { bHoming = false; }
+	/** The robot it is steering for, or null. */
+	ARobotPawn* HomingOn() const { return bHoming ? HomingTarget.Get() : nullptr; }
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
@@ -59,6 +61,21 @@ private:
 	/** Bullets: tracer streak length / thickness (m), metres flown, and whether this round is a bright tracer. */
 	float StreakLen = 0.f, StreakTh = 0.f, Travel = 0.f;
 	bool bTracer = false;
+	/** Bullets: no two rounds look alike. Length, width and brightness of this one, and how unevenly it burns. */
+	float TraceLen = 1.f, TraceWide = 1.f, TraceBright = 1.f, TraceFlicker = 0.f, TracePhase = 0.f;
+	/** Bullets: where it left the barrel, and whether it still has to throw its muzzle grains (decided once). */
+	FVector MuzzlePos = FVector::ZeroVector;
+	bool bGrainsDue = false;
+	/** Plasma: the bolt's body and the tail it is pinched off with (RobotPlasma.h); the Glow is its halo. */
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> PlasmaHead;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> PlasmaTail;
+	FLinearColor PlasmaCol = FLinearColor::White;
+	float PlasmaSize = 0.f, PlasmaPhase = 0.f;
+	void TickPlasmaLook(float Dt);
+	/** Plasma (server): the bolt has a width. True when only part of it meets a robot; then Hit is where that part
+	 *  lands, Stuck its share, and the rest leaves from SprayFrom along SprayDir carrying Carried. */
+	bool Graze(class URobotCombatSubsystem* C, const FVector& Prev, const FVector& Seg, float LenCm, bool& bHit, FHitResult& Hit,
+		float& Stuck, float& Carried, FVector& SprayFrom, FVector& SprayDir) const;
 	/** Countdown for the tier II/III guns' own flight effects (RobotWeaponFx). */
 	float FxT = 0.f;
 	/** flame packets: time to the next warming of the trees it passes (server) */

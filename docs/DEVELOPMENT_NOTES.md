@@ -69,7 +69,7 @@ You can also set the presets, difficulty, mode or full custom loadouts on the ga
 | Damage model: armour vs pen with slope, ricochet chance and bounces, armour plates (front grid, cracks, break off, bleed, overflow, pierce-through), penetration, limb overflow to the core, cockpit and pilot bleed, crits, fires, reactive armour, splash with plates shielding parts, blast push and pilot jolt, rams, explosive barrels | `URobotCombatSubsystem` (`RobotCombat.cpp`) |
 | Robot: parts, plates, legs damage slowing it, hull and torso twist, pitch, heat and overheat lock, salvos, spread by grade, ballistic drop compensation, recoil, guidance computer and guided missiles | `ARobotPawn` |
 | Gun kinds: bullet, rocket, shell, rail, beam, flame, arc (chains), plasma, cluster bomblets, incendiary fused guns | `ARobotProjectile` and `URobotCombatSubsystem::Hitscan` |
-| Superpowers: Hunter missile, Overdrive, Siege barrage, Afterburner dash, Fortress mode, Pounce, Adaptive camo, EMP pulse, Field repair | `ARobotPawn::UseSuper` |
+| Superpowers: Hunter missile, Overdrive, Siege barrage, Afterburner dash (two charges), Fortress mode, Pounce, Adaptive camo, EMP pulse, Field repair, Spotter, Ground slam, Bulwark, Decoy (one per frame) | `ARobotPawn::UseSuper` / `SlamLand`; recharge, charges and action credit in `RobotSuperClock.h` (`rules.superCharge`); the Bulwark wall and the Decoy copy are actors in `RobotSuperActors.h` (walls are traced by hand in `URobotCombatSubsystem::FirstHit`) |
 | Tactical AI: target-zone choice, aim error and lead, heal / kite / flank / rush / hold, line of sight, hiding behind pillars, sliding round cover, unsticking, heat discipline, super use, plus hooks for war goals and group attacks | `ARobotAIController` |
 | Arena and war map layout, crates, barrels, shops, earning rings, bases | `ARobotArena` |
 | Main menu (mode, both robots, AI skill for each side), battle HUD, results and credits | `ARobotDuelHUD`, `ARobotDuelGameMode`, `ARobotPlayerController` |
@@ -409,6 +409,18 @@ Pilots budget for a catalyst plus its fusion fee together. Non-emergency hires a
 Burning parts, map fires and fuel projectiles use an original 32-frame turbulent flame atlas with separate smoke and embers. Soft camera-oriented cards retain their world-space flow direction; their animation follows simulation time, including pause and slow motion. Environment bullet hits produce a faster initial dust jet, a slower settling plume and more material-specific fragments. Fine-particle counts reduce near the existing pool cap; the world-collision trace budget is unchanged.
 
 Local diagnostic session logs are written to `Saved/Diagnostics/RobotDuel-<UTC timestamp>-pid<id>.log`. They record map/match changes, purchases, refits/respawns and a snapshot every 10 seconds of process memory, free system memory, actor count, live/pooled effects, pause/speed and the maximum recent simulation frame. Each entry is appended and closed immediately. Normal shutdown writes `clean_exit`; its absence indicates interruption, including a forced close during development. Unreal crash reports include RD.SessionLog, RD.LastAction, RD.MapMode, RD.Memory and RD.Effects. This logger writes locally and does not initiate uploads. `rd.Diagnostics` flushes a snapshot and prints the path.
+
+## Uneven tracers and plasma that lands
+
+**Bullets.** Every round still shows a trace, but no two are alike: each rolls its own streak length, width, brightness, burn flicker and a slight colour shift when it is fired (`ARobotProjectile::SetupLook`). About one in three burns clean and bright. Now and then (10-20% of shots, shared between a shotgun's pellets) a few grains of unburnt powder leave the muzzle with the round and die within a few metres (`FRobotPlasmaFx::MuzzleGrains`). All of this is drawn locally by each machine; flight, aim and damage are unchanged.
+
+**Plasma in flight.** A bolt is pinched off at the muzzle as a drop with a tail and draws itself into a ball in about a third of a second, with a small damped wobble and constant volume (`RobotPlasma::ShapeAt`). A few droplets break off the tail while it closes.
+
+**Plasma on impact.** The existing contact + blast damage is unchanged. On top of it the bolt lands as a hot, thick mass (`FRobotPlasmaFx::Splat`): it flattens and smears along its flight, throws heavy drops, creeps down steep faces, and leaves a print that cools from orange to dull red over about three seconds above a lasting melt scar (three overlapping `ARobotScars::AddMelt` patches; on a robot they ride on the struck part). The server sends one `PlasmaSplat` event per landing.
+
+**Grazing hits.** A bolt has a width: its centre and four rim points are traced (`ARobotProjectile::Graze`; the rim is only traced when a hostile robot is beside the flight path). If only some of the five meet the robot, that share of the damage, blast radius and impulse lands on it, and 70% of the rest leaves as a loose spray on the side that missed. The spray is a real server-side round (`FRobotShot::bSpray`): slower, half the penetration, cooled to nothing within 6-14 m, so it can burn a robot standing behind or mark the wall there, and it never splits again. Online, the server alone decides both parts; clients only draw the spray from its `Proj` event. Walls and the ground always take the whole bolt, so shooting past your own cover is unaffected.
+
+Check: `Automation RunTests RobotDuel.Combat.Plasma` (shape, energy bookkeeping of the split, the event's wire trip).
 
 ## Aegis assault chassis
 
