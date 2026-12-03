@@ -125,6 +125,20 @@ public:
 	TMap<FString, FString> NetCosmetics;
 	/** Client: the cosmetics revision last sent to the host (-1 = nothing sent yet). */
 	int32 SentCosmetics = -1;
+	/** Public lobbies (RobotOnlineLobby.cpp). A client tells the host its pilot rank: one bounded number, shown
+	 *  beside the name and used to split people across teams. Nobody checks it and it never changes a robot. */
+	UFUNCTION(Server, Reliable) void ServerSetPilotRank(int32 Rank);
+	/** The rank of this controller's person: the local profile at this PC, else what their game sent. */
+	int32 PilotRank() const;
+	/** Host: a remote person's rank, already bounded. Client: the rank last sent (-1 = nothing sent yet). */
+	int32 NetRank = 0, SentRank = -1;
+	/** Host: when this person's rank last changed, so a game that keeps changing it cannot keep reshuffling the lobby. */
+	double NetRankAt = -100.;
+	/** The host is about to close this person's connection, and why (ERobotSessionEnd): their menu says it plainly. */
+	UFUNCTION(Client, Reliable) void ClientSessionEnded(uint8 Why);
+	/** Host: the Remove button asks twice. The player id it was pressed for, and when. */
+	int32 RemoveAsk = INDEX_NONE;
+	double RemoveAskAt = -100.;
 	/** The Join box in the menu has the keyboard. */
 	bool bTypingAddress = false;
 	/** Online buttons (host menu, client lobby, results). Returns true when it handled the action. */

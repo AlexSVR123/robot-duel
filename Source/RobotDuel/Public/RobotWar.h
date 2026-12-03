@@ -217,6 +217,9 @@ public:
 	bool bSectorOvertime=false;
 	bool IsSectorControl() const;
 	float DrainRate(int32 Team) const;
+	/** Sector Control: how much faster than normal this side captures and neutralises (1, or UnderdogCapture while it holds fewer beacons than the enemy). */
+	float CaptureBoost(int32 Team) const;
+	static constexpr float UnderdogCapture=1.5f;
 	float BattleProgress() const;
 	FVector2D ControlGoal(const ARobotPawn* R) const;
 	int32 PointAt(const ARobotPawn* R) const;

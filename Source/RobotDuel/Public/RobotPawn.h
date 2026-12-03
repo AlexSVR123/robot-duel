@@ -254,6 +254,13 @@ public:
 	void AddSoot(FName Key, int32 Tile, float Dt);
 	TWeakObjectPtr<ARobotPawn> Enemy;
 	FRobotAimTarget AimTarget;
+	/** The last enemy whose round hit this robot or passed close by, where that enemy stood then, and when
+	 *  (world seconds). Set by the server's combat code; AI pilots use it to look round (RobotVision.cpp). */
+	TWeakObjectPtr<ARobotPawn> IncomingFrom;
+	FVector IncomingOrigin = FVector::ZeroVector;
+	double IncomingAt = -1.e9;
+	/** The incoming round was a slow one seen in flight (rocket, shell, plasma bolt): its trail leads straight back. */
+	bool bIncomingTraced = false;
 
 	// ---- superpower ----
 	UPROPERTY(BlueprintReadOnly, Category = "Robot|Super") FString SuperId;
@@ -382,6 +389,7 @@ protected:
 #if !UE_BUILD_SHIPPING
 	friend struct FRobotSectorReview;
 #endif
+	friend class URobotCockpitComponent; // the cabin reads the walk cycle and the paint
 	void BuildModel();
 	void UpdateMovement(float Dt);
 	void UpdateWeapons(float Dt);

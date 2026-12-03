@@ -1,4 +1,5 @@
 #include "RobotCombat.h"
+#include "RobotPerception.h"
 #include "RobotLocale.h"
 #include "RobotSound.h"
 #include "RobotFx.h"
@@ -225,6 +226,7 @@ void URobotCombatSubsystem::Hitscan(ARobotPawn* Owner, const FRobotShot& Shot, c
 	const float Reach=FRobotBallistics::Unlimited(D)?FRobotBallistics::SceneReachM(this,O):D.Range;
 	const bool bHit=FirstHit(O,Dir,Reach,Owner,Hit);
 	const FVector End=bHit?FVector(Hit.ImpactPoint):O+Dir*Reach*RD_M;
+	RobotPerception::NoteNearMiss(Owner, O, End); // a beam or a rail flash past a robot shows where it came from
 	if (D.Kind == TEXT("beam")) { LaserShot(Owner, Shot, O, Dir, Hit, bHit); FRobotWeaponFx::Hitscan(this, D, O, End, bHit, Hit); return; }
 	if (FRobotWeaponFx::Hitscan(this, D, O, End, bHit, Hit)) {} // a tier II/III fusion gun draws its own shot
 	else if (D.Kind == TEXT("rail"))
@@ -466,6 +468,7 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 	if (FRobotNet::IsClient(this)) return false; // online client: the server decides
 	FSpawnDefenseScope SpawnGuard(T,Raw);if(Raw<=0.f)return false;
 	if (!T || T->bDead || !T->Tiles.IsValidIndex(TileIdx) || !T->Tiles[TileIdx].bAlive || Friendly(T, Src)) return false;
+	RobotPerception::NoteIncoming(T, Src); // the robot hit knows where it came from
 	if (T->bSafe) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
 	const FRobotDuelData& DD = Data();
 	const FRulesDef& R = DD.Rules;
@@ -501,7 +504,12 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 	if (!bSplash && Pen > A && Part && Part->IsAlive())
 	{
 		// the round out-pierces the plate: it punches a hole and goes on into the part with the pen it has left
-		const float Pf = (Pen - A) / Pen, Keep = Raw * (1.f - Pf) * R.PlateSoak;
+		// the bypass is capped (rules.plateBypassMax) so even the hardest round leaves part of its damage in an intact plate;
+		// the cap eases off as the plate is cut through, since a plate with no material left on the shot line holds nothing back
+		const float Nominal = Cos >= 0.f ? Tl.Armor / FMath::Max(Cos, R.SlopeMinCos) : Tl.Armor;
+		const float Intact = Nominal > 0.f ? FMath::Clamp(A / Nominal, 0.f, 1.f) : 0.f;
+		const float Cap = FMath::Lerp(1.f, FMath::Clamp(R.PlateBypassMax, 0.f, 1.f), Intact);
+		const float Pf = FMath::Min((Pen - A) / Pen, Cap), Keep = Raw * (1.f - Pf) * R.PlateSoak;
 		float Dealt = DamageTileRaw(T, TileIdx, Keep, Src, 0.f, true);
 		const FArmorResult R2 = URobotDuelDataSubsystem::ResolveArmor(R, Raw * Pf, Pen - A, Part->Armor, Cos);
 		if (!T->bDead) Dealt += ApplyPartDamage(T, Zone, R2.Dmg, Src);
@@ -561,6 +569,7 @@ bool URobotCombatSubsystem::DamagePart(ARobotPawn* T, FName Key, float Raw, floa
 	if (FRobotNet::IsClient(this)) return false; // online client: the server decides
 	FSpawnDefenseScope SpawnGuard(T,Raw);if(Raw<=0.f)return false;
 	if (!T || T->bDead || Friendly(T, Src)) return false;
+	RobotPerception::NoteIncoming(T, Src);
 	if (T->bSafe) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
 	const FRobotPart* Part = T->Part(Key);
 	if (!Part || (Part->bDestroyed && Part->Kind != ERobotPartKind::Cockpit && Part->Kind != ERobotPartKind::Torso)) return false;

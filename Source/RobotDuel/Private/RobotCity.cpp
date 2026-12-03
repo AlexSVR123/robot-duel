@@ -17,9 +17,14 @@
 // platforms, controls, replication and AI are not.
 // Beyond the wall: the Helios tower with its corner gone, the line running on round the district, the dead skyline.
 //
-// What has not moved: the map's data (shops, earning strips, crates, barrels, bases), every block's footprint and
-// its invisible AI-sized blockers, the alleys, the wrecks along the kerbs, the columns, hedges, fences and bins.
-// New solid things are few and listed in the handoff: the lift shafts, the ramps' feet, the gate piers.
+// What has not moved: the map's data (shops, earning strips, crates, barrels, bases), the blocks' footprints and
+// their invisible AI-sized blockers (but for the west wing, see below), the alleys, the columns, hedges, fences and
+// bins. New solid things: the lift shafts, the ramps' feet, the gate piers, and the four falls.
+//
+// Sector Control (the plan is in RobotCityLayout.h): three beacons in every team size, the crossing under the
+// bridge and the two service yards. Four falls of masonry (two each side of the crossing, one from each side of the
+// street) cut the boulevard's long views; the west wing is 6 m shorter, which opens a way from each half's outer
+// court to the road's end. rd.CityPoints measures the layout (RobotCityReview.cpp).
 //
 // Coordinates: prototype ground metres (x across the map, z towards the red base); Unreal X = z, Unreal Y = x.
 
@@ -66,12 +71,15 @@ namespace
 	const FWound GWoundsBlue[] = {
 		{ 3, -30.f, -58.f, 9.f, 3.4f },   // the west residential block: its court-side east corner, from the roof down
 		{ 6, 69.f, -48.f, 6.5f, 2.6f },   // the east wing: its south end
-		{ 2, 46.f, -14.f, 5.f, 1.6f },    // the east boulevard block: the road-side corner by the alley has lost its top floor
+		{ 2, 43.f, -14.f, 6.f, 3.2f },    // the east boulevard block: its road-side east bays came down across the street (a fall, GFalls)
+		{ 0, -62.f, -14.f, 6.5f, 3.4f },  // the west boulevard block: its atrium front and the bays beside it (the other fall)
 		{ 0, -72.f, -26.f, 4.f, 1.2f },   // the west boulevard block: only the parapet and a bay at the back corner
 	};
 	const FWound GWoundsRed[] = {
 		{ 4, 26.f, -58.f, 8.f, 3.f },     // the east residential block: its court-side west corner
-		{ 5, -81.f, -30.f, 6.f, 2.2f },   // the west wing: its north end
+		{ 5, -81.f, -36.f, 6.f, 2.2f },   // the west wing: its north end
+		{ 2, 43.f, -14.f, 5.5f, 3.f },    // the two falls: the same bays as in the blue half, fallen a little differently
+		{ 0, -62.f, -14.f, 7.f, 3.4f },
 		{ 0, -44.f, -14.f, 5.5f, 2.4f },  // the west boulevard block: the road-side corner by the lift's alley, two floors
 		{ 3, -64.f, -70.f, 5.f, 1.4f },   // the west residential block: a bite out of its far back corner
 	};
@@ -97,6 +105,17 @@ FMapDef URobotDuelDataSubsystem::MakeCityMap(const FRobotDuelData& Data)
 	Zone(TEXT("Main road"), 20.f, RoadLen, RoadHalf, TEXT("#ffc53d"));
 	Zone(TEXT("Pavements"), 9.f, 80.f, WalkHalf, TEXT("#e0a23a"));
 	Zone(TEXT("Courtyards"), 4.f, 100.f, 58.f, TEXT("#9a7b45"));
+	// Sector Control: the crossing under the bridge and the two service yards, in every team size. They are beacons
+	// in that mode only (the map's other war modes have no control points), so they are not earning zones.
+	M.SectorPoints = 3;
+	auto Beacon = [&](const TCHAR* Name, float Cx, float Cz, float Rad, const TCHAR* Col)
+	{
+		FWarZone Z; Z.Name = Name; Z.CX = Cx; Z.CZ = Cz; Z.R = Rad; Z.Rate = 8.f; Z.Color = Col; Z.bCapture = true;
+		M.SectorBeacons.Add(Z);
+	};
+	Beacon(TEXT("West yard"), -YardX, -YardZ, YardR, TEXT("#d9e7ee"));
+	Beacon(TEXT("Skybridge crossing"), 0.f, 0.f, CrossingR, TEXT("#ffd98a"));
+	Beacon(TEXT("East yard"), YardX, YardZ, YardR, TEXT("#d9e7ee"));
 	// loose boxes by the bins, the playground and the car park; gas bottles by the bins (explosive barrels)
 	const FVector3f Crates[] = { { 54.f, -36.f, 0 }, { 55.3f, -36.f, 0 }, { 54.6f, -36.f, 1 }, { -64.f, -38.f, 0 }, { -62.7f, -38.f, 0 },
 		{ -24.f, -46.f, 0 }, { -24.f, -44.7f, 0 }, { -24.f, -45.3f, 1 }, { 8.f, -12.f, 0 } };
@@ -633,7 +652,8 @@ void ARobotArena::BuildCity(const FMapDef& Map, bool bWar)
 			}
 
 			// ================= an ordinary block
-			const bool bAtriumRoad = B.Kind == 0 && NLong >= 5 && Top >= 2;
+			// (the west boulevard block's atrium front is what lies across the street: GFalls)
+			const bool bAtriumRoad = B.Kind == 0 && NLong >= 5 && Top >= 2 && Bi != GFalls[1].Block;
 			const bool bAtriumCourt = B.Kind == 1 && NLong >= 5;
 			Facade(B, Bi, Sg, RoadRun, true, [&](int32 K, int32 L, int32 N) { return (bAtriumRoad && L >= 1 && L <= 2 && K >= A0 && K < A0 + 3) ? -1 : 0; });
 			Facade(B, Bi, Sg, CourtRun, true, [&](int32 K, int32 L, int32 N) { return (bAtriumCourt && L >= 1 && L <= 2 && K >= A0 && K < A0 + 3) ? -1 : 0; });
@@ -897,6 +917,7 @@ void ARobotArena::BuildCity(const FMapDef& Map, bool bWar)
 		{
 			bool bClear = FMath::Abs(X + 4.f) > 4.f;
 			for (float Cx : GCrossings) bClear &= FMath::Abs(X - Cx) > 5.f;
+			bClear &= !InFall(P(X, -11.9f), 1.2f); // (nothing planted where a fall lies)
 			if (bClear)
 			{
 				const FVector2D T = P(X, -11.9f);
@@ -904,7 +925,7 @@ void ARobotArena::BuildCity(const FMapDef& Map, bool bWar)
 				Place(SM(TEXT("TreePit")), Tf(T.X, T.Y, Gz(T.X, T.Y) - 0.02f, X * 13.f + YawAdd), 0, false, 120.f, false);
 			}
 			const FVector2D L = P(X + 6.f, -9.3f);
-			Lamp(L.X, L.Y, 0.f, Sg);
+			if (!InFall(L, 0.6f)) Lamp(L.X, L.Y, 0.f, Sg);
 			if (bClear && FMath::Abs(X) > 10.f) { const FVector2D Bn = P(X + 2.5f, -12.6f); Bench(Bn.X, Bn.Y, YawAdd); }
 		}
 		// the stop: its glass back wall still blocks as it did; the shelter is the Sun Line's
@@ -943,7 +964,8 @@ void ARobotArena::BuildCity(const FMapDef& Map, bool bWar)
 			const FVector2D H1 = P(-44.f, -32.f), H2 = P(-70.f, -52.f);
 			Hedge(H1.X, H1.Y, 8.f, 1.f); Hedge(H2.X, H2.Y, 1.f, 8.f);
 			// (the fourth tree stood at (-33, -30), in the lift gate's approach: it has moved 6 m west)
-			for (const FVector2D& T : { P(-71.f, -31.f), P(-40.f, -52.f), P(-60.f, -55.f), P(-39.f, -31.f) }) Tree(T.X, T.Y, Rng.FRandRange(1.f, 1.25f), true);
+			// (the first stood at (-71, -31), in what is now the passage between the wing and the boulevard block)
+			for (const FVector2D& T : { P(-71.5f, -43.f), P(-40.f, -52.f), P(-60.f, -55.f), P(-39.f, -31.f) }) Tree(T.X, T.Y, Rng.FRandRange(1.f, 1.25f), true);
 			const FVector2D Bn = P(-56.f, -33.f); Bench(Bn.X, Bn.Y, YawAdd);
 			for (const FVector2D& T : { P(-66.f, -40.f), P(-52.f, -50.f), P(-45.f, -44.f) }) Bush(T.X, T.Y, 1.1f);
 		}
@@ -1018,6 +1040,111 @@ void ARobotArena::BuildCity(const FMapDef& Map, bool bWar)
 			}
 		}
 	});
+
+	// ================================================================== the falls (RobotCityLayout.h, GFalls)
+	// Where a boulevard block's road front came down its floors lie across the street to past the middle: plates
+	// standing on their outer edge and leaning back on one another toward the building they slid off, rubble packed
+	// between them, a birch rooted in the heap. Taller than a robot from end to end: nothing sees or shoots along
+	// the boulevard past one. Each is solid as three unseen boxes (tagged CityFall); the AI's route grid reads them
+	// from the collision like everything else.
+	{
+		UMaterialInterface* MRubble = MI(TEXT("MI_SC_Rubble"));
+		if (!MRubble) MRubble = MKitConcrete;
+		Both([&](float Sg, float YawAdd)
+		{
+			int32 Fi = 0;
+			for (const FFall& F : GFalls)
+			{
+				const int32 Seed = 700 + Fi * 31 + (Sg > 0.f ? 0 : 7);
+				++Fi;
+				// (u runs from the facade out across the street, v along the street)
+				auto W = [&](float U, float V) { return FVector2D((F.X + V) * Sg, (FallFacadeZ + U) * Sg); };
+				auto Hh = [&](int32 K) { return Hash01(F.X + K * 1.37f, Sg * 3.f + K * 0.61f, Seed + K); };
+				auto G0 = [&](const FVector2D& Q) { return Gz(Q.X, Q.Y); };
+				// ---- what stops robots and shots: a broad foot and a narrower ridge on it, like the heap itself
+				const float Cut[4] = { 0.f, 6.f, 11.5f, F.Reach };
+				const float High[3] = { 6.2f, 6.f, 5.8f }, Off[3] = { 0.f, 0.25f, 0.4f };
+				const float FootH = 3.1f, FootW = 6.4f, RidgeW = 3.2f;
+				for (int32 k = 0; k < 3; ++k)
+				{
+					const FVector2D C = W((Cut[k] + Cut[k + 1]) * 0.5f, Off[k]);
+					const float Lu = Cut[k + 1] - Cut[k];
+					for (int32 Part = 0; Part < 2; ++Part)
+					{
+						const float Lo = Part == 0 ? -0.2f : FootH - 0.2f, Hi = Part == 0 ? FootH - 0.2f : High[k] - 0.2f;
+						if (UStaticMeshComponent* Bk = Solid(CityAt(C.X, C.Y, G0(C) + (Lo + Hi) * 0.5f), FVector(Lu, Part == 0 ? FootW : RidgeW, Hi - Lo), 0.f, nullptr))
+						{
+							Bk->SetVisibility(false); Bk->SetHiddenInGame(true); Bk->SetCastShadow(false);
+							Bk->ComponentTags.Add(TEXT("CityFall"));
+						}
+					}
+					// the packed heart of the heap (seen only in the gaps between the plates)
+					S->Box(TEXT("sc_fallcore concrete"), Cube, MRubble, CityAt(C.X, C.Y, G0(C) + (High[k] - 1.9f) * 0.5f - 0.2f), FRotator(0.f, (Hh(k) - 0.5f) * 9.f, 0.f),
+						FVector(Lu + 0.5f, 2.2f, High[k] - 1.9f), false, true, 0.f);
+					// floor plates leaning on it from both sides: their outer edges on the street, their inner edges at the ridge
+					for (float Side : { -1.f, 1.f })
+					{
+						const int32 Hk = 200 + k * 10 + (Side > 0.f ? 0 : 5);
+						const float Lean = 56.f + 10.f * Hh(Hk), Top = High[k] - 0.5f + 0.4f * Hh(Hk + 1);
+						const float Si = FMath::Sin(FMath::DegreesToRadians(Lean)), Co = FMath::Cos(FMath::DegreesToRadians(Lean));
+						const float Wd = Top / Si, Edge = FootW * 0.5f + 0.15f + 0.3f * Hh(Hk + 2);
+						const FVector2D P = W((Cut[k] + Cut[k + 1]) * 0.5f + (Hh(Hk + 3) - 0.5f) * 0.6f, Off[k] + Side * (Edge - Wd * 0.5f * Co));
+						S->Box(TEXT("sc_fallplate concrete"), Cube, MKitFloor, CityAt(P.X, P.Y, G0(P) + Wd * 0.5f * Si - 0.05f),
+							FRotator((Hh(Hk + 4) - 0.5f) * 7.f, YawAdd + (Hh(Hk + 5) - 0.5f) * 9.f, Side * Lean), FVector(Lu - 0.25f - 0.5f * Hh(Hk + 6), Wd, 0.42f), false, true, 0.f);
+						if (Hh(Hk + 7) < 0.7f)
+						{
+							const FVector2D E = W((Cut[k] + Cut[k + 1]) * 0.5f, Off[k] + Side * (Edge - Wd * Co + 0.3f));
+							Grow(TEXT("IvyHang"), Tf(E.X, E.Y, G0(E) + Top - 0.5f, YawOf(Side * Sg, 0.f), FVector(1.f, 1.3f, 1.f + 0.5f * Hh(Hk + 8))), -1.f, 0.f, 170.f);
+						}
+					}
+				}
+				// ---- the plates that stand through the ridge, and the one that closes the heap's end
+				const int32 NumPlates = 3;
+				for (int32 i = 0; i < NumPlates; ++i)
+				{
+					const float Foot = i == NumPlates - 1 ? F.Reach + 0.5f : 5.2f + i * 5.4f;
+					const float Lean = 56.f + 8.f * Hh(20 + i), Rise = 6.f + 0.4f * Hh(10 + i);
+					const float Si = FMath::Sin(FMath::DegreesToRadians(Lean)), Co = FMath::Cos(FMath::DegreesToRadians(Lean));
+					const float Len = Rise / Si, Wd = i == NumPlates - 1 ? 5.6f : 3.4f + 0.8f * Hh(30 + i);
+					const FVector2D C = W(Foot - Len * 0.5f * Co, (Hh(40 + i) - 0.5f) * 0.6f + 0.3f);
+					const FRotator Rot(-Lean, YawAdd + (Hh(50 + i) - 0.5f) * 11.f, (Hh(60 + i) - 0.5f) * 8.f);
+					S->Box(TEXT("sc_fallplate concrete"), Cube, MKitFloor, CityAt(C.X, C.Y, G0(C) + Len * 0.5f * Si), Rot, FVector(Len, Wd, 0.42f), false, true, 0.f);
+				}
+				// ---- rubble packed along it, broken slabs canted against its flanks
+				for (int32 i = 0; i < 4; ++i)
+				{
+					const FVector2D C = W(2.2f + i * (F.Reach - 3.4f) / 3.f, (i % 2 ? 1.f : -1.f) * (1.6f + 0.7f * Hh(70 + i)));
+					Place(SM(TEXT("RubbleB")), Tf(C.X, C.Y, G0(C) - 0.05f, Hh(80 + i) * 360.f, FVector(0.6f, 0.6f, 1.5f + 0.6f * Hh(90 + i))), 0, false, 0.f, true);
+				}
+				for (int32 i = 0; i < 3; ++i)
+				{
+					const float Side = i % 2 ? -1.f : 1.f;
+					const FVector2D C = W(3.4f + i * (F.Reach - 6.f) * 0.5f, Side * 3.1f);
+					Place(SM(TEXT("SlabChunk")), FTransform(FRotator(20.f + 18.f * Hh(100 + i), YawAdd + 90.f * Side + (Hh(110 + i) - 0.5f) * 40.f, 0.f),
+						CityAt(C.X, C.Y, G0(C) + 0.5f + 0.5f * Hh(120 + i)), FVector(0.6f)), 0, false, 0.f, true);
+				}
+				// ---- what ran out past its end and its sides: low, walked over
+				{ const FVector2D C = W(F.Reach + 1.4f, 0.4f); Place(SM(TEXT("RubbleLow")), Tf(C.X, C.Y, G0(C) - 0.02f, Hh(130) * 360.f, FVector(1.15f)), 0, false, 160.f, false); }
+				{ const FVector2D C = W(F.Reach * 0.36f, 4.4f); Place(SM(TEXT("RubbleLow")), Tf(C.X, C.Y, G0(C) - 0.02f, Hh(131) * 360.f, FVector(0.9f)), 0, false, 160.f, false); }
+				{ const FVector2D C = W(F.Reach * 0.6f, -4.7f); Place(SM(TEXT("FallenPanel")), Tf(C.X, C.Y, G0(C) + 0.01f, Hh(132) * 360.f), GBlocks[F.Block].Tone, false, 120.f, false); }
+				// ---- years of growth on it
+				for (int32 i = 0; i < 3; ++i)
+				{
+					const FVector2D C = W(2.6f + i * (F.Reach - 5.f) * 0.5f, (i % 2 ? -1.f : 1.f) * (2.9f + 0.5f * Hh(140 + i)));
+					Grow(TEXT("RoofScrub"), Tf(C.X, C.Y, G0(C) + 0.9f + 0.5f * Hh(150 + i), Hh(160 + i) * 360.f, FVector(0.9f + 0.6f * Hh(170 + i))), -1.f, 0.f, 160.f);
+				}
+				for (float Side : { -1.f, 1.f })
+				{
+					const FVector2D C = W(F.Reach * (Side > 0.f ? 0.3f : 0.7f), Side * 3.5f);
+					Grow(TEXT("GroundCreep"), Tf(C.X, C.Y, G0(C) + 0.02f, Hh(180) * 360.f + Side * 40.f, FVector(1.2f)), -1.f, 0.f, 80.f);
+				}
+				{
+					const FVector2D C = W(F.Reach * 0.5f, 0.3f);
+					StaticTree(TEXT("BirchB"), CityAt(C.X, C.Y, G0(C) + 5.2f), 0.45f, Seed * 13.f + YawAdd, 0.22f, 0.12f);
+				}
+			}
+		});
+	}
 
 	// ---- weeds and scrub over the open ground: thick in the courts, in tufts along the kerbs and through the cracks
 	{

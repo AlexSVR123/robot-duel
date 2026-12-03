@@ -8,8 +8,9 @@
 // with +z up and +x to the right (for yaw 0 that is +x). A piece that has to be the mirror image of its mesh (the
 // lift shafts) takes a Y scale of -1.
 //
-// Footprints are the old city park's (the AI's blocks, the alleys and the courtyards have not moved); what stands on
-// them is new: the storey heights, what each building is and how it has fared.
+// Footprints are the old city park's (the alleys and the courtyards have not moved, but see the Sector Control
+// notes below: the west wing is 6 m shorter than it was); what stands on them is new: the storey heights, what
+// each building is and how it has fared.
 #pragma once
 #include "CoreMinimal.h"
 
@@ -33,7 +34,7 @@ namespace RobotCity
 		{  33.f, -20.f, 26.f, 12.f, 3, 0, 2, 2 },
 		{ -47.f, -64.f, 34.f, 12.f, 5, 1, 3, 1 },
 		{  41.f, -64.f, 30.f, 12.f, 4, 1, 0, 0 },
-		{ -81.f, -41.f, 10.f, 22.f, 2, 2, 1, 2 },
+		{ -81.f, -44.f, 10.f, 16.f, 2, 2, 1, 2 },   // (its north end stood at z = -30 and shut the court off from the road's west end)
 		{  69.f, -39.f, 10.f, 18.f, 2, 2, 3, 0 },
 	};
 	constexpr int32 NumBlocks = UE_ARRAY_COUNT(GBlocks);
@@ -45,7 +46,35 @@ namespace RobotCity
 	/** alley mouths between the boulevard blocks (crossings), the old advertising columns (now transit pylons) */
 	inline const float GCrossings[] = { -35.f, 11.f };
 	inline const FVector2D GColumns[] = { { -46.f, -11.f }, { 22.f, -11.2f }, { -38.f, -42.f }, { 12.f, -38.f }, { 24.f, -36.f } };
-	inline const float GParked[] = { -64.f, -58.5f, -44.f, -24.f, -18.5f, 1.f, 18.f, 28.f, 33.5f, 52.f };
+	/** (the wreck at -44 stood in the lane that now leads round the fall across the street from it) */
+	inline const float GParked[] = { -64.f, -58.5f, -24.f, -18.5f, 1.f, 18.f, 28.f, 33.5f, 52.f };
+
+	// ---- Sector Control on this map (three beacons in every team size). The three old beacons stood in a row on the
+	// boulevard's centre line, in full view of each other: whoever held the road held all three. Now:
+	//   - the crossing under the garden bridge stays a beacon: open, long views both ways along the road;
+	//   - the other two stand in the service yards off the road's two ends, behind the corner of a boulevard block:
+	//     the east yard in the blue half, the west yard (its mirror) in the red half. Each is nearer one base than
+	//     the other, neither can be seen from the crossing or from the other yard;
+	//   - two falls of masonry on each side of the crossing reach from a facade to past the middle of the road, one
+	//     from each side of the street, staggered: nobody sees or shoots the length of the boulevard any more, and
+	//     walking it means going round both;
+	//   - the west wing has lost its north end, so the west court opens on the road's west end (and by the mirror
+	//     the red half's east court on the east end): a way round to the far yard that does not use the crossing.
+	/** the east yard's beacon (blue half; the west yard's is the mirror), its ring; the crossing's ring */
+	constexpr float YardX = 56.f, YardZ = -27.f, YardR = 10.f, CrossingR = 12.f;
+	/** A fall: the wall's middle line (x), how far it reaches from the facade (z = -14) across the road, which block it came off. */
+	struct FFall { float X, Reach; int32 Block; };
+	/** blue half as listed (the red half's are the mirror). Half the fall's width. */
+	inline const FFall GFalls[] = { { 43.f, 16.f, 2 }, { -62.f, 17.f, 0 } };
+	constexpr float FallHalf = 3.4f, FallFacadeZ = -14.f;
+	/** inside a fall's footprint (either half), grown by Pad */
+	inline bool InFall(const FVector2D& P, float Pad = 0.f)
+	{
+		for (float Sg : { 1.f, -1.f })
+			for (const FFall& F : GFalls)
+				if (FMath::Abs(P.X - F.X * Sg) < FallHalf + Pad && (P.Y * Sg - FallFacadeZ) > -Pad && (P.Y * Sg - FallFacadeZ) < F.Reach + Pad) return true;
+		return false;
+	}
 
 	// ---- the Sun Line. It crosses the boulevard at both ends of the map (x = +-GateX), running along z.
 	constexpr float GateX = 99.f, PierZ = 14.6f;

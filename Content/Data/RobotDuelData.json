@@ -1609,7 +1609,7 @@
    "desc": "A scrap-built machine gun. Every robot in a salvage war starts with one.",
    "ric": 1,
    "weight": 1,
-   "damage": 3,
+   "damage": 4.8,
    "pellets": 1,
    "salvo": 1,
    "salvoGap": 0,
@@ -4869,6 +4869,7 @@
    "maxBounces": 2
   },
   "plateSoak": 0.8,
+  "plateBypassMax": 0.5,
   "shield": {
    "pass": {
     "bullet": 0,
@@ -6846,7 +6847,15 @@
    0.25
   ],
   "mkDrop": 1,
-  "dpsShare": 0.82
+  "dpsShare": 0.82,
+  "gainKeep": 0.25,
+  "gainKeepHeavy": 0.4,
+  "heavyKinds": [
+   "rail",
+   "shell"
+  ],
+  "minGain": 1.05,
+  "heatFollow": 0.8
  },
  "mastery": {
   "killPoints": 500,
