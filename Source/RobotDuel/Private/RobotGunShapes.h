@@ -27,7 +27,8 @@ namespace RDGun
 		int Pellets = 1, Salvo = 1, FuseTier = 0;
 	};
 
-	/** One gun, split by material. Barrel is the part that heats (gunmetal); Body takes the gun's paint. */
+	/** One gun, split by material. Barrel is the gunmetal of the barrel, shroud and nose (the part that heats); Body is
+	 *  the rear housing that takes the gun's paint, so a gun reads two-tone rather than as one painted toy. */
 	struct Gun
 	{
 		Kit Barrel, Body, Dark, Steel, Accent, Glow;
@@ -36,6 +37,11 @@ namespace RDGun
 		bool bSpin = false;
 		double SpinX = 0.5;
 		double Front = 1.75;
+		/** The model is designed at 1/Scale and grown uniformly, so it has a mech's girth and still ends at Front. */
+		double Scale = 1.0;
+		/** The receiver as built (design space): where tier II/III light lines go. */
+		bool bReceiver = false;
+		double RecLen = 0, RecW = 0, RecH = 0, RecZ = 0;
 	};
 
 	/** Muzzle distance by family (m, before scale). These are the values the game has shipped with. */
@@ -204,8 +210,12 @@ namespace RDGun
 	 *  panel, bolts, a marking stripe, trunnions and a status light. */
 	inline void Receiver(Gun& G, double Len, double W, double H, double Nose, double Zc = 0)
 	{
+		G.bReceiver = true; G.RecLen = Len; G.RecW = W; G.RecH = H; G.RecZ = Zc;
+		// painted housing back to the seam, gunmetal nose ahead of it
 		Skin(G.Body, { Sq(-0.18, W * 0.6, H * 0.62, 0, Zc + H * 0.06, 3.4), Sq(-0.13, W * 0.93, H * 0.93, 0, Zc + H * 0.02, 3.4), Sq(-0.04, W, H, 0, Zc, 3.4), Sq(Len * 0.5, W, H, 0, Zc, 3.4),
-			Sq(Len * 0.74, W * 0.93, H * 0.9, 0, Zc - H * 0.03, 3.2), Sq(Len * 0.92, W * (0.5 + Nose * 0.5), H * (0.45 + Nose * 0.5), 0, Zc - H * 0.04, 3.0), Sq(Len + 0.02, W * Nose, H * Nose, 0, Zc - H * 0.02, 2.8),
+			Sq(Len * 0.56, W * 0.9825, H * 0.975, 0, Zc - H * 0.0075, 3.35) });
+		Skin(G.Barrel, { Sq(Len * 0.56, W * 0.9825, H * 0.975, 0, Zc - H * 0.0075, 3.35), Sq(Len * 0.74, W * 0.93, H * 0.9, 0, Zc - H * 0.03, 3.2),
+			Sq(Len * 0.92, W * (0.5 + Nose * 0.5), H * (0.45 + Nose * 0.5), 0, Zc - H * 0.04, 3.0), Sq(Len + 0.02, W * Nose, H * Nose, 0, Zc - H * 0.02, 2.8),
 			Sq(Len + 0.05, W * Nose * 0.82, H * Nose * 0.82, 0, Zc - H * 0.02, 2.6) });
 		// under-structure: a dark keel the cradle grips
 		Skin(G.Dark, { Sq(-0.1, W * 0.5, H * 0.3, 0, Zc - H * 0.92, 3.0, 20), Sq(0.0, W * 0.62, H * 0.36, 0, Zc - H * 0.95, 3.0, 20), Sq(Len * 0.6, W * 0.55, H * 0.3, 0, Zc - H * 0.9, 3.0, 20),
@@ -238,7 +248,7 @@ namespace RDGun
 	/** Barrel shroud: a slim faired sleeve from the receiver's nose out to X1, slotted so the barrel shows through. */
 	inline void Shroud(Gun& G, double X0, double X1, double R0, double R1, double Y0 = 0, double Z0 = 0)
 	{
-		Skin(G.Body, { Sq(X0, R0, R0, Y0, Z0, 2.6, 24), Sq(X0 + (X1 - X0) * 0.25, R0 * 0.55 + R1 * 0.45, R0 * 0.55 + R1 * 0.45, Y0, Z0, 2.6, 24), Sq(X1 - 0.04, R1, R1, Y0, Z0, 2.6, 24), Sq(X1, R1 * 0.9, R1 * 0.9, Y0, Z0, 2.6, 24) }, false, false);
+		Skin(G.Barrel, { Sq(X0, R0, R0, Y0, Z0, 2.6, 24), Sq(X0 + (X1 - X0) * 0.25, R0 * 0.55 + R1 * 0.45, R0 * 0.55 + R1 * 0.45, Y0, Z0, 2.6, 24), Sq(X1 - 0.04, R1, R1, Y0, Z0, 2.6, 24), Sq(X1, R1 * 0.9, R1 * 0.9, Y0, Z0, 2.6, 24) }, false, false);
 		Lathe(G.Steel, { { X1 - 0.012, R1 * 0.6 }, { X1 - 0.012, R1 * 0.97 }, { X1 + 0.014, R1 * 0.97 }, { X1 + 0.02, R1 * 0.8 }, { X1 + 0.02, R1 * 0.6 } }, Y0, Z0, 20);
 		for (int Q = 0; Q < 4; ++Q)
 		{
@@ -319,7 +329,7 @@ namespace RDGun
 			const double X0 = 0.55, Rb = 0.047;
 			for (double Y : { -0.1, 0.0, 0.1 }) Tube(G.Barrel, G.Dark, X0, F, Rb, Rb * 0.74, Y, Y == 0.0 ? 0.02 : -0.012, 18);
 			Skin(G.Barrel, { Sq(F - 0.24, 0.165, 0.075, 0, 0, 3.2), Sq(F - 0.2, 0.175, 0.085, 0, 0, 3.2), Sq(F - 0.045, 0.175, 0.085, 0, 0, 3.2), Sq(F - 0.025, 0.168, 0.078, 0, 0, 3.2) }, true, true);
-			Skin(G.Body, { Sq(0.6, 0.15, 0.03, 0, 0.1, 3.0, 20), Sq(0.75, 0.165, 0.028, 0, 0.098, 3.0, 20), Sq(F - 0.3, 0.165, 0.026, 0, 0.096, 3.0, 20), Sq(F - 0.25, 0.15, 0.02, 0, 0.09, 3.0, 20) });
+			Skin(G.Barrel, { Sq(0.6, 0.15, 0.03, 0, 0.1, 3.0, 20), Sq(0.75, 0.165, 0.028, 0, 0.098, 3.0, 20), Sq(F - 0.3, 0.165, 0.026, 0, 0.096, 3.0, 20), Sq(F - 0.25, 0.15, 0.02, 0, 0.09, 3.0, 20) });
 			for (int I = 0; I < 8; ++I) Strip(G.Dark, V3(0.78 + I * (F - 1.12) / 7.0, 0, 0.125), V3(0.016, 0.11, 0.004));
 			{ NoHit Scope(G.Dark); G.Dark.Tube(V3(0.3, 0, -0.2), V3(F - 0.42, 0, -0.14), 0.05, 0.045, 16); }
 			Lathe(G.Steel, { { F - 0.42, 0 }, { F - 0.42, 0.052 }, { F - 0.38, 0.052 }, { F - 0.38, 0 } }, 0, -0.14, 16);
@@ -430,7 +440,7 @@ namespace RDGun
 		// the firing chamber lines up with the barrel at the top of the cylinder
 		Lathe(G.Barrel, { { Xc1 + 0.01, Rb * 0.8 }, { Xc1 + 0.01, Rb * 1.3 }, { Xc1 + 0.1, Rb * 1.3 }, { Xc1 + 0.13, Rb }, { F - 0.12, Rb }, { F - 0.1, Rb * 1.2 }, { F - 0.015, Rb * 1.2 }, { F, Rb * 1.1 }, { F, Rb * 0.8 }, { F - 0.02, Rb * 0.76 } }, 0, 0.08, 24);
 		{ NoHit Scope(G.Dark); Lathe(G.Dark, { { F - 0.02, Rb * 0.76 }, { Xc1 + 0.05, Rb * 0.74 }, { Xc1 + 0.05, 0 } }, 0, 0.08, 20); }
-		Skin(G.Body, { Sq(0.44, 0.1, 0.05, 0, 0.19, 3.0, 20), Sq(0.6, 0.11, 0.045, 0, 0.2, 3.0, 20), Sq(Xc1 + 0.06, 0.1, 0.04, 0, 0.2, 3.0, 20), Sq(Xc1 + 0.12, 0.07, 0.03, 0, 0.185, 3.0, 20) });
+		Skin(G.Barrel, { Sq(0.44, 0.1, 0.05, 0, 0.19, 3.0, 20), Sq(0.6, 0.11, 0.045, 0, 0.2, 3.0, 20), Sq(Xc1 + 0.06, 0.1, 0.04, 0, 0.2, 3.0, 20), Sq(Xc1 + 0.12, 0.07, 0.03, 0, 0.185, 3.0, 20) });
 		Piston(G.Dark, G.Steel, V3(0.3, 0.15, -0.14), V3(Xc0 + 0.1, 0.14, -0.14), 0.02, 0.5);
 		Lathe(G.Steel, { { Xc1, 0.03 }, { Xc1 + 0.04, 0.03 }, { Xc1 + 0.04, 0.0 } }, 0, -0.02, 12);
 		Skin(G.Dark, { Sq(Xc1 + 0.02, 0.03, 0.09, 0, -0.1, 3.0, 16), Sq(Xc1 + 0.05, 0.03, 0.12, 0, -0.07, 3.0, 16), Sq(Xc1 + 0.1, 0.025, 0.1, 0, -0.05, 3.0, 16) });
@@ -511,7 +521,7 @@ namespace RDGun
 		Lathe(G.Barrel, { { 0.45, 0 }, { 0.45, R * 1.6 }, { 0.8, R * 1.6 }, { 0.83, R }, { F - 0.22, R }, { F - 0.2, R * 1.3 }, { F - 0.12, R * 1.35 }, { F, R * 2.1 }, { F, R * 1.85 }, { F - 0.1, R * 0.8 } }, 0, 0, 24);
 		{ NoHit Scope(G.Dark); Lathe(G.Dark, { { F - 0.1, R * 0.8 }, { F - 0.3, R * 0.7 }, { F - 0.3, 0 } }, 0, 0, 16); }
 		Fins(G.Dark, 0.86, F - 0.24, 5, R, R * 1.9, 0, 0, 20);
-		Skin(G.Body, { Sq(0.8, 0.07, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(0.86, 0.085, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(F - 0.24, 0.085, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(F - 0.19, 0.06, 0.012, 0, R * 1.9 + 0.018, 3.0, 16) });
+		Skin(G.Barrel, { Sq(0.8, 0.07, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(0.86, 0.085, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(F - 0.24, 0.085, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(F - 0.19, 0.06, 0.012, 0, R * 1.9 + 0.018, 3.0, 16) });
 		// pilot igniter under the nozzle: a thin line, an electrode, a small lit jet
 		Pipe(G.Steel, G.Dark, { V3(0.5, 0, -0.14), V3(0.8, 0, -0.12), V3(F - 0.16, 0, -R * 2.0), V3(F - 0.03, 0, -R * 2.3) }, 0.009);
 		{ NoHit Scope(G.Glow); G.Glow.Ellipsoid(V3(F - 0.01, 0, -R * 2.3), V3(0.016, 0.012, 0.012), 10, 6); }
@@ -660,7 +670,9 @@ namespace RDGun
 	inline Gun Build(const Spec& S)
 	{
 		Gun G;
-		G.Front = Front(S.Kind);
+		// designed at 1/Scale with the muzzle at Front/Scale, then grown: a mech's girth, the muzzle where it always was
+		G.Scale = S.Kind == "rocket" ? 1.1 : 1.25;
+		G.Front = Front(S.Kind) / G.Scale;
 		// greebles never collide; Barrel and Body carry the hit boxes
 		G.Dark.bCollide = G.Steel.bCollide = G.Accent.bCollide = G.Glow.bCollide = G.SpinSteel.bCollide = false;
 		if (S.Kind == "rocket") BuildRocket(G, S);
@@ -669,6 +681,23 @@ namespace RDGun
 		else if (S.Kind == "flame") BuildFlame(G, S);
 		else if (S.Kind == "beam" || S.Kind == "plasma" || S.Kind == "arc") BuildEnergy(G, S);
 		else BuildBullet(G, S);
+		if (S.FuseTier >= 2 && G.bReceiver)
+		{
+			// fusion tiers II and III: the flank seam becomes a light line in the gun's colour, tier III adds a second below
+			for (double Sd : { -1.0, 1.0 })
+			{
+				Strip(G.Glow, V3(G.RecLen * 0.22, Sd * G.RecW * 1.008, G.RecZ + G.RecH * 0.4), V3(G.RecLen * 0.31, G.RecW * 0.012, 0.005));
+				if (S.FuseTier >= 3) Strip(G.Glow, V3(G.RecLen * 0.3, Sd * G.RecW * 0.99, G.RecZ - G.RecH * 0.64), V3(G.RecLen * 0.16, G.RecW * 0.012, 0.004));
+			}
+		}
+		const double K = G.Scale;
+		for (Kit* L : { &G.Barrel, &G.Body, &G.Dark, &G.Steel, &G.Accent, &G.Glow, &G.SpinBarrel, &G.SpinSteel })
+		{
+			for (RDCore::Tri& T : L->T) for (V3& P : T.P) P = P * K;
+			for (std::pair<V3, V3>& B : L->Boxes) { B.first = B.first * K; B.second = B.second * K; }
+		}
+		G.SpinX *= K;
+		G.Front = Front(S.Kind);
 		return G;
 	}
 

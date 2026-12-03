@@ -154,8 +154,8 @@ bool ARobotPawn::BuildSculptedGun(const FFittedWeapon& Wp, USceneComponent* Moun
 	if (G.Body.T.empty() && G.Barrel.T.empty()) return false;
 
 	const FLinearColor Acc = D.Col.IsEmpty() ? Pal.Accent : URobotDuelDataSubsystem::HexColor(D.Col, Pal.Accent);
-	// a shop gun follows the frame's paint; a fused gun keeps a dark housing washed with its own colour
-	const FLinearColor BodyCol = D.bFused ? FMath::Lerp(FLinearColor(0.16f, 0.17f, 0.19f), Acc, 0.4f) : Pal.Primary;
+	// the rear housing: a shop gun follows the frame's paint; a fused gun keeps a dark housing washed with its own colour
+	const FLinearColor BodyCol = D.bFused ? FMath::Lerp(FLinearColor(0.16f, 0.17f, 0.19f), Acc, 0.32f) : Pal.Primary;
 	const FLinearColor Gunmetal = URobotDuelDataSubsystem::HexColor(TEXT("#474d55"));
 	const FLinearColor DarkCol = URobotDuelDataSubsystem::HexColor(TEXT("#1b1e22"));
 	const FLinearColor SteelCol = URobotDuelDataSubsystem::HexColor(TEXT("#8d959d"));
@@ -180,10 +180,10 @@ bool ARobotPawn::BuildSculptedGun(const FFittedWeapon& Wp, USceneComponent* Moun
 		return M;
 	};
 
-	// the barrel comes first: it is the part's aim point and the mesh that glows when the gun runs hot
+	// the barrel (with the shroud and the receiver's nose) comes first: it is the part's aim point and the mesh that glows when hot
 	if (UStaticMeshComponent* M = Add(G.Barrel, TEXT("Barrel"), Mount, FVector::ZeroVector, Gunmetal, FRobotSurface(Gunmetal, 0.9f, 0.36f).Detail(TEXT("Grain"), 5.f, 0.18f), false))
 		M->ComponentTags.Add(TEXT("RDGunBarrel"));
-	if (UStaticMeshComponent* M = Add(G.Body, TEXT("Body"), Mount, FVector::ZeroVector, BodyCol, FRobotSurface(BodyCol, 0.35f, 0.42f).Detail(TEXT("Grain"), 3.f, 0.25f), false))
+	if (UStaticMeshComponent* M = Add(G.Body, TEXT("Body"), Mount, FVector::ZeroVector, BodyCol, FRobotSurface(BodyCol, 0.3f, 0.5f).Detail(TEXT("Grain"), 3.f, 0.3f), false))
 		NotePaint(M, EPaintRole::GunBody, D.bFused ? 0.f : 1.f); // a gun skin recolours the body; the frame's paint moves a shop gun with it
 	Add(G.Dark, TEXT("Dark"), Mount, FVector::ZeroVector, DarkCol, FRobotSurface(DarkCol, 0.5f, 0.55f).Detail(TEXT("Grain"), 4.f, 0.3f), false);
 	Add(G.Steel, TEXT("Steel"), Mount, FVector::ZeroVector, SteelCol, FRobotSurface(SteelCol, 0.92f, 0.28f), false);

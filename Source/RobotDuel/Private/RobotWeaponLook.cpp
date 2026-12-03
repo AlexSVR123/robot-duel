@@ -30,7 +30,7 @@ UStaticMeshComponent* ARobotPawn::AddGlowPart(USceneComponent* Parent, int32 Sha
 	return M;
 }
 
-void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount, FName Zone, float Sc, float Front, bool bSculpted)
+void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount, FName Zone, float Sc, float Front)
 {
 	const FWeaponDef& D = Wp.Def;
 	const ERobotGunFx S = FRobotWeaponFx::Style(D);
@@ -38,11 +38,9 @@ void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount,
 	const FLinearColor Steel = LookHex(TEXT("#3b4148")), Dark = LookHex(TEXT("#1d2024")), Worn = LookHex(TEXT("#5a6068"));
 	const FLinearColor Acc = D.Col.IsEmpty() ? Pal.Accent : URobotDuelDataSubsystem::HexColor(D.Col, Pal.Accent);
 	const float F = Front;
-	// On a sculpted gun (RobotGunArt.cpp) the hardware is already modelled: only the parts that light up are added here,
-	// moved where needed so they sit on the sculpted surfaces.
-	auto Box = [&](USceneComponent* P, const FVector& L, const FVector& Sz, const FLinearColor& C) -> UStaticMeshComponent* { return bSculpted ? nullptr : AddBox(P, L * Sc, Sz * Sc, C, Zone); };
-	auto Cyl = [&](USceneComponent* P, const FVector& L, float Rad, float Len, const FLinearColor& C) -> UStaticMeshComponent* { return bSculpted ? nullptr : AddCyl(P, L * Sc, Rad * Sc, Len * Sc, C, Zone); };
-	auto Ring = [&](USceneComponent* P, float X, float Rad, float Th, const FLinearColor& C, float Bright) { return AddGlowPart(P, 1, FVector(X, 0, 0) * Sc, FVector(Rad * 2.f, Rad * 2.f, Th * (bSculpted ? 0.35f : 1.f)) * Sc, C, Zone, Bright); }; // thin light bands on sculpted guns
+	auto Box = [&](USceneComponent* P, const FVector& L, const FVector& Sz, const FLinearColor& C) { return AddBox(P, L * Sc, Sz * Sc, C, Zone); };
+	auto Cyl = [&](USceneComponent* P, const FVector& L, float Rad, float Len, const FLinearColor& C) { return AddCyl(P, L * Sc, Rad * Sc, Len * Sc, C, Zone); };
+	auto Ring = [&](USceneComponent* P, float X, float Rad, float Th, const FLinearColor& C, float Bright) { return AddGlowPart(P, 1, FVector(X, 0, 0) * Sc, FVector(Rad * 2.f, Rad * 2.f, Th) * Sc, C, Zone, Bright); };
 	switch (S)
 	{
 	case ERobotGunFx::Thermite:
@@ -50,12 +48,8 @@ void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount,
 	{
 		// a barrel cluster on a spinning carrier, a front clamp, an ammunition drum and feed chute; thermite guns
 		// glow at the barrel tips as they heat
-		USceneComponent* Spin = bSculpted ? GunSpinners.FindRef(Zone).Get() : nullptr; // the sculpted cluster already turns on its own pivot
-		if (!Spin)
-		{
-			Spin = AddPivot(Mount, FVector(0.5f, 0, 0) * Sc, FName(*(Zone.ToString() + TEXT("_fusedSpin"))));
-			GunSpinners.Add(Zone, Spin);
-		}
+		USceneComponent* Spin = AddPivot(Mount, FVector(0.5f, 0, 0) * Sc, FName(*(Zone.ToString() + TEXT("_spin"))));
+		GunSpinners.Add(Zone, Spin);
 		const int32 N = bTop ? 8 : 6;
 		const float Len = FMath::Max(0.6f, F - 0.5f), Rad = bTop ? 0.12f : 0.1f;
 		for (int32 i = 0; i < N; ++i)
@@ -80,7 +74,7 @@ void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount,
 		Box(Mount, FVector(F + 0.2f, 0, 0), FVector(0.22f, 0.17f, 0.11f), Steel);
 		for (float Sd : { -1.f, 1.f }) Box(Mount, FVector(F + 0.2f, Sd * 0.086f, 0), FVector(0.14f, 0.01f, 0.07f), Dark);
 		Box(Mount, FVector(0.1f, 0, 0.27f), FVector(0.5f, 0.09f, 0.09f), Steel);
-		if (!bSculpted) AddGlowPart(Mount, 1, FVector(0.36f, 0, 0.27f) * Sc, FVector(0.07f, 0.07f, 0.02f) * Sc, Acc, Zone, 3.f); // the sculpted optic has its own lens
+		AddGlowPart(Mount, 1, FVector(0.36f, 0, 0.27f) * Sc, FVector(0.07f, 0.07f, 0.02f) * Sc, Acc, Zone, 3.f);
 		break;
 	}
 	case ERobotGunFx::Dragon:
@@ -88,7 +82,7 @@ void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount,
 		// a flared bell muzzle, a drum magazine, an igniter with a pilot flame under the muzzle
 		Cyl(Mount, FVector(F + 0.05f, 0, 0), 0.13f, 0.2f, Steel);
 		Cyl(Mount, FVector(F + 0.16f, 0, 0), 0.155f, 0.04f, Dark);
-		if (!bSculpted) AddCyl(Mount, FVector(0.15f, 0, -0.3f) * Sc, 0.19f * Sc, 0.16f * Sc, Steel, Zone, false);
+		AddCyl(Mount, FVector(0.15f, 0, -0.3f) * Sc, 0.19f * Sc, 0.16f * Sc, Steel, Zone, false);
 		AddGlowPart(Mount, 2, FVector(F, 0, -0.13f) * Sc, FVector(0.05f) * Sc, FLinearColor(1.f, 0.45f, 0.12f), Zone, 3.f);
 		break;
 	}
@@ -105,7 +99,7 @@ void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount,
 		if (S == ERobotGunFx::Phoenix)
 		{
 			for (int32 i = 0; i < 3; ++i) Cyl(Mount, FVector(F - 0.3f + i * 0.1f, 0, 0), 0.12f, 0.025f, Worn);
-			Ring(Mount, F + (bSculpted ? -0.03f : 0.05f), 0.09f, 0.04f, FLinearColor(1.f, 0.7f, 0.35f), 1.5f);
+			Ring(Mount, F + 0.05f, 0.09f, 0.04f, FLinearColor(1.f, 0.7f, 0.35f), 1.5f);
 		}
 		break;
 	}
@@ -117,7 +111,7 @@ void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount,
 		Box(Mount, FVector(F + 0.22f, 0, 0), FVector(0.26f, 0.3f, 0.16f), Steel);
 		for (float Sd : { -1.f, 1.f }) Box(Mount, FVector(F + 0.22f, Sd * 0.152f, 0), FVector(0.18f, 0.01f, 0.1f), Dark);
 		if (bTop) Cyl(Mount, FVector(F * 0.62f, 0, 0), 0.14f, 0.3f, Steel);
-		AddGlowPart(Mount, 0, FVector(-0.1f, 0, bSculpted ? 0.166f : 0.24f) * Sc, FVector(0.04f, 0.04f, 0.02f) * Sc, FLinearColor(1.f, 0.6f, 0.15f), Zone, 2.f);
+		AddGlowPart(Mount, 0, FVector(-0.1f, 0, 0.24f) * Sc, FVector(0.04f, 0.04f, 0.02f) * Sc, FLinearColor(1.f, 0.6f, 0.15f), Zone, 2.f);
 		break;
 	}
 	case ERobotGunFx::Rail:
@@ -134,7 +128,7 @@ void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount,
 		for (float Sd : { -1.f, 1.f })
 		{
 			Box(Mount, FVector(-0.1f, Sd * 0.24f, 0), FVector(0.5f, 0.12f, 0.24f), Steel);
-			if (!bSculpted) AddGlowPart(Mount, 0, FVector(-0.1f, Sd * 0.302f, 0) * Sc, FVector(0.38f, 0.01f, 0.03f) * Sc, Acc, Zone, 2.f); // sculpted capacitor banks have lit windows
+			AddGlowPart(Mount, 0, FVector(-0.1f, Sd * 0.302f, 0) * Sc, FVector(0.38f, 0.01f, 0.03f) * Sc, Acc, Zone, 2.f);
 		}
 		break;
 	}
@@ -151,7 +145,7 @@ void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount,
 	{
 		// a lens housing with focusing rings, cooling fins along the body, a small fusion cell that glows
 		Cyl(Mount, FVector(F, 0, 0), 0.12f, 0.12f, Steel);
-		AddGlowPart(Mount, 1, FVector(F + (bSculpted ? -0.03f : 0.065f), 0, 0) * Sc, FVector(bSculpted ? 0.11f : 0.16f, bSculpted ? 0.11f : 0.16f, 0.01f) * Sc, Acc, Zone, 3.f);
+		AddGlowPart(Mount, 1, FVector(F + 0.065f, 0, 0) * Sc, FVector(0.16f, 0.16f, 0.01f) * Sc, Acc, Zone, 3.f);
 		for (int32 i = 0; i < 2; ++i) Ring(Mount, F - 0.25f - i * 0.2f, 0.11f, 0.03f, Acc, 1.5f);
 		for (int32 i = 0; i < 5; ++i) Box(Mount, FVector(0.1f + i * 0.1f, 0, 0.23f), FVector(0.02f, 0.26f, 0.06f), Worn);
 		AddGlowPart(Mount, 2, FVector(-0.15f, 0, -0.2f) * Sc, FVector(0.12f) * Sc, Acc, Zone, 1.6f);
@@ -162,8 +156,7 @@ void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount,
 		// a tesla stack: a central rod through glowing discs that shrink toward a spherical terminal
 		Cyl(Mount, FVector(F * 0.5f + 0.2f, 0, 0), 0.03f, F * 0.95f, Worn);
 		const int32 Discs = bTop ? 6 : 4;
-		// sculpted: the discs shrink to sit between the insulators, inside the electrodes
-		for (int32 i = 0; i < Discs; ++i) Ring(Mount, bSculpted ? 0.6925f + i * 0.065f : 0.45f + i * 0.13f, bSculpted ? 0.1f - i * 0.011f : 0.2f - i * 0.022f, 0.035f, Acc, 1.3f);
+		for (int32 i = 0; i < Discs; ++i) Ring(Mount, 0.45f + i * 0.13f, 0.2f - i * 0.022f, 0.035f, Acc, 1.3f);
 		AddGlowPart(Mount, 2, FVector(F + 0.08f, 0, 0) * Sc, FVector(bTop ? 0.2f : 0.16f) * Sc, Acc, Zone, 2.f);
 		break;
 	}
@@ -185,7 +178,7 @@ void ARobotPawn::BuildFusedLook(const FFittedWeapon& Wp, USceneComponent* Mount,
 		Cyl(Mount, FVector(0.25f, 0, 0), (bTop ? 0.21f : 0.18f), 0.1f, Steel);
 		if (bTop) for (int32 i = 0; i < 2; ++i) Cyl(Mount, FVector(0.6f + i * 0.35f, 0, 0), 0.19f, 0.05f, Worn);
 		Box(Mount, FVector(0.1f, 0.2f, 0.12f), FVector(0.2f, 0.06f, 0.08f), Steel);
-		AddGlowPart(Mount, 0, FVector(0.2f, bSculpted ? 0.204f : 0.232f, 0.12f) * Sc, FVector(0.02f, 0.01f, 0.03f) * Sc, FLinearColor(1.f, 0.6f, 0.15f), Zone, 2.f);
+		AddGlowPart(Mount, 0, FVector(0.2f, 0.232f, 0.12f) * Sc, FVector(0.02f, 0.01f, 0.03f) * Sc, FLinearColor(1.f, 0.6f, 0.15f), Zone, 2.f);
 		break;
 	}
 	default: break;

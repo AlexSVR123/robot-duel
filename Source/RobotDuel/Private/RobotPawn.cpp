@@ -610,11 +610,10 @@ void ARobotPawn::BuildWeapon(const FFittedWeapon& Wp, USceneComponent* Mount, FN
 	else if (K == TEXT("rail")) { WeaponArt = TEXT("SM_BastionGunRail"); Front = 2.0f; }
 	else if (K == TEXT("flame")) { WeaponArt = TEXT("SM_BastionGunFlame"); Front = 1.29f; }
 	else if (K == TEXT("beam") || K == TEXT("plasma") || K == TEXT("arc")) { WeaponArt = TEXT("SM_BastionGunEnergy"); Front = 1.32f; }
-	// sculpted model first (RobotGunArt.cpp); the muzzle stays at the family's Front either way
+	// sculpted model first (RobotGunArt.cpp, which carries its own tier II/III look); the muzzle stays at the family's Front
 	float SculptedFront = Front;
 	if (BuildSculptedGun(Wp, Mount, Zone, Sc, SculptedFront))
 	{
-		if (D.FuseTier >= 2) BuildFusedLook(Wp, Mount, Zone, Sc, Front, true);
 		AddPivot(Mount, FVector(Front + 0.05f, 0, 0) * Sc, FName(*(TEXT("muzzle_") + Wp.Slot)));
 		return;
 	}

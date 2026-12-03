@@ -406,9 +406,10 @@ protected:
 	void BuildWeapon(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Scale);
 	/** Tier II/III fusion guns (RobotWeaponLook.cpp): rotary barrel clusters, muzzle brakes, coil rings, tesla stacks,
 	 *  fuel tanks, missile tubes... on top of the gun body, Front = the muzzle (m, before scale). */
-	void BuildFusedLook(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc, float Front, bool bSculpted = false);
+	void BuildFusedLook(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc, float Front);
 	/** The gun as a sculpted model (RobotGunArt.cpp, shapes in RobotGunShapes.h): barrel, housing, pipes and mechanisms as
-	 *  separate material layers, a turning cluster on rotary guns. False when rd.SculptedGuns is 0 or nothing was built. */
+	 *  separate material layers, a turning cluster on rotary guns, light lines for fusion tiers II/III (so BuildFusedLook
+	 *  is not used on it). False when rd.SculptedGuns is 0 or nothing was built. */
 	bool BuildSculptedGun(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc, float& OutFront);
 	static bool SculptedGunsEnabled();
 	/** A glowing (additive, unlit) part that TickFusedLook drives. Shape 0 box, 1 cylinder along X, 2 sphere. */
