@@ -60,29 +60,42 @@ def write_full_archive(tree, full):
                 archive.write(path, path.relative_to(tree).as_posix(), compress_type=method)
 
 
-def prepare(game, output, version, commit, tools, previous=None, entry="RobotDuel.exe"):
+def branch_id(branch):
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,199}", branch) or ".." in branch or any(
+        not p or p.startswith(".") or p.endswith(".") or p.lower().endswith(".lock") for p in branch.split("/")
+    ):
+        raise ValueError("Invalid branch name")
+    return "main" if branch == "main" else "branch-" + hashlib.sha256(branch.encode("utf-8")).hexdigest()[:16]
+
+
+def prepare(game, output, version, commit, tools, previous=None, entry="RobotDuel.exe", branch="main"):
+    branch_id(branch)
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", version):
         raise ValueError("Invalid release version")
     if not re.fullmatch(r"[0-9a-fA-F]{40}", commit):
         raise ValueError("Use the exact 40-character source commit")
     if not (game / entry).is_file():
         raise ValueError(f"Game executable missing: {entry}")
+    prior = None
+    if previous:
+        prior = json.loads((previous / "release-manifest.json").read_text(encoding="utf-8-sig"))
+        if (prior.get("branch") or "main") != branch:
+            raise ValueError("Cannot create patches between different branches")
+        if prior["version"] == version:
+            raise ValueError("A release cannot patch itself")
     output.mkdir(parents=True, exist_ok=False)
     tree = output / "game"
     with stage("copy_game"):
         shutil.copytree(game, tree, ignore=shutil.ignore_patterns("Saved", "*.pdb", "*.debug"))
     with stage("hash_game"):
-        build = {"schema": 1, "version": version, "commit": commit, "entryPoint": entry, "files": inventory(tree)}
+        build = {"schema": 1, "version": version, "commit": commit, "branch": branch, "entryPoint": entry, "files": inventory(tree)}
     write_json(tree / "build-manifest.json", build)
     full = output / f"RobotDuel-{version}-Win64.zip"
     with stage("archive_game"):
         write_full_archive(tree, full)
     with stage("hash_archive"):
         release = {**build, "full": asset(full), "previousManifestUrl": None, "patch": None}
-    if previous:
-        prior = json.loads((previous / "release-manifest.json").read_text(encoding="utf-8-sig"))
-        if prior["version"] == version:
-            raise ValueError("A release cannot patch itself")
+    if prior:
         with stage("verify_previous"):
             if inventory(previous / "game") != prior["files"]:
                 raise ValueError("Previous release was modified; refusing to build a delta")
@@ -115,5 +128,6 @@ if __name__ == "__main__":
     parser.add_argument("--tools", type=Path, required=True)
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--entry", default="RobotDuel.exe")
+    parser.add_argument("--branch", default="main")
     args = parser.parse_args()
-    prepare(args.game, args.output, args.version, args.commit, args.tools, args.previous, args.entry)
+    prepare(args.game, args.output, args.version, args.commit, args.tools, args.previous, args.entry, args.branch)
