@@ -628,7 +628,9 @@ void ARobotPawn::NetPredictFire(float Dt)
 			else if(W.HasShotHeatRoom(W.ThermalProfile().Capacity/255.f) && W.RecoveryLeft<=0.f && NetGunSalvoT[i] <= 0.f) { NetFireLook(W);W.AddShotHeat();FiredSalvo=true; --NetGunSalvo[i]; NetGunSalvoT[i] = W.Fit.Def.SalvoGap; }
 		}
 		const FRobotRotarySpec Rotor = RobotRotary::Spec(W.Fit);
-		if (!bActive || !bTrigger || !W.Rotary.IsReady(Rotor) || FiredSalvo || NetGunSalvo[i]>0 || !W.HasShotHeatRoom(W.ThermalProfile().Capacity/255.f) || !RobotWeaponHeatBudget::CoreRoom(*this,W,false,Stats.HeatCap/255.f) || W.RecoveryLeft>0.f || NetGunCd[i] > 0.f) continue;
+		// Match authority's tolerance for roundoff at exact frame divisors, without changing other weapon cadence.
+		const float CooldownTolerance = Rotor.IsRotary() ? 1.e-6f : 0.f;
+		if (!bActive || !bTrigger || !W.Rotary.IsReady(Rotor) || FiredSalvo || NetGunSalvo[i]>0 || !W.HasShotHeatRoom(W.ThermalProfile().Capacity/255.f) || !RobotWeaponHeatBudget::CoreRoom(*this,W,false,Stats.HeatCap/255.f) || W.RecoveryLeft>0.f || NetGunCd[i] > CooldownTolerance) continue;
 		const float Cd = 1.f / FMath::Max(0.01f, W.Fit.Def.FireRate * (Od ? Od->Fire : 1.f) * (Rotor.IsRotary() ? W.Rotary.Speed01 : 1.f));
 		NetGunCd[i] = W.Fit.Def.IsEnergy() ? FMath::Max(Cd, W.ThermalProfile().Recovery) : Cd;
 		NetFireLook(W);

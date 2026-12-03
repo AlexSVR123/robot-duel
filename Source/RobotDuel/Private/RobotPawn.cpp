@@ -1076,7 +1076,9 @@ void ARobotPawn::UpdateWeapons(float Dt)
 			else if (CanFire(W,true) && bAimReady && W.SalvoT <= 0.f && W.RecoveryLeft <= 0.f) { Fire(W);FiredSalvo=true; --W.SalvoLeft; W.SalvoT = W.Fit.Def.SalvoGap; }
 		}
 		const FRobotRotarySpec Rotor = RobotRotary::Spec(W.Fit);
-		if (bActive && bTrigger && bAimReady && W.Rotary.IsReady(Rotor) && !FiredSalvo && W.SalvoLeft<=0 && W.Cd <= 0.f && W.RecoveryLeft <= 0.f && CanFire(W, false))
+		// Exact frame divisors (24 Hz at 120 FPS) can leave positive float roundoff after subtracting the last step.
+		const float CooldownTolerance = Rotor.IsRotary() ? 1.e-6f : 0.f;
+		if (bActive && bTrigger && bAimReady && W.Rotary.IsReady(Rotor) && !FiredSalvo && W.SalvoLeft<=0 && W.Cd <= CooldownTolerance && W.RecoveryLeft <= 0.f && CanFire(W, false))
 		{
 			W.Cd = 1.f / FMath::Max(0.01f, W.Fit.Def.FireRate * (Od ? Od->Fire : 1.f) * (Rotor.IsRotary() ? W.Rotary.Speed01 : 1.f));
 			if (!Od) Heat=FMath::Min(Stats.HeatCap,Heat+RobotWeaponHeatBudget::CoreCost(*this,W));
