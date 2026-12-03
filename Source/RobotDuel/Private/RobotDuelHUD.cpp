@@ -1159,27 +1159,32 @@ void ARobotDuelHUD::DrawMinimap(ARobotDuelGameMode* G, ARobotWar* War, float Cx,
 			const FVector At = Eye + Ahead * ((Gz - Eye.Z) / Ahead.Z);
 			Gz = FRobotGround::Z(At.X, At.Y);
 		}
+		// far enough to reach past the far side of the map from wherever the camera stands (the overview hangs
+		// outside it); the outline is then cut to the round map
 		FVector2D Ground[4];
-		RobotMinimapView::Footprint(Eye, Rot, ViewCam->GetFOVAngle(), Canvas->ClipX / Canvas->ClipY, Gz, Rcm * 1.5f, Ground);
-		const FBox2D Box(FVector2D(Cx - Rpx, Cy - Rpx), FVector2D(Cx + Rpx, Cy + Rpx));
+		const float Reach = float(FVector2D(Eye.X, Eye.Y).Size()) + Rcm * 1.1f;
+		RobotMinimapView::Footprint(Eye, Rot, ViewCam->GetFOVAngle(), Canvas->ClipX / Canvas->ClipY, Gz, Reach, Ground);
+		const FVector2D Mid(Cx, Cy);
+		const double Disc = Rpx - 3.f * S;
 		for (const FVector2D& Gp : Ground) ReviewMinimapView.Add(Px(Gp));
-		const FVector2D Cam = Px(FVector2D(Eye.X, Eye.Y));
-		const FLinearColor Edge(1.f, 0.95f, 0.72f, 0.95f), Side(1.f, 0.95f, 0.72f, 0.4f);
+		FVector2D Cam = Px(FVector2D(Eye.X, Eye.Y));
+		const bool bCamInside = FVector2D::Distance(Cam, Mid) <= Disc;
+		const FLinearColor Edge(1.f, 0.95f, 0.72f, 0.95f), Side(1.f, 0.95f, 0.72f, 0.45f);
 		for (int32 I = 2; I <= 3; ++I)
 		{
 			FVector2D A = Cam, B = ReviewMinimapView[I];
-			if (RobotMinimapView::ClipSegment(A, B, Box)) DrawLine(A.X, A.Y, B.X, B.Y, Side, 1.f * S);
+			if (RobotMinimapView::ClipSegmentToDisc(A, B, Mid, Disc)) DrawLine(A.X, A.Y, B.X, B.Y, Side, 1.f * S);
 		}
 		for (int32 I = 0; I < 4; ++I)
 		{
 			FVector2D A = ReviewMinimapView[I], B = ReviewMinimapView[(I + 1) % 4];
-			if (RobotMinimapView::ClipSegment(A, B, Box)) DrawLine(A.X, A.Y, B.X, B.Y, Edge, 2.f * S);
+			if (RobotMinimapView::ClipSegmentToDisc(A, B, Mid, Disc)) DrawLine(A.X, A.Y, B.X, B.Y, Edge, 2.f * S);
 		}
-		if (Box.IsInside(Cam))
-		{
-			DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Cam.X - 4.f * S, Cam.Y - 4.f * S, 8.f * S, 8.f * S);
-			DrawRect(Edge, Cam.X - 2.5f * S, Cam.Y - 2.5f * S, 5.f * S, 5.f * S);
-		}
+		// the camera; one standing off the map shows on the rim, in its direction
+		if (!bCamInside && !Cam.Equals(Mid)) Cam = Mid + (Cam - Mid).GetSafeNormal() * Disc;
+		const float Dot = bCamInside ? 1.f : 0.75f;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.6f), Cam.X - 4.f * S * Dot, Cam.Y - 4.f * S * Dot, 8.f * S * Dot, 8.f * S * Dot);
+		DrawRect(Edge, Cam.X - 2.5f * S * Dot, Cam.Y - 2.5f * S * Dot, 5.f * S * Dot, 5.f * S * Dot);
 	}
 }
 

@@ -55,6 +55,22 @@ namespace RobotMinimapView
 		return true;
 	}
 
+	/** Cuts segment A-B to the disc at C of radius R (the minimap's round map); false when it misses the disc. */
+	inline bool ClipSegmentToDisc(FVector2D& A, FVector2D& B, const FVector2D& C, double R)
+	{
+		const FVector2D D = B - A, F = A - C;
+		const double Qa = D.Dot(D), Qb = 2.0 * F.Dot(D), Qc = F.Dot(F) - R * R;
+		if (Qa < 1.e-9) return Qc <= 0.0;
+		const double Disc = Qb * Qb - 4.0 * Qa * Qc;
+		if (Disc < 0.0) return false;
+		const double Sq = FMath::Sqrt(Disc);
+		const double T0 = FMath::Max(0.0, (-Qb - Sq) / (2.0 * Qa)), T1 = FMath::Min(1.0, (-Qb + Sq) / (2.0 * Qa));
+		if (T0 >= T1) return false;
+		const FVector2D A0 = A;
+		A = A0 + D * T0; B = A0 + D * T1;
+		return true;
+	}
+
 	/** Sutherland-Hodgman: the part of a convex polygon inside the box (for the translucent fill). */
 	inline TArray<FVector2D> ClipPolygon(const TArray<FVector2D>& In, const FBox2D& Box)
 	{

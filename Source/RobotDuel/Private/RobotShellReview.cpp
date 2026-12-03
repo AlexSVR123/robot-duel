@@ -121,6 +121,10 @@ namespace
 			{
 				*Before = Outline(TEXT("free camera, looking north-east from the south-west"));
 				Picture(TEXT("03-minimap-free"));
+			});
+			// the screenshot is taken at the end of the frame: move the camera only on a later step
+			Step(.6, [this]
+			{
 				if (ACameraActor* Free = G()->FreeInspectionCamera())
 					Free->SetActorLocationAndRotation(FVector(6000.f, 6000.f, 4500.f), FRotator(-38.f, -135.f, 0.f));
 			});
@@ -171,6 +175,7 @@ namespace
 			Aim.Pitch += Raise;
 			ARobotProjectile* P = C->SpawnProjectile(Robot.Get(), ShotOf(*Wp), Wp->Muzzle->GetComponentLocation(), Aim.Vector());
 			if (!P) { Check(false, FString::Printf(TEXT("the %s weapon fires a round"), Slot)); return nullptr; }
+			UE_LOG(LogTemp, Display, TEXT("SHELL_REVIEW fired %s from %s"), *Wp->Fit.Id, Slot);
 			for (float T = 0.f; T < Fly && IsValid(P) && !P->IsActorBeingDestroyed(); T += 1.f / 60.f) P->Tick(1.f / 60.f);
 			if (!IsValid(P) || P->IsActorBeingDestroyed()) { Check(false, FString::Printf(TEXT("the %s round is still in flight"), Slot)); return nullptr; }
 			P->SetActorTickEnabled(false);
@@ -224,15 +229,22 @@ namespace
 			{
 				const URobotCockpitComponent* C = Robot.IsValid() ? Robot->FindComponentByClass<URobotCockpitComponent>() : nullptr;
 				Check(C && C->IsEngaged(), TEXT("the pilot is in the cockpit"));
-				CheckRound(Fire(TEXT("armL"), 0.11f, 6.f), int32(RDShell::EModel::Grenade), TEXT("a grenade fired from the left arm"));
-				CheckRound(Fire(TEXT("armR"), 0.17f, 4.f), int32(RDShell::EModel::Firebomb), TEXT("a firebomb fired from the right arm"));
+				// the model the fitted launcher's round should wear (the match may refit a slot with a related launcher)
+				auto Fired = [this](const TCHAR* Slot, float Fly, float Raise)
+				{
+					ARobotProjectile* P = Fire(Slot, Fly, Raise);
+					if (P) CheckRound(P, RobotShellArt::ModelFor(P->Shot.Def, NAME_None), FString::Printf(TEXT("the round fired from the %s"), Slot));
+					return P;
+				};
+				Fired(TEXT("armL"), 0.07f, 5.f);
+				Fired(TEXT("armR"), 0.10f, 3.f);
 			});
 			Step(.6, [this] { Picture(TEXT("10-cockpit-grenades")); });
 			Step(.5, [this]
 			{
 				for (TWeakObjectPtr<ARobotProjectile>& R : Rounds) if (R.IsValid()) R->Destroy();
 				Rounds.Reset();
-				CheckRound(Fire(TEXT("shoulderR"), 0.16f, 3.f), int32(RDShell::EModel::Mortar), TEXT("a mortar bomb fired from the shoulder"));
+				if (ARobotProjectile* P = Fire(TEXT("shoulderR"), 0.12f, 3.f)) CheckRound(P, RobotShellArt::ModelFor(P->Shot.Def, NAME_None), TEXT("the bomb fired from the shoulder"));
 			});
 			Step(.6, [this] { Picture(TEXT("11-cockpit-mortar")); });
 			Step(.5, [this]
@@ -279,7 +291,10 @@ namespace
 					else if (RDShell::EModel(M) == RDShell::EModel::Barrage) { S.Def.Kind = TEXT("shell"); S.Def.Speed = 48.f; S.Def.Range = 400.f; S.Def.Splash = 6.f; S.Def.Name = TEXT("Barrage"); }
 					else { S.Def = D.Weapons.FindChecked(TEXT("cluster")); S.Def.bHasCluster = false; S.Def.Speed = 9.f; S.Def.Range = 18.f; S.WeaponKey = TEXT("cluster_bomblet"); }
 					S.Damage = S.Def.Damage; S.bNoMods = true;
-					const FVector At(0.f, -1350.f + M * 300.f, 160.f);
+					// launcher rounds and the bomblet in one group, the bombs in another 40 m away
+					const bool bBomb = M >= int32(RDShell::EModel::Mortar) && M <= int32(RDShell::EModel::Barrage);
+					const int32 Slot = bBomb ? M - int32(RDShell::EModel::Mortar) : (RDShell::EModel(M) == RDShell::EModel::Bomblet ? 4 : M);
+					const FVector At(0.f, bBomb ? 4000.f - 160.f + Slot * 80.f : -120.f + Slot * 60.f, 160.f);
 					ARobotProjectile* P = C ? C->SpawnProjectile(nullptr, S, At, FVector(1.f, 0.f, 0.08f).GetSafeNormal()) : nullptr;
 					if (!P) { Check(false, FString::Printf(TEXT("a %s round spawns"), UTF8_TO_TCHAR(RDShell::Name(RDShell::EModel(M))))); Rounds.Add(nullptr); continue; }
 					P->SetActorTickEnabled(false);
@@ -287,9 +302,11 @@ namespace
 					Rounds.Add(P);
 					CheckRound(P, M, FString::Printf(TEXT("the %s round"), UTF8_TO_TCHAR(RDShell::Name(RDShell::EModel(M)))));
 				}
-				View(FVector(1450.f, -150.f, 520.f), FVector(0.f, -100.f, 150.f), 62.f);
+				View(FVector(240.f, -260.f, 260.f), FVector(0.f, 0.f, 160.f), 50.f);
 			});
-			Step(.8, [this] { Picture(TEXT("20-lineup")); });
+			Step(.8, [this] { Picture(TEXT("19-lineup-grenades")); });
+			Step(.5, [this] { View(FVector(520.f, 4000.f - 420.f, 380.f), FVector(-20.f, 4000.f, 160.f), 50.f); });
+			Step(.8, [this] { Picture(TEXT("20-lineup-bombs")); });
 			for (int32 M = 0; M < int32(RDShell::EModel::Count); ++M)
 			{
 				const FString Name = UTF8_TO_TCHAR(RDShell::Name(RDShell::EModel(M)));
@@ -300,7 +317,7 @@ namespace
 					const RDShell::Shell S = RDShell::Build(RDShell::EModel(M));
 					const float L = float(S.Front - S.Back) * 100.f, Mid = float(S.Front + S.Back) * 50.f;
 					const FVector C = P->GetActorTransform().TransformPosition(FVector(Mid, 0.f, 0.f));
-					View(C + FVector(L * 0.55f, -L * 1.25f, L * 0.42f), C, 40.f);
+					View(C + FVector(L * 0.4f, -L * 1.9f, L * 0.55f), C, 40.f);
 				});
 				Step(.5, [this, M, Name] { Picture(FString::Printf(TEXT("%02d-%s-side"), 21 + M * 2, *Name)); });
 				Step(.7, [this, M]
@@ -311,7 +328,7 @@ namespace
 					const float L = float(S.Front - S.Back) * 100.f, Mid = float(S.Front + S.Back) * 50.f;
 					const FVector C = P->GetActorTransform().TransformPosition(FVector(Mid, 0.f, 0.f));
 					// from behind and a little above, as the pilot sees a round leaving
-					View(C + FVector(-L * 1.35f, L * 0.55f, L * 0.5f), C + FVector(L * 0.1f, 0.f, 0.f), 40.f);
+					View(C + FVector(-L * 1.9f, L * 0.75f, L * 0.7f), C + FVector(L * 0.05f, 0.f, 0.f), 40.f);
 				});
 				Step(.5, [this, M, Name] { Picture(FString::Printf(TEXT("%02d-%s-rear"), 22 + M * 2, *Name)); });
 			}

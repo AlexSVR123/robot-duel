@@ -101,17 +101,17 @@ namespace
 	void ShellColours(RDShell::EModel M, FLinearColor& Paint, FLinearColor& Band)
 	{
 		using RDShell::EModel;
-		const FLinearColor Yellow(0.80f, 0.56f, 0.06f);
+		const FLinearColor Yellow(0.62f, 0.42f, 0.04f);
 		switch (M)
 		{
 		case EModel::Cluster: Paint = FLinearColor(0.36f, 0.38f, 0.35f); Band = Yellow; break;
 		case EModel::Carpet: Paint = FLinearColor(0.19f, 0.20f, 0.19f); Band = FLinearColor(0.85f, 0.32f, 0.05f); break;
 		case EModel::Firebomb: Paint = FLinearColor(0.30f, 0.045f, 0.03f); Band = FLinearColor(0.92f, 0.38f, 0.04f); break;
-		case EModel::HeavyMortar: Paint = FLinearColor(0.12f, 0.14f, 0.12f); Band = Yellow; break;
+		case EModel::HeavyMortar: Paint = FLinearColor(0.23f, 0.19f, 0.11f); Band = Yellow; break; // khaki, two bands
 		case EModel::Thunder: Paint = FLinearColor(0.13f, 0.18f, 0.24f); Band = FLinearColor(0.90f, 0.70f, 0.18f); break;
 		case EModel::Earthshaker: Paint = FLinearColor(0.035f, 0.035f, 0.04f); Band = FLinearColor(0.62f, 0.05f, 0.03f); break;
-		case EModel::Barrage: Paint = FLinearColor(0.22f, 0.19f, 0.12f); Band = FLinearColor(0.62f, 0.05f, 0.03f); break;
-		default: Paint = FLinearColor(0.15f, 0.17f, 0.08f); Band = Yellow; break; // grenade, mortar, bomblet
+		case EModel::Barrage: Paint = FLinearColor(0.20f, 0.21f, 0.21f); Band = FLinearColor(0.62f, 0.05f, 0.03f); break;
+		default: Paint = FLinearColor(0.085f, 0.10f, 0.05f); Band = Yellow; break; // grenade, mortar, bomblet
 		}
 	}
 
@@ -126,8 +126,8 @@ namespace
 		FRobotSurface S;
 		switch (Layer)
 		{
-		case RDShell::Paint: S = FRobotSurface(Paint, 0.15f, 0.48f).Detail(TEXT("Grain"), 3.f, 0.12f); break;
-		case RDShell::Band: S = FRobotSurface(Band, 0.1f, 0.5f); break;
+		case RDShell::Paint: S = FRobotSurface(Paint, 0.1f, 0.58f).Detail(TEXT("Grain"), 3.f, 0.18f); break;
+		case RDShell::Band: S = FRobotSurface(Band, 0.05f, 0.6f).Detail(TEXT("Grain"), 3.f, 0.15f); break;
 		case RDShell::Steel: S = FRobotSurface(FLinearColor(0.50f, 0.52f, 0.55f), 0.92f, 0.32f).Detail(TEXT("Grain"), 3.f, 0.1f); break;
 		case RDShell::Copper: S = FRobotSurface(FLinearColor(0.80f, 0.42f, 0.22f), 0.95f, 0.28f); break;
 		case RDShell::Dark: S = FRobotSurface(FLinearColor(0.035f, 0.035f, 0.04f), 0.5f, 0.45f); break;

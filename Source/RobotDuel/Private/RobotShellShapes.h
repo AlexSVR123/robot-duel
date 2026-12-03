@@ -219,7 +219,7 @@ namespace RDShell
 		P.push_back({ Xt + 0.009, 0.0035, Steel });
 		P.push_back({ Xt + 0.013, 0.0025, Steel });
 		P.push_back({ Xt + 0.0135, 0.000, Steel });
-		Lathe(S, P, 32);
+		Lathe(S, P, 48);
 		if (bCarrier)
 		{
 			// three ejection seams down the payload body and the shear-pin heads that hold it shut
@@ -290,7 +290,7 @@ namespace RDShell
 		for (PP& Q : P) if (Q.X > 0.0901 && Q.X <= 0.305 + 1e-9)
 		{
 			const double X = Q.X - 0.090;
-			Q.L = (X >= 0.040 - 1e-9 && X < 0.075 - 1e-9) || (bQuake && X >= 0.095 - 1e-9 && X < 0.115 - 1e-9) ? Band : Paint;
+			Q.L = (X >= 0.040 - 1e-9 && X < 0.075 - 1e-9) || ((bQuake || M == EModel::HeavyMortar) && X >= 0.095 - 1e-9 && X < 0.115 - 1e-9) ? Band : Paint;
 		}
 		const double Xf = 0.305, Rf = OgiveR(Rb, Lf, 0.215);
 		// fuze: seat ring, wrench collar with flats faked by grooves, tapered body, dark nose cap with a striker
@@ -311,7 +311,7 @@ namespace RDShell
 		P.push_back({ Xt + 0.014, 0.008, Dark });
 		P.push_back({ Xt + 0.014, 0.004, Copper });
 		P.push_back({ Xt + 0.018, 0.000, Copper });
-		Lathe(S, P, 36);
+		Lathe(S, P, 48);
 
 		// horseshoe propellant increments clipped round the boom (cloth bags), two of them
 		for (int I = 0; I < 2; ++I)

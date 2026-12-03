@@ -105,6 +105,12 @@ bool FRobotMinimapViewTest::RunTest(const FString&)
 	TestTrue(TEXT("a line across the minimap is kept"), ClipSegment(A, B, Box) && A.Equals(FVector2D(0, 50), .01f) && B.Equals(FVector2D(100, 50), .01f));
 	A = FVector2D(-50, -50); B = FVector2D(-10, 150);
 	TestFalse(TEXT("a line beside the minimap is dropped"), ClipSegment(A, B, Box));
+	A = FVector2D(-200, 0); B = FVector2D(200, 0);
+	TestTrue(TEXT("a line through the round map is cut at its rim"), ClipSegmentToDisc(A, B, FVector2D(0, 0), 100.0) && A.Equals(FVector2D(-100, 0), .01f) && B.Equals(FVector2D(100, 0), .01f));
+	A = FVector2D(-200, 150); B = FVector2D(200, 150);
+	TestFalse(TEXT("a line past the round map is dropped"), ClipSegmentToDisc(A, B, FVector2D(0, 0), 100.0));
+	A = FVector2D(10, 10); B = FVector2D(20, 20);
+	TestTrue(TEXT("a line inside the round map is kept whole"), ClipSegmentToDisc(A, B, FVector2D(0, 0), 100.0) && A.Equals(FVector2D(10, 10), .01f) && B.Equals(FVector2D(20, 20), .01f));
 	const TArray<FVector2D> Cut = ClipPolygon({ FVector2D(50, 50), FVector2D(150, 50), FVector2D(150, 150), FVector2D(50, 150) }, Box);
 	TestTrue(TEXT("a view hanging off the corner is cut to the minimap"), Cut.Num() == 4 && FBox2D(Cut.GetData(), Cut.Num()).Max.Equals(FVector2D(100, 100), .01f));
 	return true;
