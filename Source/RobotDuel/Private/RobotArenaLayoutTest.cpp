@@ -19,7 +19,7 @@ namespace RobotArenaLayoutTest
 	const float Eyes[] = { 3.4f, 3.9f, 4.4f, 4.7f };
 
 	/** A kit frame on walker legs, as ARobotPawn sizes its body: half width W / 2 + 0.55, top at hip + H + 0.6. */
-	struct FFrame { FString Id; float HalfW = 0.f, Top = 0.f; };
+	struct FKitFrame { FString Id; float HalfW = 0.f, Top = 0.f; };
 
 	FVector2D At(const FWarZone& Z) { return FVector2D(Z.CX, Z.CZ); }
 	bool Near(const TArray<FBlock>& B, const FVector2D& P, float Pad, float MinHeight = 0.5f) { return FRobotArenaLayout::NearBlock(B, P, Pad, MinHeight); }
@@ -105,7 +105,7 @@ bool FRobotArenaLayoutTest::RunTest(const FString&)
 	}
 
 	// ---- the kit frames, as the cover and choke checks size them
-	TArray<FFrame> Frames;
+	TArray<FKitFrame> Frames;
 	const float WalkerHip = D.Legs.Contains(TEXT("walker")) ? D.Legs[TEXT("walker")].HipMult : 1.f;
 	for (const TCHAR* Id : { TEXT("scout"), TEXT("brawler"), TEXT("juggernaut") })
 	{
@@ -169,7 +169,7 @@ bool FRobotArenaLayoutTest::RunTest(const FString&)
 		const FVector2D C = Mark(Name);
 		const FVector2D Enemy = C.Y < 0.f ? RedSpawn : BlueSpawn;
 		const FVector2D Dir = (Enemy - C).GetSafeNormal(), Side(-Dir.Y, Dir.X);
-		for (const FFrame& Fr : Frames)
+		for (const FKitFrame& Fr : Frames)
 		{
 			// the frame's body: its middle from knee to top and both sides from half height to top
 			TArray<FVector2D> Body = { { 0.f, 1.f }, { 0.f, .5f * Fr.Top }, { 0.f, .75f * Fr.Top }, { 0.f, Fr.Top } };
