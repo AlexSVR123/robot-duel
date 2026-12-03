@@ -64,12 +64,17 @@ namespace
 	};
 	TArray<FHot> HotGuns;
 
-	/** The gun's own model: the one mesh that carries body and barrel (ARobotPawn::BuildWeapon). */
+	/** The gun's own model: the one mesh that carries body and barrel (ARobotPawn::BuildWeapon), or the barrel of a
+	 *  sculpted gun, which carries a tag and may hang from a spin pivot under the mount. Both have their origin at
+	 *  the mount and X along the bore. */
 	UStaticMeshComponent* GunModel(const ARobotPawn& Robot, const FRobotWeapon& W)
 	{
+		static const FName NBarrel(TEXT("RDGunBarrel"));
 		const FRobotPart* Part = Robot.Part(W.PartKey);
 		const USceneComponent* Mount = W.Muzzle ? W.Muzzle->GetAttachParent() : nullptr;
 		if (!Part || !Mount) return nullptr;
+		for (UStaticMeshComponent* M : Part->Meshes)
+			if (M && M->GetStaticMesh() && M->ComponentHasTag(NBarrel) && M->IsAttachedTo(Mount)) return M;
 		for (UStaticMeshComponent* M : Part->Meshes)
 			if (M && M->GetAttachParent() == Mount && M->GetStaticMesh() && M->GetStaticMesh()->GetName().StartsWith(TEXT("SM_BastionGun"))) return M;
 		return nullptr;

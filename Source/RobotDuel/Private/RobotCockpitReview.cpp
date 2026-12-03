@@ -146,6 +146,7 @@ namespace
 				{
 					C->CrackGlass(FVector(1., -0.3, 0.12), 0.9f);
 					C->CrackGlass(FVector(1., 0.35, -0.05), 0.4f);
+					C->MuddyGlass(FVector(1., 0.3, -0.2), 0.05f);
 					C->ShowThreat(FVector(0., -1., 0.), true);
 					C->TurnHead(-35.f, 4.f);
 					bHoldLook = true;
@@ -157,7 +158,9 @@ namespace
 				const FString Who = Frames[Index].Chassis;
 				const URobotCockpitComponent* C = Seat();
 				const APlayerCameraManager* Cam = PC()->PlayerCameraManager.Get();
-				Check(C && C->CrackPieces() >= 14, Who + FString::Printf(TEXT(": hits on the canopy crack the glass (%d cracks)"), C ? C->CrackPieces() : 0));
+				// with the windscreen layers the stars are drawn into its pictures; without them they are bars in front of the pilot
+				Check(C && C->CrackStars() == 2 && (C->Windscreen() || C->CrackPieces() >= 14),
+					Who + FString::Printf(TEXT(": hits on the canopy crack the glass (%d stars, %d bars)"), C ? C->CrackStars() : 0, C ? C->CrackPieces() : 0));
 				Check(C && C->LitThreat() == 6, Who + TEXT(": fire from the left lights the left lamp of the threat ring"));
 				Check(C && C->IsLookingAround() && C->HeadLook().X < -30.f, Who + TEXT(": the pilot's head turns while the look key is held"));
 				Check(Cam && FMath::Abs(FRotator::NormalizeAxis(Cam->GetCameraRotation().Yaw - PC()->GetControlRotation().Yaw) + 35.f) < 6.f,
