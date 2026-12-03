@@ -1,6 +1,11 @@
 // Sunshine City: Afterlight - fixed views for looking at the art (development builds only).
 //   rd.CityShots [quit] [only N]   loads the city with the robots put away and saves one picture per view to
 //                                  Saved/CityReview/NN-name.png
+//   rd.CityPoints [old] [quit]     Sector Control's layout measured in the built map: how far each base walks to each
+//                                  beacon, how much of one beacon's ring can be seen from another's, how far one sees
+//                                  along the boulevard from the crossing; then a picture from straight above
+//                                  (Saved/CityReview/points-top.png). old measures the three beacons that stood in a
+//                                  row on the road, with the falls taken out of the sight lines.
 // Views are given in map metres (x along the boulevard, z toward the red base, h up).
 #include "RobotDuelGameMode.h"
 #include "RobotPawn.h"
@@ -11,6 +16,10 @@
 #include "RobotCityLayout.h"
 #include "RobotFireAir.h"
 #include "RobotVillageScenery.h"
+#include "RobotNav.h"
+#include "RobotWar.h"
+#include "RobotWarAI.h"
+#include "Components/PrimitiveComponent.h"
 #include "RobotAutumnWind.h"
 #include "EngineUtils.h"
 #include "Camera/CameraActor.h"
@@ -21,6 +30,8 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
 #if WITH_EDITOR
@@ -63,6 +74,13 @@ namespace
 		{ TEXT("station-stair"), FVector(-96.f, 40.f, 20.f), FVector(-112.f, 16.f, 10.f), 70.f },
 		{ TEXT("flood"), FVector(-14.f, -47.f, 2.6f), FVector(4.f, -55.f, 0.4f), 75.f },              // the car park under water
 		{ TEXT("outskirts"), FVector(0.f, 60.f, 70.f), FVector(0.f, 240.f, 10.f), 65.f },             // the street grid and blocks beyond the wall
+		// Sector Control's layout: the falls across the boulevard, the yards, the passage past the west wing
+		{ TEXT("fall-east"), FVector(20.f, -3.f, 5.f), FVector(43.f, -5.f, 3.f), 75.f },                // from the crossing's side: the road is shut
+		{ TEXT("fall-gap"), FVector(50.f, -3.f, 5.f), FVector(62.f, 5.f, 3.f), 78.f },                // between the two east falls, to the far one
+		{ TEXT("east-yard"), FVector(53.f, -9.f, 6.f), FVector(58.f, -28.f, 2.f), 80.f },               // into the east yard from the road
+		{ TEXT("west-fall"), FVector(-80.f, 5.f, 5.f), FVector(-62.f, -6.f, 3.f), 75.f },               // the west fall from the station end
+		{ TEXT("west-passage"), FVector(-82.f, -17.f, 5.f), FVector(-66.f, -35.f, 3.f), 78.f },        // past the shortened wing into the west court
+		{ TEXT("falls-top"), FVector(55.f, -0.5f, 75.f), FVector(55.f, 0.f, 0.f), 60.f },
 	};	struct FCityReview
 	{
 		TWeakObjectPtr<UWorld> World; FTimerHandle Timer;
@@ -165,6 +183,125 @@ namespace
 		for (const FString& A : Args) if (A.IsNumeric()) T->Until = FCString::Atof(*A);
 		GCityLive = T; W->GetTimerManager().SetTimer(T->Timer, [T] { T->Step(); }, 0.25f, true);
 	}
+	// ---- rd.CityPoints [old] [quit]
+	struct FCityPoint { FString Name; FVector2D C; float R; };
+	struct FCityPoints
+	{
+		TWeakObjectPtr<UWorld> World; FTimerHandle Timer;
+		bool bQuit = false, bShot = false; float ReadyAt = 0.f; FString File;
+		void Step()
+		{
+			if (!World.IsValid() || World->GetTimeSeconds() < ReadyAt) return;
+#if WITH_EDITOR
+			if (GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) return;
+#endif
+			if (!bShot)
+			{
+				bShot = true; ReadyAt = World->GetTimeSeconds() + 1.5f;
+				if (!FParse::Param(FCommandLine::Get(), TEXT("nullrhi"))) FScreenshotRequest::RequestScreenshot(File, false, false);
+				return;
+			}
+			World->GetTimerManager().ClearTimer(Timer);
+			UE_LOG(LogTemp, Display, TEXT("CITY_POINTS_COMPLETE"));
+			if (bQuit) { FTimerHandle Exit; World->GetTimerManager().SetTimer(Exit, [] { FPlatformMisc::RequestExit(false); }, 0.6f, false); }
+		}
+	};
+	TSharedPtr<FCityPoints> GCityPoints;
+	void CityPoints(const TArray<FString>& Args, UWorld* W)
+	{
+		auto* G = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr; if (!G) return;
+		G->EnterMenu(); G->SetMode(ERobotMatchMode::Team3v3Watch); G->SetMapChoice(2); G->BattleRule = ERobotBattleRule::SectorControl;
+		G->StartMatch(); G->FinishPerks(); G->Countdown = 0.f; G->Tick(0.016f);
+		ARobotWar* War = G->War; if (!War) return;
+		// everybody stays at home: this looks at the map, not at a match
+		G->State = ERobotMatchState::Fight; G->SetSimulationSpeed(1.f); URobotCombatSubsystem::Get(W)->bFighting = false;
+		for (ARobotWarAI* P : War->Pilots) if (P) P->SetActorTickEnabled(false);
+		for (ARobotPawn* R : G->Robots) if (R) { R->bSafe = true; R->SetActorTickEnabled(false); R->SetActorHiddenInGame(true); }
+		const bool bOld = Args.Contains(TEXT("old"));
+		TArray<FCityPoint> Pts;
+		if (bOld)
+		{
+			const float Across = G->WarMapDef().Radius * 0.48f; // what ARobotWar::BuildSectorZones put there before the map had beacons of its own
+			Pts.Add({ TEXT("West relay"), FVector2D(-Across, 0.f), 12.f }); Pts.Add({ TEXT("Central relay"), FVector2D(0.f, 0.f), 12.f }); Pts.Add({ TEXT("East relay"), FVector2D(Across, 0.f), 12.f });
+		}
+		else
+			for (int32 I = 0; I < War->PointZones.Num(); ++I)
+				if (War->ZoneList().IsValidIndex(War->PointZones[I])) { const FWarZone& Z = War->ZoneList()[War->PointZones[I]]; Pts.Add({ Z.Name, FVector2D(Z.CX, Z.CZ), Z.R }); }
+		// sight: straight lines at a robot's chest height; trees' leaves do not count (they hide, they do not stop a shot)
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(CityPoints), false);
+		for (ARobotPawn* R : G->Robots) if (R) Q.AddIgnoredActor(R);
+		int32 Falls = 0;
+		if (ARobotArena* Arena = ARobotArena::Find(W))
+		{
+			TInlineComponentArray<UPrimitiveComponent*> Comps; Arena->GetComponents(Comps);
+			for (UPrimitiveComponent* C : Comps) if (C && C->ComponentHasTag(TEXT("CityFall"))) { ++Falls; if (bOld) Q.AddIgnoredComponent(C); }
+		}
+		auto At = [](const FVector2D& P, float H) { const FVector2D U = ARobotArena::ToUE(P.X, P.Y); return FVector(U.X, U.Y, FRobotGround::Z(U.X, U.Y) + H * 100.f); };
+		auto Sees = [&](const FVector2D& A, const FVector2D& B)
+		{
+			// a chest sees a chest or a cockpit
+			return !W->LineTraceTestByChannel(At(A, 3.8f), At(B, 3.8f), ECC_Visibility, Q) || !W->LineTraceTestByChannel(At(A, 3.8f), At(B, 4.8f), ECC_Visibility, Q);
+		};
+		auto Standing = [&](const FCityPoint& P)
+		{
+			TArray<FVector2D> Out;
+			for (int32 Ring = 0; Ring < 3; ++Ring)
+			{
+				const int32 N = Ring == 0 ? 1 : Ring == 1 ? 8 : 14; const float Rr = P.R * (Ring == 0 ? 0.f : Ring == 1 ? 0.5f : 0.92f);
+				for (int32 K = 0; K < N; ++K)
+				{
+					const float A = K * 2.f * PI / N;
+					const FVector2D S = P.C + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Rr;
+					if (!FRobotNav::IsBlocked(W, ARobotArena::ToUE(S.X, S.Y))) Out.Add(S);
+				}
+			}
+			return Out;
+		};
+		UE_LOG(LogTemp, Display, TEXT("CITY_POINTS layout=%s beacons=%d fall_blocks=%d%s"), bOld ? TEXT("old") : TEXT("new"), Pts.Num(), Falls, bOld ? TEXT(" (left out of the sight lines)") : TEXT(""));
+		for (const FCityPoint& P : Pts)
+		{
+			const FVector2D U = ARobotArena::ToUE(P.C.X, P.C.Y);
+			UE_LOG(LogTemp, Display, TEXT("CITY_POINTS beacon \"%s\" at x=%.0f z=%.0f ring=%.0f m: walk from the blue base %.0f m, from the red base %.0f m"), *P.Name, P.C.X, P.C.Y, P.R,
+				FRobotNav::PathLength(W, War->Bases[0], U), FRobotNav::PathLength(W, War->Bases[1], U));
+		}
+		for (int32 I = 0; I < Pts.Num(); ++I)
+			for (int32 J = I + 1; J < Pts.Num(); ++J)
+			{
+				const TArray<FVector2D> A = Standing(Pts[I]), B = Standing(Pts[J]);
+				int32 Clear = 0;
+				for (const FVector2D& Pa : A) for (const FVector2D& Pb : B) if (Sees(Pa, Pb)) ++Clear;
+				const int32 Total = A.Num() * B.Num();
+				UE_LOG(LogTemp, Display, TEXT("CITY_POINTS sight \"%s\" <-> \"%s\": %d of %d lines clear (%.0f%%), walk between them %.0f m"), *Pts[I].Name, *Pts[J].Name, Clear, Total, Total ? 100.f * Clear / Total : 0.f,
+					FRobotNav::PathLength(W, ARobotArena::ToUE(Pts[I].C.X, Pts[I].C.Y), ARobotArena::ToUE(Pts[J].C.X, Pts[J].C.Y)));
+			}
+		// how far one sees along the street from the crossing, on five lines across its width
+		for (float Dir : { -1.f, 1.f })
+		{
+			FString Line;
+			for (float Z : { -11.f, -5.f, 0.f, 5.f, 11.f })
+			{
+				FHitResult Hit;
+				const FVector A = At(FVector2D(0.f, Z), 3.8f), B = At(FVector2D(Dir * 104.f, Z), 3.8f);
+				const float Far = W->LineTraceSingleByChannel(Hit, A, B, ECC_Visibility, Q) ? Hit.Distance * 0.01f : 104.f;
+				Line += FString::Printf(TEXT(" z=%.0f: %.0f m"), Z, Far);
+			}
+			UE_LOG(LogTemp, Display, TEXT("CITY_POINTS view along the road from the crossing to the %s:%s"), Dir < 0.f ? TEXT("west") : TEXT("east"), *Line);
+		}
+		// the picture from straight above (the beacons' rings are the map's own markers)
+		G->SetWatchCam(ERobotWatchCam::Free);
+		if (auto* PC = W->GetFirstPlayerController()) if (PC->GetHUD()) PC->GetHUD()->bShowHUD = false;
+		if (auto* C = G->FreeInspectionCamera())
+		{
+			const FVector Eye(-50.f, 0.f, 21000.f);
+			C->SetActorLocationAndRotation(Eye, (FVector::ZeroVector - Eye).Rotation()); C->GetCameraComponent()->SetFieldOfView(60.f);
+			C->GetCameraComponent()->PostProcessSettings.bOverride_MotionBlurAmount = true; C->GetCameraComponent()->PostProcessSettings.MotionBlurAmount = 0.f;
+		}
+		auto T = MakeShared<FCityPoints>(); T->World = W; T->bQuit = Args.Contains(TEXT("quit")); T->ReadyAt = W->GetTimeSeconds() + 7.f;
+		const FString Dir = FPaths::ProjectSavedDir() / TEXT("CityReview"); IFileManager::Get().MakeDirectory(*Dir, true);
+		T->File = Dir / (bOld ? TEXT("points-top-old.png") : TEXT("points-top.png"));
+		GCityPoints = T; W->GetTimerManager().SetTimer(T->Timer, [T] { T->Step(); }, 0.05f, true);
+	}
+	FAutoConsoleCommandWithWorldAndArgs CityPointsCmd(TEXT("rd.CityPoints"), TEXT("Sunshine City: measures the Sector Control layout (walks, sight between beacons, views along the road) and saves a picture from above. [old] [quit]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&CityPoints));
 	// ---- rd.CityPhysics [quit]: the shared systems on the city (no gameplay changes): the map's wind actor, the fire's
 	// wind (RobotFireAir) following it, living trees registered, a tree catching fire from heat, a blast shaking leaves
 	// off into the air. Run rendered (-RenderOffscreen): the flying leaves are Niagara particles.
