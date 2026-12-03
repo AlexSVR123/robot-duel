@@ -293,7 +293,7 @@ void URobotCombatSubsystem::ArcChain(ARobotPawn* Owner, const FRobotShot& Shot, 
 			const float Dd = FVector::Dist(Dr->GetActorLocation(), Pt);
 			if (Dd < Bd) { Bd = Dd; Best = Dr; }
 		}
-		if (Best) { FxBeam(Pt, Best->GetActorLocation(), FLinearColor(0.78f, 0.66f, 1.f), 0.045f, 0.12f); Best->Hurt(Dmg, Owner); return; }
+		if (Best) { FxBeam(Pt, Best->GetActorLocation(), FLinearColor(0.78f, 0.66f, 1.f), 0.045f, 0.12f); Best->Hurt(Dmg, Owner, TEXT("arc")); return; }
 	}
 	ARobotPawn* T = Cast<ARobotPawn>(Hit.GetActor());
 	if (!T || T->bDead) return;
@@ -346,7 +346,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 	{
 		const ARobotPawn* DroneOwner = Dr->Robot.Get();
 		if (DroneOwner && (DroneOwner->bDead || Friendly(DroneOwner, Owner))) return Out;
-		if (DroneOwner != Owner) { const float Before=Dr->Hp;Dr->Hurt(Dmg,Owner);if(Owner)Owner->Tally.Hits++;if(DroneOwner)FRobotHitFeedback::Confirm(Owner,DroneOwner,Before-Dr->Hp); }
+		if (DroneOwner != Owner) { const float Before=Dr->Hp;Dr->Hurt(Dmg,Owner,D.Kind);if(Owner)Owner->Tally.Hits++;if(DroneOwner)FRobotHitFeedback::Confirm(Owner,DroneOwner,Before-Dr->Hp); }
 		if (!bKinetic) FRobotFx::Sparks(this, Pt, ColSpark, 0.5f, Hit.ImpactNormal);
 		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, Hit.ImpactNormal, Dmg, false, false, ERobotBlastSurface::Metal, D.Speed);
 		if (!D.IsSplashy() && D.Kind != TEXT("flame")) FRobotSound::Impact(this, ERobotSurface::Metal, Dmg * 0.6f, false, Pt);
@@ -805,7 +805,7 @@ void URobotCombatSubsystem::Explode(const FVector& Pos, float RadiusM, float Dmg
 			if (Dd < RadCm)
 			{
 				const float Before=Dr->Hp;
-				Dr->Hurt(Dmg * 0.6f * FRobotBlastModel::DamageScale(Dd / RD_M, RadiusM) * BlastExposure(Pos, Dr->GetActorLocation(), Dr), Src);
+				Dr->Hurt(Dmg * 0.6f * FRobotBlastModel::DamageScale(Dd / RD_M, RadiusM) * BlastExposure(Pos, Dr->GetActorLocation(), Dr), Src, TEXT("blast"));
 				if(DroneOwner)FRobotHitFeedback::Confirm(Src,DroneOwner,Before-Dr->Hp);
 			}
 		}
