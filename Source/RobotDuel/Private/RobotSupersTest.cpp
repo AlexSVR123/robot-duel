@@ -75,17 +75,22 @@ bool FRobotSuperDataTest::RunTest(const FString&)
 		TestTrue(*FString::Printf(TEXT("%s is flown by some frame"), *S.Key), Users.Contains(S.Key));
 		TestTrue(*FString::Printf(TEXT("%s has a name, a description and a cooldown"), *S.Key), !S.Value.Name.IsEmpty() && !S.Value.Desc.IsEmpty() && S.Value.Cooldown > 0.f && S.Value.Charges >= 1);
 	}
-	// step 1 of the rework: Heron and Anvil have their own powers; Corvid (Decoy) and Aegis (Bulwark) follow in step 2
-	const TArray<FString> NoLongerShared = { TEXT("hunter"), TEXT("barrage"), TEXT("spotter"), TEXT("slam") };
-	for (const FString& Id : NoLongerShared) TestEqual(*FString::Printf(TEXT("%s belongs to one frame"), *Id), Users.FindRef(Id).Num(), 1);
+	// every frame has a power of its own
+	for (const TPair<FString, TArray<FString>>& U : Users) TestEqual(*FString::Printf(TEXT("%s belongs to one frame"), *U.Key), U.Value.Num(), 1);
 	TestEqual(TEXT("Heron is the Spotter"), D.Chassis.FindRef(TEXT("heron")).SuperId, FString(TEXT("spotter")));
 	TestEqual(TEXT("Anvil slams"), D.Chassis.FindRef(TEXT("anvil")).SuperId, FString(TEXT("slam")));
+	TestEqual(TEXT("Aegis raises the Bulwark"), D.Chassis.FindRef(TEXT("aegis")).SuperId, FString(TEXT("bulwark")));
+	TestEqual(TEXT("Corvid throws a Decoy"), D.Chassis.FindRef(TEXT("corvid")).SuperId, FString(TEXT("decoy")));
 	TestTrue(TEXT("Raider's dash has two charges"), D.Supers.FindRef(TEXT("dash")).Charges == 2);
 
 	const FSuperDef Spot = D.Supers.FindRef(TEXT("spotter"));
 	TestTrue(TEXT("spotter reaches, lasts and marks"), Spot.Range > 50.f && Spot.Time > 0.f && Spot.Mark > 1.f && Spot.Mark < 1.5f);
 	const FSuperDef Slam = D.Supers.FindRef(TEXT("slam"));
 	TestTrue(TEXT("slam hits, shoves, slows and cracks"), Slam.Radius > 0.f && Slam.Damage > 0.f && Slam.Shove > 0.f && Slam.Slow > 0.f && Slam.Slow < 1.f && Slam.SlowTime > 0.f && Slam.Crack > 0.f && Slam.Crack < 1.f && Slam.Windup > 0.f);
+	const FSuperDef Wall = D.Supers.FindRef(TEXT("bulwark"));
+	TestTrue(TEXT("bulwark has a size, a place, a life and a soak"), Wall.Width > 0.f && Wall.Height > 0.f && Wall.Ahead > 0.f && Wall.Time > 0.f && Wall.Soak > 0.f);
+	const FSuperDef Copy = D.Supers.FindRef(TEXT("decoy"));
+	TestTrue(TEXT("decoy lives, can be popped and fools some pilots"), Copy.Time > 0.f && Copy.Soak > 0.f && Copy.Fool > 0.f && Copy.Fool <= 1.f);
 	const FSuperChargeRules& R = D.Rules.SuperCharge;
 	TestTrue(TEXT("action credit is on and capped"), R.PerDealt > 0.f && R.PerTaken > 0.f && R.Boost > 0.f && R.Boost <= 1.f && R.Bank > 0.f);
 

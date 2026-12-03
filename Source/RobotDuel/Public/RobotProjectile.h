@@ -21,6 +21,8 @@ public:
 	void Init(ARobotPawn* InOwner, const FRobotShot& InShot, const FVector& Origin, const FVector& Dir);
 	void SetHoming(ARobotPawn* Target, FName Key, float TurnDeg, float ConeCos);
 	void ClearHoming() { bHoming = false; }
+	/** The robot it is steering for, or null. */
+	ARobotPawn* HomingOn() const { return bHoming ? HomingTarget.Get() : nullptr; }
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 

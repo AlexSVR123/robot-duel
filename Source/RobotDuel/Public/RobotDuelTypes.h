@@ -308,6 +308,14 @@ struct FSuperDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Windup = 0.f;
 	/** Ground slam: share of its full health each plate facing the stamp loses. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Crack = 0.f;
+	/** Bulwark: wall size (m) and how far ahead of the robot it stands (m). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Width = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Height = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Ahead = 0.f;
+	/** Bulwark: damage the wall soaks before it falls. Decoy: damage the copy takes before it pops. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Soak = 0.f;
+	/** Decoy: chance (0..1) that each enemy bot pilot takes the copy for the real robot. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Fool = 0.f;
 };
 
 /** Superpowers recharge faster for robots that fight: damage dealt and taken banks seconds off the cooldown. */

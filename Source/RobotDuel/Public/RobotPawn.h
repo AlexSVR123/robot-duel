@@ -388,6 +388,7 @@ public:
 protected:
 #if !UE_BUILD_SHIPPING
 	friend struct FRobotSectorReview;
+	friend struct FRobotSuperCheck;
 #endif
 	friend class URobotCockpitComponent; // the cabin reads the walk cycle and the paint
 	void BuildModel();
