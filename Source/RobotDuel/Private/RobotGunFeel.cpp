@@ -5,6 +5,7 @@
 #include "RobotCombat.h"
 #include "RobotDuelData.h"
 #include "RobotDuelTypes.h"
+#include "RobotGunWear.h"
 #include "RobotFx.h"
 #include "RobotNet.h"
 #include "RobotPawn.h"
@@ -263,6 +264,7 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 				if (Robot && FVector::DistSquared(Robot->GetActorLocation(), O) < FMath::Square(2000.f)) Try(Robot);
 	}
 	const FWeaponDef* Def = D ? D : Gun ? &Gun->Fit.Def : nullptr;
+	if (Owner && Gun && Def) FRobotGunWear::Shot(Owner, Gun->PartKey, *Def); // each shot leaves a little more soot at the muzzle
 	const FString Kind = Def ? Def->Kind : FString(bEnergy ? TEXT("beam") : TEXT("bullet"));
 	const float K = Def ? Kick(*Def) : float(RDCab::Recoil(TCHAR_TO_UTF8(*Kind), FMath::Max(0.f, (Scale - 0.8f) / 0.004f), 1, 0.0));
 	const bool bPowder = Kind == TEXT("bullet") || Kind == TEXT("shell");

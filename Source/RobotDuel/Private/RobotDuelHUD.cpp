@@ -1392,7 +1392,9 @@ void ARobotDuelHUD::DrawNetClient(ARobotNetGameState* GS)
 		Text(FRobotLocale::Format(TEXT("AI skill %s   |   gear %s"), *FRobotLocale::Tr(GS->Skill), *FRobotLocale::Tr(GS->GearLabel)), X, Y, Mute, 0.75f, 0, false, Cw);
 		Y += 26.f * S;
 		Text(GS->bPublicLobby ? TEXT("Public lobby: anyone can join from the lobby list") : TEXT("Friends-only lobby"), X, Y, Mute, 0.75f, 0, false, Cw);
-		Y += 34.f * S;
+		Y += 26.f * S;
+		if (GS->bCockpitOnly) { Text(TEXT("Cockpit view only: everyone flies from the cabin, V is off"), X, Y, Warn, 0.75f, 0, false, Cw); Y += 26.f * S; }
+		Y += 8.f * S;
 		Y = DrawNetSlots(GS, nullptr, X, Y, Cw);
 		Text(GS->bBalanced ? TEXT("Pick your robot with < >. The host's game deals the seats.") : TEXT("Pick your robot with < >, or Take an AI slot to switch places."), X, Y, Mute, 0.75f, 0, false, Cw);
 		Y += 24.f * S;
@@ -1487,7 +1489,7 @@ void ARobotDuelHUD::DrawNetBattle(ARobotNetGameState* GS)
 		if (!PC->AimLabel.IsEmpty()) Text(PC->AimLabel, Cx + 32.f * S, Cy + 12.f * S, FLinearColor(.92f,.95f,.97f,.9f), 0.85f);
 		RobotWeaponReticles::Draw(*this,*Canvas,*Mine,*PC,S,TextFontScale(.82f));
 		}
-		Text(RobotControlHints::Pilot(FRobotVideo::Get().bArcadeControls,GS->bTeamMode,true), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
+		Text(RobotControlHints::Pilot(FRobotVideo::Get().bArcadeControls,GS->bTeamMode,true,GS->bCockpitOnly), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
 	}
 	else if (GS->MatchState != ERobotMatchState::Over)
 		Text(Mine ? TEXT("Your robot is out: watching your team") : TEXT("Watching: you play from the next match"), W * 0.5f, H - 34.f * S, Mute, 0.9f, 1, false, W - 40.f);

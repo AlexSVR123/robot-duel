@@ -4,6 +4,7 @@
 #if WITH_DEV_AUTOMATION_TESTS
 #include "RobotDuelData.h"
 #include "RobotDuelTypes.h"
+#include "RobotGunWear.h"
 #include "JsonObjectConverter.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
@@ -61,6 +62,33 @@ bool FRobotGunShapesTest::RunTest(const FString&)
 		if (G.bSpin) { ++Spinning; TestTrue(*FString::Printf(TEXT("%s: the turning cluster has barrels"), *Name), !G.SpinBarrel.T.empty()); }
 	}
 	TestTrue(TEXT("rotary guns turn their barrels"), Spinning >= 5);
+	return true;
+}
+
+// How used a gun looks (RobotGunWear.cpp): a gun just bought is clean but not perfect, a long career shows, and every
+// weapon in the data file sooted a little by each shot, the heavy ones more.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotGunWearTest, "RobotDuel.Guns.Wear", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotGunWearTest::RunTest(const FString&)
+{
+	const float Fresh = FRobotGunWear::CareerWear(0), Veteran = FRobotGunWear::CareerWear(150000);
+	TestTrue(*FString::Printf(TEXT("a gun just bought is nearly clean, never perfect (%.3f)"), Fresh), Fresh >= 0.04f && Fresh <= 0.1f);
+	TestTrue(*FString::Printf(TEXT("a gun at top mastery is well worn (%.3f)"), Veteran), Veteran >= 0.5f && Veteran <= 0.7f);
+	TestEqual(TEXT("negative points read as none"), FRobotGunWear::CareerWear(-50), Fresh);
+	bool bRises = true; float Last = Fresh;
+	for (int64 P : { 2000, 8000, 25000, 60000, 150000, 1000000 }) { const float Now = FRobotGunWear::CareerWear(P); bRises &= Now > Last && Now < 0.7f; Last = Now; }
+	TestTrue(TEXT("wear grows with the gun's mastery points and levels off"), bRises);
+
+	FRobotDuelData D;
+	FString Json;
+	if (!TestTrue(TEXT("data file reads"), FFileHelper::LoadFileToString(Json, *(FPaths::ProjectContentDir() / TEXT("Data/RobotDuelData.json"))) && FJsonObjectConverter::JsonObjectStringToUStruct(Json, &D, 0, 0))) return false;
+	TestTrue(TEXT("the data file has weapons"), D.Weapons.Num() > 0);
+	for (const TPair<FString, FWeaponDef>& Entry : D.Weapons)
+	{
+		const float S = FRobotGunWear::SootPerShot(Entry.Value);
+		TestTrue(*FString::Printf(TEXT("%s (%s): each shot leaves a little soot (%.4f)"), *Entry.Key, *Entry.Value.Kind, S), S > 0.f && S < 0.05f);
+	}
+	FWeaponDef Mg, Shell; Mg.Kind = TEXT("bullet"); Mg.Damage = 8.f; Shell.Kind = TEXT("shell"); Shell.Damage = 60.f;
+	TestTrue(TEXT("a cannon shell soots more than a machine-gun round"), FRobotGunWear::SootPerShot(Shell) > FRobotGunWear::SootPerShot(Mg));
 	return true;
 }
 #endif

@@ -35,6 +35,39 @@ With these values each fused gun does 5% to 29% (median 10%) more direct damage 
 
 Known, and older than this change: counting bomblets, the Thunder mortar does about 0.6x the damage of the cluster launcher it is fused from, and the Earthshaker about 0.65x the carpet launcher.
 
+## Drone armour
+
+Guns grow through a match (fusion tiers, MK levels, grades), and drone hit points used to stay fixed, so late in a war any
+tier III gun swatted drones in a burst or two. Now a drone grows with its own robot (`ARobotDrone::GearScale`,
+`RobotModules.cpp`):
+
+- Hit points x the tier factor of the robot's best gun x that gun's MK and grade damage bonus, between 1 and `maxScale`.
+  The tier factors follow the median gun DPS growth per tier after the fusion compression (x1.31, x1.44, x1.58), so a
+  drone lasts about as long against the median gun of its owner's tier at every stage. A refit (a new fused gun, a level
+  bought) rebuilds the drones with the new factor and keeps their damage share.
+- The robot's defensive modules cover its drones too, with the same rules as its plates and field:
+  - **Deflector coating**: a bullet or rail round glances off a drone with `deflectChance` x the coating's ricochet bonus
+    (MK1..3: 15/22/30%) and only scrapes it (`rules.ricochet.scrape`).
+  - **Reactive armour**: each drone carries one reactive charge; the first hit of at least `reactiveMin` loses the
+    module's cut (45/55/65%). A rebuilt drone has a fresh charge.
+  - **Energy shield**: each drone has its own field of `fieldShare` of the robot's field hit points and recharge, with the
+    robot field's pass and drain rules (lasers and rails partly burn through, flames pass).
+- Kamikaze drones (flying bombs) get the hit point factor only, unless `bKamikazeModules` is set.
+
+| Key in `rules.droneArmor` | Value | What it does |
+| --- | --- | --- |
+| `tierHp` | 1, 1.3, 1.45, 1.6 | Hit point factor by the best gun's fusion tier 0, I, II, III. |
+| `levelFollow` | 1 | Share of that gun's MK / grade damage bonus that drones get as hit points. |
+| `maxScale` | 2.5 | Cap on the whole hit point factor. |
+| `fieldShare` | 0.2 | Each drone's field as a share of the robot's field (MK1..3: 32/44/60 hit points). |
+| `deflectChance` | 1.5 | Glance chance per point of the coating's ricochet bonus. |
+| `reactiveMin` | 18 | Smallest hit that sets the reactive charge off (the plates use the same 18). |
+| `bKamikazeModules` | false | Whether flying bombs get the defensive modules too. |
+
+The `RobotDuel.Balance.DroneArmor` test keeps `tierHp` within 15% of the median gun DPS growth of each tier and checks
+the deflector, reactive charge and field rules. The console variable `rd.DroneArmor 0` turns all of it off, for an A/B
+bot match in one build.
+
 ## Measuring
 
 Bot matches print one `BOT_MATCH` line each (`RobotBotMatch.cpp`). The balance fields:
@@ -49,6 +82,11 @@ Bot matches print one `BOT_MATCH` line each (`RobotBotMatch.cpp`). The balance f
 | `first_kill` | Side that scored the first kill credited to an enemy (compare with `result` for snowball) |
 | `hot` | Share of firing time with the core or a gun overheated, per side |
 | `tier1_s` .. `tier3_s` | Seconds until a side first carried a gun of that tier (-1: never) |
+| `drones_down` | Drones shot down by an enemy, lost by blue / red (kamikaze drones are left out) |
+| `drone_ttk_median_s` | Median time from a drone's first hit to its loss |
+| `drone_life_median_s` | Median time from a drone's launch to its loss |
+| `drone_hp_median` | Median full hit points of the drones lost |
+| `drone_ttk_by_tier` | Median first-hit-to-loss time and count, by the killer's best gun tier (`t0:median/count,...`) |
 | `kill_times` | The first 25 kills as first-hit/burst seconds, then `+N` for the rest |
 
 A life follows a robot through war refits (a new pawn that keeps its damage) and ends at its death. Example (editor build):
