@@ -21,6 +21,21 @@ class UPrimitiveComponent;
 /** What pressed a print into soft ground: a walker's treaded sole, a feline pad with its toes, a length of track. */
 enum class ERobotPrint : uint8 { Sole, Pad, Tread };
 
+/** What a print is pressed into: its colour, how wet it shines, how long it keeps its shape. */
+enum class ERobotPrintGround : uint8 { Earth, Mud, Sand, Snow };
+
+/** One painted picture of a print: a kind of foot and how it slid while it stood (plain: all zero). */
+struct FRobotPrintVariant
+{
+	ERobotPrint Kind = ERobotPrint::Sole;
+	/** in the print's own frame, cm (+X toward the toes, +Y to the foot's right) and radians */
+	FVector2D Skid = FVector2D::ZeroVector, Push = FVector2D::ZeroVector;
+	float Twist = 0.f;
+	/** half size of the picture on the ground, cm */
+	float HalfAlongCm = 0.f, HalfAcrossCm = 0.f;
+	bool IsPlain() const { return Skid.IsZero() && Push.IsZero() && Twist == 0.f; }
+};
+
 /** A fire left burning where a blast went off: flames die down, then it smoulders. */
 USTRUCT()
 struct FScarFire
@@ -92,7 +107,18 @@ public:
 	 * in under a minute and live in a pool of their own (MaxPrints), so a long walk never wipes the craters.
 	 * The art is painted in memory the first time one is needed (RobotPrints.cpp): no assets to generate.
 	 */
-	void AddPrint(ERobotPrint Kind, const FVector& Pos, const FVector& Normal, const FVector& Along, float HalfAlongCm, float HalfAcrossCm, bool bSnow);
+	void AddPrint(ERobotPrint Kind, const FVector& Pos, const FVector& Normal, const FVector& Along, float HalfAlongCm, float HalfAcrossCm, ERobotPrintGround Ground);
+	/**
+	 * The print of a foot (Sole or Pad) that may have slid while it stood. Pos = the middle of the foot where it stood
+	 * at rest, Along = the way its toes pointed as it left. SkidCm = from where it touched down to where it came to
+	 * rest, PushCm = from there to where it left the ground (both world cm, along the ground), TwistRad = how far it
+	 * was turned on the spot. The print is drawn swept the same way: a scored trough where it skidded on, the tread
+	 * rubbed out where it scraped back, the ground it shoved piled at the end of each slide (RobotPrintArt.h).
+	 * Slides are rounded to a few steps so prints share pictures; no more than one new picture is painted a frame.
+	 */
+	void AddFootPrint(ERobotPrint Kind, const FVector& Pos, const FVector& Normal, const FVector& Along, ERobotPrintGround Ground, const FVector2D& SkidCm, const FVector2D& PushCm, float TwistRad);
+	/** The pictures painted so far (a review or a test can count them). */
+	const TArray<FRobotPrintVariant>& PrintPictures() const { return PrintVariants; }
 	/** Remove every mark, lump and fire (new match). */
 	void Clear();
 
@@ -101,6 +127,8 @@ public:
 	int32 MaxRubble = 900;
 	int32 MaxFires = 14;
 	int32 MaxPrints = 220;
+	/** Smeared print pictures kept; past that a new slide borrows the picture nearest to it. */
+	int32 MaxPrintPictures = 48;
 
 private:
 	UDecalComponent* Mark(UMaterialInstanceDynamic* M, const FVector& Pos, const FVector& Normal, const FVector& Along, float HalfAlongCm, float HalfAcrossCm, float DepthCm, float Roll, int32 Sort, float HoldSec, float FadeSec);
@@ -109,7 +137,13 @@ private:
 
 	UPROPERTY() TArray<TObjectPtr<UDecalComponent>> Decals;
 	UPROPERTY() TArray<TObjectPtr<UDecalComponent>> Prints;
+	/** two textures a picture: [Variant * 2] shade and coverage, [Variant * 2 + 1] normal */
 	UPROPERTY() TArray<TObjectPtr<UTexture2D>> PrintArt;
+	TArray<FRobotPrintVariant> PrintVariants;
+	uint64 PrintPaintFrame = 0;
+	/** The picture for this print (painted if need be), or the nearest there is; INDEX_NONE when none can be made. */
+	int32 PrintPicture(const FRobotPrintVariant& Want);
+	void LayPrint(int32 Picture, const FVector& Pos, const FVector& Normal, const FVector& Along, float HalfAlongCm, float HalfAcrossCm, ERobotPrintGround Ground);
 	UPROPERTY() TMap<FName, TObjectPtr<UMaterialInstanceDynamic>> Mats;
 	/** Lumps of earth / of concrete (Lump kind 0 / 1). */
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RubbleEarth;

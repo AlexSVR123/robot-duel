@@ -100,6 +100,14 @@ bool FRobotTreadMixTest::RunTest(const FString&)
 	TestTrue(TEXT("earth and snow take a print"), M::TakesPrint(ERobotImpactSurface::Soil) && M::TakesPrint(ERobotImpactSurface::Snow));
 	TestTrue(TEXT("asphalt, concrete, metal and ice do not"), !M::TakesPrint(ERobotImpactSurface::Asphalt) && !M::TakesPrint(ERobotImpactSurface::Concrete) && !M::TakesPrint(ERobotImpactSurface::Metal) && !M::TakesPrint(ERobotImpactSurface::Ice));
 
+	// how the ground holds a foot (RobotGait.h): hard ground holds it fast, whatever else is said about it
+	for (const ERobotImpactSurface Hard : { ERobotImpactSurface::Asphalt, ERobotImpactSurface::Concrete, ERobotImpactSurface::Brick, ERobotImpactSurface::Metal, ERobotImpactSurface::Wood, ERobotImpactSurface::Glass })
+		TestTrue(FString::Printf(TEXT("hard surface %d holds a foot fast"), int32(Hard)), M::Footing(Hard, false, 0.f) == ERobotFooting::Firm && M::Footing(Hard, true, 1.f) == ERobotFooting::Firm);
+	TestTrue(TEXT("grown-over earth is turf"), M::Footing(ERobotImpactSurface::Soil, false, 0.2f) == ERobotFooting::Turf);
+	TestTrue(TEXT("bare wet earth is mud"), M::Footing(ERobotImpactSurface::Soil, false, 0.8f) == ERobotFooting::Mud);
+	TestTrue(TEXT("loose sand is sand"), M::Footing(ERobotImpactSurface::Soil, true, 0.f) == ERobotFooting::Sand);
+	TestTrue(TEXT("snow is snow and ice is ice"), M::Footing(ERobotImpactSurface::Snow, false, 0.f) == ERobotFooting::Snow && M::Footing(ERobotImpactSurface::Ice, false, 0.f) == ERobotFooting::Ice);
+
 	// running gear without feet
 	TestTrue(TEXT("standing tracks are silent, rolling ones are not"), M::GearLayer(60.f, Frame, TEXT("tracks"), 0.f).Vol < 0.001f && M::GearLayer(60.f, Frame, TEXT("tracks"), 1.f).Vol > 0.2f);
 	TestTrue(TEXT("hover pods are heard even at rest"), M::GearLayer(30.f, Frame, TEXT("hover"), 0.f).Vol > 0.05f);
