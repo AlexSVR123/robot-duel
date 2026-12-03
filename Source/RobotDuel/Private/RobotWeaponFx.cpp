@@ -170,7 +170,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	const FVector Dir = InDir.GetSafeNormal();
 	FVector Rt, Up; Basis(Dir, Rt, Up);
 	const FLinearColor C = GunCol(D, FLinearColor(1.f, 0.75f, 0.4f));
-	const FLinearColor Fire(1.f, 0.55f, 0.18f), WhiteHot(1.f, 0.92f, 0.75f), Brass(0.78f, 0.56f, 0.24f);
+	const FLinearColor Fire(1.f, 0.55f, 0.18f), WhiteHot(1.f, 0.92f, 0.75f);
 	switch (S)
 	{
 	case ERobotGunFx::Thermite:
@@ -189,13 +189,9 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 			const FVector Side = (Rt * FMath::Cos(A) + Up * FMath::Sin(A)) * 0.8f + Dir * 0.6f;
 			Jet(H, O + Dir * 4.f, Side.GetSafeNormal(), 0.12f * Sq, 0.42f * Sq, 0.06f, 0.02f, Hot(Fc, 0.3f, 8.f), Hot(Fc, 0.f, 1.5f), 0.04f);
 		}
-		// spent brass kicked out to the side and up, tumbling, bouncing on the floor
-		const int32 NBrass = S == ERobotGunFx::Rotary ? 2 : (Chance(0.6f) ? 1 : 0);
-		for (int32 i = 0; i < NBrass; ++i)
-			Chip(H, O - Dir * 60.f * Sq + Up * 6.f, (Rt * R(2.5f, 4.f) + Up * R(1.5f, 3.f) - Dir * R(0.f, 1.f)), FVector(0.045f, 0.014f, 0.014f) * Sq, R(1.2f, 2.2f), Brass);
+		// GunFeel ejects spent cases at the breech and tracks residual muzzle smoke.
 		if (bTherm && Chance(0.5f)) // thermite flecks shed at the muzzle
 			for (int32 i = 0; i < 3; ++i) Streak(H, O + Dir * 10.f, Cone(Dir, 25.f) * R(4.f, 9.f), 0.012f, Hot(WhiteHot, 0.5f, 12.f), Hot(Fire, 0.f, 3.f), R(0.2f, 0.4f));
-		if (Chance(0.25f)) FRobotFx::Smoke(W, O + Dir * 20.f, 0.25f * Sq, 0.7f, 0.2f, Dir * 1.2f + FVector(0, 0, 0.6f)); // barrel haze
 		FRobotFx::Flash(W, O, Fc, 2.f * P, 8.f);
 		return true;
 	}
@@ -214,7 +210,6 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		FVector G;
 		if (LowToGround(W, O, 260.f, G)) // the blast lifts dust off the ground under the gun
 			for (int32 i = 0; i < 3; ++i) Dust(W, G + Rt * R(-80.f, 80.f), R(0.5f, 0.8f), 1.6f, 0.32f, (Rt * R(-2.f, 2.f) + Dir * 1.f) + FVector(0, 0, 0.5f));
-		if (Chance(0.5f)) Chip(H, O - Dir * 70.f + Up * 8.f, Rt * R(2.f, 3.f) + Up * R(1.5f, 2.5f), FVector(0.07f, 0.02f, 0.02f), 1.8f, Brass);
 		FRobotFx::Flash(W, O, C, 2.6f, 9.f);
 		return true;
 	}
@@ -266,7 +261,6 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 			FRobotFx::ShockRing(W, G + FVector(0, 0, 3.f), 2.5f * Sq, FLinearColor(0.6f, 0.5f, 0.4f));
 			for (int32 i = 0; i < 6; ++i) { const float A = R(0.f, 2.f * PI); const FVector Out(FMath::Cos(A), FMath::Sin(A), 0.f); Dust(W, G + Out * 60.f, R(0.7f, 1.1f) * Sq, 2.2f, 0.34f, Out * R(2.f, 4.f) + FVector(0, 0, 0.5f)); }
 		}
-		Chip(H, O - Dir * 80.f + Up * 10.f, Rt * R(1.5f, 2.5f) + Up * R(2.f, 3.f), FVector(0.14f, 0.05f, 0.05f) * Sq, 2.5f, Brass);
 		FRobotFx::Flash(W, O, Fire, 5.f * P, 14.f);
 		Shake(W, 0.18f * P);
 		return true;
