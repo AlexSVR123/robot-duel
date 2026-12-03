@@ -1,11 +1,12 @@
 name: Issue status
-# Marks referenced issues "status: in progress" when a PR starts work on them, and tidies the
-# label when the PR or the issue closes. See "Issue status" in CONTRIBUTING.md.
+# Keeps "status: in progress" in step with who has claimed an issue: assigning someone or opening a
+# PR that references the issue sets it, unassigning or closing clears it, and a second PR on a claimed
+# issue gets a warning. See "Issue status" in CONTRIBUTING.md.
 on:
   pull_request:
     types: [opened, reopened, edited, closed]
   issues:
-    types: [closed]
+    types: [assigned, unassigned, labeled, closed]
 permissions:
   contents: read
   issues: write
@@ -15,7 +16,10 @@ concurrency:
 jobs:
   status:
     # A PR from a fork gets a read-only token, so only same-repository branches are handled.
-    if: github.event_name == 'issues' || github.event.pull_request.head.repo.full_name == github.repository
+    # Of the label events, only "status: in progress" matters.
+    if: >-
+      (github.event_name == 'issues' && (github.event.action != 'labeled' || github.event.label.name == 'status: in progress'))
+      || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
