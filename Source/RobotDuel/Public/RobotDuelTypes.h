@@ -477,6 +477,8 @@ struct FRulesDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SlopeMinCos = 0.4f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRicochetRules Ricochet;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PlateSoak = 0.8f;
+	/** Most of a round's damage that may go past a plate it pierces; the rest lands on the plate (1 = by penetration alone). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PlateBypassMax = 1.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FShieldRules Shield;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WeaponArmorShare = 0.6f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LimbOverflowToTorso = 0.5f;
@@ -743,6 +745,16 @@ struct FFusionRules
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MkDrop = 1;
 	/** Design floor for the data (not used at runtime): a merged gun keeps at least this share of the pair's raw DPS. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float DpsShare = 0.82f;
+	/** Balance (docs/BALANCE.md), applied once when the data loads: each fused gun keeps this share of the damage gain the
+	 *  fusion tree gives it over its stronger input, so a fusion is a step up rather than a doubling. 1 = as written. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GainKeep = 1.f;
+	/** The same for the kinds in HeavyKinds (single big hits: rail, shell), which lose more if compressed like the rest. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GainKeepHeavy = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> HeavyKinds;
+	/** A fusion always gives at least this much more damage than its stronger input. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MinGain = 1.05f;
+	/** Heat per shot follows the damage scale to this power (below 1: higher tiers sustain a little worse). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HeatFollow = 0.8f;
 };
 
 /** One line of the fusion tree in the codex (RobotCodex.h): the fused guns that lead to one tier III gun. */

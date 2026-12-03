@@ -10,6 +10,50 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogRobotData, Log, All);
 
+namespace
+{
+	float WeaponDps(const FWeaponDef& W) { return W.Damage * FMath::Max(1, W.Pellets) * FMath::Max(1, W.Salvo) * W.FireRate; }
+
+	// Balance (docs/BALANCE.md): each fusion keeps only part of the damage gain the fusion tree gives it over its stronger
+	// input, so a fused gun is a step up rather than a doubling. Done once here, so the shop, codex, AI and combat all see
+	// the same numbers. Guns are handled tier by tier, so a tier II gun compares with the already scaled tier I inputs.
+	void CompressFusionGains(FRobotDuelData& D)
+	{
+		const FFusionRules& F = D.FusionRules;
+		if (F.GainKeep >= 1.f && F.GainKeepHeavy >= 1.f) return;
+		TMap<FString, float> Old;
+		TArray<FString> Order;
+		for (const TPair<FString, FWeaponDef>& P : D.Weapons)
+		{
+			Old.Add(P.Key, WeaponDps(P.Value));
+			if (P.Value.FuseTier > 0) Order.Add(P.Key);
+		}
+		Order.Sort([&D](const FString& A, const FString& B) { return D.Weapons[A].FuseTier < D.Weapons[B].FuseTier; });
+		int32 Scaled = 0;
+		for (const FString& Id : Order)
+		{
+			FWeaponDef& W = D.Weapons[Id];
+			const float Keep = FMath::Clamp(F.HeavyKinds.Contains(W.Kind) ? F.GainKeepHeavy : F.GainKeep, 0.f, 1.f);
+			float Want = 0.f;
+			for (const FFusionRecipe& R : D.Fusions)
+			{
+				const FWeaponDef* A = R.Result == Id ? D.Weapons.Find(R.A) : nullptr;
+				const FWeaponDef* B = A ? D.Weapons.Find(R.B) : nullptr;
+				if (!B) continue;
+				const float OldIn = FMath::Max(Old[R.A], Old[R.B]), NewIn = FMath::Max(WeaponDps(*A), WeaponDps(*B));
+				if (OldIn <= 0.f) continue;
+				Want = FMath::Max(Want, NewIn * FMath::Max(F.MinGain, 1.f + (Old[Id] / OldIn - 1.f) * Keep));
+			}
+			if (Want <= 0.f || Old[Id] <= 0.f) continue;
+			const float S = FMath::Min(1.f, Want / Old[Id]);
+			W.Damage *= S; W.Burn.Dps *= S; W.Incend.Dps *= S; W.Cluster.Damage *= S;
+			W.Heat *= FMath::Pow(S, F.HeatFollow);
+			++Scaled;
+		}
+		UE_LOG(LogRobotData, Log, TEXT("Fusion gains compressed for %d guns (keep %.2f, heavy %.2f)"), Scaled, F.GainKeep, F.GainKeepHeavy);
+	}
+}
+
 void URobotDuelDataSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
@@ -34,6 +78,7 @@ bool URobotDuelDataSubsystem::ReloadData()
 		return false;
 	}
 	Data = MoveTemp(Fresh);
+	CompressFusionGains(Data);
 	LoadCosmeticPacks(Data, FPaths::ProjectContentDir() / TEXT("Data/Cosmetics"));
 	Data.CityMap = MakeCityMap(Data);
 	Data.VillageMap = MakeVillageMap(Data);
@@ -112,6 +157,8 @@ float URobotDuelDataSubsystem::ItemMult(const FRobotDuelData& Data, const FItemS
 
 bool URobotDuelDataSubsystem::IsLowDps(const FRobotDuelData& Data, const FWeaponDef& Def)
 {
+	// fused guns never count as low-DPS: the load-time fusion compression must not hand them the bigger MK steps
+	if (Def.FuseTier > 0) return false;
 	return Def.Damage * FMath::Max(1, Def.Pellets) * FMath::Max(1, Def.Salvo) * Def.FireRate <= Data.Upgrades.LowDps;
 }
 
