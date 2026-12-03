@@ -1,4 +1,5 @@
 #include "RobotPerception.h"
+#include "RobotSuperActors.h"
 #include "RobotVillageScenery.h"
 #include "RobotPawn.h"
 #include "RobotCombat.h"
@@ -58,7 +59,7 @@ namespace RobotPerception
 	{
 		if(!R || !T || T->IsOut())return false;const float Dist=FVector::Dist(Origin,Point)/RD_M;
 		const auto* Cloak=URobotDuelDataSubsystem::D(R).Supers.Find(TEXT("cloak"));
-		if(T->CloakT>0 && Dist>(Cloak?Cloak->Seen:22.f))return false;
+		if(T->IsCamoHidden() && Dist>(Cloak?Cloak->Seen:22.f))return false;
 		// Weather supplies a distance limit; actual tree cover is traced below,
 		// rather than hiding a whole circular wood irrespective of sight height.
 		// Frostpeak: the storm where the watcher and the target stand (not where the local camera is), so the AI on the server is as blind as a person there.
@@ -76,6 +77,8 @@ namespace RobotPerception
 	bool VisibleTarget(const ARobotPawn* R,const ARobotPawn* T,FVector* SeenPoint)
 	{
 		if(!R || !T)return false;
+		// a pilot a Corvid's decoy fooled watches the copy instead, unless the real robot is right on top of it
+		if(ARobotDecoy::Fooling(R,T) && FVector::Dist2D(R->GetActorLocation(),T->GetActorLocation())>12.f*RD_M)return false;
 		for(const FName Key:{FName(TEXT("torso")),FName(TEXT("cockpit")),FName(TEXT("armL")),FName(TEXT("armR"))})
 		{
 			const auto* Part=T->Part(Key);if(!Part || !Part->IsAlive())continue;const FVector P=T->PartPos(Key);

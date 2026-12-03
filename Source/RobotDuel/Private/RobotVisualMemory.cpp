@@ -1,6 +1,7 @@
 #include "RobotAIController.h"
 #include "RobotPerception.h"
 #include "RobotPawn.h"
+#include "RobotSuperActors.h"
 #include "Engine/World.h"
 
 namespace
@@ -28,9 +29,22 @@ void ARobotAIController::ObserveTarget()
 	{
 		const double Now = GetWorld()->GetTimeSeconds();
 		const bool bTracked = !RobotPerception::UsesCone(R) || (TrackedTarget.Get() == T && Now - TrackedAt < TrackGap) || RobotPerception::NoticeRule(R, T, Point);
-		if (!bTracked) return;
-		TrackedTarget = T; TrackedAt = Now;
-		MemoryTarget = T; LastSeenPoint = Point; LastSeenVelocity = T->Vel; LastSeenAt = Now;
+		if (bTracked)
+		{
+			TrackedTarget = T; TrackedAt = Now;
+			MemoryTarget = T; LastSeenPoint = Point; LastSeenVelocity = T->Vel; LastSeenAt = Now;
+			return;
+		}
+	}
+	if(R && T && T->SpotT>0.f && !T->IsOut())
+	{
+		// a teammate's Spotter shows where it is, through cover, while the reveal lasts
+		MemoryTarget=T;LastSeenPoint=T->TorsoPos();LastSeenVelocity=T->Vel;LastSeenAt=GetWorld()->GetTimeSeconds();
+	}
+	else if(const ARobotDecoy* Decoy=R && T?ARobotDecoy::Fooling(R,T):nullptr;Decoy && Decoy->SeenBy(R))
+	{
+		// fooled: what it "sees" is the copy, and that is where it remembers the robot
+		MemoryTarget=T;LastSeenPoint=Decoy->Centre();LastSeenVelocity=Decoy->Velocity();LastSeenAt=GetWorld()->GetTimeSeconds();
 	}
 }
 

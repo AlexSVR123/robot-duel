@@ -733,6 +733,7 @@ ARobotPawn* ARobotWar::SwapRobot(int32 Idx, bool bRespawn, bool bFresh)
 		// a purchase: same place, same damage (destroyed parts come back at 10%), lost plates stay lost
 		R->TorsoYaw = Old->TorsoYaw; R->Pitch = Old->Pitch;
 		R->Heat = Old->Heat; R->bOverheated = Old->bOverheated; R->SuperCd = Old->SuperCd;
+		if (R->SuperId == Old->SuperId) { R->SuperCharges = Old->SuperCharges; R->SuperCredit = Old->SuperCredit; }
 		if (bFresh) R->PilotHp = R->PilotMax;
 		else
 		{
