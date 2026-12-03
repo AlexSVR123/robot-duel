@@ -358,7 +358,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 		const FHitZoneRef* Z = T->ZoneOf(Hit.GetComponent());
 		if (!Z) return Out;
 		// energy shield: the field takes the hit first (travelling rounds were already stopped at the field)
-		if (!Shot.bPastShield && !T->bSafe && !T->bDead && !Friendly(T, Owner))
+		if (!Shot.bPastShield && !T->IsShopSafe() && !T->bDead && !Friendly(T, Owner))
 			if (URobotModuleComponent* MC = URobotModuleComponent::Of(T))
 				if (MC->ShieldUp())
 				{
@@ -378,7 +378,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 		const int32 Tile = (Z->Tile != INDEX_NONE && T->Tiles.IsValidIndex(Z->Tile) && T->Tiles[Z->Tile].bAlive) ? Z->Tile : INDEX_NONE;
 		FRobotPart* Part = T->Part(Key);
 
-		if (T->bSafe || T->bDead || Friendly(T, Owner)) return Out;
+		if (T->IsShopSafe() || T->bDead || Friendly(T, Owner)) return Out;
 		FSpawnDefenseScope SpawnGuard(T,Dmg);if(Dmg<=0.f)return Out;
 		T->RecordImpact(Hit, Dir, D.Impulse, Dmg, Pen, false);
 		// The first stage converts only front Core tiles hit by solid kinetic rounds.
@@ -494,7 +494,7 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 	FSpawnDefenseScope SpawnGuard(T,Raw);if(Raw<=0.f)return false;
 	if (!T || T->bDead || !T->Tiles.IsValidIndex(TileIdx) || !T->Tiles[TileIdx].bAlive || Friendly(T, Src)) return false;
 	RobotPerception::NoteIncoming(T, Src); // the robot hit knows where it came from
-	if (T->bSafe) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
+	if (T->IsShopSafe()) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
 	const FRobotDuelData& DD = Data();
 	const FRulesDef& R = DD.Rules;
 	if (T->FortT > 0.f) if (const FSuperDef* F = DD.Supers.Find(TEXT("fortress"))) Raw *= F->Taken;
@@ -566,7 +566,7 @@ float URobotCombatSubsystem::DamageTileRaw(ARobotPawn* T, int32 TileIdx, float D
 	FSpawnDefenseScope SpawnGuard(T,Dmg);if(Dmg<=0.f)return 0.f;
 	if (!T || !T->Tiles.IsValidIndex(TileIdx)) return 0.f;
 	FArmorTile& Tl = T->Tiles[TileIdx];
-	if (!Tl.bAlive || T->bSafe || Friendly(T, Src)) return 0.f;
+	if (!Tl.bAlive || T->IsShopSafe() || Friendly(T, Src)) return 0.f;
 	const FRulesDef& R = Data().Rules;
 	const FName Zone = Tl.Zone;
 	float Dealt = FMath::Min(Dmg, Tl.Hp);
@@ -595,7 +595,7 @@ bool URobotCombatSubsystem::DamagePart(ARobotPawn* T, FName Key, float Raw, floa
 	FSpawnDefenseScope SpawnGuard(T,Raw);if(Raw<=0.f)return false;
 	if (!T || T->bDead || Friendly(T, Src)) return false;
 	RobotPerception::NoteIncoming(T, Src);
-	if (T->bSafe) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
+	if (T->IsShopSafe()) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
 	const FRobotPart* Part = T->Part(Key);
 	if (!Part || (Part->bDestroyed && Part->Kind != ERobotPartKind::Cockpit && Part->Kind != ERobotPartKind::Torso)) return false;
 	const FRobotDuelData& DD = Data();
@@ -618,7 +618,7 @@ float URobotCombatSubsystem::ApplyPartDamage(ARobotPawn* T, FName Key, float Dmg
 {
 	if (FRobotNet::IsClient(this)) return 0.f; // online client: the server decides
 	FSpawnDefenseScope SpawnGuard(T,Dmg);if(Dmg<=0.f)return 0.f;
-	if (!T || T->bSafe || Friendly(T, Src)) return 0.f;
+	if (!T || T->IsShopSafe() || Friendly(T, Src)) return 0.f;
 	FRobotPart* Part = T->Part(Key);
 	if (!Part) return 0.f;
 	const FRobotDuelData& DD = Data();
@@ -674,7 +674,7 @@ void URobotCombatSubsystem::HurtPilot(ARobotPawn* T, float D, ARobotPawn* Src)
 {
 	if (FRobotNet::IsClient(this)) return; // online client: the server decides
 	FSpawnDefenseScope SpawnGuard(T,D);if(D<=0.f)return;
-	if (!T || T->IsOut() || T->bSafe || D <= 0.f || Friendly(T, Src)) return;
+	if (!T || T->IsOut() || T->IsShopSafe() || D <= 0.f || Friendly(T, Src)) return;
 	T->PilotHp -= D;
 	if (T->PilotHp <= 0.f)
 	{
@@ -824,7 +824,7 @@ void URobotCombatSubsystem::Explode(const FVector& Pos, float RadiusM, float Dmg
 		}
 	for (ARobotPawn* T : AllRobots())
 	{
-		if (T->bDead || T->bSafe || Friendly(T, Src)) continue;
+		if (T->bDead || T->IsShopSafe() || Friendly(T, Src)) continue;
 		// Body bounds plus a generous weapon/arm allowance: far war-map robots need no traces.
 		const float Reach = RadCm + (T->Body ? T->Body->Bounds.SphereRadius : 600.f) + 400.f;
 		if (FVector::DistSquared(T->GetActorLocation(), Pos) > Reach * Reach) continue;

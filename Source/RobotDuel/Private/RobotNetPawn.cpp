@@ -315,6 +315,7 @@ void ARobotPawn::NetClientTick(float Dt)
 	if (bMine && !NetMove.bForced) NetPredict(Dt);
 	else if (bMine) NetFollowServer(Dt);
 	else NetInterpolate(Dt);
+	if (bMine) if (const auto* War = ARobotWar::Find(this); War && War->UsesTeamCourtyards()) bSafe = War->IsShopProtected(this);
 	NetCosmetics(Dt);
 	UpdateDamageJoints(Dt);
 	// correction smoothing: the body is where the simulation says, the model eases over from where it was
@@ -584,7 +585,7 @@ void ARobotPawn::NetCosmetics(float Dt)
 		{
 			const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
 			const URobotCombatSubsystem* Combat = URobotCombatSubsystem::Get(this);
-			const bool bOperational = Combat && Combat->bFighting && !IsOut() && !bSafe && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
+			const bool bOperational = Combat && Combat->bFighting && !IsOut() && !IsShopSafe() && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
 				&& (!MountPart || (!MountPart->bDestroyed && !MountPart->bDetached));
 			UpdateRotaryWeapon(W, Dt, W.Rotary.bDrive, bOperational);
 		}
@@ -603,7 +604,7 @@ void ARobotPawn::NetCosmetics(float Dt)
 void ARobotPawn::NetPredictFire(float Dt)
 {
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
-	const bool bActive = C && C->bFighting && !IsOut() && !bSafe && JamT <= 0.f;
+	const bool bActive = C && C->bFighting && !IsOut() && !IsShopSafe() && JamT <= 0.f;
 	const FSuperDef* Od = OdT > 0.f ? URobotDuelDataSubsystem::D(this).Supers.Find(TEXT("overdrive")) : nullptr;
 	const FSuperDef* Fort=FortT>0.f?URobotDuelDataSubsystem::D(this).Supers.Find(TEXT("fortress")):nullptr;
 	Heat=FMath::Max(0.f,Heat-Stats.Cooling*FxCooling*(Fort?Fort->Cooling:1.f)*Dt);
@@ -619,7 +620,7 @@ void ARobotPawn::NetPredictFire(float Dt)
 		const float HealthCooling=P?FMath::Lerp(.35f,1.f,FMath::Clamp(P->Hp/FMath::Max(1.f,P->MaxHp),0.f,1.f)):1.f;
 		W.CoolWeapon(Dt,FxCooling*HealthCooling*(Coolant?Coolant->S.Cooling:1.f)*(Fort?Fort->Cooling:1.f));
 		const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
-		const bool bOperational = C && C->bFighting && !IsOut() && !bSafe && P && !P->bDestroyed && !P->bDetached
+		const bool bOperational = C && C->bFighting && !IsOut() && !IsShopSafe() && P && !P->bDestroyed && !P->bDetached
 			&& (!MountPart || (!MountPart->bDestroyed && !MountPart->bDetached));
 		const bool bTrigger = W.Group == 'L' ? Input.bFireL : W.Group == 'R' ? Input.bFireR : Input.bFireS;
 		UpdateRotaryWeapon(W, Dt, bTrigger && JamT <= 0.f && W.HasShotHeatRoom(W.ThermalProfile().Capacity/255.f) && RobotWeaponHeatBudget::CoreRoom(*this, W, false, Stats.HeatCap/255.f), bOperational);

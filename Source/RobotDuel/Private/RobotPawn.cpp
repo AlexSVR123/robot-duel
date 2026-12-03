@@ -829,7 +829,7 @@ bool ARobotPawn::SuperReady() const
 {
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if ((SuperId == TEXT("dash") || SuperId == TEXT("pounce")) && IsImmobile()) return false; // nothing left to push off with
-	return !SuperId.IsEmpty() && FRobotSuperClock::Ready(SuperCd, SuperCharges, SuperMaxCharges()) && SuperBusy <= 0.f && C && C->bFighting && !IsOut() && !bSafe;
+	return !SuperId.IsEmpty() && FRobotSuperClock::Ready(SuperCd, SuperCharges, SuperMaxCharges()) && SuperBusy <= 0.f && C && C->bFighting && !IsOut() && !IsShopSafe();
 }
 
 void ARobotPawn::CreditSuperAction(float Amount, bool bTaken)
@@ -841,6 +841,12 @@ void ARobotPawn::CreditSuperAction(float Amount, bool bTaken)
 
 // ------------------------------------------------------------------ tick
 
+bool ARobotPawn::IsShopSafe() const
+{
+	if (const auto* War = ARobotWar::Find(this); War && War->UsesTeamCourtyards()) return War->IsShopProtected(this);
+	return bSafe;
+}
+
 void ARobotPawn::Tick(float Dt)
 {
 	Super::Tick(Dt);
@@ -850,6 +856,7 @@ void ARobotPawn::Tick(float Dt)
 	Dt = FMath::Min(Dt, 0.05f);
 	TimeAlive += Dt;
 	if (!IsNetRemoteHuman()) UpdateMovement(Dt); // a friend's robot moves as its inputs arrive (ServerMoves)
+	if (const auto* War = ARobotWar::Find(this); War && War->UsesTeamCourtyards()) bSafe = War->IsShopProtected(this);
 	TrailDustTime -= Dt;
 	if (!IsOut() && Vel.Size2D() > 1.5f && TrailDustTime <= 0.f)
 	{
@@ -1019,7 +1026,7 @@ bool ARobotPawn::CanFire(const FRobotWeapon& W, bool bSalvo) const
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	const FRobotPart* P = Parts.Find(W.PartKey);
 	const FRobotPart* Mount=Parts.Find(FName(*W.Fit.Slot));
-	return !IsOut() && !bSafe && JamT <= 0.f && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*this,W,bSalvo) && P && !P->bDestroyed && !P->bDetached && (!Mount || (!Mount->bDestroyed && !Mount->bDetached)) && C && C->bFighting;
+	return !IsOut() && !IsShopSafe() && JamT <= 0.f && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*this,W,bSalvo) && P && !P->bDestroyed && !P->bDetached && (!Mount || (!Mount->bDestroyed && !Mount->bDetached)) && C && C->bFighting;
 }
 
 void ARobotPawn::UpdateWeapons(float Dt)
@@ -1084,7 +1091,7 @@ void ARobotPawn::UpdateWeapons(float Dt)
 		}
 		W.bWasLocked = W.bThermalLocked;
 		const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
-		const bool bOperational = bActive && !bSafe && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
+		const bool bOperational = bActive && !IsShopSafe() && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
 			&& (!MountPart || (!MountPart->bDestroyed && !MountPart->bDetached));
 		const bool bTrigger = W.Group == 'L' ? Input.bFireL : W.Group == 'R' ? Input.bFireR : Input.bFireS;
 		UpdateRotaryWeapon(W, Dt, bTrigger && JamT <= 0.f && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*this, W), bOperational);
