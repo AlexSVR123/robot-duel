@@ -1503,5 +1503,9 @@
   "wave": "волна",
   "you": "вы",
   "your public IP": "ваш внешний IP",
-  "zoom": "приближение"
+  "zoom": "приближение",
+  "Cockpit view only: on": "Только вид из кабины: вкл.",
+  "Cockpit view only: off": "Только вид из кабины: выкл.",
+  "Cockpit only": "Только кабина",
+  "Cockpit view only: everyone flies from the cabin, V is off": "Только вид из кабины: все пилоты смотрят из кабины, V отключена"
 }

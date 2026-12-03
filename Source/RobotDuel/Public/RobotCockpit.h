@@ -21,7 +21,8 @@
 //   sound    RobotCockpitSound.cpp: reactor hum, torso and leg servos, tracks or lift fans, recoil carried through
 //            the frame, hits ringing on the hull; the world outside is muffled while the canopy is whole.
 //
-// Settings > Pilot view, or V in a fight. Settings > Cockpit motion scales every movement (0 = steady).
+// Settings > Pilot view, or V in a fight. An online host can lock it on for everyone (Cockpit view only, docs/ONLINE.md).
+// Settings > Cockpit motion scales every movement (0 = steady).
 // rd.CockpitReview [capture] sits in every frame's cabin and checks the view; Tools\Cockpit\preview.cmd draws all
 // the cabins without the engine.
 #pragma once
@@ -48,6 +49,11 @@ struct ROBOTDUEL_API FRobotCockpit
 	static void Update(ARobotPlayerController& PC);
 	/** Switch between the chase camera and the cockpit (the V key); saved with the settings. */
 	static void Toggle(ARobotPlayerController& PC);
+	/** The host of this online match locked everyone into the cockpit (ARobotNetGameState::bCockpitOnly): the view is
+	 *  on whatever the settings say, and V does nothing. Watching and waiting to respawn stay free (no robot is flown). */
+	static bool Forced(const APlayerController& PC);
+	/** The cockpit is wanted for this player: their setting, or the host's rule. */
+	static bool Wanted(const APlayerController& PC);
 	/** True while this player's picture is drawn from inside the cabin. */
 	static bool Active(const APlayerController& PC);
 	/** Settings > Cockpit motion, 0..1.5. */

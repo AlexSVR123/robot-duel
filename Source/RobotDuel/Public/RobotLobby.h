@@ -19,7 +19,7 @@
 struct ROBOTDUEL_API FRobotLobbyInfo
 {
 	/** Raise when the packed text changes meaning. A lobby written in another format is not listed. */
-	static constexpr int32 Format = 1;
+	static constexpr int32 Format = 2;
 	/** Map cards the list can name (ARobotDuelGameMode::MapChoices). */
 	static constexpr int32 Maps = 8;
 	/** The highest rank a lobby accepts from anyone; far above the real table, it only bounds the number. */
@@ -35,6 +35,8 @@ struct ROBOTDUEL_API FRobotLobbyInfo
 	int32 Humans = 1;
 	int32 HostRank = 0;
 	bool bInMatch = false;
+	/** The host locked every pilot into the cockpit view (no camera behind the robot) for this lobby. */
+	bool bCockpitOnly = false;
 
 	int32 OpenSeats() const { return FMath::Max(0, Seats - Humans); }
 	/** Everything but bPublic, as one line of text for the session. */
