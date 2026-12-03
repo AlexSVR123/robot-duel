@@ -1,4 +1,5 @@
 #include "RobotCombat.h"
+#include "RobotSuperActors.h"
 #include "RobotPerception.h"
 #include "RobotLocale.h"
 #include "RobotSound.h"
@@ -175,6 +176,9 @@ bool URobotCombatSubsystem::FirstHit(const FVector& Origin, const FVector& Dir, 
 			if (const URobotModuleComponent* MC = URobotModuleComponent::Of(Dr->Robot.Get()))
 				for (const ARobotDrone* D : MC->Drones) if (IsValid(D)) Q.AddIgnoredActor(D);
 	}
+	// a side's own decoys never stop its shots or its looks
+	const int32 ShooterTeam=ARobotBulwark::TeamOf(Ignore);
+	ARobotDecoy::IgnoreFriendly(Q,ShooterTeam,GetWorld());
 	// Render meshes may still be rebuilding. The live panel field supplies the
 	// ballistic surface, including holes, instead of a stale physics triangle mesh.
 	const float FarCm=FMath::Max(0.f,FarM*RD_M);
@@ -191,6 +195,9 @@ bool URobotCombatSubsystem::FirstHit(const FVector& Origin, const FVector& Dir, 
 			if (!bHit || Distance<Nearest) { Out=Candidate;Nearest=Distance;bHit=true; }
 		}
 	}
+	// Bulwark walls stop the other side only, so they are traced here rather than in the physics scene
+	FHitResult Wall;
+	if (ARobotBulwark::Trace(GetWorld(),Origin,Dir,Nearest,ShooterTeam,Wall)) { Out=Wall;bHit=true; }
 	return bHit;
 }
 
@@ -318,6 +325,23 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 	if(auto* Solid=Cast<URobotDynamicArmor>(Hit.GetComponent()))
 		return Solid->Impact(this,Owner,Shot,Hit,Dir,Dmg,Bounces);
 
+	if (ARobotBulwark* Wall = Cast<ARobotBulwark>(Hit.GetActor()))
+	{
+		// the energy wall soaks the shot
+		Wall->Absorb(Dmg, Pt, Owner);
+		FRobotFx::Sparks(this, Pt, FLinearColor(0.56f, 0.91f, 1.f), 0.6f + FMath::Min(Dmg / 40.f, 1.2f), Hit.ImpactNormal);
+		return Out;
+	}
+	if (ARobotDecoy* Dc = Cast<ARobotDecoy>(Hit.GetActor()))
+	{
+		// a hologram: it sparks and shows a number like the real robot would, then pops when it has had enough
+		Dc->Hurt(Dmg, Pt);
+		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, Hit.ImpactNormal, Dmg, false, false, ERobotBlastSurface::Metal);
+		else FRobotFx::Sparks(this, Pt, ColSpark, 0.6f, Hit.ImpactNormal);
+		if (!D.IsSplashy() && D.Kind != TEXT("flame")) FRobotSound::Impact(this, ERobotSurface::Metal, Dmg, false, Pt);
+		Float(Pt, Fmt0(Dmg), FLinearColor(0.66f, 0.83f, 1.f), Dmg > 40.f ? 1.3f : 1.f);
+		return Out;
+	}
 	if (ARobotDrone* Dr = Cast<ARobotDrone>(Hit.GetActor()))
 	{
 		const ARobotPawn* DroneOwner = Dr->Robot.Get();
@@ -473,6 +497,7 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 	const FRobotDuelData& DD = Data();
 	const FRulesDef& R = DD.Rules;
 	if (T->FortT > 0.f) if (const FSuperDef* F = DD.Supers.Find(TEXT("fortress"))) Raw *= F->Taken;
+	if (T->MarkT > 0.f) if (const FSuperDef* Sp = DD.Supers.Find(TEXT("spotter"))) Raw *= Sp->Mark;
 	FArmorTile& Tl = T->Tiles[TileIdx];
 	if (const FFittedModule* Era = T->Stats.Mod(TEXT("reactiveArmor")))
 	{
@@ -513,6 +538,7 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 		const FArmorResult R2 = URobotDuelDataSubsystem::ResolveArmor(R, Raw * Pf, Pen - A, Part->Armor, Cos);
 		if (!T->bDead) Dealt += ApplyPartDamage(T, Zone, R2.Dmg, Src);
 		if (Src && Src != T) Src->Tally.Dmg += Dealt;
+		CreditSupers(T, Src, Dealt);
 		if (Pt) Float(*Pt, FString::Printf(TEXT("Pierced %s"), *Fmt0(Keep + R2.Dmg)), FLinearColor(1.f, 0.69f, 0.54f), Keep + R2.Dmg > 40.f ? 1.3f : 1.f);
 		Out.Dmg = Keep + R2.Dmg;
 		return true;
@@ -521,8 +547,16 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 	Out = URobotDuelDataSubsystem::ResolveArmor(R, Raw, Pen, SurfaceArmor, Cos);
 	const float Dealt = DamageTileRaw(T, TileIdx, Out.Dmg, Src, Pen);
 	if (Src && Src != T) Src->Tally.Dmg += Dealt;
+	CreditSupers(T, Src, Dealt);
 	if (Pt && (!bSplash || Out.Dmg > 1.f)) Float(*Pt, Fmt0(Out.Dmg), FLinearColor(0.66f, 0.83f, 1.f), bSplash ? 0.8f : Out.Dmg > 40.f ? 1.3f : 1.f);
 	return true;
+}
+
+void URobotCombatSubsystem::CreditSupers(ARobotPawn* T, ARobotPawn* Src, float Dealt)
+{
+	if (Dealt <= 0.f || !T) return;
+	T->CreditSuperAction(Dealt, true);
+	if (Src && Src != T && Src->Team != T->Team) Src->CreditSuperAction(Dealt, false);
 }
 
 float URobotCombatSubsystem::DamageTileRaw(ARobotPawn* T, int32 TileIdx, float Dmg, ARobotPawn* Src, float Pen, bool bNoBleed)
@@ -565,9 +599,11 @@ bool URobotCombatSubsystem::DamagePart(ARobotPawn* T, FName Key, float Raw, floa
 	if (!Part || (Part->bDestroyed && Part->Kind != ERobotPartKind::Cockpit && Part->Kind != ERobotPartKind::Torso)) return false;
 	const FRobotDuelData& DD = Data();
 	if (T->FortT > 0.f) if (const FSuperDef* F = DD.Supers.Find(TEXT("fortress"))) Raw *= F->Taken;
+	if (T->MarkT > 0.f) if (const FSuperDef* Sp = DD.Supers.Find(TEXT("spotter"))) Raw *= Sp->Mark;
 	Out = URobotDuelDataSubsystem::ResolveArmor(DD.Rules, Raw, Pen, Part->Armor, Cos);
 	const float Dealt = ApplyPartDamage(T, Key, Out.Dmg, Src);
 	if (Src && Src != T) Src->Tally.Dmg += Dealt;
+	CreditSupers(T, Src, Dealt);
 	if (Pt && (!bSplash || Out.Dmg > 1.f))
 	{
 		const bool bMine = Src && Src->IsPlayerControlled();
@@ -884,6 +920,7 @@ void URobotCombatSubsystem::Explode(const FVector& Pos, float RadiusM, float Dmg
 			Comp->AddImpulse(D * K * RD_M, NAME_None, true);
 		}
 	}
+	ARobotBulwark::BlastAll(GetWorld(), Pos, RadiusM, Dmg, Src);
 	// The existing structure solver may break cover; do that after this blast's exposure snapshot.
 	if (ARobotArena* Ar = ARobotArena::Find(this)) Ar->BlastStructures(Pos, RadiusM, Dmg);
 }

@@ -146,7 +146,7 @@ void ARobotDuelHUD::DrawObjectives(ARobotDuelGameMode* G,ARobotWar* War)
 		const auto Col=Contest?Amber:TeamColor(R->Team);
 		const float Bx=W*.5f-172*S;
 		float By=H*.69f;
-		if(const auto* Pilot=Cast<ARobotPlayerController>(PC);Pilot && Pilot->bInspectionControlsVisible)
+		if(const auto* Pilot=Cast<ARobotPlayerController>(PC);Pilot && Pilot->bInspectionControlsVisible && (G->IsWatchMode() || G->IsPlayerSpectating() || G->IsSimulationPaused() || G->State==ERobotMatchState::Over)) // the camera panel is only up outside live piloting
 		{
 			const float ControlScale=FMath::Min(OriginalScale,W/650.f);
 			float ControlTop=H-258.f*ControlScale;

@@ -2,6 +2,8 @@
 #include "RobotPawn.h"
 #include "GameFramework/HUD.h"
 #include "GameFramework/PlayerState.h"
+#include "GameFramework/PlayerController.h"
+#include "RobotDuelGameMode.h"
 #include "Engine/Engine.h"
 
 namespace RobotHudInput
@@ -34,5 +36,12 @@ FString PlayerName(const ARobotPawn& R)
     if(Name.IsEmpty())Name=R.RobotName;
     Name.ReplaceInline(TEXT("\r"),TEXT(" "));Name.ReplaceInline(TEXT("\n"),TEXT(" "));Name.ReplaceInline(TEXT("\t"),TEXT(" "));
     return Name.TrimStartAndEnd().Left(48);
+}
+bool ShowsKeys(const AHUD& Hud,const ARobotPawn& R)
+{
+    const auto* PC=Hud.GetOwningPlayerController();
+    if(!PC || PC->GetPawn()!=&R || R.IsOut())return false;
+    const auto* G=ARobotDuelGameMode::View(&Hud);
+    return !G || (!G->IsWatchMode() && !G->IsPlayerSpectating());
 }
 }

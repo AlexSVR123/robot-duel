@@ -175,6 +175,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 			const bool bSees = AI && AI->Target.Get() == Foe ? AI->HasCurrentVisual() : RobotPerception::Noticed(Mine[I], Foe);
 			if (bSees) { ++SeenBy; Mask |= 1u << I; }
 		}
+		if (!SeenBy && Foe->SpotT > 0.f) SeenBy = 1; // a Spotter shows where it is to the whole team (no one has a line of sight)
 		if (!SeenBy) continue;
 		AnyMask |= Mask;
 		FRobotTeamSighting* S = Sightings.FindByPredicate([Foe](const FRobotTeamSighting& Q) { return Q.Robot.Get() == Foe; });
@@ -269,7 +270,7 @@ void FRobotTeamBrain::Think(UWorld* W)
 			float Alone = 60.f;
 			for (const FRobotTeamSighting& Q : Sightings) if (&Q != &S && Q.Robot.IsValid() && Now - Q.At < 8.) Alone = FMath::Min(Alone, DistM(V2(Q.Point), V2(S.Point)));
 			float V = (1.2f - X->Health01()) + 0.25f * S.SeenBy + FMath::Clamp(Alone / 40.f, 0.f, 1.f) * (Plan == ERobotTeamPlan::Skirmish ? 0.9f : 0.4f)
-				- DistM(V2(S.Point), Centre) / 60.f + (X == Prev ? 0.8f : 0.f) + (X->IsImmobile() ? 0.3f : 0.f) - (X->CloakT > 0.f ? 0.5f : 0.f);
+				- DistM(V2(S.Point), Centre) / 60.f + (X == Prev ? 0.8f : 0.f) + (X->IsImmobile() ? 0.3f : 0.f) - (X->IsCamoHidden() ? 0.5f : 0.f);
 			if (V > Bs) { Bs2 = Bs; Pick2 = Pick; Bs = V; Pick = X; }
 			else if (V > Bs2) { Bs2 = V; Pick2 = X; }
 		}

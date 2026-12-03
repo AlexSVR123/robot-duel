@@ -193,10 +193,12 @@ void ARobotPawn::NetServerTick(float Dt)
 	auto Bit = [&Bits](int32 I, bool b) { if (b) Bits |= uint16(1u << I); };
 	Bit(0, bDead); Bit(1, bKO); Bit(2, bOverheated); Bit(3, bSafe); Bit(4, OdT > 0.f); Bit(5, DashT > 0.f); Bit(6, FortT > 0.f);
 	Bit(7, CloakT > 0.f); Bit(8, JamT > 0.f); Bit(9, PounceT > 0.f); Bit(10, RepT > 0.f);
+	Bit(13, SpotT > 0.f); Bit(14, MarkT > 0.f); Bit(15, SlowT > 0.f);
 	if (ModuleComp && ModuleComp->HasShield()) { Bit(11, ModuleComp->ShieldUp()); Bit(12, ModuleComp->IsShieldBroken()); H.ShieldHp = FMath::RoundToFloat(ModuleComp->ShieldHp); }
 	H.Bits = Bits;
 	H.SuperCd = Tenths(SuperCd);
 	H.SuperBusy = Tenths(SuperBusy);
+	H.SuperCharges = uint8(FMath::Clamp(SuperCharges, 0, 255));
 	H.FxTurn = FxTurn;
 	H.TallyDmg = FMath::RoundToInt(Tally.Dmg); H.TallyShots = Tally.Shots; H.TallyHits = Tally.Hits;
 	H.TallyParts = uint16(Tally.Parts); H.TallyPlates = uint16(Tally.Plates); H.TallyRics = uint16(Tally.Rics); H.TallyDrones = uint16(Tally.Drones);
@@ -488,11 +490,14 @@ void ARobotPawn::NetApplyHealth(const FRobotNetHealth& Old)
 	bSafe = (H.Bits & 8) != 0;
 	auto Timer = [&H](int32 Bit, float& T) { T = (H.Bits & (1u << Bit)) ? FMath::Max(T, 0.5f) : 0.f; };
 	Timer(4, OdT); Timer(5, DashT); Timer(6, FortT); Timer(8, JamT); Timer(9, PounceT); Timer(10, RepT);
+	Timer(13, SpotT); Timer(14, MarkT); Timer(15, SlowT);
+	if (const FSuperDef* Slam = SlowT > 0.f ? URobotDuelDataSubsystem::D(this).Supers.Find(TEXT("slam")) : nullptr) SlowMult = Slam->Slow; else SlowMult = 1.f;
 	const bool bCloak = (H.Bits & (1u << 7)) != 0;
 	if (bCloak && CloakT <= 0.f) { CloakT = 1.f; SetCloakLook(true); }
 	else if (!bCloak && CloakT > 0.f) { CloakT = 0.f; SetCloakLook(false); }
 	SuperCd = H.SuperCd / 10.f;
 	SuperBusy = H.SuperBusy / 10.f;
+	SuperCharges = H.SuperCharges;
 	FxTurn = H.FxTurn;
 	if (ModuleComp && ModuleComp->HasShield()) ModuleComp->NetShield(H.ShieldHp, (H.Bits & (1u << 11)) != 0, (H.Bits & (1u << 12)) != 0);
 	Tally.Dmg = H.TallyDmg; Tally.Shots = H.TallyShots; Tally.Hits = H.TallyHits; Tally.Parts = H.TallyParts;

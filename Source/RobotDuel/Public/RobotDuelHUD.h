@@ -164,6 +164,10 @@ private:
 	void DrawSettings(ARobotDuelGameMode* G, class ARobotPlayerController* PC);
 	float DrawRobotPanel(ARobotPawn* R, float X, float Y, float W);
 	void DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& Gun, float X, float Y, float W, float Height);
+	/** The robot picture of the damage panel, Height pixels square and centred on Cx (RobotBodyDoll.cpp). */
+	void DrawBodyDoll(const ARobotPawn& R, float Cx, float Top, float Height);
+	/** rd.BodyGallery 1: every frame's picture, healthy and damaged, for review. */
+	bool DrawBodyGallery();
 	FString WeaponInfo(const ARobotPawn& R,const FRobotWeapon& Gun) const;
 	ARobotPawn* EnemyPanelRobot(ARobotDuelGameMode* G) const;
 	float ModuleIconsHeight(const ARobotPawn& R, float Width) const;
@@ -213,6 +217,11 @@ private:
 	bool bShopFocusSelection=false;
 	void DrawHangar(class ARobotWar* War);
 	void Circle(float Cx, float Cy, float R, const FLinearColor& Col, float Thick = 1.f, int32 Segs = 48);
+	/** Superpowers on screen: enemies a Spotter revealed to ViewTeam (through walls), and the flash and beep when Pilot's power is ready. */
+	void DrawSuperSignals(class ARobotPawn* Pilot, int32 ViewTeam);
+	TWeakObjectPtr<class ARobotPawn> SuperSignalRobot;
+	int32 SuperSignalStock = 0;
+	float SuperSignalAt = -100.f;
 
 	// drawing helpers (sizes in pixels at 1080p, scaled by S)
 	void Panel(float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Edge);

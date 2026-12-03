@@ -461,7 +461,7 @@
    "cockpitStyle": "nose",
    "ricochet": 0.38,
    "cham": 0.16,
-   "superId": "dash"
+   "superId": "decoy"
   },
   "anvil": {
    "name": "Anvil frame",
@@ -503,7 +503,7 @@
    "cockpitStyle": "collar",
    "ricochet": 0.43,
    "cham": 0.08,
-   "superId": "barrage"
+   "superId": "slam"
   },
   "heron": {
    "name": "Heron frame",
@@ -544,7 +544,7 @@
    "cockpitStyle": "top",
    "ricochet": 0.4,
    "cham": 0.12,
-   "superId": "hunter"
+   "superId": "spotter"
   },
   "aegis": {
    "name": "Aegis assault frame",
@@ -586,7 +586,7 @@
    "cockpitStyle": "collar",
    "ricochet": 0.39,
    "cham": 0.1,
-   "superId": "fortress"
+   "superId": "bulwark"
   }
  },
  "legs": {
@@ -4334,8 +4334,9 @@
   },
   "dash": {
    "name": "Afterburner dash",
-   "desc": "Hip boosters fire for 1.2 s: a sudden burst of speed the way the robot is moving. Close in, break away, or slip out of the line of fire.",
-   "cooldown": 18,
+   "desc": "Hip boosters fire for 1.2 s: a sudden burst of speed the way the robot is moving. Holds two charges, each back in 12 s, so two dashes can be chained. Close in, break away, or slip out of the line of fire.",
+   "cooldown": 12,
+   "charges": 2,
    "time": 1.2,
    "speed": 24
   },
@@ -4380,6 +4381,45 @@
    "part": 0.35,
    "tile": 0.4,
    "pilot": 14
+  },
+  "spotter": {
+   "name": "Spotter",
+   "desc": "The sensor head sweeps 120 m: for 6 s every enemy in range is shown to your whole team, through walls and camo. The enemy under your aim is marked and takes 20% more damage from everyone.",
+   "cooldown": 26,
+   "range": 120,
+   "time": 6,
+   "mark": 1.2
+  },
+  "slam": {
+   "name": "Ground slam",
+   "desc": "Rears up and stamps after 0.6 s. Enemies within 10 m take a shock to the legs, are thrown back with their aim knocked off, move 30% slower for 2 s, and the plates facing the stamp crack.",
+   "cooldown": 30,
+   "windup": 0.6,
+   "radius": 10,
+   "damage": 45,
+   "pen": 30,
+   "shove": 9,
+   "slow": 0.7,
+   "slowTime": 2,
+   "crack": 0.15
+  },
+  "bulwark": {
+   "name": "Bulwark",
+   "desc": "Projects an energy wall 9 m wide and 5 m high, 4 m ahead, for 6 s. It stops enemy shots and sight until it has soaked 600 damage; your own side shoots and sees straight through it.",
+   "cooldown": 34,
+   "time": 6,
+   "width": 9,
+   "height": 5,
+   "ahead": 4,
+   "soak": 600
+  },
+  "decoy": {
+   "name": "Decoy",
+   "desc": "Throws a hologram copy that runs on the way you were going for 5 s. Missile locks on you break, and enemy pilots it fools chase and shoot the copy. It pops after 60 damage.",
+   "cooldown": 28,
+   "time": 5,
+   "soak": 60,
+   "fool": 0.75
   }
  },
  "droneGun": {
@@ -4969,6 +5009,12 @@
    "time": 5,
    "mk": 2,
    "skipPilotBonus": 0.3
+  },
+  "superCharge": {
+   "perDealt": 40,
+   "perTaken": 60,
+   "boost": 1,
+   "bank": 10
   }
  },
  "ai": {
