@@ -155,7 +155,9 @@ void ARobotDuelHUD::DrawObjectives(ARobotDuelGameMode* G,ARobotWar* War)
 		}
 		Panel(Bx,By,344*S,65*S,Fill,Col);
 		Text(FRobotLocale::Format(TEXT("%s  /  %s"),*War->PointLetter(Here),*Z.Name),W*.5f,By+5*S,White,.82f,1,false,324*S);
-		Text(State,Bx+12*S,By+28*S,Col,.72f,0,false,255*S);
+		// the comeback rule at work (ARobotWar::CaptureBoost): the trailing side sees its faster capture as a number
+		const float Boost=War->CaptureBoost(R->Team);
+		Text(!Contest && !Owned && Boost>1.f?FString::Printf(TEXT("%s  x%.1f"),*FRobotLocale::Tr(State),Boost):State,Bx+12*S,By+28*S,Col,.72f,0,false,255*S);
 		const float Fraction=Owned?1.f:Neutralize?1+Signed:Signed;
 		Text(Contest?TEXT("PAUSED"):FString::Printf(TEXT("%d%%"),FMath::FloorToInt(FMath::Clamp(Fraction,0.f,1.f)*100)),Bx+332*S,By+28*S,Col,.72f,2);
 		Bar(Bx+12*S,By+54*S,320*S,5*S,Fraction,Col);
