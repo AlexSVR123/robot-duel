@@ -22,6 +22,7 @@ English sentence. Names are copied through.
 """
 from pathlib import Path
 import json
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -551,8 +552,21 @@ STATIC_CASES = {
     "Robot hired": "Робот нанят",
     "Purchase requires a living robot inside a shop dome.": "Для покупки нужен живой робот под куполом магазина.",
     "Weather: The storm is passing. Fresh snow lies over the pass.": "Погода: буря уходит. На перевале лежит свежий снег.",
-    "Thin wind / -38 C / 7 mbar": "Разреженный ветер / -38 C / 7 мбар",
-    "Dry wind / 38 C": "Сухой ветер / 38 C",
+    "Thin wind / -38 C / 7 mbar": "Разреженный ветер / -38 °C / 7 мбар",
+    "Gusting regolith / -41 C": "Порывы с реголитом / -41 °C",
+    "Dry wind / 38 C": "Сухой ветер / 38 °C",
+    "FIT TO MOUNT": "УСТАНОВИТЬ",
+    "Payload": "Масса",
+    "Best use": "Опт. дальность",
+    "Unlimited": "Не ограничена",
+    "Frame rate cap": "Макс. частота кадров",
+    "No free socket": "Нет свободного слота",
+    "Spawn guard: +20% damage / 20% damage resistance": "Защита при возрождении: +20% к урону / 20% сопротивления урону",
+    "Hover pod": "Подвесные подушки",
+    "Biped leg": "Двуногие",
+    "Track": "Гусеницы",
+    "Brawler arm": "Рука рамы «Боец»",
+    "Aegis assault arm": "Рука штурмовой рамы «Эгида»",
     "FUSION TECH TREE": "ДЕРЕВО СЛИЯНИЯ",
     "Cannot assemble here": "Здесь собрать нельзя",
     "LEFT / LMB": "ЛЕВАЯ / LMB",
@@ -650,6 +664,11 @@ LINE_CASES = {
     "General joined": "General подключился",
     "Recruit left: the AI takes their robot": "Recruit вышел: его робота забирает ИИ",
     "Core: Rotary cannon MK2": "Core: Роторная пушка MK2",
+    "Red 2: 4141 credits, +10/s": "Красный 2: 4141 кр., +10 кр./с",
+    "Major: 4141 credits, +10/s": "Major: 4141 кр., +10 кр./с",
+    "Иван Петров: 12 credits, +5/s": "Иван Петров: 12 кр., +5 кр./с",
+    "Red 2: Bought: Rotary cannon": "Красный 2: Куплено: Роторная пушка",
+    "Major: Brawler arm is now MK2": "Major: Рука рамы «Боец» теперь MK2",
     "Commander / team rank #1\nDamage dealt: 120\nKills: 2 / Deaths: 1\nRank: damage, kills, then fewer deaths.":
         "Commander / место в команде №1\nНанесённый урон: 120\nУбийства: 2 / Потери: 1\nМесто: урон, убийства, затем меньше потерь.",
     # A robot that has left the match is still recognised by its team tag.
@@ -743,6 +762,61 @@ def map_name_errors(table):
     return errors
 
 
+# Units of the Russian version (docs/localization/style-ru.md). A number, or the
+# specifier that stands for one, is not followed by a Latin unit in a value.
+LATIN_UNIT = re.compile(r"(?:%[-+#0]*\d*(?:\.\d+)?[dif]|\d) ?(?:m/s|fps|mbar|km|cr|m|t|s|C)(?![A-Za-zА-Яа-яЁё0-9])")
+RETIRED_WORDS = {
+    "гнезд": "socket is «слот»",
+    "гнёзд": "socket is «слот»",
+    " к/с": "frames per second are «кадр/с»",
+}
+# Labels of a characteristic in the shop and the hangar start with a capital.
+STAT_LABELS = ("Damage", "Fire rate", "Best use", "Reach", "Payload", "Type", "Current MK", "Base DPS", "Armor", "Speed", "Mass", "Heat")
+# A key whose first letter is a capital may get a lower-case value only here.
+CASE_EXCEPTIONS = {"the AI"}
+DATA = ROOT / "Content" / "Data" / "RobotDuelData.json"
+NAMED_SECTIONS = ("chassis", "legs", "reactors", "armor", "weapons", "supers", "modules", "presets")
+
+
+def letters_of(text):
+    """The letters of a sentence, without format specifiers."""
+    return [char for char in re.sub(r"%[-+#0]*\d*(?:\.\d+)?[a-zA-Z]", "", text) if char.isalpha()]
+
+
+def gear_names():
+    """Names of frames, legs, guns and modules as the data file spells them."""
+    data = json.loads(DATA.read_text(encoding="utf-8"))
+    names = []
+    for section in NAMED_SECTIONS:
+        entries = data.get(section)
+        entries = entries.values() if isinstance(entries, dict) else entries or []
+        names.extend(entry["name"] for entry in entries if isinstance(entry, dict) and isinstance(entry.get("name"), str))
+    return names
+
+
+def style_errors(table, gear):
+    """Units, retired words and the case standard of the Russian version."""
+    errors = []
+    for key, value in table.items():
+        unit = LATIN_UNIT.search(value)
+        if unit:
+            errors.append(f"unit: {key!r} keeps a Latin unit {unit.group(0)!r}: {value!r}")
+        for word, why in RETIRED_WORDS.items():
+            if word in value.lower():
+                errors.append(f"wording: {key!r}: {why}: {value!r}")
+        key_letters, value_letters = letters_of(key), letters_of(value)
+        if len(key_letters) >= 3 and all(char.isupper() for char in key_letters) and any(char.islower() for char in value_letters):
+            errors.append(f"case: {key!r} is a heading in capitals, the value is not: {value!r}")
+        if key[:1].isalpha() and value[:1].isalpha() and key[0].isupper() != value[0].isupper() and key not in CASE_EXCEPTIONS:
+            errors.append(f"case: {key!r} and its value start with letters of different case: {value!r}")
+    for name in list(gear) + list(STAT_LABELS):
+        value = table.get(name)
+        first = next((char for char in value or "" if char.isalpha()), "")
+        if first and not first.isupper():
+            errors.append(f"case: the name {name!r} must start with a capital: {value!r}")
+    return errors
+
+
 # English sentences as the game builds them, with the numbers and names it
 # puts in. Numbers must come through unchanged and names must not be translated.
 DYNAMIC_CASES = [
@@ -772,18 +846,41 @@ DYNAMIC_CASES = [
     ("WHITEOUT  45 s  sight 20 m", "ПУРГА  45 с  видимость 20 м"),
     ("WHITEOUT  45 s", "ПУРГА  45 с"),
     ("WHITEOUT in 30 s  from the west", "ПУРГА через 30 с  идёт с запада"),
-    ("Clearing  -12 C  fresh snow", "Проясняется  -12 C  свежий снег"),
+    ("Clearing  -12 C  fresh snow", "Проясняется  -12 °C  свежий снег"),
     ("Sandstorm / sight 35m", "Песчаная буря / видимость 35 м"),
     ("Buy / 120 cr", "Купить / 120 кр."),
     ("Buy L / 45 cr", "Купить Л / 45 кр."),
     ("Assemble R / 410 cr", "Собрать П / 410 кр."),
-    ("Need 75 cr", "Нужно 75 кр."),
+    ("Need 75 cr", "Требуется 75 кр."),
+    ("Need 346 cr", "Требуется 346 кр."),
     ("Result MK2 / 3.5 t", "Итог: MK2 / 3.5 т"),
     ("Recipe 1 / 3  >", "Рецепт 1 / 3  >"),
-    ("Sockets  2 / 5", "Гнёзда  2 / 5"),
-    ("Best 120m / 2.5t", "Лучшая дист. 120 м / 2.5 т"),
+    ("Sockets  2 / 5", "Слоты: 2/5"),
+    ("Best 120m / 2.5t", "Опт. дальность: 120 м / 2.5 т"),
+    ("Best 28m / 3.5t", "Опт. дальность: 28 м / 3.5 т"),
     ("RECIPES  7 / 48", "РЕЦЕПТЫ  7 / 48"),
-    ("60 fps", "60 к/с"),
+    ("60 fps", "60 кадр/с"),
+    ("28 m", "28 м"),
+    ("3.5 t", "3.5 т"),
+    ("48 t", "48 т"),
+    ("4.5 / 12.0 t", "4.5 / 12.0 т"),
+    ("2.4 /s", "2.4 выстр./с"),
+    ("48 t   |   6.5 m/s", "48 т   |   6.5 м/с"),
+    ("12s", "12 с"),
+    ("+10/s", "+10/с"),
+    ("-1.5/s", "-1.5/с"),
+    ("4141 cr +10/s", "4141 кр. +10 кр./с"),
+    ("120 m  /  best use 80 m", "120 м  /  опт. дальность 80 м"),
+    ("HP 64%", "Прочность: 64%"),
+    ("HP 100%", "Прочность: 100%"),
+    ("GUNS  2 / 4", "ОРУДИЯ  2 / 4"),
+    # A prefix that ends in a space is not found before a Latin letter, so these notices have keys that end in the colon.
+    ("Bought: Rotary cannon", "Куплено: Роторная пушка"),
+    ("Bought: Rotary cannon (120 credits)", "Куплено: Роторная пушка (120 кр.)"),
+    ("Bought ingredient: Rotary cannon (120 credits)", "Куплен компонент: Роторная пушка (120 кр.)"),
+    ("Hover pod is now MK2", "Подвесные подушки теперь MK2"),
+    ("Brawler arm is now MK2", "Рука рамы «Боец» теперь MK2"),
+    ("Rotary cannon is now MK2", "Роторная пушка теперь MK2"),
     ("Guard 4s", "Защита 4 с"),
     ("Damage and HP +40%, 10% lighter, guns MK3, modules MK2", "Урон и прочность +40%, на 10% легче, орудия MK3, модули MK2"),
     ("Connection lost: Timed out", "Соединение потеряно: Timed out"),
@@ -853,8 +950,8 @@ def main():
     check("speed tenth", translate(table, prepared, "1.2x SPEED"), "1.2x СКОРОСТЬ")
     check("speed whole", translate(table, prepared, "12x SPEED"), "12x СКОРОСТЬ")
     check("scientific", translate({"%.2g units": "ЧИСЛО %.2g"}, prepare({"%.2g units": "ЧИСЛО %.2g"}), "1.5e+10 units"), "ЧИСЛО 1.5e+10")
-    check("wallet zero", translate(table, prepared, "0 cr +0/s"), "0 кр. +0/с")
-    check("wallet", translate(table, prepared, "12 cr +5/s"), "12 кр. +5/с")
+    check("wallet zero", translate(table, prepared, "0 cr +0/s"), "0 кр. +0 кр./с")
+    check("wallet", translate(table, prepared, "12 cr +5/s"), "12 кр. +5 кр./с")
     check("elimination", translate(table, prepared, "Elimination: the first side to 5 kills wins. Robots respawn. 12 minute limit."),
           "Уничтожение: первая сторона до 5 убийств побеждает. Роботы возрождаются. Лимит 12 мин.")
     check("ip", translate(table, prepared, "Friends join by IP: 203.0.113.8  (UDP port 7777)"),
@@ -903,6 +1000,14 @@ def main():
     check("without the names of the match a catalog word is translated",
           translate_line(table, prepared, "Recruit: Pilot knocked out"), "Рекрут: Пилот выведен из строя")
     errors.extend(map_name_errors(table))
+    gear = gear_names()
+    if len(gear) < 100:
+        errors.append("the data file is expected to name the gear of the game")
+    errors.extend(style_errors(table, gear))
+    spoiled = dict(table)
+    spoiled.update({"%.0f m": "%.0f m", "Sockets  %d / %d": "Гнёзда  %d / %d", "FIT TO MOUNT": "Установить", "Payload": "масса", "Hover pods": "подвесные подушки"})
+    if len(style_errors(spoiled, gear)) != 7:
+        errors.append("a Latin unit, a retired word and a wrong case must each be reported")
     for source, wanted in MAP_SENTENCES.items():
         check(f"map sentence {source!r}", translate(table, prepared, source), wanted)
     retired = dict(table)

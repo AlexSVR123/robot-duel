@@ -50,7 +50,7 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 		const FString Whole = FString::Printf(TEXT("%.2g"), 12.0);
 		TestEqual(TEXT("whole speed splice"), FRobotLocale::Format(TEXT("%.2gx SPEED"), 12.0).Text, Whole + TEXT("x СКОРОСТЬ"));
 	}
-	TestEqual(TEXT("credits rate"), FRobotLocale::Format(TEXT("%d cr +%.0f/s"), 12, 5.0).Text, FString(TEXT("12 кр. +5/с")));
+	TestEqual(TEXT("credits rate"), FRobotLocale::Format(TEXT("%d cr +%.0f/s"), 12, 5.0).Text, FString(TEXT("12 кр. +5 кр./с")));
 	TestEqual(TEXT("neutral credits"), FRobotLocale::Format(TEXT("%d credits"), 1).Text, FString(TEXT("1 кр.")));
 	TestEqual(TEXT("allies"), FRobotLocale::Format(TEXT("You and %d AI allies"), 1).Text, FString(TEXT("Союзники под управлением ИИ: 1.")));
 	TestEqual(TEXT("war module lasts the war"),
@@ -103,7 +103,36 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("a name that is a catalog word is copied"), FRobotLocale::Tr(TEXT("Core: core destroyed")), FString(TEXT("Core: ядро уничтожено")));
 	TestEqual(TEXT("shop button keeps the price"), FRobotLocale::Tr(TEXT("Buy / 120 cr")), FString(TEXT("Купить / 120 кр.")));
 	TestEqual(TEXT("storm line keeps both numbers"), FRobotLocale::Tr(TEXT("WHITEOUT  45 s  sight 20 m")), FString(TEXT("ПУРГА  45 с  видимость 20 м")));
-	TestEqual(TEXT("negative temperature"), FRobotLocale::Tr(TEXT("Clearing  -12 C  fresh snow")), FString(TEXT("Проясняется  -12 C  свежий снег")));
+	TestEqual(TEXT("negative temperature"), FRobotLocale::Tr(TEXT("Clearing  -12 C  fresh snow")), FString(TEXT("Проясняется  -12 °C  свежий снег")));
+
+	// Units of the Russian version: the number is kept as written, the unit is Russian.
+	TestEqual(TEXT("temperature"), FRobotLocale::Tr(TEXT("Dry wind / 38 C")), FString(TEXT("Сухой ветер / 38 °C")));
+	TestEqual(TEXT("metres"), FRobotLocale::Tr(TEXT("28 m")), FString(TEXT("28 м")));
+	TestEqual(TEXT("tonnes"), FRobotLocale::Tr(TEXT("3.5 t")), FString(TEXT("3.5 т")));
+	TestEqual(TEXT("payload"), FRobotLocale::Tr(TEXT("4.5 / 12.0 t")), FString(TEXT("4.5 / 12.0 т")));
+	TestEqual(TEXT("shots per second"), FRobotLocale::Tr(TEXT("2.4 /s")), FString(TEXT("2.4 выстр./с")));
+	TestEqual(TEXT("mass and speed"), FRobotLocale::Tr(TEXT("48 t   |   6.5 m/s")), FString(TEXT("48 т   |   6.5 м/с")));
+	TestEqual(TEXT("seconds"), FRobotLocale::Tr(TEXT("12s")), FString(TEXT("12 с")));
+	TestEqual(TEXT("frames per second"), FRobotLocale::Tr(TEXT("60 fps")), FString(TEXT("60 кадр/с")));
+	TestEqual(TEXT("card income"), FRobotLocale::Tr(TEXT("+10/s")), FString(TEXT("+10/с")));
+	TestEqual(TEXT("weapon card"), FRobotLocale::Tr(TEXT("Best 28m / 3.5t")), FString(TEXT("Опт. дальность: 28 м / 3.5 т")));
+	TestEqual(TEXT("reticle range"), FRobotLocale::Tr(TEXT("120 m  /  best use 80 m")), FString(TEXT("120 м  /  опт. дальность 80 м")));
+
+	// Wording from the visual review.
+	TestEqual(TEXT("sockets"), FRobotLocale::Tr(TEXT("Sockets  0 / 3")), FString(TEXT("Слоты: 0/3")));
+	TestEqual(TEXT("short of credits"), FRobotLocale::Tr(TEXT("Need 346 cr")), FString(TEXT("Требуется 346 кр.")));
+	TestEqual(TEXT("health on a card"), FRobotLocale::Tr(TEXT("HP 64%")), FString(TEXT("Прочность: 64%")));
+	TestEqual(TEXT("fit button"), FRobotLocale::Tr(TEXT("FIT TO MOUNT")), FString(TEXT("УСТАНОВИТЬ")));
+	TestEqual(TEXT("mass of an item"), FRobotLocale::Tr(TEXT("Payload")), FString(TEXT("Масса")));
+	TestEqual(TEXT("reach"), FRobotLocale::Tr(TEXT("Unlimited")), FString(TEXT("Не ограничена")));
+	TestEqual(TEXT("guns of a frame"), FRobotLocale::Tr(TEXT("GUNS  2 / 4")), FString(TEXT("ОРУДИЯ  2 / 4")));
+	// A prefix that ends in a space is not found before a Latin letter, so the notices have keys that end in the colon.
+	TestEqual(TEXT("bought"), FRobotLocale::Tr(TEXT("Bought: Rotary cannon")), FString(TEXT("Куплено: Роторная пушка")));
+	TestEqual(TEXT("bought, with the price"), FRobotLocale::Tr(TEXT("Bought: Rotary cannon (120 credits)")), FString(TEXT("Куплено: Роторная пушка (120 кр.)")));
+	TestEqual(TEXT("salvage level of legs"), FRobotLocale::Tr(TEXT("Hover pod is now MK2")), FString(TEXT("Подвесные подушки теперь MK2")));
+	TestEqual(TEXT("salvage level of an arm"), FRobotLocale::Tr(TEXT("Brawler arm is now MK2")), FString(TEXT("Рука рамы «Боец» теперь MK2")));
+	TestEqual(TEXT("salvage level of a gun"), FRobotLocale::Tr(TEXT("Rotary cannon is now MK2")), FString(TEXT("Роторная пушка теперь MK2")));
+	TestEqual(TEXT("spawn guard line"), FRobotLocale::Tr(TEXT("Spawn guard: +20% damage / 20% damage resistance")), FString(TEXT("Защита при возрождении: +20% к урону / 20% сопротивления урону")));
 
 	// Approved map names, with the case ending the sentence needs.
 	TestEqual(TEXT("winter map"), FRobotLocale::Tr(TEXT("Frostpeak Pass")), FString(TEXT("Ледяной перевал")));
@@ -180,6 +209,11 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 		TestTrue(TEXT("a line led by a team tag"), FRobotLocale::LedByName(TEXT("Red 9 respawned"), Nobody, Nobody));
 		TestFalse(TEXT("a line led by a longer word"), FRobotLocale::LedByName(TEXT("Majority secured"), People, Labels));
 		TestFalse(TEXT("a line led by a weapon"), FRobotLocale::LedByName(TEXT("Rotary cannon  MK2"), People, Labels));
+		TestEqual(TEXT("wallet of a bot"), Line(TEXT("Red 2: 4141 credits, +10/s")), FString(TEXT("Красный 2: 4141 кр., +10 кр./с")));
+		TestEqual(TEXT("wallet of a person"), Line(TEXT("Major: 4141 credits, +10/s")), FString(TEXT("Major: 4141 кр., +10 кр./с")));
+		TestEqual(TEXT("wallet of a cyrillic name"), Line(TEXT("Иван Петров: 12 credits, +5/s")), FString(TEXT("Иван Петров: 12 кр., +5 кр./с")));
+		TestEqual(TEXT("log: a bot bought a gun"), Line(TEXT("Red 2: Bought: Rotary cannon")), FString(TEXT("Красный 2: Куплено: Роторная пушка")));
+		TestEqual(TEXT("log: a person's part levelled"), Line(TEXT("Major: Brawler arm is now MK2")), FString(TEXT("Major: Рука рамы «Боец» теперь MK2")));
 		TestEqual(TEXT("weapon tooltip: the robot's line"), Line(TEXT("Core / Left arm\nCore cooling for next shot")), FString(TEXT("Core / Левая рука\nЯдро остывает перед следующим выстрелом")));
 
 		const TArray<FString> Bot = {TEXT("Red 2")};
