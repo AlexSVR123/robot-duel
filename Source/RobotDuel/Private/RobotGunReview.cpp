@@ -4,7 +4,7 @@
 // set in the engine: the pilot's view from the cockpit, the right arm's whole gun from the side and its front half from
 // about 1.1 m as bought (side-new, close-new), the side again part way through its life (side-used) and after a long
 // career and a dusty match (side-worn, close-worn; RobotGunWear.cpp), the view along it over the arm, and the whole
-// robot. Duel fusion is off for the review (it would swap the right hand gun for a merged one). On set 8 a shadow probe
+// robot. Duel fusion is off for the review (it would swap the right hand gun for a merged one). On sets 8 and 9 a shadow probe
 // photographs the close view and the whole robot under several shadow settings (probe-*), logging each, and puts
 // everything back.
 // Pictures go to Saved/GunReview; the log names the render settings and ends with GUN_REVIEW_COMPLETE.
@@ -76,32 +76,29 @@ namespace
 	const int32 ShotLooks[] = { 0, 0, 0, 1, 2, 2, 2, 2 };
 	static_assert(UE_ARRAY_COUNT(ShotNames) == UE_ARRAY_COUNT(ShotFrames) && UE_ARRAY_COUNT(ShotNames) == UE_ARRAY_COUNT(ShotLooks), "one view and one look a picture");
 
-	/** The shadow probe (set 8): what draws the stepped edges on round parts in a low sun, photographed on the close
-	 *  view and on the whole robot. So far (runs 4 and 5) the steps stay the same with a finer virtual shadow map, more
-	 *  shadow rays, more dither, a bigger page pool, a wider sun, any normal bias from 0.5 to 2.5 and any screen ray,
-	 *  and cascaded shadow maps do not show them. These variants switch off one candidate each. Each variant starts
-	 *  from the settings the review found; Sun 0 keeps the sun's own source angle. */
+	/** The shadow probe (sets 8 and 9, the plasma gun's rings and the rotary cannon's barrels): how far the virtual shadow map's normal bias has to go before round parts lose their
+	 *  stepped shadow edge in a low sun, photographed on the close view and on the whole robot (where too much bias
+	 *  would show as light leaking where parts touch). Runs 4 to 6 found the steps are the shadow terminator of the
+	 *  faceted surfaces: whole facets near the edge of the light fall into the shadow of their neighbours while their
+	 *  smooth shading still says lit. They go with dynamic shadows and under cascaded shadow maps, and nothing else
+	 *  changed them: shadow-map resolution (LOD bias down to -4), rays, dither, page pool, sun size, screen ray, Lumen,
+	 *  distance-field or contact shadows. The VSM normal bias grows with distance to the camera, not with the shadow
+	 *  map's resolution, so the default 0.5 is far too small at 1 m. Each variant starts from the settings the review
+	 *  found; Sun 0 keeps the sun's own source angle. */
 	struct FShadowVariant { const TCHAR* Name; float Sun; const TCHAR* Cvars; };
-	const int32 ProbeSet = 7;
+	const int32 ProbeSets[] = { 7, 8 };
 	const FShadowVariant ShadowVariants[] = {
 		{ TEXT("base"), 0.f, TEXT("") },
-		{ TEXT("no-dynamic-shadows"), 0.f, TEXT("ShowFlag.DynamicShadows=0") },
-		{ TEXT("no-lumen-reflections"), 0.f, TEXT("r.Lumen.Reflections.Allow=0") },
-		{ TEXT("no-lumen-gi"), 0.f, TEXT("r.Lumen.DiffuseIndirect.Allow=0") },
-		{ TEXT("no-smrt"), 0.f, TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional=0") },
+		{ TEXT("normalbias-0.5"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=0.5") },
+		{ TEXT("normalbias-4"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=4") },
+		{ TEXT("normalbias-8"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=8") },
+		{ TEXT("normalbias-16"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=16") },
+		{ TEXT("normalbias-32"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=32") },
 		{ TEXT("lodbias-4"), 0.f, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-4 r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=-4") },
-		{ TEXT("no-df-shadows"), 0.f, TEXT("r.DistanceFieldShadowing=0") },
-		{ TEXT("no-megalights"), 0.f, TEXT("r.MegaLights.Allow=0") },
-		{ TEXT("no-contact-shadows"), 0.f, TEXT("r.ContactShadows=0") },
 		{ TEXT("csm"), 0.f, TEXT("r.Shadow.Virtual.Enable=0") },
 	};
 	// every console variable a variant touches, so each variant starts clean and the probe can put them all back
-	const TCHAR* const ShadowCvars[] = {
-		TEXT("ShowFlag.DynamicShadows"), TEXT("r.Lumen.Reflections.Allow"), TEXT("r.Lumen.DiffuseIndirect.Allow"),
-		TEXT("r.Shadow.Virtual.SMRT.RayCountDirectional"), TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"),
-		TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving"), TEXT("r.DistanceFieldShadowing"), TEXT("r.MegaLights.Allow"),
-		TEXT("r.ContactShadows"), TEXT("r.Shadow.Virtual.Enable"), TEXT("r.Shadow.Virtual.NormalBias"),
-	};
+	const TCHAR* const ShadowCvars[] = { TEXT("r.Shadow.Virtual.NormalBias"), TEXT("r.Shadow.Virtual.Enable"), TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving") };
 	FString CvarText(const TCHAR* Name) { const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name); return C ? C->GetString() : FString(TEXT("?")); }
 
 	struct FGunReview
@@ -109,7 +106,7 @@ namespace
 		TWeakObjectPtr<UWorld> W; TWeakObjectPtr<ARobotPawn> Robot; TWeakObjectPtr<ACameraActor> Cam; FTimerHandle Timer;
 		int32 Set = -1, Shot = 0, Pass = 0, Fail = 0, WasBlueFusion = 1, WasRedFusion = 1; bool Capture = false, Quit = false, bWasCockpit = false, bWasCustom = false; double Ready = 0.; FString Dir;
 		/** The shadow probe: -1 not running, then four steps a variant (see ProbeStep). */
-		int32 Probe = -1; bool bProbed = false; float SunAngle = -1.f; TMap<FString, FString> ShadowWas;
+		int32 Probe = -1, ProbedSet = -1; float SunAngle = -1.f; TMap<FString, FString> ShadowWas;
 		/** When a picture waiting on shader compilation is taken anyway. */
 		double ShaderDeadline = -1.;
 
@@ -382,7 +379,7 @@ namespace
 			{
 				ApplyShadows(-1);
 				UE_LOG(LogTemp, Display, TEXT("GUN_REVIEW probe done: settings restored (sun angle %.2f)"), SunAngle);
-				Probe = -1; bProbed = true; Shot = 0; Ready = Now + 1.;
+				Probe = -1; ProbedSet = Set; Shot = 0; Ready = Now + 1.;
 				return;
 			}
 			if (Part == 0)
@@ -426,7 +423,9 @@ namespace
 			}
 			if (Which + 1 >= int32(UE_ARRAY_COUNT(ShotNames)))
 			{
-				if (Set == ProbeSet && !bProbed) { Probe = 0; return; }
+				bool bProbeSet = false;
+				for (const int32 P : ProbeSets) bProbeSet |= P == Set;
+				if (bProbeSet && ProbedSet != Set) { Probe = 0; return; }
 				Shot = 0; Ready = W->GetRealTimeSeconds() + .1; return;
 			}
 			if (ShotLooks[Which + 1] != ShotLooks[Which])
