@@ -13,6 +13,7 @@
 #include "RobotVillageArt.h"
 #include "RobotAutumnArt.h"
 #include "RobotVillageLayout.h"
+#include "RobotVillageBattle.h"
 #include "RobotDuelData.h"
 #include "ProceduralMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -93,13 +94,14 @@ namespace
 		/** the land before anything is levelled; the main road is dead level within Flat0 m of its axis and the land is free again Flat1 m out */
 		float (*Base)(float, float, float) = nullptr;
 		float Flat0 = 5.5f, Flat1 = 22.f;
+		float (*StreetHeight)(float) = nullptr;
 		struct FPadT { FVillageGroundSpec::FPad P; float Target = 0.f; float Co = 1.f, Sn = 0.f; };
 		TArray<FPadT> Pads;
 		TArray<FVector> Discs; // x, z, radius; target in Targets
 		TArray<float> DiscT;
 		TArray<FBox2D> Boxes;
 
-		explicit FGround(const FVillageGroundSpec& In, float (*InBase)(float, float, float) = &GBase, float InFlat0 = 5.5f, float InFlat1 = 22.f) : S(In), Base(InBase), Flat0(InFlat0), Flat1(InFlat1)
+		explicit FGround(const FVillageGroundSpec& In, float (*InBase)(float, float, float) = &GBase, float InFlat0 = 5.5f, float InFlat1 = 22.f, float (*InStreetHeight)(float) = nullptr) : S(In), Base(InBase), Flat0(InFlat0), Flat1(InFlat1), StreetHeight(InStreetHeight)
 		{
 			for (const FVillageGroundSpec::FLine& L : S.Roads)
 			{
@@ -128,7 +130,7 @@ namespace
 		{
 			FVector2D Q;
 			const float D = SegDist(FVector2D(X, Z), FVector2D(S.MainX0, 0.f), FVector2D(FMath::Min(S.MainX1, S.Radius + 160.f), 0.f), Q);
-			return H * SStep(Flat0, Flat1, D);
+			return FMath::Lerp(StreetHeight ? StreetHeight(Q.X) : 0.f, H, SStep(Flat0, Flat1, D));
 		}
 		/** base, the level main road, then every other road flat across and following the ground along.
 		 *  DirtWear = on a dirt lane or a path; Rut = in a dirt lane's wheel track; Verge = beside asphalt or gravel */
@@ -517,6 +519,13 @@ bool VillageInField(float X, float Z) { return FieldMask(GFields, X, Z) > 0.4f; 
 
 namespace
 {
+	/** Broad repaired road grades, not speed bumps. Maximum authored slope stays gentle.
+	 *  Unlike the old dead-level strip, the street no longer forms one exact firing plane. */
+	float VillageStreetGrade(float X)
+	{
+		return 1.15f * FMath::Exp(-FMath::Square((X + 27.f) / 23.f))
+			+ 1.15f * FMath::Exp(-FMath::Square((X - 27.f) / 23.f)) - .28f;
+	}
 	/** Alesino lies on flat farmland: slow swells well under a metre and a slight fall toward the lake beyond
 	 *  Ozyornaya. Only the church stands a little proud, on its mound by the street. */
 	float GBaseAutumn(float X, float Z, float R)
@@ -525,6 +534,15 @@ namespace
 		float H = 0.6f * GFbm(X / 62.f, Z / 62.f, 3, 7) + 0.09f * GFbm(X / 9.f, Z / 9.f, 2, 19);
 		H += 0.5f * FMath::Clamp(X / 130.f, -1.f, 1.f); // Ozyornaya and the lake are at -x
 		H += 0.9f * Gauss(X, Z, RobotAlesino::GAlChurchX, RobotAlesino::GAlChurchZ - 1.5f, 10.f);
+		if (RobotAlesino::Battle::Enabled())
+		{
+			// Old drainage banks and orchard rises. Paired profiles avoid giving one
+			// spawn a free ridge; the building/service pads are still levelled afterward.
+			H += VillageStreetGrade(X);
+			H += 2.15f * (Gauss(X, Z, -38.f, -45.f, 16.f) + Gauss(X, Z, 38.f, 45.f, 16.f));
+			H += 1.55f * (Gauss(X, Z, 55.f, -48.f, 15.f) + Gauss(X, Z, -55.f, 48.f, 15.f));
+			H -= .35f * (Gauss(X, Z, -14.f, 39.f, 14.f) + Gauss(X, Z, 14.f, -39.f, 14.f));
+		}
 		// beyond the boundary the same farmland, rolling a little more toward the horizon
 		H += SStep(R + 30.f, R + 420.f, Rr) * (3.2f * GFbm(X / 230.f, Z / 230.f, 3, 3) + 1.2f);
 		return H;
@@ -554,7 +572,7 @@ void ARobotVillageScenery::BuildAutumnTerrain(const FVillageGroundSpec& Spec)
 	using namespace RobotAlesino;
 	const float R = Spec.Radius;
 	// the street is dead level only across its own width and verges: the yards beside it keep their gentle roll
-	FGround G(Spec, &GBaseAutumn, 4.6f, 12.f);
+	FGround G(Spec, &GBaseAutumn, 4.6f, 12.f, RobotAlesino::Battle::Enabled() ? &VillageStreetGrade : nullptr);
 	GFields = MakeFields(R, 1.e9f);
 	PondC = RobotAlesino::PondC();
 

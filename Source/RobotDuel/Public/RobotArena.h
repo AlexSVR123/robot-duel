@@ -178,6 +178,8 @@ private:
 	void BuildCity(const FMapDef& Map, bool bWar);
 	/** The village from the satellite picture (RobotVillage.cpp): real roads, yards, fences, houses, church, greenhouses. */
 	void BuildVillage(const FMapDef& Map, bool bWar);
+	void BuildVillageTower();
+	void BuildVillageCourtyardShops(const FMapDef& Map);
 	/** Frostpeak Pass (RobotWinter.cpp): snowy mountains, the relay summit, the frozen lake, the old mine, pine woods, rock walls. */
 	void BuildWinter(const FMapDef& Map, bool bWar);
 	void BuildDesert(const FMapDef& Map, bool bWar);
