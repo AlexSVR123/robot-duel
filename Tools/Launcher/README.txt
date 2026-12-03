@@ -1,8 +1,19 @@
-Robot Duel Launcher 0.1 - Windows prototype
+Robot Duel Launcher 0.2 - Windows
 
 Run Windows/RobotDuelLauncher.exe. Keep hpatchz.exe and Licenses next to it.
 The application checks the public AlexSVR123/robot-duel GitHub Releases feed.
 No GitHub login is required for players.
+
+Use Release branch to choose Main (stable) or a published branch test build.
+Only branches with a published playable prerelease appear, not every Git branch.
+Refresh releases discovers new builds. Selecting a branch does not install it.
+Press Install, then Play. Return to Main to play the stable version again.
+Friends in the same online match must install the same build.
+
+Main preserves the existing installation and saves. Each test branch has its
+own installation, cache, rollback history and Unreal user/save folder under
+channels/branch-<hash>/. Auto update defaults off for new test branches.
+Installed branches remain available offline. Your selected branch is remembered.
 
 First installation: Install downloads the full verified Windows build.
 Later installations: Update chooses a chain of smaller binary patches when
@@ -22,12 +33,10 @@ The launcher does not delete or modify the game's separate Unreal save folder.
 This prototype retains old builds/downloads; automatic disk cleanup is not
 implemented yet. The launcher itself currently updates by replacing its ZIP.
 
-Status: compiled; 22 local integration checks pass, including a two-patch
-update, checksum validation, cancellation, repair, rollback, and ZIP traversal
-rejection. Tests use generated binary fixtures, not a measured real-game patch.
-The GitHub end-to-end release flow still needs the first published game build
-and the TeamCity release credential. No game release was published by this setup.
-The preview image uses illustrative version numbers and download sizes.
+Validation: test_launcher.py checks stable and branch patch updates, save and
+state isolation, rollback, repair, cancellation, feed filtering, SHA verification
+and ZIP traversal rejection with generated binary fixtures. The UI preview uses
+illustrative version labels; see the PR for actual ASUS publication checks.
 
 Source and release preparation tooling are included in Source/.
 Build-Launcher.ps1 uses the Windows .NET Framework compiler and a checksum-pinned
