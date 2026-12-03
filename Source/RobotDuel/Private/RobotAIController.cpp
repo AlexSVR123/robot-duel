@@ -392,15 +392,24 @@ void ARobotAIController::RefreshTeamTarget()
 	{
 		if(!IsValid(Candidate) || Candidate==R || Candidate->Team==R->Team || Candidate->IsOut() || Candidate->bSafe || Candidate->IsActorBeingDestroyed())continue;
 		const float Distance=FVector::Dist2D(R->GetActorLocation(),Candidate->GetActorLocation())/RD_M;
-		if(!RobotPerception::VisibleTarget(R,Candidate))continue;
+		// With rd.AI.Vision: an enemy counts when this pilot notices it (its view cone, close, firing nearby, or
+		// the one it is tracking), when a teammate has spotted it (the team radar), or when the minimap shows it.
+		// Without: any enemy in line of sight all round, as before.
+		const bool bCone=RobotPerception::UsesCone(R);FVector Reported;
+		const bool bEyes=bCone?(Candidate==Previous?HasCurrentVisual():RobotPerception::Noticed(R,Candidate)):RobotPerception::VisibleTarget(R,Candidate);
+		const bool bShotBy=bCone && RobotPerception::UnderFireFrom(R,Candidate);
+		const bool bRadar=bCone && !bEyes && (bShotBy || (Brain && Brain->Known(Candidate,Reported,2.f)) || RobotPerception::OnRadar(R,Candidate));
+		if(!bEyes && !bRadar)continue;
 		float Value=1.f/(Distance+12.f);
+		if(bRadar)Value*=.5f; // something to turn towards, not yet something to shoot
+		if(bShotBy)Value*=2.f; // whoever is shooting at us comes first
 		Value*=VisiblePoint(R,Candidate,R->TorsoPos(),Candidate->TorsoPos())?1.5f:1.f;
 		if(Candidate==Previous)Value*=1.25f;
 		if(Brain)Value*=1.f+.5f*L.Tactics*(1.f-Candidate->Health01());
 		Nearest=FMath::Min(Nearest,Distance);
 		if(Candidate->CloakT>0.f && Distance>22.f)Value*=.25f;
 		if(Candidate==Focus){FocusValue=Value;FocusDistance=Distance;}
-		if(Candidate==Previous)PreviousSeen=true;
+		if(Candidate==Previous && bEyes)PreviousSeen=true;
 		if(Value>Score){Score=Value;Best=Candidate;}
 	}
 	if(Brain)
@@ -474,7 +483,39 @@ void ARobotAIController::Tick(float Dt)
 	ZoneT -= Dt;
 	if (ZoneT <= 0.f && CurrentVisual) { Zone = PickZone(); ZoneT = FMath::FRandRange(0.8f, 1.6f); }
 	// Unseen: look where it was last seen, or where a teammate reports it. Only real memory is ever fired at.
-	const FVector Zp=CurrentVisual?TargetPoint(Zone):MemoryTarget.Get()==T?RememberedAim():bKnown?FVector(Tp.X,Tp.Y,R->TorsoPos().Z):R->TorsoPos()+R->GetActorForwardVector()*2000;
+	FVector Scan=R->GetActorForwardVector();
+	if(RobotPerception::UsesCone(R))
+	{
+		const double Now=GetWorld()->GetTimeSeconds();
+		// Listening: something moving or firing that nobody has seen. The loudest one gives a rough place to look,
+		// off by about a fifth of its distance, for two and a half seconds; the eyes do the rest.
+		HearT-=Dt;
+		if(HearT<=0.f)
+		{
+			HearT=0.3f;const ARobotPawn* Loudest=nullptr;float Best=0.f;
+			for(const ARobotPawn* X:C->AllRobots())
+			{
+				if(!X || X->Team==R->Team || X->IsOut() || RobotPerception::Noticed(R,X))continue;
+				const float Loud=RobotPerception::Heard(R,X);
+				if(Loud>Best){Best=Loud;Loudest=X;}
+			}
+			if(Loudest && (Loudest!=HeardWho.Get() || Now>HeardUntil-1.5))
+			{
+				const float Far=float(FVector::Dist2D(P,Loudest->GetActorLocation()));const float A=FMath::FRand()*2.f*PI;
+				HeardPoint=Loudest->GetActorLocation()+FVector(FMath::Cos(A),FMath::Sin(A),0.f)*Far*0.2f*FMath::Sqrt(FMath::FRand());
+				HeardWho=Loudest;HeardUntil=Now+2.5;
+			}
+		}
+		if(R->IncomingFrom.IsValid() && Now-R->IncomingAt<3.){Scan=(R->IncomingOrigin-R->TorsoPos()).GetSafeNormal2D();if(Scan.IsNearlyZero())Scan=R->GetActorForwardVector();} // under fire: look where it came from
+		else if(Now<HeardUntil){Scan=(HeardPoint-R->TorsoPos()).GetSafeNormal2D();if(Scan.IsNearlyZero())Scan=R->GetActorForwardVector();}
+		else
+		{
+			// nothing to go on: sweep the view cone left and right of the way the legs face, as a person looks round
+			const float Yaw=R->HullYaw+0.9f*FMath::Sin(float(Now)*0.6f+float(R->GetUniqueID()%17));
+			Scan=FVector(FMath::Cos(Yaw),FMath::Sin(Yaw),0.f);
+		}
+	}
+	const FVector Zp=CurrentVisual?TargetPoint(Zone):MemoryTarget.Get()==T?RememberedAim():bKnown?FVector(Tp.X,Tp.Y,R->TorsoPos().Z):R->TorsoPos()+Scan*2000;
 	ErrT -= Dt;
 	if (ErrT <= 0.f)
 	{
@@ -770,6 +811,8 @@ FVector ARobotAIController::KnownTargetPoint(bool& bKnown) const
 		// A teammate's report is as good as a radio call: it moves the pilot, it does not aim its guns.
 		FVector Reported;
 		if (const FRobotTeamBrain* Brain = FRobotTeamBrain::Peek(this, R->Team)) if (Brain->Known(T, Reported, 6.f)) return Reported;
+		if (RobotPerception::UsesCone(R) && RobotPerception::OnRadar(R, T)) return T->GetActorLocation();
+		if (RobotPerception::UsesCone(R) && RobotPerception::UnderFireFrom(R, T)) return R->IncomingOrigin; // where its rounds came from
 	}
 	bKnown = false;
 	return R->GetActorLocation() + R->GetActorForwardVector() * 1200.f;

@@ -91,6 +91,15 @@ protected:
 	double TargetSince = -1.e9;
 	bool bMemoryFire=false;
 	TWeakObjectPtr<ARobotPawn> MemoryTarget;
+	/** rd.AI.Vision: the target this pilot noticed and is tracking, and when it last had it in sight. */
+	TWeakObjectPtr<const ARobotPawn> TrackedTarget;
+	double TrackedAt = -1.e9;
+	/** rd.AI.Vision: an enemy heard but not seen (steps, motor, gunfire). Only a rough place to look at for a moment:
+	 *  never a target, never fired at, not passed to the team. */
+	TWeakObjectPtr<const ARobotPawn> HeardWho;
+	FVector HeardPoint = FVector::ZeroVector;
+	double HeardUntil = -1.e9;
+	float HearT = 0.f;
 	FVector LastSeenPoint=FVector::ZeroVector,LastSeenVelocity=FVector::ZeroVector;
 	double LastSeenAt=-1.e9;
 	float SlideSide = 0.f, SlideT = -9.f, ProgT = 0.f, ProgD = -1.f, LastThr = 1.f;

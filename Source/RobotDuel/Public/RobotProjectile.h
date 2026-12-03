@@ -38,6 +38,8 @@ public:
 	FRobotShot Shot;
 	/** m/s */
 	FVector Vel = FVector::ZeroVector;
+	/** Robots this round has already warned (RobotPerception::NoteIncomingRound). */
+	TArray<TWeakObjectPtr<class ARobotPawn>> Warned;
 	float Life = 1.f, MaxLife = 1.f, DmgMult = 1.f, Spin = 0.f;
 	float FlightAge=0.f,PathDistanceM=0.f;
 	int32 Bounces = 0;

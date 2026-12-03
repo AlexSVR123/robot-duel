@@ -95,6 +95,29 @@ teammates in the line of fire, and getting that wrong cost matches on the way (w
 switching target too often, going passive when behind, five pilots on one enemy). The clear gains are on the
 larger maps: pilots get where they are going and the sides meet. See pull request 35 for the numbers.
 
+## What a pilot notices
+
+A pilot used to react to any enemy in line of sight, all round, even one straight behind it. With
+`rd.AI.Vision` (on by default) it notices what a person at the controls would (`RobotVision.cpp`):
+
+- **its own eyes:** a clear line of sight inside a cone of ±60° round where its torso points (`rd.AI.ViewCone`).
+  Once it has noticed its target it keeps tracking it while the line of sight holds, even outside the cone.
+- **things nobody misses:** an enemy within 8 m, or one firing within 50 m with a clear line, from any side.
+- **the team radar:** enemies a teammate has noticed, shared by the team brain for a few seconds.
+- **the minimap a person has:** on the war maps, enemies within 75 m, on a beacon, or at a shop.
+- **incoming fire:** a round that hits the robot or passes within 5 m of it (a tracer, a beam, a rail flash)
+  tells it the direction the shooter is in, the distance only within a quarter. For three seconds that shooter is its first choice of target, it looks
+  that way before anything only heard, and it notices the shooter inside a wider cone of ±100°.
+  A slow round seen in flight (a rocket, a shell or grenade, a plasma bolt) that is coming within 15 m warns a
+  robot up to 150 m away, as long as it can see the round: its trail leads straight back, so the shooter is
+  noticed from any side if it is in sight.
+- **hearing:** an enemy nobody has seen but that is moving (22 to 40 m by its mass, as the step sound carries;
+  hover pods quieter) or firing (about 100 m), through walls. It only gives a rough place to look, off by about a
+  fifth of the distance, for two and a half seconds: never a target, never fired at, not passed to the team.
+
+A radar or minimap contact can make a pilot turn towards it; it fires only at what it actually sees. A pilot
+with nothing to go on sweeps its view left and right of the way it walks. Line of sight is still what decides
+whether a shot can be made. `rd.AI.Vision 0` is the old all-round sight, `2` and `3` one side only.
 ## Long shots
 
 A gun's authored range is where it is meant to be used, not where its rounds stop: bullets, shells, rockets

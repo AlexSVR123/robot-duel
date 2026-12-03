@@ -1,4 +1,5 @@
 #include "RobotCombat.h"
+#include "RobotPerception.h"
 #include "RobotLocale.h"
 #include "RobotSound.h"
 #include "RobotFx.h"
@@ -225,6 +226,7 @@ void URobotCombatSubsystem::Hitscan(ARobotPawn* Owner, const FRobotShot& Shot, c
 	const float Reach=FRobotBallistics::Unlimited(D)?FRobotBallistics::SceneReachM(this,O):D.Range;
 	const bool bHit=FirstHit(O,Dir,Reach,Owner,Hit);
 	const FVector End=bHit?FVector(Hit.ImpactPoint):O+Dir*Reach*RD_M;
+	RobotPerception::NoteNearMiss(Owner, O, End); // a beam or a rail flash past a robot shows where it came from
 	if (D.Kind == TEXT("beam")) { LaserShot(Owner, Shot, O, Dir, Hit, bHit); FRobotWeaponFx::Hitscan(this, D, O, End, bHit, Hit); return; }
 	if (FRobotWeaponFx::Hitscan(this, D, O, End, bHit, Hit)) {} // a tier II/III fusion gun draws its own shot
 	else if (D.Kind == TEXT("rail"))
@@ -466,6 +468,7 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 	if (FRobotNet::IsClient(this)) return false; // online client: the server decides
 	FSpawnDefenseScope SpawnGuard(T,Raw);if(Raw<=0.f)return false;
 	if (!T || T->bDead || !T->Tiles.IsValidIndex(TileIdx) || !T->Tiles[TileIdx].bAlive || Friendly(T, Src)) return false;
+	RobotPerception::NoteIncoming(T, Src); // the robot hit knows where it came from
 	if (T->bSafe) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
 	const FRobotDuelData& DD = Data();
 	const FRulesDef& R = DD.Rules;
@@ -551,6 +554,7 @@ bool URobotCombatSubsystem::DamagePart(ARobotPawn* T, FName Key, float Raw, floa
 	if (FRobotNet::IsClient(this)) return false; // online client: the server decides
 	FSpawnDefenseScope SpawnGuard(T,Raw);if(Raw<=0.f)return false;
 	if (!T || T->bDead || Friendly(T, Src)) return false;
+	RobotPerception::NoteIncoming(T, Src);
 	if (T->bSafe) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
 	const FRobotPart* Part = T->Part(Key);
 	if (!Part || (Part->bDestroyed && Part->Kind != ERobotPartKind::Cockpit && Part->Kind != ERobotPartKind::Torso)) return false;
