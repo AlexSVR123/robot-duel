@@ -150,6 +150,12 @@ UMaterialInterface* ARobotFxHost::MaterialFor(ERobotFxLook L)
 		}
 		return M;
 	}
+	if (L == ERobotFxLook::Brass)
+	{
+		auto& M = FragmentMats.FindOrAdd(L);
+		if (!M) M = FRobotArt::Surface(this, FRobotSurface(FLinearColor(0.80f, 0.56f, 0.20f), 0.9f, 0.34f));
+		return M;
+	}
 	switch (L)
 	{
 	case ERobotFxLook::Metal:
