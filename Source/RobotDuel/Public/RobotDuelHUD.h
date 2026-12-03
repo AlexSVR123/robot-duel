@@ -27,6 +27,8 @@ struct FRobotPartDamageFlash
 	float PreviousHp=0.f,PreviousMax=0.f,Strength=0.f;
 	double AtReal=-100.;
 };
+/** One direction incoming fire came from, for the arcs round the middle of the screen. */
+struct FRobotIncomingArc { float Bearing = 0.f; double At = 0.; bool bTraced = false; };
 
 /** A clickable area of the HUD (rebuilt every frame). */
 struct FHudButton
@@ -168,6 +170,11 @@ private:
 	void UpdatePartDamageFeedback(ARobotDuelGameMode* G);
 	void DrawPartDamageFlash(const ARobotPawn& R,FName Part,float X,float Y,float W,float H,float SizeScale=1.f);
 	TMap<TWeakObjectPtr<const ARobotPawn>,TMap<FName,FRobotPartDamageFlash>> PartDamageFlashes;
+	/** Where incoming fire came from: one fading arc round the middle of the screen per direction (RobotIncomingHUD.cpp). */
+	void DrawIncomingArcs(ARobotDuelGameMode* G);
+	TArray<FRobotIncomingArc> IncomingArcs;
+	TWeakObjectPtr<const ARobotPawn> IncomingRobot;
+	double IncomingSeenAt = -1.e9;
 	TArray<FString> CombatFeedMessages;
 	/** A gun or module icon. Guns are painted pictures (RobotWeaponIcons.h): Color sets their opacity and an MK bar, or tints them when bTintWeapon is set. */
 	void DrawLoadoutIcon(const FString& Id, bool bModule, float X, float Y, float Size, const FLinearColor& Color, bool bTintWeapon = false);
