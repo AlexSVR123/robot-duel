@@ -105,6 +105,13 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("storm line keeps both numbers"), FRobotLocale::Tr(TEXT("WHITEOUT  45 s  sight 20 m")), FString(TEXT("ПУРГА  45 с  видимость 20 м")));
 	TestEqual(TEXT("negative temperature"), FRobotLocale::Tr(TEXT("Clearing  -12 C  fresh snow")), FString(TEXT("Проясняется  -12 C  свежий снег")));
 
+	// Approved map names, with the case ending the sentence needs.
+	TestEqual(TEXT("winter map"), FRobotLocale::Tr(TEXT("Frostpeak Pass")), FString(TEXT("Ледяной перевал")));
+	TestEqual(TEXT("desert map"), FRobotLocale::Tr(TEXT("Cinderwake")), FString(TEXT("Пепельная пустошь")));
+	TestEqual(TEXT("map name in the genitive"), FRobotLocale::Tr(TEXT("Frostpeak relay")), FString(TEXT("Маяк Ледяного перевала")));
+	TestEqual(TEXT("map name in the prepositional"), FRobotLocale::Tr(TEXT("Arena duel")), FString(TEXT("Дуэль на Арене")));
+	TestEqual(TEXT("mars keeps its capitals"), FRobotLocale::Tr(TEXT("MARS 2230")), FString(TEXT("МАРС 2230")));
+
 	FString Long;
 	for (int32 i = 0; i < 801; ++i) Long.AppendChar(TEXT('x'));
 	TestEqual(TEXT("overlong line is not searched"), FRobotLocale::Tr(Long), Long);

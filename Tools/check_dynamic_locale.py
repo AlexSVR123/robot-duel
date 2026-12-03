@@ -297,7 +297,7 @@ STATIC_CASES = {
     "North relay": "Северный маяк",
     "Avalanche Relay": "Лавинный маяк",
     "AVALANCHE RELAY / 02": "ЛАВИННЫЙ МАЯК / 02",
-    "Frostpeak relay": "Маяк Фростпика",
+    "Frostpeak relay": "Маяк Ледяного перевала",
     "Relay market": "Рынок у маяка",
     "Capture relays, shops, respawns": "Захват маяков, магазины, возрождения",
     "TIER I": "УРОВЕНЬ I",
@@ -347,6 +347,70 @@ STATIC_CASES = {
     "Gun drone rebuilt": "Стрелковый дрон восстановлен",
     "ROBOT": "РОБОТ",
 }
+
+# The approved Russian map names. The English names and the map ids stay as
+# they are; MARS 2230 is written in capitals in both languages.
+MAP_NAMES = {
+    "Arena": "Арена",
+    "Salvage Yard": "Свалка",
+    "Salvage yard": "Свалка",
+    "Sunshine City": "Солнечный город",
+    "Village": "Деревня",
+    "Frostpeak Pass": "Ледяной перевал",
+    "Cinderwake": "Пепельная пустошь",
+    "Coral Cove": "Коралловая бухта",
+    "MARS 2230": "МАРС 2230",
+}
+
+# A sentence that names a map uses the approved name in the right case form,
+# with a capital first letter. The stem is enough to accept every case ending.
+MAP_STEMS = {
+    "Frostpeak": ("Ледян", "перевал"),
+    "Cinderwake": ("Пепельн", "пустош"),
+    "Coral Cove": ("Коралл", "бухт"),
+    "MARS 2230": ("МАРС 2230", ""),
+}
+RETIRED_MAP_WORDS = ("Фростпик", "Синдервейк")
+
+# Sentences that name a map, with the case ending the sentence needs.
+MAP_SENTENCES = {
+    "Frostpeak relay": "Маяк Ледяного перевала",
+    "Sector Control on Frostpeak Pass against an ace team. Hold the points through the whiteouts.":
+        "Контроль секторов на Ледяном перевале против команды асов. Держите точки сквозь пургу.",
+    "Cinderwake: salvage the core breach, drive well and rig. Wind-blown dust reduces visibility.":
+        "Пепельная пустошь: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость.",
+    "Coral Cove: battery, relay, temple. Flank through the sluices.":
+        "Коралловая бухта: батарея, маяк, храм. Обходите через шлюзы.",
+    "MARS 2230: hold the loading pad, the pump station and the research module. Dust fronts cut sight.":
+        "МАРС 2230: держите погрузочную площадку, насосную и исследовательский модуль. Пылевые фронты режут обзор.",
+    "Arena duel": "Дуэль на Арене",
+    "Village war": "Бой в Деревне",
+    "Finish 5 arena matches": "Закончить 5 матчей на Арене",
+    "Win 4 arena matches": "Выиграть 4 матча на Арене",
+    "A Salvage war in the yard: earn credits, shop, and be first to five kills.":
+        "Бой за утиль на Свалке: заработайте кредиты, закупитесь и первыми возьмите пять убийств.",
+    "Yard rights": "Права на Свалку",
+}
+
+
+def map_name_errors(table):
+    """Every way a catalog value can break the approved map names."""
+    errors = []
+    for key, wanted in MAP_NAMES.items():
+        if table.get(key) != wanted:
+            errors.append(f"map name: {key!r} must be {wanted!r}, got {table.get(key)!r}")
+    for key, value in table.items():
+        for word in RETIRED_MAP_WORDS:
+            if word.lower() in value.lower():
+                errors.append(f"map name: {key!r} still uses the retired name {word!r}: {value!r}")
+        for english, (first, second) in MAP_STEMS.items():
+            if english not in key:
+                continue
+            at = value.find(first)
+            if at < 0 or second not in value[at:at + len(first) + len(second) + 8]:
+                errors.append(f"map name: {key!r} names {english} but the value has no {first}… {second}…: {value!r}")
+    return errors
+
 
 # English sentences as the game builds them, with the numbers and names it
 # puts in. Numbers must come through unchanged and names must not be translated.
@@ -474,6 +538,15 @@ def main():
     for key, value in table.items():
         if key.startswith("Elimination") and not value.startswith("Уничтожение"):
             errors.append(f"mode name: {key!r} must start with 'Уничтожение', got {value!r}")
+    errors.extend(map_name_errors(table))
+    for source, wanted in MAP_SENTENCES.items():
+        check(f"map sentence {source!r}", translate(table, prepared, source), wanted)
+    retired = dict(table)
+    retired["Frostpeak Pass"] = "Перевал Фростпик"
+    lower = dict(table)
+    lower["Frostpeak relay"] = "Маяк ледяного перевала"
+    if len(map_name_errors(retired)) != 3 or len(map_name_errors(lower)) != 1:
+        errors.append("a retired or lower-case map name must be reported")
     both, repeated_sample = load_catalog('{"a": "1", "b": "2", "a": "3"}')
     if repeated_sample != ["a"] or both != {"a": "3", "b": "2"}:
         errors.append("a key written twice must be reported")
