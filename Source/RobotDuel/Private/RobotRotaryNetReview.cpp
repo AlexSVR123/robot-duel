@@ -178,7 +178,7 @@ struct FRotaryNetReview : TSharedFromThis<FRotaryNetReview>
 		if (T < 16.f) return true;
 		if (!Host() && !Exists(TEXT("server-final"))) return true;
 		if (!WroteFinal) { WroteFinal = true; Check(ReleaseOwner == int32(Mine.ShotSequence) && ReleaseDonor == int32(Remote.ShotSequence), TEXT("coasting after release produces no extra logical shots")); FinalChecks(); if (!Host()) Write(Late() ? TEXT("late-done") : TEXT("client-done"), FString::Printf(TEXT("failed=%d"), Failed)); }
-		if (Host() && (!Exists(TEXT("client-done")) || (Exists(TEXT("late-waiting")) && !Exists(TEXT("late-done")))) return true;
+		if (Host() && (!Exists(TEXT("client-done")) || (Exists(TEXT("late-waiting")) && !Exists(TEXT("late-done"))))) return true;
 		return Finish();
 	}
 	bool Finish() { UE_LOG(LogTemp, Display, TEXT("ROTARY_NET_COMPLETE role=%s passed=%d failed=%d owner_rounds=%d donor_rounds=%d shared=%s"), *Role, Passed, Failed, OwnerRounds, DonorRounds, *Shared); if (Quit) FPlatformMisc::RequestExit(false); return false; }
