@@ -650,6 +650,8 @@ void FRobotArt::EnsureGenerated()
 	if (bRunning || IsRunningCommandlet()) return;
 	EnsureSmokeGenerated();
 	EnsureFlameGenerated();
+	EnsureHazeGenerated();
+	EnsureHotMetalGenerated();
 	EnsureScarsGenerated();
 	FRobotVillageArt::EnsureGenerated(); // the village's ground, foliage and house textures (RobotVillageArt.cpp)
 	if (Exists(TEXT("M_RD_Surface")) && Exists(TEXT("M_RD_Decal")) && Exists(TEXT("M_RD_FxAdd")) && Exists(TEXT("M_RD_FxSmoke"))) return;
