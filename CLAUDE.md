@@ -7,5 +7,8 @@ On the owner's ALEX command-center laptop, keep heavy Unreal operations on ASUS
 draft PR, and use the TeamCity Editor/tests check instead of compiling locally.
 TeamCity is http://LAPTOP-PJ3JQKN4:8111 on the home LAN.
 
+Before starting work on a GitHub issue, mark it `status: in progress` as
+"Issue status" in CONTRIBUTING.md describes.
+
 Only report a remote check as passed when it tested the exact commit being
 submitted. Main builds handle Shipping packaging and GitHub publication.

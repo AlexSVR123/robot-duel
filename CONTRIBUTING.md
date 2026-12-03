@@ -2,6 +2,34 @@
 
 Use GitHub Issues for bugs and proposals, and pull requests for changes. Start from `main`, create a focused branch, and describe the player-visible problem, resulting behaviour and how you checked it. Discuss a large system or map rewrite before starting it so parallel work does not overwrite another contributor.
 
+## Issue status
+
+Labels show where each open issue stands, so anyone, people and agents alike, can see what is free to pick up.
+
+| State | How it shows |
+| --- | --- |
+| Free to pick up | No assignee and no `status:` label |
+| In progress | An assignee and `status: in progress` |
+| Needs verification | `status: needs verification`: the code is merged, but some "Done when" checks (a real match, online, a packaged build, Steam) are still open. A comment lists them. |
+| Done | Closed, with evidence for every "Done when" item |
+
+**When you start work on an issue:**
+
+1. Check that it is free. If it already has an assignee or `status: in progress`, talk to them in the issue instead of starting parallel work.
+2. Assign yourself and add `status: in progress`. An agent working through the owner's account assigns that account.
+3. Comment with the baseline commit and your branch; agents also give their model and effort.
+4. Open a draft PR early and reference the issue in its description: `Fixes #N` when the PR completes every "Done when" item, otherwise `Refs #N`.
+
+**When you stop without finishing,** remove `status: in progress`, unassign yourself and say in a comment where the work stands. **When the code is merged but some checks cannot be run yet,** switch to `status: needs verification` and list what is left. Close an issue only when every "Done when" item has evidence.
+
+The **Issue status** workflow (`.github/workflows/issue-status.yml`) keeps the labels in step with pull requests from this repository:
+
+- A PR that references an open issue with `Fixes`, `Closes`, `Resolves`, `Refs`, `Part of` or `Implements` marks it `status: in progress`, and assigns the PR author if nobody is assigned. `[Tracking]` issues are skipped. `Related: #N` or a bare `#N` changes nothing.
+- When that PR is merged and the issue stays open, the issue moves to `status: needs verification`. When the PR is closed without merging, `status: in progress` is removed. Either way, nothing changes while another open PR still references the issue.
+- Closing an issue removes both `status:` labels.
+
+The workflow only reacts to PRs, so steps 1 to 3 are still yours when you start before opening one.
+
 ## Source guide
 
 | Area | Starting points |

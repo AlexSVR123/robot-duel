@@ -1,5 +1,10 @@
 # Robot Duel build workflow
 
+Before starting work on a GitHub issue, follow "Issue status" in CONTRIBUTING.md:
+check that it is free, assign the account you work through, add
+`status: in progress` and comment with the baseline commit, branch, model and
+effort. Reference the issue from the PR with `Fixes #N` or `Refs #N`.
+
 ## Owner's command-center laptop: ALEX
 
 Keep this host lightweight. Make source changes and run small static checks here.
