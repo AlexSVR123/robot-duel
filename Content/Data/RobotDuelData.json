@@ -461,7 +461,7 @@
    "cockpitStyle": "nose",
    "ricochet": 0.38,
    "cham": 0.16,
-   "superId": "dash"
+   "superId": "decoy"
   },
   "anvil": {
    "name": "Anvil frame",
@@ -586,7 +586,7 @@
    "cockpitStyle": "collar",
    "ricochet": 0.39,
    "cham": 0.1,
-   "superId": "fortress"
+   "superId": "bulwark"
   }
  },
  "legs": {
@@ -4402,6 +4402,24 @@
    "slow": 0.7,
    "slowTime": 2,
    "crack": 0.15
+  },
+  "bulwark": {
+   "name": "Bulwark",
+   "desc": "Projects an energy wall 9 m wide and 5 m high, 4 m ahead, for 6 s. It stops enemy shots and sight until it has soaked 600 damage; your own side shoots and sees straight through it.",
+   "cooldown": 34,
+   "time": 6,
+   "width": 9,
+   "height": 5,
+   "ahead": 4,
+   "soak": 600
+  },
+  "decoy": {
+   "name": "Decoy",
+   "desc": "Throws a hologram copy that runs on the way you were going for 5 s. Missile locks on you break, and enemy pilots it fools chase and shoot the copy. It pops after 60 damage.",
+   "cooldown": 28,
+   "time": 5,
+   "soak": 60,
+   "fool": 0.75
   }
  },
  "droneGun": {

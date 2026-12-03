@@ -731,6 +731,13 @@ void ARobotAIController::Tick(float Dt)
 			const FSuperDef* Sp = DD.Supers.Find(TEXT("spotter"));
 			if (Dist < (Sp ? Sp->Range : 120.f) * 0.8f && (T->CloakT > 0.f || (bLos && Dist < Reach * 1.1f))) I.bSuper = true;
 		}
+		else if (Id == TEXT("bulwark") && !bFlee && bLos && Dist > 10.f && Dist < Reach * 1.1f && (H < 0.85f || Dist < 40.f)) I.bSuper = true; // the wall goes up between it and the enemy it aims at
+		else if (Id == TEXT("decoy") && (bFlee || H < 0.6f || (bLos && Dist < Reach && FMath::FRand() < 0.3f)))
+		{
+			// send the copy off sideways, so it draws fire away from where the robot really goes
+			R->DashWant = FVector(-To.Y, To.X, 0.f) * (FMath::RandBool() ? 1.f : -1.f);
+			I.bSuper = true;
+		}
 		else if (Id == TEXT("slam"))
 		{
 			// stamp when the enemy is close enough to be thrown back

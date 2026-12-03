@@ -1,5 +1,6 @@
 #include "RobotPawn.h"
 #include "RobotSuperClock.h"
+#include "RobotSuperActors.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotWeaponAim.h"
 #include "RobotWeaponFx.h"
@@ -1333,6 +1334,26 @@ void ARobotPawn::UseSuper()
 		C->FxFlash(TorsoPos(), FLinearColor(1.f, 0.7f, 0.35f), 2.f, 6.f);
 		TWeakObjectPtr<ARobotPawn> Self = this;
 		C->Later(FMath::Max(0.05f, D.Windup), [Self]() { if (ARobotPawn* R = Self.Get()) R->SlamLand(); });
+	}
+	else if (SuperId == TEXT("bulwark"))
+	{
+		// an energy wall springs up ahead: the enemy's shots stop on it, this side's go straight through
+		SuperBusy = 0.4f;
+		FActorSpawnParameters Spawn; Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (ARobotBulwark* Wall = GetWorld()->SpawnActor<ARobotBulwark>(ARobotBulwark::StaticClass(), GetActorTransform(), Spawn)) Wall->Init(this, D);
+	}
+	else if (SuperId == TEXT("decoy"))
+	{
+		// a hologram copy runs on the way the robot was going; locks on the real one break
+		SuperBusy = 0.3f;
+		const float Sp = Vel.Size2D();
+		FVector Way = Sp > 1.5f ? FVector(Vel.X / Sp, Vel.Y / Sp, 0.f) : FVector(FMath::Cos(HullYaw), FMath::Sin(HullYaw), 0.f);
+		if (DashWant.IsSet()) { Way = DashWant.GetValue().GetSafeNormal2D(); DashWant.Reset(); }
+		FActorSpawnParameters Spawn; Spawn.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (ARobotDecoy* Copy = GetWorld()->SpawnActor<ARobotDecoy>(ARobotDecoy::StaticClass(), GetActorTransform(), Spawn)) Copy->Init(this, D, Way, Stats.Speed);
+		for (ARobotPawn* O : C->AllRobots()) if (O->Team != Team && O->AimTarget.Robot.Get() == this) O->AimTarget = FRobotAimTarget();
+		for (TActorIterator<ARobotProjectile> It(GetWorld()); It; ++It) if (It->HomingOn() == this) It->ClearHoming();
+		C->FxFlash(TorsoPos(), FLinearColor(0.56f, 0.83f, 1.f), 2.5f, 6.f);
 	}
 }
 
