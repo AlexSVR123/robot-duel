@@ -151,6 +151,26 @@ struct FRobotSuperCheck
 			Check(FMath::IsNearlyEqual(R->Torso().Hp, TorsoBefore), TEXT("shots on the copy do not hurt the real robot"));
 		}
 
+		// ---- the bot pilot's side: given the moment, does a bot ask for each power?
+		if (ARobotAIController* Ai = Cast<ARobotAIController>(R->GetController()))
+		{
+			struct FCase { const TCHAR* Id; float Gap; };
+			const FCase Cases[] = { { TEXT("spotter"), 30.f }, { TEXT("slam"), 7.f }, { TEXT("bulwark"), 30.f }, { TEXT("decoy"), 30.f } };
+			for (const FCase& K : Cases)
+			{
+				for (TActorIterator<ARobotBulwark> It(W); It; ++It) It->Destroy();
+				Stand(K.Gap); Arm(R, K.Id);
+				Ai->Setup(T, TEXT("normal"));
+				int32 Asked = -1;
+				for (int32 i = 0; i < 200 && Asked < 0; ++i) { R->Input.bSuper = false; Ai->Tick(0.05f); if (R->Input.bSuper) Asked = i; }
+				bool bKnown = false;
+				const FVector Known = Ai->KnownTargetPoint(bKnown);
+				Check(Asked >= 0, FString::Printf(TEXT("a bot asks for %s at %.0f m (tick %d; ready=%d visual=%d known=%d dist=%.1f reach=%.1f tactic=%s)"),
+					K.Id, K.Gap, Asked, R->SuperReady() ? 1 : 0, Ai->HasCurrentVisual() ? 1 : 0, bKnown ? 1 : 0, FVector::Dist(R->GetActorLocation(), Known) / RD_M, R->Reach(), *Ai->Tactic));
+				R->Input = FRobotInput();
+			}
+		}
+
 		UE_LOG(LogTemp, Display, TEXT("SUPER_CHECK_COMPLETE passed=%d failed=%d"), Passed, Failed);
 		if (Args.Contains(TEXT("quit"))) FPlatformMisc::RequestExit(false);
 	}
