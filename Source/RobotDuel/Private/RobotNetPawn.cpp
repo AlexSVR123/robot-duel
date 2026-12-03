@@ -6,6 +6,7 @@
 #include "RobotCombat.h"
 #include "RobotProjectile.h"
 #include "RobotFx.h"
+#include "RobotSound.h"
 #include "RobotWeaponFx.h"
 #include "RobotWeaponReticles.h"
 #include "RobotModules.h"
@@ -665,6 +666,15 @@ void ARobotPawn::NetFireLook(FRobotWeapon& W)
 			Pr->SetHoming(AimTarget.Robot.Get(), AimTarget.Key, D.IsSplashy() ? 75.f : 40.f, FMath::Cos(65.f * DEG));
 	}
 	PlayShotLook(W, O, Base);
+	if (D.bHold)
+	{
+		// this client draws its own beam, so it also runs its sound; the spot's heat is estimated from how still it stays
+		FHitResult Hit;
+		const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
+		const bool bHit = C && C->FirstHit(O, Base, D.Range, this, Hit);
+		const bool bMetal = bHit && (Cast<ARobotPawn>(Hit.GetActor()) || (Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Metal"))));
+		FRobotSound::Beam(this, int32(&W - Weapons.GetData()), W.Fit.Level, D.HoldTime, D.FuseTier >= 1, O, bHit ? FVector(Hit.ImpactPoint) : O + Base * D.Range * RD_M, bHit, bMetal);
+	}
 	W.LastShot = float(GetWorld()->GetTimeSeconds());
 	++W.ShotSequence;
 }
