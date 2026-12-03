@@ -14,8 +14,12 @@ enum class ERobotImpactSurface : uint8;
 
 class UDecalComponent;
 class UMaterialInstanceDynamic;
+class UTexture2D;
 class UInstancedStaticMeshComponent;
 class UPrimitiveComponent;
+
+/** What pressed a print into soft ground: a walker's treaded sole, a feline pad with its toes, a length of track. */
+enum class ERobotPrint : uint8 { Sole, Pad, Tread };
 
 /** A fire left burning where a blast went off: flames die down, then it smoulders. */
 USTRUCT()
@@ -82,6 +86,13 @@ public:
 	void AddGouge(const FVector& Pos, const FVector& Normal, const FVector& Dir, float LengthM, float WidthM);
 	/** The branching burn figure lightning leaves on ground and walls (T_ScarLichtenberg), RadiusM across. */
 	void AddLichtenberg(const FVector& Pos, const FVector& Normal, const FVector& Dir, float RadiusM);
+	/**
+	 * A foot or a length of track pressed into soft ground (soil, sand, snow): a sunken shape with the tread in it and a
+	 * pushed-up rim. Along = the way the toes point (the way a track rolls); sizes are half extents in cm. Prints fade
+	 * in under a minute and live in a pool of their own (MaxPrints), so a long walk never wipes the craters.
+	 * The art is painted in memory the first time one is needed (RobotPrints.cpp): no assets to generate.
+	 */
+	void AddPrint(ERobotPrint Kind, const FVector& Pos, const FVector& Normal, const FVector& Along, float HalfAlongCm, float HalfAcrossCm, bool bSnow);
 	/** Remove every mark, lump and fire (new match). */
 	void Clear();
 
@@ -89,6 +100,7 @@ public:
 	int32 MaxDecals = 160;
 	int32 MaxRubble = 900;
 	int32 MaxFires = 14;
+	int32 MaxPrints = 220;
 
 private:
 	UDecalComponent* Mark(UMaterialInstanceDynamic* M, const FVector& Pos, const FVector& Normal, const FVector& Along, float HalfAlongCm, float HalfAcrossCm, float DepthCm, float Roll, int32 Sort, float HoldSec, float FadeSec);
@@ -96,6 +108,8 @@ private:
 	void Lump(int32 Kind, const FVector& Pos, const FVector& SizeM);
 
 	UPROPERTY() TArray<TObjectPtr<UDecalComponent>> Decals;
+	UPROPERTY() TArray<TObjectPtr<UDecalComponent>> Prints;
+	UPROPERTY() TArray<TObjectPtr<UTexture2D>> PrintArt;
 	UPROPERTY() TMap<FName, TObjectPtr<UMaterialInstanceDynamic>> Mats;
 	/** Lumps of earth / of concrete (Lump kind 0 / 1). */
 	UPROPERTY() TObjectPtr<UInstancedStaticMeshComponent> RubbleEarth;
