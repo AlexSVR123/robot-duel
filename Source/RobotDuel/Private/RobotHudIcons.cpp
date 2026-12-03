@@ -1,5 +1,6 @@
 #include "RobotDuelHUD.h"
 #include "RobotLocale.h"
+#include "RobotNames.h"
 #include "RobotHudInput.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotHudLayout.h"
@@ -220,9 +221,11 @@ void ARobotDuelHUD::DrawTeamMates(ARobotDuelGameMode* G)
 		const FWarSide* Wallet=Idx>=0?&G->War->Economy(Idx):nullptr;
 		if(Hovered(X,Top,Cw,Height))
 		{
-			ItemTooltip=R.RobotName+(Wallet?FString::Printf(TEXT(": %d credits, +%.0f/s"),FMath::FloorToInt(Wallet->Credits),Wallet->Rate):FString());
-			if(Wallet)for(const auto& N:Wallet->Purchases)ItemTooltip+=TEXT("\n")+N.Text;
-			if(G->War && G->War->SpawnProtectionRemaining(&R)>0.f)ItemTooltip+=TEXT("\nSpawn guard: +20% damage / 20% damage resistance");
+			// Each line is a sentence of its own in the catalog, so the lines are translated one by one and the name is put back as shown.
+			FString Tip=RobotNames::Line(GetWorld(),R.RobotName+(Wallet?FString::Printf(TEXT(": %d credits, +%.0f/s"),FMath::FloorToInt(Wallet->Credits),Wallet->Rate):FString()));
+			if(Wallet)for(const auto& N:Wallet->Purchases)Tip+=TEXT("\n")+FRobotLocale::Tr(N.Text);
+			if(G->War && G->War->SpawnProtectionRemaining(&R)>0.f)Tip+=TEXT("\n")+FRobotLocale::Tr(TEXT("Spawn guard: +20% damage / 20% damage resistance"));
+			ItemTooltip=FRobotDisplay::Ready(Tip);
 		}
 		const float Flash=Wallet && Wallet->Purchases.Num()?Wallet->Purchases.Last().Opacity(Now):0.f;
 		Panel(X,Top,Cw,Height,FLinearColor(.02f,.035f,.05f,.9f),Flash>0.f?FLinearColor(.3f,.85f,.55f,.5f*Flash+.3f):FLinearColor(.28f,.48f,.65f,.7f));
@@ -238,7 +241,7 @@ void ARobotDuelHUD::DrawTeamMates(ARobotDuelGameMode* G)
 		BodyPart(TEXT("cockpit"),8,0,8,5);BodyPart(TEXT("torso"),5,7,14,9);
 		BodyPart(TEXT("armL"),0,7,3,11);BodyPart(TEXT("armR"),21,7,3,11);
 		BodyPart(TEXT("legL"),5,18,5,7);BodyPart(TEXT("legR"),14,18,5,7);
-		Text(R.RobotName,X+35.f*S,Top+5.f*S,LabelColor,.82f,0,false,Cw-106.f*S);
+		Text(FRobotDisplay::Ready(RobotNames::Shown(R)),X+35.f*S,Top+5.f*S,LabelColor,.82f,0,false,Cw-106.f*S);
 		const FString Credits=!Wallet?FString(TEXT("Arena")):Wallet->Credits>=1000.f?FString::Printf(TEXT("%.1fk"),Wallet->Credits/1000.f):FString::FromInt(FMath::FloorToInt(Wallet->Credits));
 		Text(Credits,X+Cw-Pad,Top+5.f*S,FLinearColor(1.f,.84f,.36f),.82f,2,false,66.f*S);
 		Text(R.IsOut()?(Wallet?FString::Printf(TEXT("%s %ds"),*FRobotLocale::Tr(TEXT("Back")),FMath::Max(0,FMath::CeilToInt(Wallet->RespawnAt-G->War->T))):FString(TEXT("OUT"))):FString::Printf(TEXT("HP %.0f%%"),Health*100.f),X+35.f*S,Top+5.f*S+Line,R.IsOut()?FLinearColor(1.f,.5f,.35f):Tint,.82f,0,false,Cw-89.f*S);
