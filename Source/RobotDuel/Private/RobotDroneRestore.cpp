@@ -34,7 +34,7 @@ void URobotModuleComponent::CopyDroneStateFrom(URobotModuleComponent* Old)
 		if(auto* D=New.Drone.Get())
 		{
 			if(!Before.Drone.IsValid() || !Before.Drone->bAlive){D->bAlive=false;D->Destroy();New.Drone.Reset();}
-			else {const auto* P=Before.Drone.Get();D->Hp=D->MaxHp*FMath::Clamp(P->Hp/FMath::Max(1.f,P->MaxHp),0.f,1.f);D->Pool=FMath::Min(D->Pool,P->Pool);D->SetActorLocation(P->GetActorLocation());D->Vel=P->Vel;}
+			else {const auto* P=Before.Drone.Get();D->Hp=D->MaxHp*FMath::Clamp(P->Hp/FMath::Max(1.f,P->MaxHp),0.f,1.f);D->Guard.bReactiveSpent=P->Guard.bReactiveSpent;if(P->bFieldSet){D->bFieldSet=true;D->Guard.FieldHp=FMath::Min(P->Guard.FieldHp,D->FieldMax);D->FieldIdle=P->FieldIdle;}D->BornAt=P->BornAt;D->FirstHurtAt=P->FirstHurtAt;D->Pool=FMath::Min(D->Pool,P->Pool);D->SetActorLocation(P->GetActorLocation());D->Vel=P->Vel;}
 		}
 		break;
 	}
