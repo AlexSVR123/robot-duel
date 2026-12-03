@@ -48,6 +48,7 @@ void ARobotPawn::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(ARobotPawn, NetSpawn);
 	DOREPLIFETIME(ARobotPawn, NetMove);
 	DOREPLIFETIME(ARobotPawn, NetHealth);
+	DOREPLIFETIME_CONDITION(ARobotPawn, NetRotary, COND_SkipOwner);
 	DOREPLIFETIME_CONDITION(ARobotPawn, NetMastery, COND_OwnerOnly); // a pilot's mastery is their own business
 }
 
@@ -122,6 +123,7 @@ void ARobotPawn::NetBuildFromSpawn()
 	Place(FVector2D(L.X, L.Y), NetMove.Time > 0.f ? NetMove.HullYaw : FMath::DegreesToRadians(GetActorRotation().Yaw));
 	if (NetMove.Time > 0.f) { SetActorLocation(L); TorsoYaw = NetMove.TorsoYaw; Pitch = PitchWant = NetMove.Pitch; NetVisualGuns=NetMove.Guns; NetBuffer.Add(NetMove); }
 	NetApplyHealth(FRobotNetHealth());
+	OnRep_NetRotary();
 }
 
 // ------------------------------------------------------------------ server
@@ -129,6 +131,21 @@ void ARobotPawn::NetBuildFromSpawn()
 void ARobotPawn::NetServerTick(float Dt)
 {
 	const float Now = GetWorld()->GetTimeSeconds();
+	NetRotaryT += Dt;
+	if (NetRotaryT >= 0.075f || NetRotary.Num() != Weapons.Num())
+	{
+		NetRotaryT = 0.f;
+		NetRotary.SetNum(Weapons.Num());
+		for (int32 I = 0; I < Weapons.Num(); ++I)
+		{
+			const FRobotWeapon& W = Weapons[I];
+			FRobotNetRotor& R = NetRotary[I];
+			R.Speed = Q255(W.Rotary.Speed01);
+			R.Phase = uint16(FMath::RoundToInt(W.Rotary.PhaseDegrees / 360.f * 65535.f));
+			R.bDrive = W.Rotary.bDrive;
+			R.ShotSequence = W.ShotSequence;
+		}
+	}
 	// movement: only when something changed (or the pilot needs its acknowledgement), and at least twice a second
 	NetMoveT += Dt;
 	const FVector L = GetActorLocation();
@@ -347,6 +364,25 @@ void ARobotPawn::OnRep_NetMove()
 	if (NetBuffer.Num() > 40) NetBuffer.RemoveAt(0, NetBuffer.Num() - 40);
 }
 
+void ARobotPawn::OnRep_NetRotary()
+{
+	if (!bNetBuilt || IsLocallyControlled()) return;
+	for (int32 I = 0; I < Weapons.Num() && I < NetRotary.Num(); ++I)
+	{
+		FRobotWeapon& W = Weapons[I];
+		if (!RobotRotary::Spec(W.Fit).IsRotary()) continue;
+		const FRobotNetRotor& R = NetRotary[I];
+		W.Rotary.Speed01 = R.Speed / 255.f;
+		W.Rotary.PhaseDegrees = R.Phase * (360.f / 65535.f);
+		W.Rotary.bDrive = R.bDrive;
+		if (W.ShotSequence != R.ShotSequence && GetWorld()) W.LastShot = float(GetWorld()->GetTimeSeconds());
+		W.ShotSequence = R.ShotSequence;
+		if (const auto* Carriers = GunSpinners.Find(W.PartKey))
+			for (const auto& Weak : *Carriers) if (USceneComponent* Carrier = Weak.Get())
+				Carrier->SetRelativeRotation(FQuat(FVector::ForwardVector, FMath::DegreesToRadians(W.Rotary.PhaseDegrees)));
+	}
+}
+
 void ARobotPawn::NetReconcile()
 {
 	if (NetMove.bForced) { NetSaved.Reset(); NetUnsent = 0; return; } // a dash or pounce: follow the server until it ends
@@ -543,10 +579,18 @@ void ARobotPawn::NetCosmetics(float Dt)
 	{
 		W.HeatFxTime -= Dt;
 		const FRobotPart* GunPart = Parts.Find(W.PartKey);
+		if (!IsLocallyControlled())
+		{
+			const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
+			const URobotCombatSubsystem* Combat = URobotCombatSubsystem::Get(this);
+			const bool bOperational = Combat && Combat->bFighting && !IsOut() && !bSafe && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
+				&& (!MountPart || (!MountPart->bDestroyed && !MountPart->bDetached));
+			UpdateRotaryWeapon(W, Dt, W.Rotary.bDrive, bOperational);
+		}
 		if (W.HeatFraction() > 0.75f && W.Muzzle && GunPart && !GunPart->bDestroyed && W.HeatFxTime <= 0.f)
 		{
 			W.HeatFxTime = 0.45f;
-			FRobotFx::Smoke(this, W.Muzzle->GetComponentLocation(), 0.35f, 0.8f, 0.4f, FVector(0.f, 0.f, 0.5f));
+			FRobotFx::Smoke(this, W.ShotOrigin(), 0.35f, 0.8f, 0.4f, FVector(0.f, 0.f, 0.5f));
 		}
 		if (W.Fit.Def.FuseTier >= 2 || GunSpinners.Contains(W.PartKey)) TickFusedLook(W, Dt);
 	}
@@ -572,7 +616,12 @@ void ARobotPawn::NetPredictFire(float Dt)
 		const auto* Coolant=Stats.Mod(TEXT("coolant"));
 		const float HealthCooling=P?FMath::Lerp(.35f,1.f,FMath::Clamp(P->Hp/FMath::Max(1.f,P->MaxHp),0.f,1.f)):1.f;
 		W.CoolWeapon(Dt,FxCooling*HealthCooling*(Coolant?Coolant->S.Cooling:1.f)*(Fort?Fort->Cooling:1.f));
-		if (!W.Muzzle || !P || P->bDestroyed) { NetGunSalvo[i] = 0; continue; }
+		const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
+		const bool bOperational = C && C->bFighting && !IsOut() && !bSafe && P && !P->bDestroyed && !P->bDetached
+			&& (!MountPart || (!MountPart->bDestroyed && !MountPart->bDetached));
+		const bool bTrigger = W.Group == 'L' ? Input.bFireL : W.Group == 'R' ? Input.bFireR : Input.bFireS;
+		UpdateRotaryWeapon(W, Dt, bTrigger && JamT <= 0.f && W.HasShotHeatRoom(W.ThermalProfile().Capacity/255.f) && RobotWeaponHeatBudget::CoreRoom(*this, W, false, Stats.HeatCap/255.f), bOperational);
+		if (!W.Muzzle || !bOperational) { NetGunSalvo[i] = 0; continue; }
 		bool FiredSalvo=false;
 		if (NetGunSalvo[i] > 0)
 		{
@@ -580,9 +629,11 @@ void ARobotPawn::NetPredictFire(float Dt)
 			if (!bActive) NetGunSalvo[i] = 0;
 			else if(W.HasShotHeatRoom(W.ThermalProfile().Capacity/255.f) && W.RecoveryLeft<=0.f && NetGunSalvoT[i] <= 0.f) { NetFireLook(W);W.AddShotHeat();FiredSalvo=true; --NetGunSalvo[i]; NetGunSalvoT[i] = W.Fit.Def.SalvoGap; }
 		}
-		const bool bTrigger = W.Group == 'L' ? Input.bFireL : W.Group == 'R' ? Input.bFireR : Input.bFireS;
-		if (!bActive || !bTrigger || FiredSalvo || NetGunSalvo[i]>0 || !W.HasShotHeatRoom(W.ThermalProfile().Capacity/255.f) || !RobotWeaponHeatBudget::CoreRoom(*this,W,false,Stats.HeatCap/255.f) || W.RecoveryLeft>0.f || NetGunCd[i] > 0.f) continue;
-		const float Cd = 1.f / FMath::Max(0.01f, W.Fit.Def.FireRate * (Od ? Od->Fire : 1.f));
+		const FRobotRotarySpec Rotor = RobotRotary::Spec(W.Fit);
+		// Match authority's tolerance for roundoff at exact frame divisors, without changing other weapon cadence.
+		const float CooldownTolerance = Rotor.IsRotary() ? 1.e-6f : 0.f;
+		if (!bActive || !bTrigger || !W.Rotary.IsReady(Rotor) || FiredSalvo || NetGunSalvo[i]>0 || !W.HasShotHeatRoom(W.ThermalProfile().Capacity/255.f) || !RobotWeaponHeatBudget::CoreRoom(*this,W,false,Stats.HeatCap/255.f) || W.RecoveryLeft>0.f || NetGunCd[i] > CooldownTolerance) continue;
+		const float Cd = 1.f / FMath::Max(0.01f, W.Fit.Def.FireRate * (Od ? Od->Fire : 1.f) * (Rotor.IsRotary() ? W.Rotary.Speed01 : 1.f));
 		NetGunCd[i] = W.Fit.Def.IsEnergy() ? FMath::Max(Cd, W.ThermalProfile().Recovery) : Cd;
 		NetFireLook(W);
 		W.AddShotHeat();
@@ -595,8 +646,8 @@ void ARobotPawn::NetPredictFire(float Dt)
 void ARobotPawn::NetFireLook(FRobotWeapon& W)
 {
 	const FWeaponDef& D = W.Fit.Def;
-	const FVector O = W.Muzzle->GetComponentLocation();
-	const FVector Base = W.Muzzle->GetForwardVector();
+	const FVector O = W.ShotOrigin();
+	const FVector Base = W.ShotDirection();
 	const float SpreadK = FMath::Max(0.7f, 1.45f - 0.15f * W.Fit.Grade - 0.06f * W.Fit.Level);
 	for (int32 p = 0; p < FMath::Max(1, D.Pellets); ++p)
 	{
@@ -615,6 +666,7 @@ void ARobotPawn::NetFireLook(FRobotWeapon& W)
 	}
 	PlayShotLook(W, O, Base);
 	W.LastShot = float(GetWorld()->GetTimeSeconds());
+	++W.ShotSequence;
 }
 
 void ARobotPawn::NetPredictHitscan(const FWeaponDef& D, const FVector& O, const FVector& Dir)

@@ -336,7 +336,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 	{
 		// a hologram: it sparks and shows a number like the real robot would, then pops when it has had enough
 		Dc->Hurt(Dmg, Pt);
-		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, Hit.ImpactNormal, Dmg, false, false, ERobotBlastSurface::Metal);
+		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, Hit.ImpactNormal, Dmg, false, false, ERobotBlastSurface::Metal, D.Speed);
 		else FRobotFx::Sparks(this, Pt, ColSpark, 0.6f, Hit.ImpactNormal);
 		if (!D.IsSplashy() && D.Kind != TEXT("flame")) FRobotSound::Impact(this, ERobotSurface::Metal, Dmg, false, Pt);
 		Float(Pt, Fmt0(Dmg), FLinearColor(0.66f, 0.83f, 1.f), Dmg > 40.f ? 1.3f : 1.f);
@@ -348,7 +348,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 		if (DroneOwner && (DroneOwner->bDead || Friendly(DroneOwner, Owner))) return Out;
 		if (DroneOwner != Owner) { const float Before=Dr->Hp;Dr->Hurt(Dmg,Owner);if(Owner)Owner->Tally.Hits++;if(DroneOwner)FRobotHitFeedback::Confirm(Owner,DroneOwner,Before-Dr->Hp); }
 		if (!bKinetic) FRobotFx::Sparks(this, Pt, ColSpark, 0.5f, Hit.ImpactNormal);
-		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, Hit.ImpactNormal, Dmg, false, false, ERobotBlastSurface::Metal);
+		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, Hit.ImpactNormal, Dmg, false, false, ERobotBlastSurface::Metal, D.Speed);
 		if (!D.IsSplashy() && D.Kind != TEXT("flame")) FRobotSound::Impact(this, ERobotSurface::Metal, Dmg * 0.6f, false, Pt);
 		return Out;
 	}
@@ -404,7 +404,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 				Float(Pt, TEXT("Ricochet"), ColGrey, 0.85f);
 				T->AddImpactMark(Hit, Dir, Dmg, false, true);
 				if (!bKinetic) FRobotFx::Sparks(this, Pt, ColSpark, 0.6f, FMath::GetReflectionVector(Dir, N));
-				if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, N, Dmg, false, true, ERobotBlastSurface::Metal);
+				if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, N, Dmg, false, true, ERobotBlastSurface::Metal, D.Speed);
 				FRobotSound::Impact(this, ERobotSurface::Metal, Dmg, true, Pt);
 				T->Tally.Rics++;
 				FRobotHitFeedback::Confirm(Owner,T,Sc);
@@ -416,7 +416,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 
 		const bool bHeld = D.bHold; // a continuous beam leaves its own melt scar and effects (RobotLaser.cpp)
 		if (!bFlame && !bHeld) T->AddImpactMark(Hit, Dir, Dmg, bPerforated, false);
-		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, N, Dmg, bPerforated, false, ERobotBlastSurface::Metal);
+		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, N, Dmg, bPerforated, false, ERobotBlastSurface::Metal, D.Speed);
 		FRobotWeaponFx::Impact(this, D, Hit, Dir, Dmg, true, bPerforated); // tier II/III guns: their own splash and wound
 		if (!bFlame && !bHeld && !D.IsSplashy()) FRobotSound::Impact(this, ERobotSurface::Metal, Dmg * (bPerforated ? 1.3f : 1.f), false, Pt); // blasts make their own noise
 		FArmorResult Res;
@@ -446,7 +446,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 		B->Push(Dir, D.Impulse);
 		B->TakeHit(Dmg, Owner);
 		if (!bKinetic) FRobotFx::Sparks(this, Pt, ColSpark, 0.6f, Hit.ImpactNormal);
-		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, Hit.ImpactNormal, Dmg, false, false, ERobotBlastSurface::Metal);
+		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, Hit.ImpactNormal, Dmg, false, false, ERobotBlastSurface::Metal, D.Speed);
 		if (!D.IsSplashy() && D.Kind != TEXT("flame")) FRobotSound::Impact(this, ERobotSurface::Metal, Dmg + 10.f, false, Pt);
 		return Out;
 	}
@@ -461,7 +461,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 	if (!D.bHold && !bKinetic) FRobotFx::Sparks(this, Pt, ColSpark, 0.5f, Hit.ImpactNormal);
 	if (bKinetic)
 	{
-		FRobotFx::WorldImpact(this,Hit,Dir,Dmg,FRobotFx::SurfaceAt(Hit));
+		FRobotFx::WorldImpact(this,Hit,Dir,Dmg,FRobotFx::SurfaceAt(Hit),D.Speed);
 	}
 	// a held beam slowly melts and cracks breakable blocks
 	if (D.bHold)

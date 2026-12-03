@@ -186,13 +186,13 @@ struct ROBOTDUEL_API FRobotFx
 	static void TagSurface(UPrimitiveComponent* Component,const FString& Hint=FString());
 	static ERobotImpactSurface SurfaceAt(const FHitResult& Hit);
 	/** Dust, clods, splinters or hard chips from an actual environment contact. */
-	static void WorldImpact(const UObject* W,const FHitResult& Hit,const FVector& Direction,float Damage,ERobotImpactSurface Surface);
+	static void WorldImpact(const UObject* W,const FHitResult& Hit,const FVector& Direction,float Damage,ERobotImpactSurface Surface,float IncomingSpeedMs=0.f);
 	/** A brief forward muzzle flame, separate from the impact/ejecta recipes. */
 	static void Muzzle(const UObject* W, const FVector& Pos, const FVector& Direction, const FLinearColor& Color, float Scale, bool bEnergy = false);
 	static void Sparks(const UObject* W, const FVector& Pos, const FLinearColor& Color, float Scale, const FVector& Normal = FVector::ZeroVector);
 	/** Fine kinetic chips, paint/concrete dust and penetration spall. Adds no flash or audio.
 	 * Direction is the incoming projectile direction; Normal points out of the struck surface. */
-	static void ImpactDebris(const UObject* W, const FVector& Pos, const FVector& Direction, const FVector& Normal, float Damage, bool bPenetrated, bool bRicochet, ERobotBlastSurface Surface);
+	static void ImpactDebris(const UObject* W, const FVector& Pos, const FVector& Direction, const FVector& Normal, float Damage, bool bPenetrated, bool bRicochet, ERobotBlastSurface Surface, float IncomingSpeedMs = 0.f);
 	static void Beam(const UObject* W, const FVector& A, const FVector& B, const FLinearColor& Color, float WidthM, float Life, float Intensity = 1.f, bool bEndpointLight = true);
 	/** An aerosol visual only; it does not seed another optical cloud. */
 	static void Aerosol(const UObject* W, const FVector& Pos, float RadiusM, float Density, float Heat, bool bSmoke);

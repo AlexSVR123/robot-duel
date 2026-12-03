@@ -140,6 +140,31 @@ const FRulesDef& ARobotPawn::Rules() const { return URobotDuelDataSubsystem::D(t
 void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const FItemStateFn& GetState, const FString& InName)
 {
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
+	if (!D.Chassis.Contains(InLoadout.Chassis) || !D.Legs.Contains(InLoadout.Legs)) return;
+	StopWeaponMotion();
+	struct FPreservedAttachment { TWeakObjectPtr<USceneComponent> Component; FName Parent; FTransform Relative; };
+	TArray<FPreservedAttachment> PreservedAttachments;
+	for (FArmorTile& Tile : Tiles) if (Tile.CoreArmor) { Tile.CoreArmor->DeactivateArmor(); Tile.CoreArmor->DestroyComponent(); }
+	for (UDecalComponent* Mark : DamageMarks) if (IsValid(Mark)) Mark->DestroyComponent();
+	if (Visual)
+	{
+		TArray<USceneComponent*> OldModel;
+		Visual->GetChildrenComponents(true, OldModel);
+		// Cabins and other independently managed attachments can live under a model
+		// pivot. Preserve those roots; only components built by this pawn are replaced.
+		for (USceneComponent* Component : OldModel)
+			if (IsValid(Component) && !Component->ComponentHasTag(TEXT("RobotModel")) && Component->GetAttachParent()
+				&& Component->GetAttachParent()->ComponentHasTag(TEXT("RobotModel")))
+			{
+				PreservedAttachments.Add({ Component, Component->GetAttachParent()->GetFName(), Component->GetRelativeTransform() });
+				Component->AttachToComponent(Visual, FAttachmentTransformRules::KeepWorldTransform);
+			}
+		for (int32 I = OldModel.Num() - 1; I >= 0; --I)
+			if (IsValid(OldModel[I]) && OldModel[I]->ComponentHasTag(TEXT("RobotModel"))) OldModel[I]->DestroyComponent();
+	}
+	Weapons.Reset(); Parts.Reset(); Tiles.Reset(); Mounts.Reset(); HitZones.Reset(); BaseColors.Reset(); CockpitGlass.Reset();
+	GunGlows.Reset(); GunSpinners.Reset(); GunBarrelMuzzles.Reset(); DamageMarks.Reset();
+	NetGunCd.Reset(); NetGunSalvo.Reset(); NetGunSalvoT.Reset(); NetRotaryT = 0.f;
 	Team = InTeam;
 	RobotName = InName;
 	Loadout = InLoadout;
@@ -187,6 +212,13 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 		Mk(FName(*(TEXT("w_") + W.Slot)), ERobotPartKind::Weapon, W.Hp, Stats.WeaponArmor, W.Def.Name, W.Slot);
 
 	BuildModel();
+	for (const FPreservedAttachment& Attachment : PreservedAttachments)
+		if (USceneComponent* Component = Attachment.Component.Get())
+			if (const auto* NewParent = Mounts.Find(Attachment.Parent))
+			{
+				Component->AttachToComponent(NewParent->Get(), FAttachmentTransformRules::KeepRelativeTransform);
+				Component->SetRelativeTransform(Attachment.Relative);
+			}
 
 	// plates: each has its own HP and armour; the chest grid is the thick main armour
 	const FFrontPlateRules& FP = D.Rules.FrontPlate;
@@ -204,6 +236,7 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 		RW.PartKey = FName(*(TEXT("w_") + W.Slot));
 		RW.Group = W.Slot == TEXT("armL") ? 'L' : W.Slot == TEXT("armR") ? 'R' : 'S';
 		if (TObjectPtr<USceneComponent>* Mz = Mounts.Find(FName(*(TEXT("muzzle_") + W.Slot)))) RW.Muzzle = *Mz;
+		if (const auto* Tips = GunBarrelMuzzles.Find(RW.PartKey)) RW.BarrelMuzzles = *Tips;
 		Weapons.Add(RW);
 	}
 	PilotHp = PilotMax = Stats.PilotHp;
@@ -271,6 +304,7 @@ void ARobotPawn::Place(const FVector2D& XY, float Yaw)
 
 void ARobotPawn::EndPlay(const EEndPlayReason::Type Reason)
 {
+	StopWeaponMotion();
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->UnregisterRobot(this);
 	if (URobotNetSubsystem* Net = URobotNetSubsystem::Get(this)) Net->Unregister(this);
 	Super::EndPlay(Reason);
@@ -337,6 +371,7 @@ UStaticMeshComponent* ARobotPawn::AddShape(UStaticMesh* Mesh, USceneComponent* P
 	const FLinearColor& Color, FName Zone, int32 Tile, const FRotator& Rot, bool bTintArmor)
 {
 	UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(this);
+	M->ComponentTags.Add(TEXT("RobotModel"));
 	M->SetStaticMesh(Mesh);
 	M->SetupAttachment(Parent);
 	M->SetRelativeLocation(LocM * RD_M);
@@ -403,6 +438,7 @@ UStaticMeshComponent* ARobotPawn::AddCyl(USceneComponent* Parent, const FVector&
 USceneComponent* ARobotPawn::AddPivot(USceneComponent* Parent, const FVector& LocM, FName Name)
 {
 	USceneComponent* S = NewObject<USceneComponent>(this, Name);
+	S->ComponentTags.Add(TEXT("RobotModel"));
 	S->SetupAttachment(Parent);
 	S->SetRelativeLocation(LocM * RD_M);
 	S->RegisterComponent();
@@ -632,9 +668,11 @@ void ARobotPawn::BuildWeapon(const FFittedWeapon& Wp, USceneComponent* Mount, FN
 	float SculptedFront = Front;
 	if (BuildSculptedGun(Wp, Mount, Zone, Sc, SculptedFront))
 	{
-		AddPivot(Mount, FVector(Front + 0.05f, 0, 0) * Sc, FName(*(TEXT("muzzle_") + Wp.Slot)));
+		AddPivot(Mount, FVector(SculptedFront, 0, 0) * Sc, FName(*(TEXT("muzzle_") + Wp.Slot)));
 		return;
 	}
+	if (RobotRotary::Spec(Wp).IsRotary()) { BuildRotaryWeapon(Wp, Mount, Zone, Sc); return; }
+	if (Wp.Id == TEXT("twinHmg")) { BuildTwinWeapon(Wp, Mount, Zone, Sc); return; }
 	if (UStaticMeshComponent* GunMesh = AddRobotMesh(WeaponArt, Mount, FVector::ZeroVector, FVector(Sc), D.bFused ? Acc : Pal.Primary, Zone))
 	{
 		// the gun body takes a gun skin; without one a shop gun follows the frame's paint and a fused gun keeps its own colour
@@ -1000,7 +1038,7 @@ void ARobotPawn::UpdateWeapons(float Dt)
 		if (W.HeatFraction() > 0.75f && W.Muzzle && GunPart && !GunPart->bDestroyed && W.HeatFxTime <= 0.f)
 		{
 			W.HeatFxTime = 0.45f;
-			FRobotFx::Smoke(this, W.Muzzle->GetComponentLocation(), 0.35f, 0.8f, 0.4f, FVector(0.f, 0.f, 0.5f));
+			FRobotFx::Smoke(this, W.ShotOrigin(), 0.35f, 0.8f, 0.4f, FVector(0.f, 0.f, 0.5f));
 		}
 		// energy guns heat themselves: the emitter glows dull red, then orange, then white as it soaks up heat;
 		// Vent only until there is enough thermal headroom for the next pulse.
@@ -1036,7 +1074,12 @@ void ARobotPawn::UpdateWeapons(float Dt)
 			if (W.bThermalLocked && W.HeatFxTime <= 0.f) { W.HeatFxTime = 0.3f; FRobotFx::Smoke(this, Mz, 0.3f, 0.9f, 0.6f, FVector(0, 0, 1.f)); }
 		}
 		W.bWasLocked = W.bThermalLocked;
-		if (W.Fit.Def.FuseTier >= 2 || GunSpinners.Contains(W.PartKey)) TickFusedLook(W, Dt);
+		const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
+		const bool bOperational = bActive && !bSafe && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
+			&& (!MountPart || (!MountPart->bDestroyed && !MountPart->bDetached));
+		const bool bTrigger = W.Group == 'L' ? Input.bFireL : W.Group == 'R' ? Input.bFireR : Input.bFireS;
+		UpdateRotaryWeapon(W, Dt, bTrigger && JamT <= 0.f && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*this, W), bOperational);
+		if (W.Fit.Def.FuseTier >= 2) TickFusedLook(W, Dt);
 		FVector AiAim; FName AiZone;
 		const bool bAimReady = !Ai || Ai->GetWeaponAim(W, AiAim, AiZone);
 		bool FiredSalvo=false;
@@ -1046,10 +1089,12 @@ void ARobotPawn::UpdateWeapons(float Dt)
 			if(!bActive || bSafe || JamT>0 || !GunPart || GunPart->bDestroyed || GunPart->bDetached)W.SalvoLeft=0;
 			else if (CanFire(W,true) && bAimReady && W.SalvoT <= 0.f && W.RecoveryLeft <= 0.f) { Fire(W);FiredSalvo=true; --W.SalvoLeft; W.SalvoT = W.Fit.Def.SalvoGap; }
 		}
-		const bool bTrigger = W.Group == 'L' ? Input.bFireL : W.Group == 'R' ? Input.bFireR : Input.bFireS;
-		if (bActive && bTrigger && bAimReady && !FiredSalvo && W.SalvoLeft<=0 && W.Cd <= 0.f && W.RecoveryLeft <= 0.f && CanFire(W, false))
+		const FRobotRotarySpec Rotor = RobotRotary::Spec(W.Fit);
+		// Exact frame divisors (24 Hz at 120 FPS) can leave positive float roundoff after subtracting the last step.
+		const float CooldownTolerance = Rotor.IsRotary() ? 1.e-6f : 0.f;
+		if (bActive && bTrigger && bAimReady && W.Rotary.IsReady(Rotor) && !FiredSalvo && W.SalvoLeft<=0 && W.Cd <= CooldownTolerance && W.RecoveryLeft <= 0.f && CanFire(W, false))
 		{
-			W.Cd = 1.f / FMath::Max(0.01f, W.Fit.Def.FireRate * (Od ? Od->Fire : 1.f));
+			W.Cd = 1.f / FMath::Max(0.01f, W.Fit.Def.FireRate * (Od ? Od->Fire : 1.f) * (Rotor.IsRotary() ? W.Rotary.Speed01 : 1.f));
 			if (!Od) Heat=FMath::Min(Stats.HeatCap,Heat+RobotWeaponHeatBudget::CoreCost(*this,W));
 			Fire(W);
 			W.SalvoLeft = W.Fit.Def.Salvo - 1;
@@ -1102,7 +1147,7 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 	TGuardValue<float> NetForward(FRobotNet::ForwardTime, NetAhead);
 	ON_SCOPE_EXIT { if (NetLag) NetLag->Restore(); };
 	const FWeaponDef& D = W.Fit.Def;
-	const FVector O = W.Muzzle->GetComponentLocation();
+	const FVector O = W.ShotOrigin();
 	const FVector TorsoFwd(FMath::Cos(TorsoYaw), FMath::Sin(TorsoYaw), 0.f);
 	FVector Aim = Input.bHasAim ? Input.Aim : TorsoPos() + TorsoFwd * 4000.f;
 	const ARobotAIController* Ai = Cast<ARobotAIController>(GetController());
@@ -1119,11 +1164,12 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 		if(ARobotAIController::SolveIntercept(O,T,FVector::ZeroVector,D,0.f,Solved,Flight))T=Solved;
 	}
 	FVector Base = (T - O).GetSafeNormal();
-	// Human fire follows the physical, independently elevated gun. The visual
-	// servo below uses this same solution; a settling or damaged mount stays real.
-	if(!Ai && W.Muzzle->GetAttachParent())Base=W.Muzzle->GetForwardVector();
-	// A damaged shoulder can no longer perfectly follow the aim computer.
-	if (Ai)if (const FRobotPart* Arm = Parts.Find(FName(*W.Fit.Slot)))
+	// The AI's rotary servo already follows its per-weapon interception solution.
+	// Fire along the real bore, including servo lag and the inherited damaged joint.
+	const bool bPhysicalRotary = Ai && RobotRotary::Spec(W.Fit).IsRotary();
+	if((!Ai || bPhysicalRotary) && W.Muzzle->GetAttachParent())Base=W.ShotDirection();
+	// Other AI weapons retain their existing synthetic shoulder adjustment.
+	if (Ai && !bPhysicalRotary)if (const FRobotPart* Arm = Parts.Find(FName(*W.Fit.Slot)))
 		if (Arm->Kind == ERobotPartKind::Arm)
 			Base = FRotator(Arm->JointAngle.Y, Arm->JointAngle.Z, 0.f).RotateVector(Base).GetSafeNormal();
 
@@ -1168,6 +1214,7 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 		Vel.X -= Base.X * K; Vel.Y -= Base.Y * K;
 	}
 	W.LastShot = float(GetWorld()->GetTimeSeconds());
+	++W.ShotSequence;
 }
 
 void ARobotPawn::PlayShotLook(const FRobotWeapon& W, const FVector& O, const FVector& Base)
@@ -1704,6 +1751,11 @@ void ARobotPawn::DetachPart(FName Key, float Power)
 {
 	FRobotPart* P = Parts.Find(Key);
 	if (!P || P->bDetached) return;
+	for (FRobotWeapon& W : Weapons) if (W.PartKey == Key || FName(*W.Fit.Slot) == Key)
+	{
+		W.Rotary.Speed01 = 0.f; W.Rotary.bDrive = false;
+		FRobotSound::StopRotary(W.Muzzle.Get());
+	}
 	if (P->Kind == ERobotPartKind::Arm && SpawnBrokenArm(Key, Power)) return;
 	P->bDetached = true;
 	const FVector C = TorsoPos();
@@ -1732,6 +1784,7 @@ void ARobotPawn::OnCockpitBroken()
 
 void ARobotPawn::OnDestroyed()
 {
+	StopWeaponMotion();
 	if (CloakT > 0.f) { CloakT = 0.f; SetCloakLook(false); }
 	OnCockpitBroken();
 	TArray<FName> Keys; Parts.GetKeys(Keys);

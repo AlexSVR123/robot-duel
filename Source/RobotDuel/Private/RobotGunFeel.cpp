@@ -10,6 +10,7 @@
 #include "RobotPawn.h"
 #include "RobotSound.h"
 #include "RobotWeaponFx.h"
+#include "RobotWeaponHeatLook.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -32,6 +33,8 @@ namespace
 		TEXT("Robot Duel: 1 = machine guns, cannon, shotguns and mortars throw out their spent cases. 0 = none."), ECVF_Default);
 	TAutoConsoleVariable<int32> CVarHotBarrels(TEXT("rd.HotBarrels"), 1,
 		TEXT("Robot Duel: 1 = a gun that runs hot glows from the muzzle back. 0 = no glow."), ECVF_Default);
+	TAutoConsoleVariable<int32> CVarMuzzleResidue(TEXT("rd.MuzzleResidue"), 1,
+		TEXT("Robot Duel: small ballistic muzzle gas/powder flecks and heat-dependent smoke after a burst."), ECVF_Default);
 
 	/** A gun that has fired lately. */
 	struct FGun
@@ -49,9 +52,12 @@ namespace
 		bool bClack = false;
 		/** When it last threw out a case: a rotary gun shows a stream of brass, not every round. */
 		float LastCase = -9.f;
+		float LastGas = -9.f;
+		int32 SmokeBarrel = 0;
 	};
 	TArray<FGun> Guns;
 	float ShimmerT = 0.f;
+	TMap<TWeakObjectPtr<USceneComponent>, float> LastHeatPulse;
 
 	/** A gun whose barrel is hot enough to see. */
 	struct FHot
@@ -64,20 +70,20 @@ namespace
 	};
 	TArray<FHot> HotGuns;
 
-	/** The gun's own model: the one mesh that carries body and barrel (ARobotPawn::BuildWeapon), or the barrel of a
-	 *  sculpted gun, which carries a tag and may hang from a spin pivot under the mount. Both have their origin at
-	 *  the mount and X along the bore. */
-	UStaticMeshComponent* GunModel(const ARobotPawn& Robot, const FRobotWeapon& W)
+	/** Sculpted barrels and independent rotary tubes, with imported guns as fallback. */
+	TArray<UStaticMeshComponent*, TInlineAllocator<12>> GunModels(const ARobotPawn& Robot, const FRobotWeapon& W)
 	{
-		static const FName NBarrel(TEXT("RDGunBarrel"));
+		TArray<UStaticMeshComponent*, TInlineAllocator<12>> Models;
 		const FRobotPart* Part = Robot.Part(W.PartKey);
 		const USceneComponent* Mount = W.Muzzle ? W.Muzzle->GetAttachParent() : nullptr;
-		if (!Part || !Mount) return nullptr;
+		if (!Part || !Mount) return Models;
 		for (UStaticMeshComponent* M : Part->Meshes)
-			if (M && M->GetStaticMesh() && M->ComponentHasTag(NBarrel) && M->IsAttachedTo(Mount)) return M;
+			if (M && M->GetStaticMesh() && M->IsAttachedTo(Mount) &&
+				(M->ComponentHasTag(TEXT("RotaryBarrel")) || M->ComponentHasTag(TEXT("PhysicalBarrel")) || M->ComponentHasTag(TEXT("RDGunBarrel")))) Models.Add(M);
+		if (!Models.IsEmpty()) return Models;
 		for (UStaticMeshComponent* M : Part->Meshes)
-			if (M && M->GetAttachParent() == Mount && M->GetStaticMesh() && M->GetStaticMesh()->GetName().StartsWith(TEXT("SM_BastionGun"))) return M;
-		return nullptr;
+			if (M && M->GetAttachParent() == Mount && M->GetStaticMesh() && M->GetStaticMesh()->GetName().StartsWith(TEXT("SM_BastionGun"))) Models.Add(M);
+		return Models;
 	}
 	/** How hot this gun should look right now: nothing for a wreck, a cloaked robot or a rocket pod. */
 	float WantGlow(const ARobotPawn& Robot, const FRobotWeapon& W)
@@ -86,7 +92,7 @@ namespace
 		if (Robot.IsOut() || Robot.CloakT > 0.f || W.Fit.Def.Kind == TEXT("rocket")) return 0.f;
 		const FRobotPart* Part = Robot.Part(W.PartKey);
 		if (!Part || Part->bDestroyed || Part->bDetached) return 0.f;
-		return FRobotGunFeel::HeatGlow(W.HeatFraction());
+		return FRobotWeaponHeatLook::Sample(W.Fit.Def, W.HeatFraction()).Glow;
 	}
 
 	float R(float A, float B) { return FMath::FRandRange(A, B); }
@@ -140,6 +146,7 @@ namespace
 		FRobotParticle P;
 		P.Look = ERobotFxLook::Smoke;
 		P.Pos = Pos; P.Vel = Vel; P.Drag = 1.7f; P.Gravity = -0.25f;
+		P.WindBorne = 0.7f; P.BuoyancyDelay = 0.08f;
 		P.Size0 = FVector(S0); P.Size1 = FVector(S1);
 		P.Color0 = P.Color1 = Tone;
 		P.Alpha0 = Alpha; P.FadeIn = 0.08f; P.Life = Life;
@@ -215,6 +222,17 @@ void FRobotGunFeel::Slide(float& X, float& Push, float Travel, float Return, flo
 	else X *= FMath::Exp(-Dt * Return); // then the buffer eases it forward
 }
 
+float FRobotGunFeel::PowderDose(float Previous, float Kick, float HeatFraction)
+{
+	return FMath::Clamp(FMath::Max(FMath::Max(0.f, Previous) + 0.08f + 0.22f * FMath::Sqrt(FMath::Clamp(Kick, 0.f, 1.f)),
+		0.65f * FMath::Clamp(HeatFraction, 0.f, 1.f)), 0.f, 1.f);
+}
+
+float FRobotGunFeel::CoolPowder(float Dose, float Dt)
+{
+	return FMath::Clamp(Dose - 0.48f * FMath::Max(0.f, Dt), 0.f, 1.f);
+}
+
 void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDir, const FWeaponDef* D, float Scale, bool bEnergy)
 {
 	if (CVarGunFeel.GetValueOnGameThread() <= 0) return;
@@ -247,6 +265,7 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 	const bool bPowder = Kind == TEXT("bullet") || Kind == TEXT("shell");
 	const bool bRocket = Kind == TEXT("rocket");
 	const bool bOwnShow = D && FRobotWeaponFx::Style(*D) != ERobotGunFx::None; // a fusion gun brings its own blast
+	FGun* ResidueGun = nullptr;
 
 	// ---- the gun is thrown back in its cradle
 	const float Travel = TravelCm(K, bRocket);
@@ -262,8 +281,22 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 			}
 			G->Travel = Travel; G->Return = ReturnRate(K); G->Push = 1.f; G->Kick = K;
 			G->bClack = FRobotGunFeel::HasAction(Kind, K);
-			if (bPowder) G->Warm = FMath::Min(1.f, G->Warm + 0.1f + 0.5f * K);
+			if (bPowder && CVarMuzzleResidue.GetValueOnGameThread() > 0)
+			{
+				G->Warm = PowderDose(G->Warm, K, Gun->HeatFraction());
+				// Follow a real barrel tip as its carrier coasts and its mount recoils.
+				USceneComponent* Tip = Gun->Muzzle.Get();
+				float BestTip = TNumericLimits<float>::Max();
+				for (USceneComponent* Candidate : Gun->BarrelMuzzles)
+					if (Candidate)
+					{
+						const float Distance = float(FVector::DistSquared(Candidate->GetComponentLocation(), O));
+						if (Distance < BestTip) { BestTip = Distance; Tip = Candidate; }
+					}
+				G->Muzzle = Tip;
+			}
 			G->LastShot = float(World->GetTimeSeconds());
+			ResidueGun = G;
 		}
 
 	// ---- what the shot does to the air
@@ -280,6 +313,33 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 	const float Sq = FMath::Sqrt(K), Fine = H->FineDetail();
 	FVector Rt, Up;
 	Basis(Dir, Rt, Up);
+
+	// Short, forward propellant gas and a few incandescent powder grains.
+	// They are local visual particles, not sensor-obscuring smoke or impact sparks.
+	const float NowGas = float(World->GetTimeSeconds());
+	if (bPowder && bClose && CVarMuzzleResidue.GetValueOnGameThread() > 0 &&
+		(!ResidueGun || NowGas - ResidueGun->LastGas >= 0.035f / Fine))
+	{
+		if (ResidueGun) ResidueGun->LastGas = NowGas;
+		const FVector Carry = Owner ? Owner->Vel : FVector::ZeroVector;
+		Puff(H, O + Dir * 4.f, Carry + Dir * R(3.f, 7.f) + Up * 0.12f,
+			0.035f + 0.05f * Sq, 0.14f + 0.35f * Sq, R(0.15f, 0.24f), FLinearColor(0.6f, 0.61f, 0.63f), 0.12f + 0.08f * K);
+		if (Far < 40.f && FMath::FRand() < (0.15f + 0.32f * K) * Fine)
+		{
+			const int32 Grains = K > 0.65f && FMath::FRand() < 0.2f ? 2 : 1;
+			for (int32 Grain = 0; Grain < Grains; ++Grain)
+			{
+				FRobotParticle P;
+				P.Pos = O + Dir * 6.f;
+				P.Vel = Carry + Dir * R(4.f, 11.f) + Rt * R(-0.4f, 0.4f) + Up * R(-0.2f, 0.3f);
+				P.Gravity = 3.f; P.Drag = 3.2f; P.WindBorne = 0.25f;
+				P.Size0 = FVector(R(0.007f, 0.012f)); P.Size1 = FVector(0.001f);
+				P.Stretch = 0.002f; P.Color0 = FLinearColor(4.f, 1.9f, 0.5f); P.Color1 = FLinearColor(0.3f, 0.035f, 0.002f);
+				P.Alpha0 = 0.65f; P.Life = R(0.06f, 0.13f);
+				H->Spawn(P);
+			}
+		}
+	}
 
 	// ---- brass: the spent case is thrown clear of the breech, to the outside of the arm
 	if (bPowder && Gun && Owner && Def && Far < 60.f && CVarCasings.GetValueOnGameThread() > 0)
@@ -344,9 +404,25 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 			H->Flash(O - Dir * 60.f, Fire, 1.2f, 6.f, 0.08f);
 		}
 	}
-	// hot gas in front of the muzzle bends the picture for a moment: every heavy shot, one light shot in four
-	if (bClose && (K > 0.12f || FMath::FRand() < 0.25f * Fine))
-		FRobotFx::Haze(W, O + Dir * (30.f + 60.f * K), 0.35f + 0.9f * Sq, 0.35f + 0.5f * K, 0.5f + 0.5f * Sq, Dir * (1.f + 3.f * K) + FVector(0.f, 0.f, 0.7f));
+	// A thin gas pulse, separate from the slower plume over hot metal. Cap each
+	// muzzle's pulse rate so rapid fire cannot stack opaque-looking lens bubbles.
+	if (bClose && Def)
+	{
+		bool Pulse = false;
+		if (Gun && Gun->Muzzle)
+		{
+			float& Last = LastHeatPulse.FindOrAdd(TWeakObjectPtr<USceneComponent>(Gun->Muzzle.Get()), -10.f);
+			if (NowGas - Last >= .14f) { Last = NowGas; Pulse = true; }
+		}
+		else Pulse = FMath::FRand() < .2f * Fine;
+		if (Pulse)
+		{
+			const auto HeatLook = FRobotWeaponHeatLook::Sample(*Def, Gun ? Gun->HeatFraction() : .3f);
+			FRobotFx::Haze(W, O + Dir * (25.f + 35.f * K), .55f + .5f * Sq,
+				.18f + .12f * HeatLook.SourceHeat, .018f + .025f * HeatLook.SourceHeat,
+				(Owner ? Owner->Vel : FVector::ZeroVector) + Dir * (1.f + 2.f * K) + FVector(0.f, 0.f, .4f));
+		}
+	}
 }
 
 void FRobotGunFeel::Tick(UWorld* World, float Dt)
@@ -354,6 +430,7 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 	if (!World) return;
 	const bool bOn = CVarGunFeel.GetValueOnGameThread() > 0;
 	const float Now = float(World->GetTimeSeconds());
+	for (auto It = LastHeatPulse.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
 	FVector Eye = FVector::ZeroVector;
 	const bool bViewer = Viewer(World, Eye);
 	ARobotFxHost* H = nullptr;
@@ -367,7 +444,8 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 		const FRobotPart* Part = Robot->Part(G.Part);
 		if (!Part || Part->bDestroyed || Part->bDetached) { Guns.RemoveAtSwap(I); continue; } // a wrecked gun stays as it fell
 		Slide(G.X, G.Push, G.Travel, G.Return, Dt);
-		G.Warm = FMath::Max(0.f, G.Warm - Dt * 0.4f);
+		G.Warm = CoolPowder(G.Warm, Dt);
+		if (Robot->IsOut() || Robot->CloakT > 0.f || CVarMuzzleResidue.GetValueOnGameThread() <= 0) G.Warm = 0.f;
 		const bool bDone = !bOn || (G.Push <= 0.f && G.X < 0.02f && G.Warm <= 0.f);
 		if (bDone) G.X = 0.f;
 		// back along its own barrel line, so the muzzle still points where the shot goes
@@ -385,16 +463,24 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 
 		// smoke still curling off the muzzle of a gun that has just fired a burst
 		const USceneComponent* Muzzle = G.Muzzle.Get();
-		if (G.Warm <= 0.12f || Now - G.LastShot < 0.1f || Dt <= 0.f || !Muzzle || !bViewer) continue;
+		if (G.Warm <= 0.035f || Now - G.LastShot < 0.08f || Dt <= 0.f || !Muzzle || !bViewer) continue;
 		G.SmokeT -= Dt;
 		if (G.SmokeT > 0.f) continue;
-		G.SmokeT = R(0.05f, 0.11f) / FMath::Max(0.3f, G.Warm);
+		if (G.Warm > 0.45f)
+			for (const FRobotWeapon& Gun : Robot->Weapons)
+				if (Gun.PartKey == G.Part && Gun.BarrelMuzzles.Num())
+				{
+					Muzzle = Gun.BarrelMuzzles[G.SmokeBarrel++ % Gun.BarrelMuzzles.Num()].Get();
+					break;
+				}
+		if (!Muzzle || !Muzzle->IsVisible()) continue;
 		const FVector At = Muzzle->GetComponentLocation();
 		if (FVector::DistSquared(Eye, At) > FMath::Square(60.f * RD_M)) continue;
 		if (!H) H = ARobotFxHost::Get(World);
 		if (!H) continue;
-		Puff(H, At, Muzzle->GetForwardVector() * R(0.2f, 0.6f) + FVector(R(-0.15f, 0.15f), R(-0.15f, 0.15f), R(0.5f, 0.9f)),
-			0.06f + 0.08f * G.Kick, 0.3f + 0.4f * G.Kick, R(0.9f, 1.5f), Powder, 0.2f * FMath::Min(1.f, G.Warm * 1.5f));
+		G.SmokeT = FMath::Lerp(0.24f, 0.1f, G.Warm) / H->FineDetail();
+		Puff(H, At + Muzzle->GetForwardVector() * 2.f, Robot->Vel * 0.7f + Muzzle->GetForwardVector() * R(0.12f, 0.4f) + FVector(R(-0.1f, 0.1f), R(-0.1f, 0.1f), R(0.22f, 0.5f)),
+			0.035f + 0.055f * G.Kick, 0.18f + 0.25f * G.Kick, R(0.55f, 0.95f), Powder, 0.18f * FMath::Clamp(G.Warm * 1.4f, 0.f, 1.f));
 	}
 
 	// ---- barrels that glow: the heat soaks in quickly and leaves slowly
@@ -420,7 +506,7 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 	// ---- hot barrels shimmer: lasers and flame throwers as much as cannon
 	ShimmerT -= Dt;
 	if (!bOn || Dt <= 0.f || ShimmerT > 0.f || !bViewer) return;
-	ShimmerT = 0.09f;
+	ShimmerT = 0.16f;
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(World);
 	if (!C) return;
 	UMaterialInterface* HotMetal = CVarHotBarrels.GetValueOnGameThread() > 0 ? FRobotArt::HotMetalMaterial() : nullptr;
@@ -436,34 +522,43 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 			{
 				const FRobotWeapon& Gun = Robot->Weapons[I];
 				if (WantGlow(*Robot, Gun) <= 0.02f) continue;
-				UStaticMeshComponent* Mesh = GunModel(*Robot, Gun);
-				if (!Mesh || Mesh->GetOverlayMaterial() || HotGuns.ContainsByPredicate([Mesh](const FHot& Other) { return Other.Mesh.Get() == Mesh; })) continue;
-				UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(HotMetal, Mesh);
-				if (!Mat) continue;
-				// along the model's own axis: nothing behind the middle of the gun, full glow at the muzzle
-				const float Front = float(Mesh->GetComponentTransform().InverseTransformPosition(Gun.Muzzle->GetComponentLocation()).X);
-				Mat->SetScalarParameterValue(TEXT("HotFrom"), Front * 0.45f);
-				Mat->SetScalarParameterValue(TEXT("HotTo"), Front);
-				Mat->SetVectorParameterValue(TEXT("HotColor"), FLinearColor(0.f, 0.f, 0.f, 1.f));
-				Mesh->SetOverlayMaterial(Mat);
-				FHot& Barrel = HotGuns.AddDefaulted_GetRef();
-				Barrel.Robot = Robot; Barrel.Gun = I; Barrel.Mesh = Mesh; Barrel.Mat = Mat;
+				for (UStaticMeshComponent* Mesh : GunModels(*Robot, Gun))
+				{
+					if (Mesh->GetOverlayMaterial() || HotGuns.ContainsByPredicate([Mesh](const FHot& Other) { return Other.Mesh.Get() == Mesh; })) continue;
+					UMaterialInstanceDynamic* Mat = UMaterialInstanceDynamic::Create(HotMetal, Mesh);
+					if (!Mat) continue;
+					// A standalone tube's local cylinder axis differs from an imported gun's X.
+					// Heat its metal uniformly; the receiver/clamps are deliberately not tagged.
+					const bool Tube = !Mesh->ComponentHasTag(TEXT("RDGunArt")) &&
+						(Mesh->ComponentHasTag(TEXT("RotaryBarrel")) || Mesh->ComponentHasTag(TEXT("PhysicalBarrel")));
+					const float Front = float(Mesh->GetComponentTransform().InverseTransformPosition(Gun.Muzzle->GetComponentLocation()).X);
+					Mat->SetScalarParameterValue(TEXT("HotFrom"), Tube ? -100.f : Front * 0.45f);
+					Mat->SetScalarParameterValue(TEXT("HotTo"), Tube ? -99.f : Front);
+					Mat->SetVectorParameterValue(TEXT("HotColor"), FLinearColor(0.f, 0.f, 0.f, 1.f));
+					Mesh->SetOverlayMaterial(Mat);
+					FHot& Barrel = HotGuns.AddDefaulted_GetRef();
+					Barrel.Robot = Robot; Barrel.Gun = I; Barrel.Mesh = Mesh; Barrel.Mat = Mat;
+				}
 			}
 		if (!bHaze || Away > FMath::Square(60.f * RD_M)) continue;
 		for (const FRobotWeapon& Gun : Robot->Weapons)
 		{
-			const float Heat = Gun.HeatFraction();
-			if (Heat < 0.3f || !Gun.Muzzle || FMath::FRand() > (Heat - 0.3f) / 0.7f) continue;
+			const auto HeatLook = FRobotWeaponHeatLook::Sample(Gun.Fit.Def, Gun.HeatFraction());
+			if (HeatLook.Strength <= .01f || !Gun.Muzzle) continue;
 			const FRobotPart* Part = Robot->Part(Gun.PartKey);
 			if (!Part || Part->bDestroyed || Part->bDetached) continue;
-			FRobotFx::Haze(World, Gun.Muzzle->GetComponentLocation() - Gun.Muzzle->GetForwardVector() * R(0.f, 70.f) + FVector(0.f, 0.f, 12.f),
-				R(0.3f, 0.55f), R(0.6f, 0.9f), FMath::Clamp(Heat * 1.1f - 0.1f, 0.f, 1.f), FVector(0.f, 0.f, R(0.7f, 1.2f)));
+			const FVector Up = Gun.Muzzle->GetUpVector(), Side = Gun.Muzzle->GetRightVector();
+			FRobotFx::Haze(World, Gun.Muzzle->GetComponentLocation() - Gun.Muzzle->GetForwardVector() * R(12.f, 80.f)
+				+ Side * R(-15.f, 15.f) + Up * R(8.f, 22.f), HeatLook.SizeM * R(.9f, 1.1f),
+				HeatLook.Life, HeatLook.Strength, Robot->Vel * .7f + FVector(0.f, 0.f, HeatLook.RiseMs));
 		}
 	}
 }
 
 void FRobotGunFeel::Clear(UWorld* World)
 {
+	for (auto It = LastHeatPulse.CreateIterator(); It; ++It)
+		if (!It.Key().IsValid() || It.Key()->GetWorld() == World) It.RemoveCurrent();
 	for (int32 I = HotGuns.Num() - 1; I >= 0; --I)
 	{
 		UStaticMeshComponent* Mesh = HotGuns[I].Mesh.Get();

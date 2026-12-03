@@ -6,6 +6,7 @@
 #include "RobotNiagaraFire.h"
 #include "RobotFireAir.h"
 #include "RobotGunFeel.h"
+#include "RobotMetalSparks.h"
 
 #include "RobotArt.h"
 #include "RobotAtmosphere.h"
@@ -550,9 +551,9 @@ void FRobotFx::Sparks(const UObject* W, const FVector& Pos, const FLinearColor& 
 		}
 }
 
-void FRobotFx::ImpactDebris(const UObject* W, const FVector& Pos, const FVector& Direction, const FVector& Normal, float Damage, bool bPenetrated, bool bRicochet, ERobotBlastSurface Surface)
+void FRobotFx::ImpactDebris(const UObject* W, const FVector& Pos, const FVector& Direction, const FVector& Normal, float Damage, bool bPenetrated, bool bRicochet, ERobotBlastSurface Surface, float IncomingSpeedMs)
 {
-	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::ImpactDebris); E.SetA(Pos).SetB(Direction * 1000.f).SetN(Normal).SetF(0, Damage).SetU2(uint8(Surface)).SetFlag(FRobotNetEvent::FB1, bPenetrated).SetFlag(FRobotNetEvent::FB2, bRicochet); return E; });
+	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::ImpactDebris); E.SetA(Pos).SetB(Direction * 1000.f).SetN(Normal).SetF(0, Damage).SetU2(uint8(Surface)).SetFlag(FRobotNetEvent::FB1, bPenetrated).SetFlag(FRobotNetEvent::FB2, bRicochet); if (FMath::IsFinite(IncomingSpeedMs) && IncomingSpeedMs > 0.f) E.SetF(1, IncomingSpeedMs); return E; });
 	if (Surface == ERobotBlastSurface::Air || Damage <= 0.f) return;
 	ARobotFxHost* H = ARobotFxHost::Get(W);
 	if (!H) return;
@@ -564,20 +565,7 @@ void FRobotFx::ImpactDebris(const UObject* W, const FVector& Pos, const FVector&
 	const FVector Origin = Pos + F.N * 1.5f;
 	if(bMetal)
 	{
-		// Normal incidence throws hot surface fragments back out. A glancing hit
-		// preserves tangential momentum; a confirmed ricochet follows reflection.
-		const FVector Axis=bRicochet?F.Reflected.GetSafeNormal():(F.Forward*(F.Graze*1.5f)+F.N*(1.f-.92f*F.Graze)).GetSafeNormal();
-		const float Cone=bRicochet?.17f:FMath::Lerp(.85f,.18f,F.Graze);
-		FRobotParticle Flash;Flash.Pos=Origin;Flash.Size0=FVector(ContactGlintSize(W,Origin,.055f*E));Flash.Size1=Flash.Size0*.25f;Flash.Color0=Hot(FLinearColor(1.f,.4f,.04f),.04f,5.f);Flash.Color1=FLinearColor(.8f,.12f,.01f);Flash.Life=.065f;H->Spawn(Flash);
-		for(int32 I=0;I<FMath::Clamp(FMath::RoundToInt(5.f+7.f*E),6,17);++I)
-		{
-			FRobotParticle Spark;Spark.Shape=ERobotFxShape::Cube;Spark.Pos=Origin;
-			const FVector Spray=F.Outside(FMath::VRandCone(Axis,Cone));
-			Spark.Vel=Spray*R(10.f,32.f)*E;Spark.Gravity=9.8f;Spark.Drag=R(1.4f,2.5f);Spark.bFloor=true;
-			Spark.Size0=FVector(.025f,.006f,.006f);Spark.Size1=FVector(.008f,.002f,.002f);Spark.Stretch=.012f;
-			Spark.Color0=Hot(FLinearColor(1.f,.32f,.04f),.04f,5.f);Spark.Color1=FLinearColor(.8f,.12f,.01f);Spark.Hold=.18f;Spark.Life=R(.22f,.5f);
-			H->Spawn(Spark);
-		}
+		RobotMetalSparks::Spawn(W, Pos, Direction, Normal, Damage, bRicochet, IncomingSpeedMs);
 	}
 	const int32 NC = FMath::Clamp(FMath::RoundToInt(4.f + 4.f * E + (bPenetrated ? 2.f : 0.f)), 5, 13);
 	for (int32 I = 0; I < NC; ++I)

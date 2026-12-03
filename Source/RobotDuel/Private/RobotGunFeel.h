@@ -56,4 +56,8 @@ struct FRobotGunFeel
 	static FLinearColor HotColor(float Glow);
 	/** One frame of the slide. X is how far back the gun sits (cm); Push is above 0 while the shot still drives it. */
 	static void Slide(float& X, float& Push, float Travel, float Return, float Dt);
+	/** Local burnt-powder residue: a short cold shot leaves little; sustained fire builds a bounded dose. */
+	static float PowderDose(float Previous, float Kick, float HeatFraction);
+	/** Dose disperses with simulation time and reaches zero after a bounded cool-down. */
+	static float CoolPowder(float Dose, float Dt);
 };
