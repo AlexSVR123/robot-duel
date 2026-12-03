@@ -26,6 +26,8 @@ struct FRobotShot
 	UPROPERTY(BlueprintReadOnly) int32 Mk = 1;
 	/** A travelling round already went through (or was let through by) an energy shield. */
 	bool bPastShield = false;
+	/** A loose lump thrown off a plasma bolt that only clipped its target: no sheath, short reach, never splits again. */
+	bool bSpray = false;
 };
 
 struct FImpactResult
