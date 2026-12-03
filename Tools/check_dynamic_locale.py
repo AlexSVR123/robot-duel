@@ -655,8 +655,9 @@ NAME_FORMATS = [
     ("%s  (you)", ["Major"], "Major  (вы)"),
     ("Camera: %s", ["Core"], "Камера: Core"),
     ("Camera: %s", ["Синий ветеран"], "Камера: Синий ветеран"),
-    ("%s   |   1 blue   2 red   3 overview   4 free   Shift zoom   N / V robot   Tab menu", ["Recruit"],
-     "Recruit   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   Shift — приближение   N / V — выбор робота   Tab — меню"),
+    ("Cabin: %s", ["Core"], "Кабина: Core"),
+    ("%s   |   1 blue   2 red   3 overview   4 free   5 cabin   Shift zoom   N / V robot   Tab menu", ["Recruit"],
+     "Recruit   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   5 — кабина   Shift — приближение   N / V — выбор робота   Tab — меню"),
 ]
 
 # The same words are still translated where the game uses them as its own text.

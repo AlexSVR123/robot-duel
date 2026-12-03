@@ -107,6 +107,12 @@ public:
 	UFUNCTION(Server, Reliable) void ServerTakeSlot(int32 Index);
 	UFUNCTION(Server, Reliable) void ServerStepPreset(int32 Dir);
 	UFUNCTION(Server, Reliable) void ServerSpectate();
+	/** A spectator's game tells the host which robot it follows (null: the overview or the free camera), so the host
+	 *  culls the effect and sound events round that robot rather than round the spectator's own wreck. */
+	UFUNCTION(Server, Reliable) void ServerWatchRobot(ARobotPawn* Robot);
+	/** Host: the robot this remote spectator follows. Client: the one last sent. */
+	TWeakObjectPtr<ARobotPawn> NetWatched;
+	bool bSentWatched = false;
 	/** Item identifiers are re-quoted against this controller's own wallet on the server. */
 	UFUNCTION(Server, Reliable) void ServerShop(uint8 Kind, const FString& Slot, const FString& Id);
 	UFUNCTION(Server, Reliable) void ServerHire(int32 Offer);

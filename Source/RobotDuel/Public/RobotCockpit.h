@@ -22,6 +22,11 @@
 //            the frame, hits ringing on the hull; the world outside is muffled while the canopy is whole.
 //
 // Settings > Pilot view, or V in a fight. Settings > Cockpit motion scales every movement (0 = steady).
+//
+// Spectators (AI vs AI, after your robot is out, the respawn wait, watching online) can sit in the cabin of the robot
+// they follow: 5 or the Cabin button (ARobotDuelGameMode::WatchedCabin). It is that robot's own cabin, built on this
+// PC only: its frame, glass, lamps, motion and sound, the eye looking where its guns aim (torso and gun pitch, not the
+// spectator's mouse). Holding the right mouse button (or the wheel button) turns the spectator's head in it.
 // rd.CockpitReview [capture] sits in every frame's cabin and checks the view; Tools\Cockpit\preview.cmd draws all
 // the cabins without the engine.
 #pragma once
@@ -48,8 +53,12 @@ struct ROBOTDUEL_API FRobotCockpit
 	static void Update(ARobotPlayerController& PC);
 	/** Switch between the chase camera and the cockpit (the V key); saved with the settings. */
 	static void Toggle(ARobotPlayerController& PC);
-	/** True while this player's picture is drawn from inside the cabin. */
+	/** True while this player's picture is drawn from inside a cabin: their own robot's, or the one they watch. */
 	static bool Active(const APlayerController& PC);
+	/** The robot a spectator at this PC sits in (ARobotDuelGameMode::WatchedCabin), or null. */
+	static ARobotPawn* Watched(const APlayerController& PC);
+	/** True while this spectator's picture comes from the cabin of the robot they watch. */
+	static bool Watching(const APlayerController& PC);
 	/** Settings > Cockpit motion, 0..1.5. */
 	static float Motion();
 	/** Free look. The controller hands over this frame's mouse movement (degrees) while the look key is held;
@@ -69,6 +78,8 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	bool IsEngaged() const { return bEngaged; }
+	/** Engaged for a spectator who does not fly this robot: the eye follows the robot's aim, not a controller. */
+	bool IsSpectated() const { return bEngaged && bSpectator; }
 	/** The pilot's eye at rest in torso space (m), and the camera that draws the view. Valid once built. */
 	FVector EyeRest() const { return EyeM; }
 	UCameraComponent* EyeCamera() const { return Eye; }
@@ -123,7 +134,7 @@ private:
 	TSharedPtr<FRobotCabinDamage> Damage;
 	TSharedPtr<FRobotCabinGlass> Glass;
 
-	bool bBuilt = false, bEngaged = false, bHavePrev = false;
+	bool bBuilt = false, bEngaged = false, bHavePrev = false, bSpectator = false;
 	FVector EyeM = FVector::ZeroVector;
 	FLinearColor Glow = FLinearColor::White;
 	/** Head on its springs: offset (m, cabin space) and speed; view kick (pitch, yaw, roll degrees) and its speed. */

@@ -417,7 +417,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 	}
 	else if (!bShop)
 	{
-		Text(FRobotLocale::Format(TEXT("%s   |   1 blue   2 red   3 overview   4 free   Shift zoom   N / V robot   Tab menu"), *RobotNames::Shown(GetWorld(), G->InspectionCameraLabel())), W * 0.5f, H - 34.f * S, Mute, 0.9f, 1, false, W - 40.f);
+		Text(FRobotLocale::Format(TEXT("%s   |   1 blue   2 red   3 overview   4 free   5 cabin   Shift zoom   N / V robot   Tab menu"), *RobotNames::Shown(GetWorld(), G->InspectionCameraLabel())), W * 0.5f, H - 34.f * S, Mute, 0.9f, 1, false, W - 40.f);
 	}
 
 	// Optical focus marks stay in HUD pixels; no stretched HUD or dark scope mask.
@@ -799,9 +799,9 @@ void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* 
 void ARobotDuelHUD::DrawInspectionControls(ARobotDuelGameMode* G)
 {
 	const float OldScale = S;
-	S = FMath::Min(S, Canvas->ClipX / 650.f);
+	S = FMath::Min(S, Canvas->ClipX / 710.f);
 	ON_SCOPE_EXIT { S = OldScale; };
-	const float W = 500.f * S, X = (Canvas->ClipX - W) * 0.5f;
+	const float W = 560.f * S, X = (Canvas->ClipX - W) * 0.5f;
 	float Y = Canvas->ClipY - (G->War ? 258.f : 208.f) * S;
 	const bool bPaused = G->IsSimulationPaused();
 	const bool bOnline = FRobotNet::IsOnline(this);
@@ -819,19 +819,23 @@ void ARobotDuelHUD::DrawInspectionControls(ARobotDuelGameMode* G)
 	// Expanded controls must clear the shallow teammate strip at short resolutions.
 	if(Canvas->ClipY<900.f && (G->War || G->IsTeamBattle()))Y=FMath::Min(Y,Canvas->ClipY-310.f*S);
 	Panel(X, Y, W, 142.f * S, PanelFill, bPaused ? Warn : PanelEdge);
-	Text(bInspect ? FRobotLocale::Format(TEXT("Camera: %s"), *RobotNames::Shown(GetWorld(), G->InspectionCameraLabel())) : FRobotDisplay(TEXT("Pilot camera")), X + 12.f * S, Y + 8.f * S, Ink, 0.85f, 0, false, 235.f * S);
+	const bool bCabin = PC && FRobotCockpit::Watching(*PC); // a spectator in the seat of the robot they follow
+	Text(bCabin ? FRobotLocale::Format(TEXT("Cabin: %s"), *RobotNames::Shown(GetWorld(), G->InspectionCameraLabel()))
+		: bInspect ? FRobotLocale::Format(TEXT("Camera: %s"), *RobotNames::Shown(GetWorld(), G->InspectionCameraLabel())) : FRobotDisplay(TEXT("Pilot camera")), X + 12.f * S, Y + 8.f * S, Ink, 0.85f, 0, false, 295.f * S);
 	Text(bOnline?FRobotDisplay(TEXT("ONLINE 1x")):bPaused ? FRobotDisplay(TEXT("PAUSED")) : FRobotLocale::Format(TEXT("%.2gx SPEED"), G->SimulationSpeed), X + W - 91.f * S, Y + 8.f * S, bPaused ? Warn : Ink, 0.85f, 2);
 	TextButton(X + W - 79.f * S, Y + 5.f * S, 67.f * S, 21.f * S, TEXT("[H]"), TEXT("controls"), 0, FLinearColor(0.12f, 0.15f, 0.18f, 0.95f), Ink, 0.75f);
 	float Bx = X + 12.f * S;
 	if (bInspect)
 	{
-		const TCHAR* Labels[] = { TEXT("1 Blue"), TEXT("2 Red"), TEXT("3 All"), TEXT("4 Free"), TEXT("< Prev"), TEXT("Next >") };
+		const TCHAR* Labels[] = { TEXT("1 Blue"), TEXT("2 Red"), TEXT("3 All"), TEXT("4 Free"), TEXT("5 Cabin"), TEXT("< Prev"), TEXT("Next >") };
 		const ERobotWatchCam Modes[] = { ERobotWatchCam::FollowBlue, ERobotWatchCam::FollowRed, ERobotWatchCam::Overview, ERobotWatchCam::Free };
-		for (int32 I = 0; I < 6; ++I)
+		for (int32 I = 0; I < 7; ++I)
 		{
-			const float Bw = (I < 4 ? 74.f : 62.f) * S;
-			const bool bSelected = I < 4 ? G->WatchCam == Modes[I] : G->WatchCam == ERobotWatchCam::FollowRobot;
-			TextButton(Bx, Y + 30.f * S, Bw, 30.f * S, Labels[I], I < 4 ? TEXT("camera") : TEXT("robotcamera"), I < 4 ? int32(Modes[I]) : (I == 4 ? -1 : 1), bSelected ? FLinearColor(0.19f, 0.31f, 0.4f, 0.95f) : FLinearColor(0.12f, 0.15f, 0.18f, 0.95f), Ink, 0.82f);
+			const float Bw = (I < 5 ? 74.f : 62.f) * S;
+			const bool bSelected = I < 4 ? G->WatchCam == Modes[I] : I == 4 ? bCabin : G->WatchCam == ERobotWatchCam::FollowRobot;
+			const FName Action = I < 4 ? FName(TEXT("camera")) : I == 4 ? FName(TEXT("watchcabin")) : FName(TEXT("robotcamera"));
+			TextButton(Bx, Y + 30.f * S, Bw, 30.f * S, Labels[I], Action, I < 4 ? int32(Modes[I]) : I == 4 ? 0 : (I == 5 ? -1 : 1), bSelected ? FLinearColor(0.19f, 0.31f, 0.4f, 0.95f) : FLinearColor(0.12f, 0.15f, 0.18f, 0.95f), Ink, 0.82f);
+			if (I == 4 && G->State != ERobotMatchState::Countdown && G->State != ERobotMatchState::Fight) Buttons.Last().bEnabled = false; // the results are watched from outside
 			Bx += Bw + 6.f * S;
 		}
 	}
@@ -850,7 +854,7 @@ void ARobotDuelHUD::DrawInspectionControls(ARobotDuelGameMode* G)
 		Bx += 70.f * S;
 	}
 	const bool bFree = bInspect && G->WatchCam == ERobotWatchCam::Free;
-	Text(bFree ? TEXT("RMB look  WASD/QE move  Ctrl boost") : TEXT("RMB orbit  Wheel distance  Shift zoom"), X + W * 0.5f, Y + 112.f * S, Mute, 0.82f, 1, false, W - 20.f * S);
+	Text(bCabin ? TEXT("RMB look round  N / V other robot  5 back outside") : bFree ? TEXT("RMB look  WASD/QE move  Ctrl boost") : TEXT("RMB orbit  Wheel distance  Shift zoom"), X + W * 0.5f, Y + 112.f * S, Mute, 0.82f, 1, false, W - 20.f * S);
 }
 
 // ------------------------------------------------------------------ salvage war

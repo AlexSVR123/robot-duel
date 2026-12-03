@@ -381,6 +381,10 @@ public:
 	bool IsNetRemoteHuman() const;
 	/** Client: built from the server's record. */
 	bool bNetBuilt = false;
+	/** Client: the server says a gun of this robot fired from At (world cm). A robot flown elsewhere has its guns run
+	 *  by the host, so only the clock of the nearest gun is stamped (LastShot): a spectator's seat in its cabin feels
+	 *  the recoil and sees the lamp blink, and a fused gun pulses. Cooldown, heat and the shot itself stay the host's. */
+	void NetNoteShot(const FVector& At);
 	/** Part keys in a fixed order shared by server and clients. */
 	TArray<FName> NetPartKeys;
 	/** Server: the server time the friend flying this robot was looking at (lag compensation). */

@@ -198,6 +198,12 @@ void ARobotPlayerController::ServerSpectate_Implementation()
  if(auto* G=GetWorld()->GetAuthGameMode<ARobotDuelGameMode>())G->NetSpectate(PlayerState);
 }
 
+void ARobotPlayerController::ServerWatchRobot_Implementation(ARobotPawn* Robot)
+{
+ // only where the host's effect events are centred (URobotNetSubsystem::Flush); it changes nothing in the fight
+ NetWatched=IsValid(Robot) && Robot->GetWorld()==GetWorld() && !Robot->IsActorBeingDestroyed()?Robot:nullptr;
+}
+
 void ARobotDuelGameMode::NetSpectate(APlayerState* PS)
 {
  if(!IsOnlineHost() || !PS || (State!=ERobotMatchState::Menu && State!=ERobotMatchState::Over))return;

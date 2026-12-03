@@ -206,6 +206,13 @@ public:
 	void SetWatchCam(ERobotWatchCam Cam);
 	void CycleInspectionRobot(int32 Direction);
 	ARobotPawn* ViewedRobot() const;
+	/** Spectators: watch the followed robot from inside its cabin (key 5 or the Cabin button; RobotCockpit.h). The
+	 *  choice stays while you move to another robot (1, 2, N, V) and ends with the overview or the free camera. */
+	bool bWatchCockpit = false;
+	void ToggleWatchCockpit();
+	/** The robot whose cabin the local spectator's picture comes from right now, or null (a pilot in the fight sees
+	 *  their own robot; the menu, the results and the outside cameras see none). */
+	ARobotPawn* WatchedCabin() const;
 	ACameraActor* FreeInspectionCamera() const { return FreeCam; }
 	FString InspectionCameraLabel() const;
 	UFUNCTION(BlueprintCallable, Category = "Robot Duel") void EndMatch(ARobotPawn* Loser, const FString& Reason);

@@ -364,6 +364,24 @@ void ARobotPawn::OnRep_NetMove()
 	if (NetBuffer.Num() > 40) NetBuffer.RemoveAt(0, NetBuffer.Num() - 40);
 }
 
+void ARobotPawn::NetNoteShot(const FVector& At)
+{
+	UWorld* World = GetWorld();
+	if (!World || GetNetMode() != NM_Client || !bNetBuilt || IsLocallyControlled()) return; // the owner stamps its own shots
+	// the event says where the server's robot fired; this one is drawn a little in the past, so offsets from the body are compared
+	const FVector Off = At - (NetMove.Time > 0.f ? NetMove.Loc : GetActorLocation());
+	int32 Best = INDEX_NONE;
+	double BestD = FMath::Square(400.0);
+	for (int32 I = 0; I < Weapons.Num(); ++I)
+	{
+		const FRobotWeapon& W = Weapons[I];
+		if (!W.Muzzle || RobotRotary::Spec(W.Fit).IsRotary()) continue; // a rotary gun's shots come with its spin (OnRep_NetRotary)
+		const double D = FVector::DistSquared(W.Muzzle->GetComponentLocation() - GetActorLocation(), Off);
+		if (D < BestD) { BestD = D; Best = I; }
+	}
+	if (Best != INDEX_NONE) Weapons[Best].LastShot = float(World->GetTimeSeconds());
+}
+
 void ARobotPawn::OnRep_NetRotary()
 {
 	if (!bNetBuilt || IsLocallyControlled()) return;
