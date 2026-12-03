@@ -46,6 +46,12 @@ void FRobotFx::TagSurface(UPrimitiveComponent* C,const FString& Hint)
 	else if(Metallic>=.45f || Name.Contains(TEXT("metal")) || Name.Contains(TEXT("lamppole")) || Name.Contains(TEXT("lamparm")))Surface=ERobotImpactSurface::Metal;
 	else if(Name.Contains(TEXT("grass")) || Name.Contains(TEXT("dirt")) || Name.Contains(TEXT("soil")) || Name.Contains(TEXT("sand")) || Name.Contains(TEXT("field")) || Name.Contains(TEXT("v_bed")) || Name.Contains(TEXT("v_island")) || Name.Contains(TEXT("shoulder")) || Name.Contains(TEXT("hay")) || Name.Contains(TEXT("hedge")) || Name.Contains(TEXT("leaves")))Surface=ERobotImpactSurface::Soil;
 	C->ComponentTags.AddUnique(SurfaceTags[int32(Surface)]);
+	// How soil holds a foot (FRobotTread::FootingAt): loose sand and churned mud give more than turf.
+	if(Surface==ERobotImpactSurface::Soil)
+	{
+		if(Name.Contains(TEXT("sand")) || Name.Contains(TEXT("dune")))C->ComponentTags.AddUnique(TEXT("FootSand"));
+		else if(Name.Contains(TEXT("mud")) || Name.Contains(TEXT("v_bed")) || Name.Contains(TEXT("v_dirt")) || Name.Contains(TEXT("ploughed")))C->ComponentTags.AddUnique(TEXT("FootMud"));
+	}
 	// These authored road/lawn/pavement overlays were decorative. Query collision
 	// lets bullets strike their visible surface without changing robot movement.
 	if(Name.Contains(TEXT("asphalt")) || Name.Contains(TEXT("paving")) || Name.Contains(TEXT("grass")) || Name.Contains(TEXT("v_dirt")) || Name.Contains(TEXT("shoulder")) || Name.Contains(TEXT("v_bed")) || Name.Contains(TEXT("v_island")))C->ComponentTags.AddUnique(TEXT("ImpactGroundLayer"));

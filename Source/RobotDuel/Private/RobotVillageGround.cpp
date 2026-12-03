@@ -258,6 +258,7 @@ void ARobotVillageScenery::BuildTerrain(const FVillageGroundSpec& Spec)
 	for (float V : Ax) { AX.Add(V * 100.f); AY.Add(V * 100.f); }
 	NX = AX.Num(); NY = AY.Num();
 	HGrid.SetNumZeroed(NX * NY);
+	MudGrid.SetNumZeroed(NX * NY);
 	TArray<FLinearColor> Col; Col.SetNumZeroed(NX * NY);
 	TArray<float> Wear; Wear.SetNumZeroed(NX * NY);
 	TArray<float> Edge; Edge.SetNumZeroed(NX * NY);
@@ -317,6 +318,7 @@ void ARobotVillageScenery::BuildTerrain(const FVillageGroundSpec& Spec)
 				Cav = FMath::Clamp(1.f + (Hat(I, J) - Avg) * 0.004f, 0.72f, 1.06f);
 			}
 			const float Field = Rr > R + 12.f ? FieldMask(GFields, Mx, Mz) * (1.f - Wear[J * NX + I]) : 0.f;
+			MudGrid[J * NX + I] = FMath::Clamp(Dirt, 0.f, 1.f);
 			Col[J * NX + I] = FLinearColor(Dry, FMath::Clamp(Dirt, 0.f, 1.f), FMath::Clamp(Cav, 0.f, 1.f), Field);
 		}
 	});
@@ -529,6 +531,15 @@ namespace
 	}
 }
 
+float ARobotVillageScenery::MudCm(float UX, float UY) const
+{
+	if (NX < 2 || NY < 2 || MudGrid.Num() != NX * NY) return 0.f;
+	const float X = FMath::Clamp(UX, AX[0], AX[NX - 1]), Y = FMath::Clamp(UY, AY[0], AY[NY - 1]);
+	const int32 I = FMath::Clamp(Algo::UpperBound(AX, X) - 1, 0, NX - 2), J = FMath::Clamp(Algo::UpperBound(AY, Y) - 1, 0, NY - 2);
+	const float Fx = (X - AX[I]) / FMath::Max(AX[I + 1] - AX[I], 1.f), Fy = (Y - AY[J]) / FMath::Max(AY[J + 1] - AY[J], 1.f);
+	return FMath::Lerp(FMath::Lerp(MudGrid[J * NX + I], MudGrid[J * NX + I + 1], Fx), FMath::Lerp(MudGrid[(J + 1) * NX + I], MudGrid[(J + 1) * NX + I + 1], Fx), Fy);
+}
+
 float ARobotVillageScenery::LeafFall(const FVector2D& P) const
 {
 	if (NX < 2 || NY < 2 || LeafGrid.Num() != NX * NY) return 0.f;
@@ -562,6 +573,7 @@ void ARobotVillageScenery::BuildAutumnTerrain(const FVillageGroundSpec& Spec)
 	NX = AX.Num(); NY = AY.Num();
 	HGrid.SetNumZeroed(NX * NY);
 	LeafGrid.SetNumZeroed(NX * NY);
+	MudGrid.SetNumZeroed(NX * NY);
 	TArray<FLinearColor> Col; Col.SetNumZeroed(NX * NY);
 	TArray<FVector2D> Uv1; Uv1.SetNumZeroed(NX * NY);
 	TArray<float> Wear, Edge, Yard, Rut, Verge;
@@ -648,6 +660,7 @@ void ARobotVillageScenery::BuildAutumnTerrain(const FVillageGroundSpec& Spec)
 				if (GNoise(Mx / 310.f, Mz / 310.f, 5) > 0.5f) Mud = FMath::Max(Mud, Field * 0.9f); else Dry = FMath::Max(Dry, Field);
 			}
 			LeafGrid[K] = FMath::Clamp(Leaf, 0.f, 1.f);
+			MudGrid[K] = FMath::Clamp(Mud, 0.f, 1.f);
 			Col[K] = FLinearColor(FMath::Clamp(Dry, 0.f, 1.f), FMath::Clamp(Mud, 0.f, 1.f), FMath::Clamp(Cav, 0.f, 1.f), LeafGrid[K]);
 			Uv1[K] = FVector2D(FMath::Clamp(Water, 0.f, 1.f), FMath::Clamp(Gravel, 0.f, 1.f));
 		}
