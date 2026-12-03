@@ -5,6 +5,7 @@
 #include "RobotFx.h"
 #include "RobotScars.h"
 #include "RobotBallistics.h"
+#include "RobotSound.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/World.h"
 
@@ -158,6 +159,10 @@ void URobotCombatSubsystem::LaserShot(ARobotPawn* Owner, const FRobotShot& Shot,
 		if (Gap >= 0.25f) { Gun->DwellShown = 0.f; Gun->DwellShowT = 0.f; }
 		Gun->DwellLast = Now;
 		HoldK = Gun->DwellHeat();
+		// the cutter's own sound: the emitter hum and the burn on the spot, heating with it (the clients get it too)
+		const AActor* HitActor = bHit ? Hit.GetActor() : nullptr;
+		const bool bMetalSpot = Cast<ARobotPawn>(HitActor) || (Comp && Comp->ComponentHasTag(TEXT("Metal")));
+		FRobotSound::Beam(Owner, int32(Gun - Owner->Weapons.GetData()), Shot.Mk - 1, D.HoldTime, D.FuseTier >= 1, Origin, End, bHit, bMetalSpot, HoldK);
 	}
 	const FLinearColor Color = URobotDuelDataSubsystem::HexColor(D.Col, FLinearColor(1.f, 0.35f, 0.29f));
 	const float Width = (D.BeamW > 0.f ? D.BeamW : 0.09f) * (bHold ? 1.f + 0.6f * HoldK + 0.12f * FMath::Sin(Time * 47.f) + 0.5f * FMath::Square(Gun->HeatFraction()) : 1.f); // a hot emitter's beam spreads
