@@ -277,6 +277,10 @@ public:
 	/** Host: the game deals the seats by rank instead of people picking a side. On by default in a public lobby. */
 	bool bBalanceTeams = false;
 	void SetBalanceTeams(bool bOn);
+	/** Host: every pilot in this lobby's matches flies from the cockpit, with no camera behind the robot (docs/ONLINE.md).
+	 *  Off by default. It can only be switched in the lobby, never during a fight or on the results screen. */
+	bool bCockpitOnly = false;
+	void SetCockpitOnly(bool bOn);
 	/** Seat everyone who wants to fly so the sides have the same number of people (within one) and close rank
 	 *  totals (FRobotLobbyBalance); the AI keeps every other seat. Seats are only dealt in the lobby and, with
 	 *  bStarting, as a match starts: during a fight and on the results screen a seat still says whose robot is

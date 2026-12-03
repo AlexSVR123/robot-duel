@@ -51,7 +51,7 @@ FString FRobotLobbyInfo::LocalVersion()
 
 FString FRobotLobbyInfo::Pack() const
 {
-	return FString::Printf(TEXT("%d|%s|%d|%d|%d|%d|%d|%d|%d"), Format, *CleanVersion(Version), Map, bTeam ? 1 : 0, bSector ? 1 : 0, Seats, Humans, HostRank, bInMatch ? 1 : 0);
+	return FString::Printf(TEXT("%d|%s|%d|%d|%d|%d|%d|%d|%d|%d"), Format, *CleanVersion(Version), Map, bTeam ? 1 : 0, bSector ? 1 : 0, Seats, Humans, HostRank, bInMatch ? 1 : 0, bCockpitOnly ? 1 : 0);
 }
 
 bool FRobotLobbyInfo::Unpack(const FString& Text, FRobotLobbyInfo& Out)
@@ -59,8 +59,8 @@ bool FRobotLobbyInfo::Unpack(const FString& Text, FRobotLobbyInfo& Out)
 	if (Text.Len() > 96) return false;
 	TArray<FString> P;
 	Text.ParseIntoArray(P, TEXT("|"), false);
-	if (P.Num() != 9) return false;
-	int32 Fmt = 0, Team = 0, Sector = 0, InMatch = 0;
+	if (P.Num() != 10) return false;
+	int32 Fmt = 0, Team = 0, Sector = 0, InMatch = 0, Cockpit = 0;
 	FRobotLobbyInfo I;
 	if (!ReadInt(P[0], Format, Format, Fmt)) return false;
 	if (P[1] != CleanVersion(P[1])) return false;
@@ -73,6 +73,8 @@ bool FRobotLobbyInfo::Unpack(const FString& Text, FRobotLobbyInfo& Out)
 	if (!ReadInt(P[5], Want, Want, I.Seats) || !ReadInt(P[6], 0, Want, I.Humans)) return false;
 	if (!ReadInt(P[7], 0, MaxRank, I.HostRank) || !ReadInt(P[8], 0, 1, InMatch)) return false;
 	I.bInMatch = InMatch != 0;
+	if (!ReadInt(P[9], 0, 1, Cockpit)) return false;
+	I.bCockpitOnly = Cockpit != 0;
 	Out = I;
 	return true;
 }
@@ -80,7 +82,7 @@ bool FRobotLobbyInfo::Unpack(const FString& Text, FRobotLobbyInfo& Out)
 bool FRobotLobbyInfo::operator==(const FRobotLobbyInfo& O) const
 {
 	return bPublic == O.bPublic && Version == O.Version && Map == O.Map && bTeam == O.bTeam && bSector == O.bSector
-		&& Seats == O.Seats && Humans == O.Humans && HostRank == O.HostRank && bInMatch == O.bInMatch;
+		&& Seats == O.Seats && Humans == O.Humans && HostRank == O.HostRank && bInMatch == O.bInMatch && bCockpitOnly == O.bCockpitOnly;
 }
 
 TArray<int32> FRobotLobbyBalance::Split(const TArray<int32>& Ranks, int32 PerTeam)
