@@ -4,6 +4,8 @@ Reads the CC0 downloads in Saved/AlesinoDownloads (download_alesino.py) and the 
 Saved/AlesinoGenerated/textures (make_foliage_tex.py), imports them into /Game/Alesino and builds the materials.
 The wind, the gusts and the wetness reach every material through one parameter collection, MPC_Autumn, which
 ARobotAutumnWind drives. ALESINO_STEPS=materials rebuilds only the materials from what an earlier run imported.
+ALESINO_STEPS=weathering rebuilds only the existing building/road masters and weathered instances, without
+reimporting textures, meshes, foliage, wind, glass or terrain. Saved/AlesinoImport/weathering.json records provenance.
 The meshes are built afterwards by the game module: -ExecCmds="rd.AlesinoImport quit"."""
 import json, os, traceback
 import unreal
@@ -20,6 +22,16 @@ OUT = os.path.join(PROJ, 'Saved', 'AlesinoImport')
 os.makedirs(OUT, exist_ok=True)
 TEX = {}
 LOG = []
+WEATHER = {}
+exec(compile(open(os.path.join(PROJ, 'Tools/Alesino/weathering.py'), encoding='utf-8').read(), '<alesino-weathering>', 'exec'), WEATHER)
+WEATHER_ONLY = os.environ.get('ALESINO_STEPS', '') == 'weathering'
+SAVED_ASSETS = set()
+_finish_material = finish
+
+
+def finish(m):
+    _finish_material(m)
+    SAVED_ASSETS.add(m.get_path_name().split('.')[0])
 
 
 def log(*a):
@@ -159,6 +171,31 @@ def instance_axes(m, x, y):
     return out[0], out[1], out[2], o
 
 
+def weather_context(m, x, y):
+    """The same house context for breakable components and batched distant pieces; no per-house MIDs."""
+    cp, ip = [], []
+    for i, name in enumerate(('WeatherBaseZ', 'WeatherEaveZ', 'WeatherSeed', 'WeatherValid')):
+        p = scalar(m, name, 0.0, x, y + i * 90)
+        p.set_editor_property('use_custom_primitive_data', True)
+        p.set_editor_property('primitive_data_index', i)
+        cp.append(p)
+        d = node(m, unreal.MaterialExpressionPerInstanceCustomData, x + 230, y + i * 90)
+        d.set_editor_property('data_index', i)
+        d.set_editor_property('const_default_value', 0.0)
+        ip.append(d)
+    c = custom(m, 'return I3>0.5?float4(I0,I1,I2,I3):float4(C0,C1,C2,C3);',
+               ['C0', 'C1', 'C2', 'C3', 'I0', 'I1', 'I2', 'I3'], unreal.CustomMaterialOutputType.CMOT_FLOAT4, x + 500, y)
+    for i in range(4):
+        mel.connect_material_expressions(cp[i], '', c, 'C%d' % i)
+        mel.connect_material_expressions(ip[i], '', c, 'I%d' % i)
+    return c
+
+
+def weather_parameters(m, x, y):
+    keys = ('Ag', 'Fd', 'Du', 'Mo', 'Ru', 'Rp', 'Rf', 'Wl')
+    return {key: scalar(m, name, 0.0, x, y + i * 80) for i, (key, name) in enumerate(zip(keys, WEATHER['PARAMETERS']))}
+
+
 HELP = ('struct FAN{ float h2(float2 p){return frac(sin(dot(p,float2(127.1,311.7)))*43758.5453);} '
         'float vn(float2 p){float2 i=floor(p),f=frac(p);f=f*f*(3-2*f);'
         'return lerp(lerp(h2(i),h2(i+float2(1,0)),f.x),lerp(h2(i+float2(0,1)),h2(i+1),f.x),f.y);} '
@@ -181,13 +218,13 @@ def wind_nodes(m, x, y): return [(k, mpc(m, n, x, y + i * 70)) for i, (k, n) in 
 
 
 # ------------------------------------------------------------------ the kit surface: mapped in the piece's own frame
-def kit_master():
+def kit_master(name='M_AL_Kit', weathered=False):
     """PBR for everything built from scaled unit pieces (and anything else without usable UVs). The texture is laid in
     metres in the piece's own rotated frame taken from the world position, so it does not stretch with the piece's
     scale and runs on unbroken from one wall panel to the next. Params: BaseTex / NormalTex / ARMTex, Tile (metres
     per repeat), Turn (1 = quarter turn), Tint, Desat, Bright, Flat (0..1 pulls the colour toward its mean), Metal,
     RoughScale, RoughAdd, Wet (how much it shows the rain), Splash (earth splashed up its foot), Stain (streaks)."""
-    m = new_material('M_AL_Kit', MATS)
+    m = new_material(name, MATS)
     m.set_editor_property('used_with_instanced_static_meshes', True)
     m.set_editor_property('tangent_space_normal', False)
     d0 = TEX.get('yellow_brick', {})
@@ -201,6 +238,9 @@ def kit_master():
         'Wt': scalar(m, 'Wet', 0.6, -1700, 740), 'Sp': scalar(m, 'Splash', 0.0, -1700, 820), 'St': scalar(m, 'Stain', 0.25, -1700, 900),
         'Wet': mpc(m, 'Wet', -1700, 980),
     }
+    if weathered:
+        P.update(weather_parameters(m, -2200, 0))
+        P['CX'] = weather_context(m, -2500, 1800)
     wp = node(m, unreal.MaterialExpressionWorldPosition, -1700, 1060)
     wn = node(m, unreal.MaterialExpressionVertexNormalWS, -1700, 1140)
     ax, ay, az, org = instance_axes(m, -1700, 1240)
@@ -219,6 +259,7 @@ def kit_master():
            'float up=saturate(N.z); float wet=saturate(Wet*Wt)*(0.35+0.65*up);'
            'float splash=saturate(Sp)*saturate(1.0-hloc/0.55)*(0.45+0.55*n1);'
            'float stain=saturate(St)*saturate(n2*1.6-0.75)*(1.0-up);')
+    if weathered: pro += WEATHER['SURFACE_MASK']
     def mk(code, out_t, x, y, tx):
         c = custom(m, HELP + pro + code, ins, out_t, x, y)
         mel.connect_material_expressions(tx, '', c, 'TX')
@@ -226,23 +267,23 @@ def kit_master():
         for k, v in P.items(): mel.connect_material_expressions(v, '', c, k)
         return c
     col = mk('float3 c=s.rgb; float l=dot(c,float3(.3,.59,.11)); c=lerp(c,l.xxx,Ds); c=lerp(c,float3(0.5,0.5,0.5)*(0.6+0.8*l),Fl*0.6);'
-             'c*=K.rgb*Br; c*=lerp(0.9,1.07,n1); c=lerp(c,c*float3(0.62,0.58,0.52),stain*0.5);'
-             'c=lerp(c,float3(0.11,0.085,0.06),splash*0.75); c*=lerp(1.0,0.74,wet); return c;', F3, -800, -500, bc)
+             'c*=K.rgb*Br; c*=lerp(0.9,1.07,n1);' + (WEATHER['SURFACE_COLOR'] if weathered else
+             'c=lerp(c,c*float3(0.62,0.58,0.52),stain*0.5); c=lerp(c,float3(0.11,0.085,0.06),splash*0.75); c*=lerp(1.0,0.74,wet); return c;'), F3, -800, -500, bc)
     mel.connect_material_property(col, '', MP.MP_BASE_COLOR)
-    nrm = mk('float2 nxy=(s.rg*2-1)*(1.0-0.5*wet*up); return normalize(T*nxy.x+B*nxy.y+N*sqrt(saturate(1-dot(nxy,nxy))));', F3, -800, -200, nt)
+    nrm = mk('float2 nxy=(s.rg*2-1)*(1.0-0.5*wet*up)' + ('*(1.0-coating*0.12)' if weathered else '') + '; return normalize(T*nxy.x+B*nxy.y+N*sqrt(saturate(1-dot(nxy,nxy))));', F3, -800, -200, nt)
     mel.connect_material_property(nrm, '', MP.MP_NORMAL)
-    rgh = mk('float r=saturate(s.g*Rs+Ra); r=lerp(r,r*0.42+0.04,wet); return lerp(r,0.9,splash);', F1, -800, 100, at)
+    rgh = mk(WEATHER['SURFACE_ROUGHNESS'] if weathered else 'float r=saturate(s.g*Rs+Ra); r=lerp(r,r*0.42+0.04,wet); return lerp(r,0.9,splash);', F1, -800, 100, at)
     mel.connect_material_property(rgh, '', MP.MP_ROUGHNESS)
-    met = mk('return Mt*saturate(s.b+0.35)*(1-splash);', F1, -800, 350, at)
+    met = mk('return Mt*saturate(s.b+0.35)' + ('*(1.0-saturate(splash+rust+moss+dust*0.65));' if weathered else '*(1-splash);'), F1, -800, 350, at)
     mel.connect_material_property(met, '', MP.MP_METALLIC)
     ao = mk('return s.r;', F1, -800, 600, at)
     mel.connect_material_property(ao, '', MP.MP_AMBIENT_OCCLUSION)
     finish(m)
-    log('material M_AL_Kit')
+    log('material', name)
     return m
 
 
-def uv_master(name='M_AL_UV', wind=False):
+def uv_master(name='M_AL_UV', wind=False, weathered=False):
     """the same surface on meshes that carry real UVs (roofs of the church, domes, bark, poles). wind = branches that
     bend with the trees (vertex colour R weight, G phase; per-instance data 3 = shelter)."""
     m = new_material(name, MATS)
@@ -265,20 +306,26 @@ def uv_master(name='M_AL_UV', wind=False):
          'Mt': scalar(m, 'Metal', 0.0, -1700, 260), 'Rs': scalar(m, 'RoughScale', 1.0, -1700, 340), 'Ra': scalar(m, 'RoughAdd', 0.0, -1700, 420),
          'Wt': scalar(m, 'Wet', 0.6, -1700, 500), 'Ns': scalar(m, 'NormalScale', 1.0, -1700, 580), 'Wet': mpc(m, 'Wet', -1700, 660)}
     wn = node(m, unreal.MaterialExpressionVertexNormalWS, -1700, 740)
+    if weathered:
+        P.update(weather_parameters(m, -2200, 0))
+        P['CX'] = weather_context(m, -2500, 1800)
+        P['P'] = node(m, unreal.MaterialExpressionWorldPosition, -1700, 900)
+        P['AX'], P['AY'], P['AZ'], P['O'] = instance_axes(m, -1700, 1100)
     ins = ['C', 'N'] + list(P.keys())
     def mk(code, out_t, x, y, src, pin=''):
         c = custom(m, code, ins, out_t, x, y)
         mel.connect_material_expressions(src, pin, c, 'C'); mel.connect_material_expressions(wn, '', c, 'N')
         for k, v in P.items(): mel.connect_material_expressions(v, '', c, k)
         return c
-    wet = 'float up=saturate(N.z); float wet=saturate(Wet*Wt)*(0.35+0.65*up);'
-    col = mk(wet + 'float3 c=C.rgb; float l=dot(c,float3(.3,.59,.11)); c=lerp(c,l.xxx,Ds)*K.rgb*Br; return c*lerp(1.0,0.76,wet);', F3, -700, -700, S['BaseTex'])
+    wet = (HELP + WEATHER['SURFACE_FRAME'] + WEATHER['SURFACE_MASK']) if weathered else 'float up=saturate(N.z); float wet=saturate(Wet*Wt)*(0.35+0.65*up);'
+    col = mk(wet + 'float3 c=C.rgb; float l=dot(c,float3(.3,.59,.11)); c=lerp(c,l.xxx,Ds)*K.rgb*Br;' +
+             (WEATHER['SURFACE_COLOR'] if weathered else 'return c*lerp(1.0,0.76,wet);'), F3, -700, -700, S['BaseTex'])
     mel.connect_material_property(col, '', MP.MP_BASE_COLOR)
     nr = mk('return normalize(float3(C.xy*Ns,C.z));', F3, -700, -450, S['NormalTex'])
     mel.connect_material_property(nr, '', MP.MP_NORMAL)
-    rg = mk(wet + 'float r=saturate(C.g*Rs+Ra); return lerp(r,r*0.42+0.04,wet);', F1, -700, -200, S['ARMTex'])
+    rg = mk(wet + ('float4 s=C;' + WEATHER['SURFACE_ROUGHNESS'] if weathered else 'float r=saturate(C.g*Rs+Ra); return lerp(r,r*0.42+0.04,wet);'), F1, -700, -200, S['ARMTex'])
     mel.connect_material_property(rg, '', MP.MP_ROUGHNESS)
-    mt = mk('return Mt*saturate(C.b+0.35);', F1, -700, 0, S['ARMTex'])
+    mt = mk((wet + 'return Mt*saturate(C.b+0.35)*(1.0-saturate(rust+moss+dust*0.65));') if weathered else 'return Mt*saturate(C.b+0.35);', F1, -700, 0, S['ARMTex'])
     mel.connect_material_property(mt, '', MP.MP_METALLIC)
     ao = mk('return C.r;', F1, -700, 200, S['ARMTex'])
     mel.connect_material_property(ao, '', MP.MP_AMBIENT_OCCLUSION)
@@ -573,6 +620,7 @@ def road_master():
     P = {'Tl': scalar(m, 'Tile', 3.0, -1700, 0), 'K': vector(m, 'Tint', (1, 1, 1, 1), -1700, 80), 'Ds': scalar(m, 'Desat', 0.0, -1700, 180), 'Br': scalar(m, 'Bright', 1.0, -1700, 260),
          'Pt': scalar(m, 'Patch', 0.5, -1700, 340), 'Lv': scalar(m, 'Leaves', 0.5, -1700, 420), 'Pd': scalar(m, 'Puddles', 0.6, -1700, 500), 'Rs': scalar(m, 'RoughScale', 1.0, -1700, 580),
          'Wet': mpc(m, 'Wet', -1700, 660), 'CK': mpc(m, 'Clock', -1700, 740), 'WX': mpc(m, 'WindX', -1700, 820), 'WY': mpc(m, 'WindY', -1700, 900)}
+    P.update({'Cr': scalar(m, 'Cracks', 0.0, -2100, 0), 'Du': scalar(m, 'Dust', 0.0, -2100, 80)})
     wp = node(m, unreal.MaterialExpressionWorldPosition, -1700, 980)
     vc = node(m, unreal.MaterialExpressionVertexColor, -1700, 1060)
     vn = node(m, unreal.MaterialExpressionVertexNormalWS, -1700, 1140)
@@ -582,16 +630,18 @@ def road_master():
            'float edge=saturate(W.r*1.25+(m3-0.5)*0.7*saturate(W.r*3.0));'
            'float lf=saturate(Lv)*saturate((W.r*1.6+0.12)*2.2+(m4-0.62)*2.4)*step(0.56,fan.vn(xy*4.3+m2*3.0)+W.r*0.45);'
            'float pud=saturate(Pd)*saturate((W.g*1.2+(m1-0.5)*0.9+(m2-0.5)*0.35-0.52)*7.0);'
-           'float patch=saturate(Pt)*saturate((fan.vn(floor(xy*0.33)*1.7+0.5)-0.62)*20.0)*saturate((m2-0.2)*3.0);'
+           + WEATHER['ROAD_MASK'] +
            'float damp=saturate(Wet)*(0.5+0.5*saturate(m1*1.6-0.2));').format(ws=WS)
-    col = (pro + 'float3 c=s.rgb; float l=dot(c,float3(.3,.59,.11)); c=lerp(c,l.xxx,Ds)*K.rgb*Br; c*=lerp(0.9,1.08,m1); c=lerp(c,c*0.6,patch);'
+    col = (pro + 'float3 c=s.rgb; float l=dot(c,float3(.3,.59,.11)); c=lerp(c,l.xxx,Ds)*K.rgb*Br; c*=lerp(0.9,1.08,m1); c=lerp(c,c*0.64,patch);'
+           'c=lerp(c,c*0.28,crack); c=lerp(c,float3(.045,.039,.032),seal*0.65); c=lerp(c,float3(.25,.22,.175),roadDust*0.32);'
            'float3 dirt=Texture2DSample(MuC,{ws},xy/2.3).rgb*float3(0.6,0.55,0.5); c=lerp(c,dirt,edge*0.85);'
            'float3 lc=Texture2DSample(LfC,{ws},xy/1.6).rgb*float3(1.25,1.02,0.74); c=lerp(c,lc,lf);'
            'c*=lerp(1.0,0.66,damp); c=lerp(c,float3(0.03,0.03,0.03),pud*0.85); return c;').format(ws=WS)
     nrm = (pro + 'float2 t=(lerp(Texture2DSample(NT,{ws},xy/Tl),Texture2DSample(NT,{ws},xy/(Tl*3.37)+0.31),0.3).rg*2-1);'
            'float2 rp=float2(fan.vn(xy*3.1+float2(WX,WY)*CK*0.35)-0.5,fan.vn(xy*3.7-float2(WX,WY)*CK*0.28+5.3)-0.5)*0.05;'
-           'return normalize(N+float3(t.x,-t.y,0)*(1.0-pud)*(1.0-0.5*lf)+float3(rp,0)*pud);').format(ws=WS)
-    rgh = (pro + 'float r=saturate(Texture2DSample(AT,{ws},xy/Tl).g*Rs); r=lerp(r,0.88,edge*0.8); r=lerp(r,0.8,lf); r=lerp(r,r*0.42,damp); return lerp(r,0.03,pud);').format(ws=WS)
+           't*=1.0-patch*0.18-seal*0.35; return normalize(N+float3(t.x,-t.y,0)*(1.0-pud)*(1.0-0.5*lf)+float3(rp,0)*pud);').format(ws=WS)
+    rgh = (pro + 'float r=saturate(Texture2DSample(AT,{ws},xy/Tl).g*Rs); r=lerp(r,0.88,saturate(edge*0.8+roadDust)); r=lerp(r,0.8,lf);'
+           'r=lerp(r,0.72,patch); r=lerp(r,0.57,seal*0.7); r=lerp(r,0.92,crack*0.6); r=lerp(r,r*0.42,damp); return lerp(r,0.03,pud);').format(ws=WS)
     msk = (pro + 'return saturate((WA-0.5)*2.2+0.5+(m3-0.5)*1.5*saturate(1.0-WA)+(m2-0.5)*0.5*saturate(1.0-WA));')
     for i, (code, prop, t) in enumerate(((col, MP.MP_BASE_COLOR, F3), (nrm, MP.MP_NORMAL, F3), (rgh, MP.MP_ROUGHNESS, F1), (msk, MP.MP_OPACITY_MASK, F1))):
         c = custom(m, HELP + code, names, t, -700, -500 + i * 320, 'alesino road')
@@ -604,28 +654,35 @@ def road_master():
     return m
 
 
-def paint_master():
+def paint_master(name='M_AL_Paint', weathered=False):
     """flat paint, plastic, metal and lamps: Color, Rough, Metal, Spec, Glow; a little grime and the rain on top"""
-    m = new_material('M_AL_Paint', MATS)
+    m = new_material(name, MATS)
     m.set_editor_property('used_with_instanced_static_meshes', True)
     col = vector(m, 'Color', (0.8, 0.8, 0.78, 1), -1200, -300)
     P = {'C': col, 'Rg': scalar(m, 'Rough', 0.5, -1200, -200), 'Mt': scalar(m, 'Metal', 0.0, -1200, -120), 'Gr': scalar(m, 'Grime', 0.3, -1200, -40),
          'Gl': scalar(m, 'Glow', 0.0, -1200, 40), 'Wt': scalar(m, 'Wet', 0.6, -1200, 120), 'Wet': mpc(m, 'Wet', -1200, 200)}
     wp = node(m, unreal.MaterialExpressionWorldPosition, -1200, 280)
     wn = node(m, unreal.MaterialExpressionVertexNormalWS, -1200, 360)
+    if weathered:
+        P.update(weather_parameters(m, -1700, -300))
+        P['CX'] = weather_context(m, -2500, 1800)
+        P['AX'], P['AY'], P['AZ'], P['O'] = instance_axes(m, -1700, 900)
     ins = ['P', 'N'] + list(P.keys())
     pro = 'float3 p=P*0.01; float n1=fan.fbm(p.xy*1.3+p.z*0.9), n2=fan.vn(float2(p.x+p.y,p.z*0.15)*3.1); float up=saturate(N.z); float wet=saturate(Wet*Wt)*(0.35+0.65*up); float g=saturate(Gr)*saturate(n1*1.4-0.35+n2*0.3*(1-up));'
+    if weathered:
+        pro = WEATHER['SURFACE_FRAME'] + WEATHER['SURFACE_MASK'] + 'float g=saturate(Gr)*(0.22+0.42*macro);'
     def mk(code, t, x, y):
         c = custom(m, HELP + pro + code, ins, t, x, y)
         wire(m, c, (('P', wp, ''), ('N', wn, '')))
         for k, v in P.items(): mel.connect_material_expressions(v, '', c, k)
         return c
-    mel.connect_material_property(mk('float3 c=C.rgb*lerp(1.0,0.72,g); return c*lerp(1.0,0.8,wet);', F3, -500, -300), '', MP.MP_BASE_COLOR)
-    mel.connect_material_property(mk('float r=saturate(Rg+g*0.25); return lerp(r,r*0.45+0.03,wet);', F1, -500, -100), '', MP.MP_ROUGHNESS)
-    mel.connect_material_property(mk('return Mt*(1.0-g*0.5);', F1, -500, 60), '', MP.MP_METALLIC)
+    mel.connect_material_property(mk('float3 c=C.rgb*lerp(1.0,0.72,g);' + (WEATHER['SURFACE_COLOR'] if weathered else 'return c*lerp(1.0,0.8,wet);'), F3, -500, -300), '', MP.MP_BASE_COLOR)
+    mel.connect_material_property(mk(('float r=saturate(Rg+g*0.25+fade*0.14); r=lerp(r,0.88,saturate(dust+rust+moss)); return lerp(r,r*0.45+0.03,wet);') if weathered else
+                                   'float r=saturate(Rg+g*0.25); return lerp(r,r*0.45+0.03,wet);', F1, -500, -100), '', MP.MP_ROUGHNESS)
+    mel.connect_material_property(mk('return Mt*(1.0-g*0.5)' + ('*(1.0-saturate(rust+moss+dust*0.65));' if weathered else ';'), F1, -500, 60), '', MP.MP_METALLIC)
     mel.connect_material_property(mk('return C.rgb*Gl;', F3, -500, 220), '', MP.MP_EMISSIVE_COLOR)
     finish(m)
-    log('material M_AL_Paint')
+    log('material', name)
     return m
 
 
@@ -740,6 +797,18 @@ def water_material():
 # ------------------------------------------------------------------ instances
 def inst(name, parent, scalars=None, vectors=None, textures=None):
     path = MATS + '/' + name
+    family = WEATHER['INSTANCE_PROFILES'].get(name)
+    if WEATHER_ONLY and not family and name not in WEATHER['ROAD_PROFILES']:
+        return eal.load_asset(path)
+    scalars = dict(scalars or {})
+    if family:
+        scalars.update(WEATHER['PROFILES'][family])
+        # Keep bark, foliage, cars, glass and lamps on their unchanged cheap masters.
+        if parent and parent.get_name() == 'M_AL_Paint': parent = eal.load_asset(MATS + '/M_AL_PaintWeathered')
+        if parent and parent.get_name() == 'M_AL_UV': parent = eal.load_asset(MATS + '/M_AL_UVWeathered')
+        if parent and parent.get_name() == 'M_AL_Kit': parent = eal.load_asset(MATS + '/M_AL_KitWeathered')
+    scalars.update(WEATHER['ROAD_PROFILES'].get(name, {}))
+    if not parent: raise RuntimeError('Missing parent for ' + path)
     mi = eal.load_asset(path) if eal.does_asset_exist(path) else \
         tools.create_asset(name, MATS, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
     mel.set_material_instance_parent(mi, parent)
@@ -748,16 +817,20 @@ def inst(name, parent, scalars=None, vectors=None, textures=None):
     for k, v in (scalars or {}).items(): mel.set_material_instance_scalar_parameter_value(mi, k, v)
     for k, v in (vectors or {}).items(): mel.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(v[0], v[1], v[2], v[3] if len(v) > 3 else 1.0))
     eal.save_asset(path)
+    SAVED_ASSETS.add(path)
     return mi
 
 
 def surf(name, parent, tid, tile=2.0, tint=(1, 1, 1), **kw):
     t = TEX.get(tid, {})
-    sc = {'Tile': tile}
+    is_uv = parent and parent.get_name().startswith('M_AL_UV')
+    sc = {} if is_uv else {'Tile': tile}
     names = {'desat': 'Desat', 'bright': 'Bright', 'flat': 'Flat', 'metal': 'Metal', 'rough': 'RoughScale', 'rough_add': 'RoughAdd', 'wet': 'Wet', 'splash': 'Splash',
              'stain': 'Stain', 'turn': 'Turn', 'patch': 'Patch', 'leaves': 'Leaves', 'puddles': 'Puddles', 'normal': 'NormalScale'}
     for k, v in kw.items(): sc[names[k]] = v
-    return inst(name, parent, sc, {'Tint': tint}, {'BaseTex': t.get('color'), 'NormalTex': t.get('normal'), 'ARMTex': t.get('arm')})
+    vc = {'Tint': tint}
+    if is_uv: vc['TileUV'] = (tile, tile, 0, 0)
+    return inst(name, parent, sc, vc, {'BaseTex': t.get('color'), 'NormalTex': t.get('normal'), 'ARMTex': t.get('arm')})
 
 
 def paint(name, parent, color, rough=0.5, metal=0.0, grime=0.3, glow=0.0, wet=0.6):
@@ -789,6 +862,9 @@ def instances(kit, uv, uvw, road, pnt, glass):
     surf('MI_AL_Plinth', kit, 'grey_plaster', 2.6, (0.6, 0.6, 0.58), desat=0.8, splash=0.7, stain=0.5)
     surf('MI_AL_Concrete', kit, 'concrete_pavement_02', 2.0, (0.84, 0.84, 0.82), splash=0.3, stain=0.3)
     surf('MI_AL_PoleConcrete', kit, 'grey_plaster', 1.8, (0.78, 0.78, 0.76), desat=0.9, bright=1.1, splash=0.4, stain=0.6)
+    # Brick water-tower shaft, chalky repair plaster, repainted blue-green tank and ironwork.
+    surf('MI_AL_TowerBrick', kit, 'red_bricks_04', 1.9, (0.84, 0.69, 0.60), splash=0.65, stain=0.55, wet=0.55)
+    surf('MI_AL_TowerPlaster', kit, 'grey_plaster', 3.2, (0.80, 0.79, 0.70), desat=0.8, bright=1.1, splash=0.6, stain=0.5)
     # ---- roofs: profiled steel in the picture's colours, old slate, shingles, bitumen
     for i, c in enumerate(ROOFS):
         if i in (2, 3): surf('MI_AL_Roof%d' % i, kit, 'grey_roof_01', 1.6, tuple(v * 2.6 for v in c), desat=1.0, rough=0.9, wet=0.9, stain=0.0)
@@ -815,6 +891,8 @@ def instances(kit, uv, uvw, road, pnt, glass):
     paint('MI_AL_Insulator', pnt, (0.85, 0.85, 0.8), 0.2, 0.0, 0.2)
     paint('MI_AL_Wire', pnt, (0.02, 0.02, 0.02), 0.6, 0.2, 0.0, wet=0.0)
     paint('MI_AL_BarrierRed', pnt, (0.62, 0.07, 0.05), 0.45, 0.1, 0.4)
+    paint('MI_AL_TowerTank', pnt, (0.16, 0.29, 0.265), 0.64, 0.62, 0.45, wet=0.65)
+    paint('MI_AL_TowerIron', pnt, (0.075, 0.085, 0.078), 0.66, 0.65, 0.45)
     inst('MI_AL_Glass', glass, {'Lit': 0.14, 'Curtains': 1.0})
     inst('MI_AL_GlassPlain', glass, {'Lit': 0.0, 'Curtains': 0.0})
     # ---- the church
@@ -869,27 +947,45 @@ def step(name, fn):
     try: return fn()
     except Exception:
         log('FAILED', name, traceback.format_exc())
+        if WEATHER_ONLY: raise
 
 
 MATERIALS_ONLY = os.environ.get('ALESINO_STEPS', '') == 'materials'
 ADD_ONLY = os.environ.get('ALESINO_STEPS', '') == 'add'
-step('textures', load_textures if MATERIALS_ONLY else (lambda: import_textures(True)) if ADD_ONLY else import_textures)
-step('collection', collection)
-kit = step('kit', kit_master)
-uvm = step('uv', uv_master)
-uvw = step('uvwind', lambda: uv_master('M_AL_UVWind', True))
+step('textures', load_textures if MATERIALS_ONLY or WEATHER_ONLY else (lambda: import_textures(True)) if ADD_ONLY else import_textures)
+if WEATHER_ONLY:
+    MPC = eal.load_asset(MATS + '/MPC_Autumn')
+    if not MPC: raise RuntimeError('Weathering requires the imported Alesino parameter collection')
+    # Check dependencies before rebuilding any package; do not author with fallback textures.
+    for tid in WEATHER['TEXTURE_SETS']:
+        if any(not TEX.get(tid, {}).get(slot) for slot in ('color', 'normal', 'arm')):
+            raise RuntimeError('Weathering requires the existing texture set: ' + tid)
+    for name in ('M_AL_Kit', 'M_AL_UV', 'M_AL_UVWind', 'M_AL_Paint', 'M_AL_Glass'):
+        if not eal.does_asset_exist(MATS + '/' + name): raise RuntimeError('Weathering requires ' + name)
+else:
+    step('collection', collection)
+kit = eal.load_asset(MATS + '/M_AL_Kit') if WEATHER_ONLY else step('kit', kit_master)
+step('weathered kit', lambda: kit_master('M_AL_KitWeathered', weathered=True))
+uvm = eal.load_asset(MATS + '/M_AL_UV') if WEATHER_ONLY else step('uv', uv_master)
+uvw = eal.load_asset(MATS + '/M_AL_UVWind') if WEATHER_ONLY else step('uvwind', lambda: uv_master('M_AL_UVWind', True))
+step('weathered uv', lambda: uv_master('M_AL_UVWeathered', weathered=True))
 road = step('road', road_master)
-pnt = step('paint', paint_master)
-gls = step('glass', glass_material)
-step('poly', poly_material)
-step('mesh', mesh_material)
-step('water', water_material)
-step('foliage', foliage_material)
-step('litter', lambda: card_material('M_AL_Litter', 'T_AL_LeafLitter', 'T_AL_LeafLitterN', False))
-step('leaf', leaf_particle_material)
-step('grass', grass_material)
-step('terrain', terrain_material)
+pnt = eal.load_asset(MATS + '/M_AL_Paint') if WEATHER_ONLY else step('paint', paint_master)
+step('weathered paint', lambda: paint_master('M_AL_PaintWeathered', weathered=True))
+gls = eal.load_asset(MATS + '/M_AL_Glass') if WEATHER_ONLY else step('glass', glass_material)
+if not WEATHER_ONLY:
+    step('poly', poly_material)
+    step('mesh', mesh_material)
+    step('water', water_material)
+    step('foliage', foliage_material)
+    step('litter', lambda: card_material('M_AL_Litter', 'T_AL_LeafLitter', 'T_AL_LeafLitterN', False))
+    step('leaf', leaf_particle_material)
+    step('grass', grass_material)
+    step('terrain', terrain_material)
 if kit and uvm and uvw and road and pnt and gls: step('instances', lambda: instances(kit, uvm, uvw, road, pnt, gls))
+elif WEATHER_ONLY: raise RuntimeError('Weathering requires the existing Alesino UV, wind, paint and glass masters')
+WEATHER['write_manifest'](PROJ, SAVED_ASSETS, os.path.join(OUT, 'weathering.json'))
+log('weathering recipe', WEATHER['VERSION'], 'saved packages', len(SAVED_ASSETS), 'mode', 'weathering' if WEATHER_ONLY else 'full')
 with open(os.path.join(OUT, 'report.json'), 'w') as f:
     json.dump({'log': LOG}, f, indent=1)
 unreal.log('ALESINO: done')

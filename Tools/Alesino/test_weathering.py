@@ -1,0 +1,190 @@
+"""Lightweight tests of the actual authoring functions and saved-asset scope (no Unreal).
+
+Records graph API calls rather than emulating rendering. Shader compilation and native
+close/far/destruction views still belong to the ASUS authoring job.
+Run: python Tools/Alesino/test_weathering.py
+"""
+import ast
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+SPEC = importlib.util.spec_from_file_location('alesino_weathering', HERE / 'weathering.py')
+WEAR = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(WEAR)
+
+
+class Value:
+    def __init__(self, kind, path=''):
+        self.kind, self.path, self.props = kind, path, {}
+        self.nodes, self.outputs, self.inputs = [], {}, {}
+
+    def set_editor_property(self, key, value): self.props[key] = value
+    def get_editor_property(self, key): return self.props[key]
+    def get_name(self): return self.path.rsplit('/', 1)[-1]
+    def get_path_name(self): return self.path + '.' + self.get_name()
+
+
+class Enum:
+    def __getattr__(self, name): return name
+
+
+class Recorder:
+    def __init__(self, weather_only):
+        self.assets, self.saved = {}, set()
+        self.api = SimpleNamespace(
+            set_material_instance_parent=lambda mi, parent: mi.props.update(parent=parent),
+            set_material_instance_scalar_parameter_value=lambda mi, k, v: mi.props.setdefault('scalars', {}).update({k: v}),
+            set_material_instance_vector_parameter_value=lambda mi, k, v: mi.props.setdefault('vectors', {}).update({k: v}),
+            set_material_instance_texture_parameter_value=lambda mi, k, v: mi.props.setdefault('textures', {}).update({k: v}),
+            connect_material_expressions=lambda src, pin, dest, key: dest.inputs.update({key: (src, pin)}),
+            connect_material_property=lambda src, pin, prop: self.owner(src).outputs.update({prop: src}))
+        source = ast.parse((HERE / 'import_alesino.py').read_text(encoding='utf-8'))
+        names = {'instance_axes', 'weather_context', 'weather_parameters', 'kit_master', 'uv_master', 'road_master',
+                 'paint_master', 'inst', 'surf', 'paint', 'instances', 'wire', 'const1', 'const3'}
+        code = ast.Module(body=[n for n in source.body if isinstance(n, ast.FunctionDef) and n.name in names], type_ignores=[])
+        unreal = SimpleNamespace(LinearColor=lambda *x: x, MaterialInstanceConstant='instance', MaterialInstanceConstantFactoryNew=lambda: None)
+        # These are the graph node / enum names the real authoring code requests.
+        for name in ('MaterialVectorCoordTransformSource', 'MaterialVectorCoordTransform', 'MaterialPositionTransformSource',
+                     'MaterialPositionTransform', 'CustomMaterialOutputType', 'MaterialSamplerType', 'BlendMode'):
+            setattr(unreal, name, Enum())
+        for n in ast.walk(code):
+            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == 'unreal' and n.attr.startswith('MaterialExpression'):
+                setattr(unreal, n.attr, n.attr)
+        sets = next(ast.literal_eval(n.value) for n in source.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'SETS' for t in n.targets))
+        roofs = next(ast.literal_eval(n.value) for n in source.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'ROOFS' for t in n.targets))
+        help_code = next(ast.literal_eval(n.value) for n in source.body if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'HELP' for t in n.targets))
+        texture = lambda tid, slot: self.asset('/Game/Alesino/Textures/' + tid + '/' + slot)
+        self.ns = dict(unreal=unreal, mel=self.api, eal=SimpleNamespace(load_asset=self.asset, does_asset_exist=lambda p: p in self.assets, save_asset=self.saved.add),
+                       tools=SimpleNamespace(create_asset=lambda name, folder, *_: self.asset(folder + '/' + name)),
+                       MATS='/Game/Alesino/Materials', TEX={tid: {s: texture(tid, s) for s in ('color', 'normal', 'arm')} for tid in sets},
+                       WEATHER=vars(WEAR), WEATHER_ONLY=weather_only, SAVED_ASSETS=set(), ROOFS=roofs, HELP=help_code,
+                       WS='View.MaterialTextureBilinearWrapedSampler', F1='float1', F3='float3', MP=Enum(),
+                       new_material=self.material, node=self.node, custom=self.custom, scalar=self.scalar, vector=self.vector,
+                       texobj=self.texobj, mpc=lambda m, name, x, y: self.node(m, 'MPC:' + name, x, y),
+                       finish=lambda m: self.saved.add(m.path), log=lambda *a: None)
+        exec(compile(code, '<actual Alesino authoring functions>', 'exec'), self.ns)
+
+    def asset(self, path):
+        path = path.split('.')[0]
+        return self.assets.setdefault(path, Value('asset', path))
+
+    def material(self, name, *args):
+        m = self.asset('/Game/Alesino/Materials/' + name)
+        m.nodes, m.outputs = [], {}
+        return m
+
+    def node(self, material, kind, *args):
+        n = Value(kind)
+        n.material = material
+        material.nodes.append(n)
+        return n
+
+    def owner(self, node): return node.material
+
+    def custom(self, material, code, inputs, output_type, *args):
+        n = self.node(material, 'custom')
+        n.props.update(code=code, parameters=inputs, output_type=output_type)
+        return n
+
+    def scalar(self, material, name, default, *args):
+        n = self.node(material, 'scalar')
+        n.props.update(parameter_name=name, default_value=default)
+        return n
+
+    def vector(self, material, name, default, *args): return self.scalar(material, name, default)
+    def texobj(self, material, name, default, *args): return self.scalar(material, name, default)
+
+    def build(self):
+        f = self.ns
+        kit = self.asset('/Game/Alesino/Materials/M_AL_Kit')
+        if not f['WEATHER_ONLY']: kit = f['kit_master']()
+        f['kit_master']('M_AL_KitWeathered', weathered=True)
+        uv = self.asset('/Game/Alesino/Materials/M_AL_UV')
+        uvw = self.asset('/Game/Alesino/Materials/M_AL_UVWind')
+        pnt = self.asset('/Game/Alesino/Materials/M_AL_Paint')
+        if not f['WEATHER_ONLY']:
+            uv = f['uv_master']()
+            pnt = f['paint_master']()
+        f['uv_master']('M_AL_UVWeathered', weathered=True)
+        f['paint_master']('M_AL_PaintWeathered', weathered=True)
+        road = f['road_master']()
+        f['instances'](kit, uv, uvw, road, pnt, self.asset('/Game/Alesino/Materials/M_AL_Glass'))
+        return self
+
+
+class WeatheringTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.targeted = Recorder(True).build()
+        cls.full = Recorder(False).build()
+
+    def test_targeted_regeneration_writes_exactly_requested_packages(self):
+        expected = set(WEAR.INSTANCE_PROFILES) | set(WEAR.ROAD_PROFILES) | {
+            'M_AL_KitWeathered', 'M_AL_Road', 'M_AL_UVWeathered', 'M_AL_PaintWeathered'}
+        self.assertEqual(self.targeted.saved, {'/Game/Alesino/Materials/' + name for name in expected})
+
+    def test_actual_custom_nodes_have_all_inputs_and_no_duplicates(self):
+        count = 0
+        for asset in self.targeted.assets.values():
+            for n in asset.nodes:
+                if n.kind != 'custom': continue
+                count += 1
+                declared = n.props['parameters']
+                self.assertEqual(len(set(declared)), len(declared), asset.path)
+                self.assertEqual(set(n.inputs), set(declared), asset.path)
+                self.assertNotIn('{ws}', n.props['code'])
+        self.assertGreater(count, 20)
+
+    def test_actual_instance_parameters_exist_on_their_generated_parent(self):
+        for asset in self.targeted.assets.values():
+            if 'parent' not in asset.props: continue
+            names = {n.props.get('parameter_name') for n in asset.props['parent'].nodes}
+            for kind in ('scalars', 'vectors', 'textures'):
+                self.assertTrue(set(asset.props.get(kind, {})) <= names, (asset.path, kind, set(asset.props.get(kind, {})) - names))
+
+    def test_house_context_uses_identical_cpd_and_instance_indices(self):
+        for name in ('M_AL_KitWeathered', 'M_AL_UVWeathered', 'M_AL_PaintWeathered'):
+            nodes = self.targeted.asset('/Game/Alesino/Materials/' + name).nodes
+            cpd = {n.props['primitive_data_index'] for n in nodes if n.props.get('use_custom_primitive_data')}
+            picd = {n.props['data_index'] for n in nodes if n.kind == 'MaterialExpressionPerInstanceCustomData'}
+            self.assertEqual(cpd, {0, 1, 2, 3})
+            self.assertEqual(picd, cpd)
+
+    def test_unrelated_instances_keep_their_original_parents(self):
+        for name, parent in (('BarkBrown', 'M_AL_UV'), ('BarkBrownW', 'M_AL_UVWind'), ('Gold', 'M_AL_UV'),
+                             ('CarPaint0', 'M_AL_Paint'), ('Lamp', 'M_AL_Paint'), ('Glass', 'M_AL_Glass')):
+            mi = self.full.asset('/Game/Alesino/Materials/MI_AL_' + name)
+            self.assertEqual(mi.props['parent'].get_name(), parent)
+            self.assertNotIn('Age', mi.props.get('scalars', {}))
+        for name in ('ChurchBlue', 'TrimWhite', 'TowerTank'):
+            mi = self.full.asset('/Game/Alesino/Materials/MI_AL_' + name)
+            self.assertIn('Weathered', mi.props['parent'].get_name())
+
+    def test_material_family_controls_are_bounded_and_selective(self):
+        for profile in WEAR.PROFILES.values():
+            self.assertEqual(set(profile), set(WEAR.PARAMETERS))
+            self.assertTrue(all(0. <= v <= 1. for v in profile.values()))
+        self.assertEqual(WEAR.PROFILES['roof_fibre']['Rust'], 0.)
+        self.assertGreater(WEAR.PROFILES['roof_fibre']['Moss'], WEAR.PROFILES['roof_steel']['Moss'])
+        self.assertEqual(WEAR.PROFILES['siding']['Rust'], 0.)
+        self.assertGreater(WEAR.PROFILES['roof_steel']['Rust'], .3)
+
+    def test_wear_does_not_add_texture_samples_or_displace_buildings(self):
+        for text in (WEAR.SURFACE_MASK, WEAR.SURFACE_COLOR, WEAR.SURFACE_ROUGHNESS, WEAR.ROAD_MASK):
+            self.assertNotIn('Texture2D', text)
+            self.assertNotIn('CK', text)
+        for name in ('M_AL_KitWeathered', 'M_AL_UVWeathered', 'M_AL_PaintWeathered', 'M_AL_Road'):
+            self.assertNotIn('MP_WORLD_POSITION_OFFSET', self.targeted.asset('/Game/Alesino/Materials/' + name).outputs)
+
+    def test_manifest_is_deterministic_and_hashes_actual_recipe_sources(self):
+        manifest = WEAR.manifest(ROOT, self.targeted.saved)
+        self.assertEqual(manifest, WEAR.manifest(ROOT, reversed(sorted(self.targeted.saved))))
+        self.assertEqual(manifest['assets'], sorted(self.targeted.saved))
+        self.assertTrue(all(len(v) == 64 for v in manifest['sources_sha256'].values()))
+
+
+if __name__ == '__main__': unittest.main(verbosity=2)

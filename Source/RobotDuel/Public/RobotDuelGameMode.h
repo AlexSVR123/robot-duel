@@ -316,6 +316,11 @@ private:
 	UPROPERTY() TArray<TObjectPtr<ARobotAIController>> AIs;
 	/** Which map the arena actor was built for (MapChoice), -1 = none yet. */
 	int32 ArenaBuiltFor = -1;
+	int32 ArenaVillageLayer = -1;
+	// Plain value data only: comparison cache has no UObject references to retain.
+	mutable FMapDef VillageReviewMap;
+	mutable bool bVillageReviewMapReady = false;
+	mutable bool bVillageReviewTactics = true;
 
 	// hard references so the engine shapes used by the placeholder art get cooked into packaged builds
 	UPROPERTY() TObjectPtr<UStaticMesh> CubeRef;

@@ -268,6 +268,11 @@ public:
 	float RateOf(const ARobotPawn* R) const;
 	/** nearest shop centre and distance (m) */
 	FVector2D NearestShop(const ARobotPawn* R, float& OutDistM) const;
+	/** Village service courts belong to their own team; other maps retain neutral circular shops. */
+	bool UsesTeamCourtyards() const;
+	/** Unreal XY cm. INDEX_NONE checks either court (for loot placement); PadM expands the footprint. */
+	bool ShopContains(const FVector2D& PosCm, int32 Team = INDEX_NONE, float PadM = 0.f) const;
+	bool IsShopProtected(const ARobotPawn* R) const;
 	bool AtBase(const ARobotPawn* R) const;
 	bool HangarOpen() const;
 	/** Kills to win and the time limit, from the menu's rounds selector. */

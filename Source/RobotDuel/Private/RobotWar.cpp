@@ -17,6 +17,7 @@
 #include "RobotProjectile.h"
 #include "RobotDuelGameMode.h"
 #include "RobotVillageScenery.h"
+#include "RobotVillageBattle.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -150,6 +151,7 @@ ARobotPawn* ARobotWar::SpawnPawn(int32 Team, const FRobotLoadout& Lo, const FIte
 	if (!R) return nullptr;
 	R->InitRobot(Team, Lo, Fn, Name);
 	R->Place(XY, Yaw);
+	if (UsesTeamCourtyards()) R->bSafe = IsShopProtected(R);
 	return R;
 }
 
@@ -290,7 +292,7 @@ FVector2D ARobotWar::FarmPoint(float MinM, float MaxM, int32 Team) const
 
 float ARobotWar::RateOf(const ARobotPawn* R) const
 {
-	if (!R || R->IsOut() || R->bSafe) return 0.f;
+	if (!R || R->IsOut() || R->IsShopSafe()) return 0.f;
 	const FWarZone* Z = ZoneAt(R->GetActorLocation());
 	return Z ? Z->Rate : URobotDuelDataSubsystem::D(this).War.BaseRate;
 }
@@ -299,8 +301,47 @@ FVector2D ARobotWar::NearestShop(const ARobotPawn* R, float& OutDistM) const
 {
 	FVector2D Best = FVector2D::ZeroVector; OutDistM = 1e9f;
 	if (!R) return Best;
+	if (UsesTeamCourtyards() && R->Team >= 0 && R->Team < 2)
+	{
+		const FVector2D Court = RobotAlesino::Battle::BaseCourt(R->Team);
+		Best = ARobotArena::ToUE(Court.X, Court.Y);
+		const FVector2D P(R->GetActorLocation().Y / RD_M, R->GetActorLocation().X / RD_M);
+		const FVector2D D = P - Court, H = RobotAlesino::Battle::BaseHalf();
+		OutDistM = FVector2D(FMath::Max(0.f, FMath::Abs(D.X) - H.X), FMath::Max(0.f, FMath::Abs(D.Y) - H.Y)).Size();
+		return Best;
+	}
 	for (const FVector2D& S : Shops) { const float D = DistM(R, S); if (D < OutDistM) { OutDistM = D; Best = S; } }
 	return Best;
+}
+
+bool ARobotWar::UsesTeamCourtyards() const
+{
+	return GM && GM->bVillageMap && RobotAlesino::Battle::Enabled();
+}
+
+bool ARobotWar::ShopContains(const FVector2D& PosCm, int32 Team, float PadM) const
+{
+	if (PosCm.ContainsNaN() || !FMath::IsFinite(PadM)) return false;
+	if (UsesTeamCourtyards())
+	{
+		const FVector2D P(PosCm.Y / RD_M, PosCm.X / RD_M);
+		const float Pad = FMath::Max(0.f, PadM);
+		const FVector2D Half = RobotAlesino::Battle::BaseHalf() + FVector2D(Pad, Pad);
+		for (int32 T = 0; T < 2; ++T) if (Team == INDEX_NONE || Team == T)
+		{
+			const FVector2D D = P - RobotAlesino::Battle::BaseCourt(T);
+			if (FMath::Abs(D.X) < Half.X && FMath::Abs(D.Y) < Half.Y) return true;
+		}
+		return false;
+	}
+	const float Radius = URobotDuelDataSubsystem::D(this).War.ShopRadius + FMath::Max(0.f, PadM);
+	for (const FVector2D& S : Shops) if (DistM(PosCm, S) < Radius) return true;
+	return false;
+}
+
+bool ARobotWar::IsShopProtected(const ARobotPawn* R) const
+{
+	return R && !R->IsOut() && ShopContains(V2(R->GetActorLocation()), R->Team);
 }
 
 bool ARobotWar::AtBase(const ARobotPawn* R) const
@@ -505,7 +546,7 @@ ARobotPawn* ARobotWar::NearestHostile(const ARobotPawn* R, float MaxDM) const
 	ARobotPawn* Best = nullptr; float Bd = MaxDM;
 	for (ARobotPawn* X : C->AllRobots())
 	{
-		if (X->Team == R->Team || X->IsOut() || X->bSafe) continue;
+		if (X->Team == R->Team || X->IsOut() || X->IsShopSafe()) continue;
 		const float D = DistM(R, X);
 		if (D < Bd) { Bd = D; Best = X; }
 	}
@@ -719,7 +760,7 @@ ARobotPawn* ARobotWar::SwapRobot(int32 Idx, bool bRespawn, bool bFresh)
 	ARobotPawn* R = SpawnPawn(Team, Economy(Idx).Lo, StateFn(Idx), Old->RobotName, XY, Yaw);
 	if (!R) return Old;
 	GM->Robots[Idx] = R;
-	R->bSafe = !bRespawn && Old->bSafe;
+	R->bSafe = UsesTeamCourtyards() ? IsShopProtected(R) : !bRespawn && Old->bSafe;
 	if(bRespawn){Economy(Idx).SpawnBoostUntil=T+5.f;Economy(Idx).SpawnGraceUntil=T+1.f;}
 	ApplySalvage(R);
 	for (const TPair<FString, int32>& Pk : Economy(Idx).Perks) R->AddPerk(Pk.Key, Pk.Value); // perk modules stay for the whole war
@@ -1050,7 +1091,7 @@ int32 ARobotWar::AiShop(int32 Idx)
 {
 	FWarSide& P = Economy(Idx);
 	ARobotPawn* R = Commander(Idx);
-	if (!R || R->IsOut() || !R->bSafe) return 0;
+	if (!R || R->IsOut() || !R->IsShopSafe()) return 0;
 	int32 Bought = 0; bool bFresh = false;
 	TArray<FString> Names;
 	const float Core = R->Torso().Hp / R->Torso().MaxHp;
@@ -1091,11 +1132,13 @@ FString ARobotWar::ToggleShop()
 	if (bShopOpen) { bShopOpen = false; return FString(); }
 	ARobotPawn* R = Commander(LocalEconomyIndex());
 	if (bWatch || bOver || !R || !GM || GM->State != ERobotMatchState::Fight) return FString();
+	if (UsesTeamCourtyards() && R->IsShopSafe()) { bShopOpen = true; bHangar = false; return FString(); }
 	if (R->IsOut() || AtBase(R)) { bShopOpen = true; bHangar = true; return FString(); }
-	if (!R->bSafe)
+	if (!R->IsShopSafe())
 	{
 		float D = 0.f; NearestShop(R, D);
-		return FRobotLocale::Source(TEXT("Shops are under the blue domes (nearest %d m)"), FMath::RoundToInt(D));
+		return UsesTeamCourtyards() ? FRobotLocale::Source(TEXT("Your service yard is %d m away"), FMath::RoundToInt(D))
+			: FRobotLocale::Source(TEXT("Shops are under the blue domes (nearest %d m)"), FMath::RoundToInt(D));
 	}
 	bShopOpen = true; bHangar = false;
 	return FString();
@@ -1112,8 +1155,9 @@ FString ARobotWar::PlayerHint() const
 		return HangarOpen() ? FRobotLocale::Source(TEXT("Respawning at your base in %d s   B: hire robots"), Sec) : FRobotLocale::Source(TEXT("Respawning at your base in %d s"), Sec);
 	}
 	if (bShopOpen) return FString();
+	if (UsesTeamCourtyards() && A->IsShopSafe()) return TEXT("Service yard: weapons locked, protection active   B: shop");
 	if (AtBase(A)) return HangarOpen() ? FString(TEXT("Base: free repairs here   B: hire robots")) : FRobotLocale::Source(TEXT("Base: free repairs here. The hangar opens at first blood or %s"), *MmSs(H.OpensAt));
-	if (A->bSafe) return TEXT("Inside the shop dome nobody can shoot or be hurt   B: shop");
+	if (A->IsShopSafe()) return UsesTeamCourtyards() ? TEXT("Service yard: weapons locked, protection active   B: shop") : TEXT("Inside the shop dome nobody can shoot or be hurt   B: shop");
 	float D = 0.f; NearestShop(A, D);
 	return D < 30.f ? FRobotLocale::Source(TEXT("Shop %d m"), FMath::RoundToInt(D)) : FString();
 }
@@ -1346,7 +1390,7 @@ void ARobotWar::SpawnScrap()
 		const float A = FMath::FRand() * 2.f * PI, Rr = FMath::FRandRange(F.RMin, F.RMax);
 		const FVector2D P = ARobotArena::ToUE(FMath::Sin(A) * Rr, FMath::Cos(A) * Rr);
 		bool bBad = Blocked(P, 200.f);
-		for (const FVector2D& S : Shops) if (DistM(P, S) < URobotDuelDataSubsystem::D(this).War.ShopRadius + 3.f) bBad = true;
+		if (ShopContains(P, INDEX_NONE, 3.f)) bBad = true;
 		for (const FVector2D& B : Bases) if (DistM(P, B) < 14.f) bBad = true;
 		if (bBad) continue;
 		AddLoot({ ScrapKey() }, FVector(P.X, P.Y, 0.f), true);
@@ -1433,9 +1477,7 @@ void ARobotWar::TickIncome(float Dt)
 	{
 		ARobotPawn* R = Commander(i);
 		if (!R) continue;
-		bool bIn = false;
-		for (const FVector2D& S : Shops) if (DistM(R, S) < W.ShopRadius) bIn = true;
-		R->bSafe = !R->IsOut() && bIn;
+		R->bSafe = IsShopProtected(R);
 		if (!bFight) continue;
 		FWarSide& P = Economy(i);
 		P.Rate = RateOf(R);
@@ -1600,7 +1642,7 @@ void ARobotWar::SquadTick()
 		S.Lead = Lead; S.C = Cn;
 		S.Rally = B.GetSafeNormal() * 36.f * RD_M;
 		TArray<ARobotPawn*> Foes;
-		for (ARobotPawn* X : C->AllRobots()) if (X->Team != Team && !X->IsOut() && !X->bSafe) Foes.Add(X);
+		for (ARobotPawn* X : C->AllRobots()) if (X->Team != Team && !X->IsOut() && !X->IsShopSafe()) Foes.Add(X);
 		float Ours = 0.f, Best = 0.f;
 		for (ARobotPawn* M : Mem) { const float Pw = RobotPower(M); Ours += Pw; Best = FMath::Max(Best, Pw); }
 		int32 AtRally = 0; for (ARobotPawn* M : Mem) if (DistM(M, S.Rally) < 16.f) ++AtRally;
@@ -1755,7 +1797,7 @@ void ARobotWar::Tick(float Dt)
 	if (bShopOpen)
 	{
 		const ARobotPawn* A = Commander(LocalEconomyIndex());
-		if (!A || (bHangar ? !(A->IsOut() || AtBase(A)) : (A->IsOut() || !A->bSafe))) bShopOpen = false;
+		if (!A || (bHangar ? !(A->IsOut() || AtBase(A)) : (A->IsOut() || !A->IsShopSafe()))) bShopOpen = false;
 	}
 
 	BaseRepair(Dt);
