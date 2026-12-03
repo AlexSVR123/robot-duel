@@ -55,6 +55,8 @@ struct FRobotCabinSound
 	/** A hit on your hull, or on the canopy. */
 	void Clang(float Strength, float Pan, bool bGlass);
 	void Step(float Strength, float Pan);
+	/** A short in the wiring of a damaged cabin: a thin, high crackle. */
+	void Crackle(float Pan);
 	/** The one-shots, made once (16-bit mono). */
 	static const TArray<int16>& Shot(ERobotCabinShot Kind);
 	/** One of the one-shots as a sound at a place in the world, heard up to some 70 m away. It is made on this
