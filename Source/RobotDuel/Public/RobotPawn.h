@@ -9,6 +9,7 @@
 #include "RobotDuelData.h"
 #include "RobotNet.h"
 #include "RobotMastery.h"
+#include "RobotGait.h"
 #include "RobotPawn.generated.h"
 
 class UBoxComponent;
@@ -448,14 +449,24 @@ protected:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> CockpitGlass;
 	bool bCloakLook = false;
 	float TimeAlive = 0.f;
-	/** Walk cycle: phase (0..1), blend in / out, last hull yaw for the turn rate, rest spots of the two leg pivots (cm). */
-	float GaitPhase = 0.f, GaitWeight = 0.f, GaitPrevYaw = 0.f;
+	/** The walk (RobotGait.h): where the cycle is (0..1) and how much it is walking (0..1), as the cabin reads them. */
+	float GaitPhase = 0.f, GaitWeight = 0.f;
 	bool bGaitInit = false;
-	FVector GaitBase[2];
-	float GaitPrevU[2] = { 0.f, 0.f };
+	/** One leg as the walk poses it: stiff from sole to hip, it turns about its foot; the sole stays flat on the ground. */
+	struct FLegRig
+	{
+		TWeakObjectPtr<USceneComponent> Leg, Sole;
+		/** under its hip, in the model's frame (cm) */
+		FVector Rest = FVector::ZeroVector;
+		int32 Group = 0;
+	};
+	TArray<FLegRig> LegRigs;
+	FRobotGait Gait;
+	/** How far (world cm) the network's smoothing is about to draw the model from the body: the feet are put where they will be seen. */
+	FVector GaitShift = FVector::ZeroVector;
 	/** The frame the walk last advanced in: SyncVisual runs twice a frame, the stride must not. */
 	uint64 GaitFrame = MAX_uint64;
-	/** Plants the feet so they move back at exactly ground speed while in contact, then swing forward. */
+	/** Walks the feet over the ground (each stays where it was put down while the hull moves on) and poses the legs. */
 	void UpdateGait(float Dt);
 
 	FItemStateFn StateFn;
