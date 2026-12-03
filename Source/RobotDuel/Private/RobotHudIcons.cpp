@@ -220,9 +220,11 @@ void ARobotDuelHUD::DrawTeamMates(ARobotDuelGameMode* G)
 		const FWarSide* Wallet=Idx>=0?&G->War->Economy(Idx):nullptr;
 		if(Hovered(X,Top,Cw,Height))
 		{
-			ItemTooltip=R.RobotName+(Wallet?FString::Printf(TEXT(": %d credits, +%.0f/s"),FMath::FloorToInt(Wallet->Credits),Wallet->Rate):FString());
-			if(Wallet)for(const auto& N:Wallet->Purchases)ItemTooltip+=TEXT("\n")+N.Text;
-			if(G->War && G->War->SpawnProtectionRemaining(&R)>0.f)ItemTooltip+=TEXT("\nSpawn guard: +20% damage / 20% damage resistance");
+			// Each line is a sentence of its own in the catalog, so the lines are translated one by one and the name is put back as shown.
+			FString Tip=RobotNames::Line(GetWorld(),R.RobotName+(Wallet?FString::Printf(TEXT(": %d credits, +%.0f/s"),FMath::FloorToInt(Wallet->Credits),Wallet->Rate):FString()));
+			if(Wallet)for(const auto& N:Wallet->Purchases)Tip+=TEXT("\n")+FRobotLocale::Tr(N.Text);
+			if(G->War && G->War->SpawnProtectionRemaining(&R)>0.f)Tip+=TEXT("\n")+FRobotLocale::Tr(TEXT("Spawn guard: +20% damage / 20% damage resistance"));
+			ItemTooltip=FRobotDisplay::Ready(Tip);
 		}
 		const float Flash=Wallet && Wallet->Purchases.Num()?Wallet->Purchases.Last().Opacity(Now):0.f;
 		Panel(X,Top,Cw,Height,FLinearColor(.02f,.035f,.05f,.9f),Flash>0.f?FLinearColor(.3f,.85f,.55f,.5f*Flash+.3f):FLinearColor(.28f,.48f,.65f,.7f));
