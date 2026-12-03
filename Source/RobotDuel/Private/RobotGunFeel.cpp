@@ -77,7 +77,7 @@ namespace
 		if (!Part || !Mount) return Models;
 		for (UStaticMeshComponent* M : Part->Meshes)
 			if (M && M->GetStaticMesh() && M->IsAttachedTo(Mount) &&
-				(M->ComponentHasTag(TEXT("RotaryBarrel")) || M->ComponentHasTag(TEXT("RDGunBarrel")))) Models.Add(M);
+				(M->ComponentHasTag(TEXT("RotaryBarrel")) || M->ComponentHasTag(TEXT("PhysicalBarrel")) || M->ComponentHasTag(TEXT("RDGunBarrel")))) Models.Add(M);
 		if (!Models.IsEmpty()) return Models;
 		for (UStaticMeshComponent* M : Part->Meshes)
 			if (M && M->GetAttachParent() == Mount && M->GetStaticMesh() && M->GetStaticMesh()->GetName().StartsWith(TEXT("SM_BastionGun"))) Models.Add(M);
@@ -510,7 +510,7 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 					if (!Mat) continue;
 					// A standalone tube's local cylinder axis differs from an imported gun's X.
 					// Heat its metal uniformly; the receiver/clamps are deliberately not tagged.
-					const bool Tube = Mesh->ComponentHasTag(TEXT("RotaryBarrel"));
+					const bool Tube = Mesh->ComponentHasTag(TEXT("RotaryBarrel")) || Mesh->ComponentHasTag(TEXT("PhysicalBarrel"));
 					const float Front = float(Mesh->GetComponentTransform().InverseTransformPosition(Gun.Muzzle->GetComponentLocation()).X);
 					Mat->SetScalarParameterValue(TEXT("HotFrom"), Tube ? -100.f : Front * 0.45f);
 					Mat->SetScalarParameterValue(TEXT("HotTo"), Tube ? -99.f : Front);

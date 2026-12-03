@@ -1024,7 +1024,7 @@ void ARobotPawn::UpdateWeapons(float Dt)
 		if (W.HeatFraction() > 0.75f && W.Muzzle && GunPart && !GunPart->bDestroyed && W.HeatFxTime <= 0.f)
 		{
 			W.HeatFxTime = 0.45f;
-			FRobotFx::Smoke(this, W.Muzzle->GetComponentLocation(), 0.35f, 0.8f, 0.4f, FVector(0.f, 0.f, 0.5f));
+			FRobotFx::Smoke(this, W.ShotOrigin(), 0.35f, 0.8f, 0.4f, FVector(0.f, 0.f, 0.5f));
 		}
 		// energy guns heat themselves: the emitter glows dull red, then orange, then white as it soaks up heat;
 		// Vent only until there is enough thermal headroom for the next pulse.

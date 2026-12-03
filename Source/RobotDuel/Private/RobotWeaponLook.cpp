@@ -115,7 +115,7 @@ void ARobotPawn::BuildTwinWeapon(const FFittedWeapon& W, USceneComponent* Mount,
 	for (int32 I = 0; I < 2; ++I)
 	{
 		const float Y = I == 0 ? -0.17f : 0.17f;
-		AddCyl(Mount, FVector(1.08f, Y, 0) * Sc, 0.063f * Sc, 1.36f * Sc, Dark, Zone);
+		if (auto* Barrel = AddCyl(Mount, FVector(1.08f, Y, 0) * Sc, 0.063f * Sc, 1.36f * Sc, Dark, Zone)) Barrel->ComponentTags.Add(TEXT("PhysicalBarrel"));
 		AddCyl(Mount, FVector(1.7f, Y, 0) * Sc, 0.078f * Sc, 0.16f * Sc, Steel, Zone);
 		AddCyl(Mount, FVector(1.782f, Y, 0) * Sc, 0.045f * Sc, 0.004f * Sc, FLinearColor(0.004f, 0.005f, 0.006f), Zone);
 		Tips.Add(AddPivot(Mount, FVector(1.784f, Y, 0) * Sc, FName(*FString::Printf(TEXT("%s_barrel_%d"), *Zone.ToString(), I))));

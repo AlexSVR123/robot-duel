@@ -36,11 +36,21 @@ namespace
 		float Dur = 0.f;
 	};
 
+	struct FPlayingVoice
+	{
+		double End = 0.0;
+		TWeakObjectPtr<UAudioComponent> Audio;
+		TWeakObjectPtr<UWorld> World;
+		FVector Pos = FVector::ZeroVector;
+		bool bBallistic = false;
+		bool bLocalOwner = false;
+	};
+
 	struct FBank
 	{
 		bool bLoaded = false;
 		TMap<FString, TArray<FClip>> Clips;
-		TArray<double> Ends; // when each playing voice finishes
+		TArray<FPlayingVoice> Ends; // expiry plus metadata for ballistic-only replacement
 		TMap<FString, double> LastByName;
 		TMap<FString, int32> LastTake;
 		TMap<const void*, double> LastByKey;
@@ -85,6 +95,41 @@ namespace
 	{
 		const APawn* Pawn = Cast<APawn>(Owner);
 		return Pawn && Pawn->IsPlayerControlled() && Pawn->IsLocallyControlled();
+	}
+
+	bool IsBallisticReport(const FString& Name)
+	{
+		for (const TCHAR* Prefix : {TEXT("fire_mg_mk"), TEXT("fire_minigun_mk"), TEXT("fire_hmg_mk"),
+			TEXT("fire_cannon_mk"), TEXT("fire_shotgun_mk"), TEXT("fire_needler_mk")})
+			if (Name.StartsWith(Prefix)) return true;
+		return false;
+	}
+
+	int32 BallisticReplacement(const FBank& Bank, UWorld* World, bool bLocalOwner, const FVector& Pos)
+	{
+		float DistanceSq;
+		if (!RotaryListenerDistance(World, Pos, DistanceSq)) return INDEX_NONE;
+		int32 Worst = INDEX_NONE;
+		float WorstDistanceSq = 0.f;
+		for (int32 I = 0; I < Bank.Ends.Num(); ++I)
+		{
+			const FPlayingVoice& V = Bank.Ends[I];
+			// Energy, impacts, UI, blasts and other worlds retain their existing
+			// admission/lifetime behavior. Only another ballistic voice is eligible.
+			if (!V.bBallistic || V.World.Get() != World) continue;
+			if (!V.Audio.IsValid()) return I;
+			float ExistingDistanceSq;
+			if (!RotaryListenerDistance(World, V.Pos, ExistingDistanceSq)) continue;
+			if (Worst == INDEX_NONE || (Bank.Ends[Worst].bLocalOwner && !V.bLocalOwner)
+				|| (Bank.Ends[Worst].bLocalOwner == V.bLocalOwner && ExistingDistanceSq > WorstDistanceSq))
+			{
+				Worst = I;
+				WorstDistanceSq = ExistingDistanceSq;
+			}
+		}
+		if (Worst == INDEX_NONE || (!bLocalOwner && Bank.Ends[Worst].bLocalOwner)) return INDEX_NONE;
+		if (bLocalOwner == Bank.Ends[Worst].bLocalOwner && DistanceSq >= WorstDistanceSq * .81f) return INDEX_NONE;
+		return Worst;
 	}
 
 	bool CullRotaryVoice(FRotaryVoice& V, double Now)
@@ -286,8 +331,16 @@ UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& N
 
 	// voice budget: drop small sounds first when the fight gets busy
 	const double Now = FPlatformTime::Seconds();
-	K.Ends.RemoveAll([Now](double E) { return E < Now; });
-	if (K.Ends.Num() >= (bImportant ? 96 : 60)) return nullptr;
+	K.Ends.RemoveAll([Now](const FPlayingVoice& V) { return V.End < Now; });
+	const bool bBallistic = IsBallisticReport(Name);
+	const bool bLocalOwner = bBallistic && RotaryLocalOwner(WorldContext);
+	if (K.Ends.Num() >= (bImportant ? 96 : 60))
+	{
+		const int32 Replace = bBallistic ? BallisticReplacement(K, World, bLocalOwner, Pos) : INDEX_NONE;
+		if (Replace == INDEX_NONE) return nullptr;
+		if (UAudioComponent* Old = K.Ends[Replace].Audio.Get()) Old->Stop();
+		K.Ends.RemoveAtSwap(Replace);
+	}
 	double& Last = K.LastByName.FindOrAdd(Name, -100.0);
 	// Actual shots have already passed their weapon's cadence gate. A global
 	// family gate erased rounds from fast rotary guns and alternating mounts.
@@ -322,7 +375,14 @@ UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& N
 	if (CabinLowPass > 0.f) { AC->SetLowPassFilterEnabled(true); AC->SetLowPassFilterFrequency(CabinLowPass); }
 	// a procedural wave never reports its end by itself: stop it when the clip is done
 	const float Len = C.Dur / FMath::Max(0.5f, Pitch) + 0.025f;
-	K.Ends.Add(Now + Len);
+	FPlayingVoice Voice;
+	Voice.End = Now + Len;
+	Voice.Audio = AC;
+	Voice.World = World;
+	Voice.Pos = Pos;
+	Voice.bBallistic = bBallistic;
+	Voice.bLocalOwner = bLocalOwner;
+	K.Ends.Add(MoveTemp(Voice));
 	TWeakObjectPtr<UAudioComponent> WA = AC;
 	FTimerHandle H;
 	World->GetTimerManager().SetTimer(H, FTimerDelegate::CreateLambda([WA]() { if (UAudioComponent* A = WA.Get()) A->Stop(); }), Len, false);
@@ -641,6 +701,42 @@ namespace
 		Check(!RotaryVoices().Contains(&BudgetKeys[0]), TEXT("an existing motor releases its slot after leaving audible range"));
 		for (const int32& Key : BudgetKeys) FRobotSound::StopRotary(&Key);
 		FRobotSound::StopRotary(&ReviewKey);
+		// Exercise the actual report path, not a synthetic priority model. Use the
+		// long cannon take so every voice remains live throughout this bounded test.
+		for (const FPlayingVoice& Voice : Bank().Ends) if (UAudioComponent* A = Voice.Audio.Get()) A->Stop();
+		Bank().Ends.Reset();
+		UAudioComponent* Protected = FRobotSound::Play(World, TEXT("fire_laser_mk6"), Pos, .1f, 160.f, 0.f, true);
+		TArray<TWeakObjectPtr<UAudioComponent>> FarReports;
+		for (int32 I = 0; I < 59; ++I)
+			FarReports.Add(FRobotSound::Play(World, TEXT("fire_cannon_mk6_tier3"), Pos + FVector(3000.f + I * 20.f, 0.f, 0.f), .1f, 220.f, 0.f));
+		Check(Protected && Bank().Ends.Num() == 60 && FarReports.Num() == 59 && FarReports.Last().IsValid(),
+			TEXT("normal report admission stays at 60 voices with one protected energy report"));
+		UAudioComponent* FarRejected = FRobotSound::Play(World, TEXT("fire_cannon_mk6_tier3"), Pos + FVector(10000.f, 0.f, 0.f), .1f, 220.f, 0.f);
+		UAudioComponent* EnergyRejected = FRobotSound::Play(World, TEXT("fire_laser_mk1"), Pos, .1f, 160.f, 0.f);
+		Check(!FarRejected && !EnergyRejected && Bank().Ends.Num() == 60,
+			TEXT("a farther ballistic and a normal energy report cannot grow or steal the full budget"));
+		APawn* LocalPawn = nullptr;
+		for (auto It = World->GetPlayerControllerIterator(); It; ++It)
+			if (APlayerController* PC = It->Get(); PC && PC->IsLocalController()) { LocalPawn = PC->GetPawn(); break; }
+		const bool LocalPriority = RotaryLocalOwner(LocalPawn);
+		// With a possessed player, place its shot farther than the remote shots to
+		// prove owner priority wins. In a menu review world, verify nearest fallback.
+		const UObject* PriorityContext = LocalPriority ? static_cast<const UObject*>(LocalPawn) : static_cast<const UObject*>(World);
+		UAudioComponent* PriorityReport = FRobotSound::Play(PriorityContext, TEXT("fire_cannon_mk6_tier3"), Pos + FVector(LocalPriority ? 6000.f : 0.f, 0.f, 0.f), .1f, 220.f, 0.f);
+		auto Tracked = [](UAudioComponent* Audio)
+		{
+			return Audio && Bank().Ends.ContainsByPredicate([Audio](const FPlayingVoice& Voice) { return Voice.Audio.Get() == Audio; });
+		};
+		UAudioComponent* Evicted = FarReports.Last().Get();
+		Check(Tracked(PriorityReport) && Bank().Ends.Num() == 60 && !Tracked(Evicted) && (!Evicted || !Evicted->IsPlaying()),
+			TEXT("a local-owner or nearest report stops and replaces the exact lower-priority ballistic voice"));
+		if (!LocalPriority) UE_LOG(LogTemp, Display, TEXT("WEAPON_AUDIO_TEST_NOTE local owner assertion uses nearest fallback: no possessed local pawn"));
+		UAudioComponent* NearReport = FRobotSound::Play(World, TEXT("fire_cannon_mk6_tier3"), Pos, .1f, 220.f, 0.f);
+		FRobotSound::Play(World, TEXT("fire_cannon_mk6_tier3"), Pos + FVector(10000.f, 0.f, 0.f), .1f, 220.f, 0.f);
+		Check(Tracked(NearReport) && Tracked(PriorityReport) && Tracked(Protected) && Protected->IsPlaying() && Bank().Ends.Num() == 60,
+			TEXT("near and player-priority reports remain admitted while the nonballistic voice is protected"));
+		for (const FPlayingVoice& Voice : Bank().Ends) if (UAudioComponent* A = Voice.Audio.Get()) A->Stop();
+		Bank().Ends.Reset();
 		FRobotSound::Volume = PreviousVolume;
 		UE_LOG(LogTemp, Display, TEXT("WEAPON_AUDIO_TEST_COMPLETE passed=%d failed=%d"), Passed, Failed);
 		if (Args.Contains(TEXT("quit"))) { FTimerHandle H; World->GetTimerManager().SetTimer(H, [] { FPlatformMisc::RequestExit(false); }, 1.f, false); }
