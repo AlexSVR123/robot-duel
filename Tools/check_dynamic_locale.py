@@ -894,7 +894,7 @@ RETIRED_WORDS = {
 # Labels of a characteristic in the shop and the hangar start with a capital.
 STAT_LABELS = ("Damage", "Fire rate", "Best use", "Reach", "Payload", "Type", "Current MK", "Base DPS", "Armor", "Speed", "Mass", "Heat")
 # A key whose first letter is a capital may get a lower-case value only here.
-CASE_EXCEPTIONS = {"the AI"}
+CASE_EXCEPTIONS = {"the AI", "not yet"}
 DATA = ROOT / "Content" / "Data" / "RobotDuelData.json"
 NAMED_SECTIONS = ("chassis", "legs", "reactors", "armor", "weapons", "supers", "modules", "presets")
 
