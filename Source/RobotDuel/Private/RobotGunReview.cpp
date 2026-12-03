@@ -1,8 +1,9 @@
 // rd.GunReview [capture] [quit]: puts the player's robot in a real match carrying each of fourteen sets of sculpted
 // guns (RobotGunArt.cpp), checks what the game needs of them (the gun under review on every mount, shared meshes, hit
 // boxes, the model ending at the muzzle) and, with "capture", photographs each set in the engine: the pilot's view
-// from the cockpit, the right arm's gun from about 1.5 m, the view along it over the arm, and the whole robot.
-// Pictures go to Saved/GunReview; the log ends with GUN_REVIEW_COMPLETE.
+// from the cockpit, the right arm's whole gun from the side, its front half from about 1.1 m, the view along it over
+// the arm, and the whole robot. Duel fusion is off for the review (it would swap the right hand gun for a merged one).
+// Pictures go to Saved/GunReview; the log names the render settings and ends with GUN_REVIEW_COMPLETE.
 #include "RobotGunShapes.h"
 #include "RobotDuelGameMode.h"
 #include "RobotPawn.h"
@@ -28,6 +29,9 @@
 #include "PhysicsEngine/BodySetup.h"
 #include "TimerManager.h"
 #include "UnrealClient.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "DynamicRHI.h"
 
 #if !UE_BUILD_SHIPPING
 namespace
@@ -54,7 +58,7 @@ namespace
 	struct FGunReview
 	{
 		TWeakObjectPtr<UWorld> W; TWeakObjectPtr<ARobotPawn> Robot; TWeakObjectPtr<ACameraActor> Cam; FTimerHandle Timer;
-		int32 Set = -1, Shot = 0, Pass = 0, Fail = 0; bool Capture = false, Quit = false, bWasCockpit = false, bWasCustom = false; double Ready = 0.; FString Dir;
+		int32 Set = -1, Shot = 0, Pass = 0, Fail = 0, WasBlueFusion = 1, WasRedFusion = 1; bool Capture = false, Quit = false, bWasCockpit = false, bWasCustom = false; double Ready = 0.; FString Dir;
 
 		ARobotDuelGameMode* G() const { return W->GetAuthGameMode<ARobotDuelGameMode>(); }
 		APlayerController* PC() const { return W->GetFirstPlayerController(); }
@@ -98,6 +102,7 @@ namespace
 			if (PC()->GetHUD()) PC()->GetHUD()->bShowHUD = true;
 			Game->EnterMenu(); Game->SetMode(ERobotMatchMode::VsAI); Game->SetMapChoice(0);
 			Game->bUseCustomLoadouts = true; Game->PlayerLoadout = Lo; Game->EnemyLoadout = Lo;
+			Game->BlueFusion = 0; Game->RedFusion = 0; // fusion would trade the right hand gun for a merged one
 			Game->StartMatch();
 			Game->Perk.bOpen = false;
 			if (ARobotPlayerController* RPC = Cast<ARobotPlayerController>(PC())) RPC->NetPerk.bOpen = false;
@@ -182,16 +187,55 @@ namespace
 			}
 		}
 
-		/** 1 the right arm's gun from about 1.5 m, 2 along it from over the arm, 3 the whole robot. */
-		void Frame(int32 Which)
+		/** Where the right arm's gun is, in the mount's axes: the extent of its art meshes along, across and up. */
+		struct FGunBox { FVector Mount, Fw, Rt, Up, Lo, Hi; FVector Centre() const { const FVector C = (Lo + Hi) * 0.5f; return Mount + Fw * C.X + Rt * C.Y + Up * C.Z; } FVector Size() const { return Hi - Lo; } };
+		bool GunBox(FGunBox& Out) const
 		{
 			const FRobotWeapon* Wp = Gun(TEXT("armR"));
-			if (!Wp || !Robot.IsValid()) return;
+			if (!Wp || !Robot.IsValid()) return false;
 			const USceneComponent* Mount = Wp->Muzzle->GetAttachParent();
-			const FVector M = Mount->GetComponentLocation(), Fw = Mount->GetForwardVector(), Rt = Mount->GetRightVector(), Up = Mount->GetUpVector();
-			const float Len = float(FVector::Dist(Wp->Muzzle->GetComponentLocation(), M));
-			if (Which == 1) View(M + Fw * (Len * 0.5f + 105.f) + Rt * 150.f + Up * 60.f, M + Fw * Len * 0.47f - Up * 4.f, 42.f);
-			else if (Which == 2) View(M - Fw * 70.f + Rt * 95.f + Up * 55.f, M + Fw * Len * 0.75f, 55.f);
+			Out.Mount = Mount->GetComponentLocation(); Out.Fw = Mount->GetForwardVector(); Out.Rt = Mount->GetRightVector(); Out.Up = Mount->GetUpVector();
+			Out.Lo = FVector(BIG_NUMBER); Out.Hi = FVector(-BIG_NUMBER);
+			TArray<UStaticMeshComponent*> Meshes; Robot->GetComponents(Meshes);
+			bool bAny = false;
+			for (const UStaticMeshComponent* M : Meshes)
+			{
+				if (!M->ComponentHasTag(TEXT("RDGunArt")) || !M->IsAttachedTo(Mount) || !M->GetStaticMesh()) continue;
+				const FBox B = M->GetStaticMesh()->GetBoundingBox();
+				for (int32 I = 0; I < 8; ++I)
+				{
+					const FVector Local((I & 1) ? B.Max.X : B.Min.X, (I & 2) ? B.Max.Y : B.Min.Y, (I & 4) ? B.Max.Z : B.Min.Z);
+					const FVector D = M->GetComponentTransform().TransformPosition(Local) - Out.Mount;
+					const FVector A(FVector::DotProduct(D, Out.Fw), FVector::DotProduct(D, Out.Rt), FVector::DotProduct(D, Out.Up));
+					Out.Lo = Out.Lo.ComponentMin(A); Out.Hi = Out.Hi.ComponentMax(A); bAny = true;
+				}
+			}
+			return bAny;
+		}
+
+		/** 1 the right arm's whole gun from the side, 2 its front half from about 1.1 m, 3 along it from over the arm,
+		 *  4 the whole robot. */
+		void Frame(int32 Which)
+		{
+			FGunBox B;
+			if (!Robot.IsValid() || !GunBox(B)) return;
+			const float Sx = float(B.Size().X), Sy = float(B.Size().Y), Sz = float(B.Size().Z);
+			if (Which == 1)
+			{
+				// far enough back, on a long lens, that the whole gun fits the frame with a margin
+				const FVector Dir = (B.Fw * 0.22f + B.Rt * 0.92f + B.Up * 0.32f).GetSafeNormal();
+				const float Along = FMath::Abs(float(FVector::DotProduct(Dir, B.Fw)));
+				const float Across = Sx * FMath::Sqrt(1.f - Along * Along) + Sy * Along;
+				const float HalfFov = FMath::DegreesToRadians(15.f), Tall = Sz + Sx * 0.32f;
+				const float Dist = FMath::Max(Across * 0.5f * 1.2f / FMath::Tan(HalfFov), Tall * 0.5f * 1.25f / (FMath::Tan(HalfFov) * 9.f / 16.f)) + Sy * 0.5f;
+				View(B.Centre() + Dir * Dist, B.Centre(), 30.f);
+			}
+			else if (Which == 2)
+			{
+				const FVector Target = B.Centre() + B.Fw * (Sx * 0.2f);
+				View(Target + (B.Fw * 0.42f + B.Rt * 0.8f + B.Up * 0.42f).GetSafeNormal() * 110.f, Target, 50.f);
+			}
+			else if (Which == 3) View(B.Mount - B.Fw * 70.f + B.Rt * 95.f + B.Up * 55.f, B.Mount + B.Fw * B.Hi.X * 0.75f, 55.f);
 			else View(Robot->TorsoPos() - FVector(0, 0, 85) + Robot->GetActorForwardVector() * 950.f + Robot->GetActorRightVector() * 700.f + FVector(0, 0, 260), Robot->TorsoPos() - FVector(0, 0, 85), 43.f);
 		}
 
@@ -204,7 +248,7 @@ namespace
 		void Step()
 		{
 			if (!W.IsValid() || !G() || !PC() || W->GetRealTimeSeconds() < Ready) return;
-			static const TCHAR* Names[] = { TEXT("cockpit"), TEXT("close"), TEXT("over-arm"), TEXT("robot") };
+			static const TCHAR* Names[] = { TEXT("cockpit"), TEXT("side"), TEXT("close"), TEXT("over-arm"), TEXT("robot") };
 			if (Shot == 0)
 			{
 				if (++Set >= int32(UE_ARRAY_COUNT(GunSets))) { Finish(); return; }
@@ -236,7 +280,7 @@ namespace
 			FRobotVideo::Get().bCockpitView = bWasCockpit; // a review does not change the player's saved choice
 			if (Cam.IsValid()) Cam->Destroy();
 			if (PC()) { PC()->SetActorTickEnabled(true); if (PC()->GetHUD()) PC()->GetHUD()->bShowHUD = true; }
-			if (G()) { G()->bUseCustomLoadouts = bWasCustom; G()->EnterMenu(); }
+			if (G()) { G()->bUseCustomLoadouts = bWasCustom; G()->BlueFusion = WasBlueFusion; G()->RedFusion = WasRedFusion; G()->EnterMenu(); }
 			UE_LOG(LogTemp, Display, TEXT("GUN_REVIEW_COMPLETE passed=%d failed=%d pictures=%s"), Pass, Fail, Capture ? *Dir : TEXT("none"));
 			if (Quit) FPlatformMisc::RequestExit(false);
 		}
@@ -248,7 +292,15 @@ namespace
 		if (!W || !W->GetAuthGameMode<ARobotDuelGameMode>() || !W->GetFirstPlayerController()) { UE_LOG(LogTemp, Warning, TEXT("rd.GunReview needs the game running as the host.")); return; }
 		TSharedPtr<FGunReview> T = MakeShared<FGunReview>();
 		T->W = W; T->Capture = Args.Contains(TEXT("capture")); T->Quit = Args.Contains(TEXT("quit"));
-		T->bWasCockpit = FRobotVideo::Get().bCockpitView; T->bWasCustom = W->GetAuthGameMode<ARobotDuelGameMode>()->bUseCustomLoadouts;
+		ARobotDuelGameMode* Game = W->GetAuthGameMode<ARobotDuelGameMode>();
+		T->bWasCockpit = FRobotVideo::Get().bCockpitView; T->bWasCustom = Game->bUseCustomLoadouts;
+		T->WasBlueFusion = Game->BlueFusion; T->WasRedFusion = Game->RedFusion;
+		// the pictures are only as good as the renderer: say what it was set to
+		auto Cv = [](const TCHAR* Name) { const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name); return C ? C->GetString() : FString(TEXT("?")); };
+		FIntPoint Res(0, 0);
+		if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport) Res = GEngine->GameViewport->Viewport->GetSizeXY();
+		UE_LOG(LogTemp, Display, TEXT("GUN_REVIEW render: %s, %dx%d, sg.ShadowQuality=%s, sg.AntiAliasingQuality=%s, r.Shadow.Virtual.Enable=%s, r.AntiAliasingMethod=%s, r.ScreenPercentage=%s"),
+			GDynamicRHI ? GDynamicRHI->GetName() : TEXT("?"), Res.X, Res.Y, *Cv(TEXT("sg.ShadowQuality")), *Cv(TEXT("sg.AntiAliasingQuality")), *Cv(TEXT("r.Shadow.Virtual.Enable")), *Cv(TEXT("r.AntiAliasingMethod")), *Cv(TEXT("r.ScreenPercentage")));
 		FRobotVideo::Get().bCockpitView = true;
 		T->Dir = FPaths::ProjectSavedDir() / TEXT("GunReview");
 		IFileManager::Get().MakeDirectory(*T->Dir, true);

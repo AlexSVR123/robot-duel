@@ -188,7 +188,9 @@ bool ARobotPawn::BuildSculptedGun(const FFittedWeapon& Wp, USceneComponent* Moun
 	Add(G.Dark, TEXT("Dark"), Mount, FVector::ZeroVector, DarkCol, FRobotSurface(DarkCol, 0.5f, 0.55f).Detail(TEXT("Grain"), 4.f, 0.3f), false);
 	Add(G.Steel, TEXT("Steel"), Mount, FVector::ZeroVector, SteelCol, FRobotSurface(SteelCol, 0.92f, 0.28f), false);
 	Add(G.Accent, TEXT("Accent"), Mount, FVector::ZeroVector, Acc, FRobotSurface(Acc, 0.1f, 0.5f), false);
-	Add(G.Glow, TEXT("Glow"), Mount, FVector::ZeroVector, GlowCol, FRobotSurface(GlowCol, 0.f, 0.4f).Glow(GlowCol, 4.f), true);
+	// a pale light (white, lilac) at full strength blooms into a flat white blob: dim it so its shape and colour still read
+	const float GlowStrength = 4.f * FMath::Clamp(0.6f / FMath::Max(GlowCol.GetLuminance(), 0.01f), 0.55f, 1.f);
+	Add(G.Glow, TEXT("Glow"), Mount, FVector::ZeroVector, GlowCol, FRobotSurface(GlowCol, 0.f, 0.4f).Glow(GlowCol, GlowStrength), true);
 	if (G.bSpin)
 	{
 		// the barrel cluster hangs on its own pivot, which TickFusedLook turns while the gun fires

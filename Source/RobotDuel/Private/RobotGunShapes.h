@@ -122,6 +122,14 @@ namespace RDGun
 		return RDCore::SecE(X, W, Zc - H, Zc + H, E, N, Y0);
 	}
 
+	/** Half width of a superellipse section (half width W, half height H, exponent E) at height Dz from its centre:
+	 *  where a strip must sit so it lies on the flank instead of floating off it. */
+	inline double SideY(double W, double H, double E, double Dz)
+	{
+		const double T = (std::min)(1.0, std::fabs(Dz) / H);
+		return W * std::pow((std::max)(0.0, 1.0 - std::pow(T, E)), 1.0 / E);
+	}
+
 	/** Small parts never take a hit box of their own: the barrel and the body carry the collision. */
 	struct NoHit
 	{
@@ -167,6 +175,21 @@ namespace RDGun
 	{
 		NoHit Scope(K);
 		K.Block(C, Half, (std::min)(Half.X, (std::min)(Half.Y, Half.Z)) * 0.5);
+	}
+
+	/** A strip lying on the flank of a superellipse body (half width W, half height H, exponent E, centre height Zc) at
+	 *  height Dz on side S: turned to the surface there and set into it, so it neither floats nor sinks at an edge.
+	 *  Embed is how much of its thickness goes below the surface (0.5 = half). */
+	inline void FlankStrip(Kit& K, double X, double W, double H, double E, double Zc, double Dz, double S, const V3& Half, double Embed = 0.4)
+	{
+		const double Y = SideY(W, H, E, Dz), Ds = H * 0.01;
+		const double Slope = (SideY(W, H, E, Dz + Ds) - SideY(W, H, E, Dz - Ds)) / (2.0 * Ds);
+		const double Ang = std::atan(-Slope);
+		const double Off = Half.Y * (1.0 - 2.0 * Embed);
+		const Frame Save = K.F;
+		K.F = Save * Frame::At(X, S * (Y + std::cos(Ang) * Off), Zc + Dz + std::sin(Ang) * Off) * Frame::Roll(S * Ang / RDCore::RdDeg);
+		Strip(K, V3(0, 0, 0), Half);
+		K.F = Save;
 	}
 
 	/** Ring of N fins standing on a barrel: a heat sink. */
@@ -217,22 +240,25 @@ namespace RDGun
 		Skin(G.Barrel, { Sq(Len * 0.56, W * 0.9825, H * 0.975, 0, Zc - H * 0.0075, 3.35), Sq(Len * 0.74, W * 0.93, H * 0.9, 0, Zc - H * 0.03, 3.2),
 			Sq(Len * 0.92, W * (0.5 + Nose * 0.5), H * (0.45 + Nose * 0.5), 0, Zc - H * 0.04, 3.0), Sq(Len + 0.02, W * Nose, H * Nose, 0, Zc - H * 0.02, 2.8),
 			Sq(Len + 0.05, W * Nose * 0.82, H * Nose * 0.82, 0, Zc - H * 0.02, 2.6) });
-		// under-structure: a dark keel the cradle grips
-		Skin(G.Dark, { Sq(-0.1, W * 0.5, H * 0.3, 0, Zc - H * 0.92, 3.0, 20), Sq(0.0, W * 0.62, H * 0.36, 0, Zc - H * 0.95, 3.0, 20), Sq(Len * 0.6, W * 0.55, H * 0.3, 0, Zc - H * 0.9, 3.0, 20),
-			Sq(Len * 0.8, W * 0.35, H * 0.16, 0, Zc - H * 0.78, 3.0, 20) });
+		// under-structure: a dark keel the cradle grips, narrow enough that its flanks meet the housing's underside
+		// steeply (a shallow crossing of two faceted shells draws a saw-tooth seam)
+		Skin(G.Dark, { Sq(-0.1, W * 0.32, H * 0.22, 0, Zc - H * 1.02, 3.6, 24), Sq(0.0, W * 0.42, H * 0.3, 0, Zc - H * 1.04, 3.6, 24), Sq(Len * 0.6, W * 0.4, H * 0.28, 0, Zc - H * 1.02, 3.6, 24),
+			Sq(Len * 0.78, W * 0.26, H * 0.16, 0, Zc - H * 0.96, 3.6, 24) });
 		for (double S : { -1.0, 1.0 })
 		{
 			// seams: one round the shell behind the nose, one along the flank
 			Strip(G.Dark, V3(Len * 0.56, S * W * 0.995, Zc), V3(0.005, W * 0.02, H * 0.78));
-			Strip(G.Dark, V3(Len * 0.22, S * W * 1.0, Zc + H * 0.4), V3(Len * 0.33, W * 0.012, 0.004));
-			// service panel with four bolts below the seam, cooling louvres behind it
-			Strip(G.Dark, V3(Len * 0.3, S * W * 1.0, Zc - H * 0.18), V3(Len * 0.15, W * 0.018, H * 0.36));
-			Strip(G.Steel, V3(Len * 0.3, S * W * 1.012, Zc - H * 0.18), V3(Len * 0.12, W * 0.012, H * 0.05));
+			FlankStrip(G.Dark, Len * 0.22, W, H, 3.4, Zc, H * 0.36, S, V3(Len * 0.33, W * 0.012, 0.004));
+			// service panel with four bolts below the seam, cooling louvres behind it; the panel is a flat plate set
+			// into the curved flank, standing proud at its middle and flush at its edges
+			const double Pz = -H * 0.18, Py = SideY(W, H, 3.4, Pz) + W * 0.024;
+			FlankStrip(G.Dark, Len * 0.3, W, H, 3.4, Zc, Pz, S, V3(Len * 0.15, W * 0.03, H * 0.36), 0.6);
+			Strip(G.Steel, V3(Len * 0.3, S * (Py + W * 0.004), Zc + Pz), V3(Len * 0.12, W * 0.008, H * 0.05));
 			for (double Bx : { -1.0, 1.0 }) for (double Bz : { -1.0, 1.0 })
-				Bolt(G.Steel, V3(Len * 0.3 + Bx * Len * 0.125, S * W * 1.015, Zc - H * 0.18 + Bz * H * 0.27), V3(0, S, 0), 0.008);
+				Bolt(G.Steel, V3(Len * 0.3 + Bx * Len * 0.125, S * (Py - W * 0.002), Zc + Pz + Bz * H * 0.27), V3(0, S, 0), 0.008);
 			for (int I = 0; I < 4; ++I) Strip(G.Dark, V3(-0.085 + I * 0.034, S * W * 0.995, Zc - H * 0.15), V3(0.008, W * 0.03, H * 0.4));
 			// marking stripe in the gun's colour and a short warning tick near the nose
-			Strip(G.Accent, V3(Len * 0.22, S * W * 1.008, Zc + H * 0.6), V3(Len * 0.3, W * 0.01, H * 0.05));
+			FlankStrip(G.Accent, Len * 0.22, W, H, 3.4, Zc, H * 0.58, S, V3(Len * 0.3, W * 0.012, H * 0.05));
 			Strip(G.Accent, V3(Len * 0.66, S * W * 0.95, Zc + H * 0.3), V3(0.012, W * 0.02, H * 0.2));
 			// trunnion: the pin the gun elevates on
 			{ NoHit Scope(G.Steel); G.Steel.Tube(V3(0.02, S * W * 0.8, Zc + H * 0.05), V3(0.02, S * (W + 0.026), Zc + H * 0.05), H * 0.27, H * 0.24, 18); }
@@ -299,7 +325,7 @@ namespace RDGun
 				Tube(G.SpinBarrel, G.SpinSteel, 0.0, F - X0, Rb, Rb * 0.55, Y, Z, 12);
 			}
 			Lathe(G.SpinSteel, { { 0.0, 0 }, { 0.0, Rc + 0.045 }, { 0.1, Rc + 0.045 }, { 0.13, Rc + 0.02 }, { 0.13, 0.03 } }, 0, 0, 24);
-			for (double X : { 0.42, 0.78, F - X0 - 0.09 })
+			for (double X : { 0.32, 0.6, F - X0 - 0.09 })
 				Lathe(G.SpinSteel, { { X - 0.02, Rc - 0.03 }, { X - 0.02, Rc + 0.034 }, { X + 0.02, Rc + 0.034 }, { X + 0.02, Rc - 0.03 } }, 0, 0, 24);
 			Lathe(G.SpinBarrel, { { 0.1, 0.03 }, { F - X0 - 0.12, 0.03 }, { F - X0 - 0.1, 0 } }, 0, 0, 12);
 			// fixed parts: drive motor and gearbox under the breech, a yoke arm out to the front bearing
@@ -411,12 +437,12 @@ namespace RDGun
 				NoHit Scope(G.Steel);
 				G.Steel.Tube(V3(F - 0.3, std::cos(A) * R * 0.75, std::sin(A) * R * 0.75), V3(F - 0.025, std::cos(A + 0.5) * R * 0.76, std::sin(A + 0.5) * R * 0.76), 0.006, 0.006, 5, false);
 			}
-			for (double X : { 0.86, 1.12, 1.38 })
+			for (double X : { 0.82, 1.02, 1.22 })
 				Lathe(G.Steel, { { X - 0.03, R }, { X - 0.024, R * 1.09 }, { X + 0.024, R * 1.09 }, { X + 0.03, R } }, 0, 0, 28);
 			for (double Sd : { -1.0, 1.0 })
 			{
-				Piston(G.Dark, G.Steel, V3(0.3, Sd * (R + 0.075), 0.06), V3(1.12, Sd * (R * 1.09 + 0.03), 0.06), 0.03, 0.62);
-				Strip(G.Steel, V3(1.12, Sd * (R * 1.09 + 0.02), 0.06), V3(0.03, 0.03, 0.035));
+				Piston(G.Dark, G.Steel, V3(0.3, Sd * (R + 0.075), 0.06), V3(1.02, Sd * (R * 1.09 + 0.03), 0.06), 0.03, 0.62);
+				Strip(G.Steel, V3(1.02, Sd * (R * 1.09 + 0.02), 0.06), V3(0.03, 0.03, 0.035));
 			}
 			Pipe(G.Dark, G.Steel, { V3(0.2, 0.195, -0.1), V3(0.4, 0.2, -0.13), V3(0.8, R + 0.03, -0.1), V3(0.86, R * 0.9, -R * 0.62) }, 0.013);
 			// ranging sensor on a stalk
@@ -514,17 +540,17 @@ namespace RDGun
 			Lathe(G.Body, { { -0.2, 0 }, { -0.18, 0.05 }, { -0.14, 0.072 }, { 0.36, 0.072 }, { 0.4, 0.05 }, { 0.42, 0.02 }, { 0.44, 0.02 } }, Y, Z, 20);
 			for (double X : { -0.06, 0.28 }) Lathe(G.Steel, { { X - 0.014, 0.072 }, { X - 0.014, 0.078 }, { X + 0.014, 0.078 }, { X + 0.014, 0.072 } }, Y, Z, 20);
 			Lathe(G.Steel, { { 0.44, 0.0 }, { 0.44, 0.026 }, { 0.48, 0.026 }, { 0.48, 0.0 } }, Y, Z, 6);
-			Pipe(G.Dark, G.Steel, { V3(0.48, Y, Z), V3(0.58, Y * 1.1, Z - 0.03), V3(0.7, Y * 0.9, 0.09), V3(0.76, Y * 0.5, 0.05) }, 0.016);
+			Pipe(G.Dark, G.Steel, { V3(0.48, Y, Z), V3(0.54, Y * 1.1, Z - 0.03), V3(0.59, Y * 0.8, 0.1), V3(0.61, Y * 0.5, 0.075) }, 0.016);
 		}
 		// lance: a jacketed fuel tube, a vented heat shield, a flared ceramic nozzle
 		const double R = S.FuseTier >= 2 ? 0.05 : 0.042;
-		Lathe(G.Barrel, { { 0.45, 0 }, { 0.45, R * 1.6 }, { 0.8, R * 1.6 }, { 0.83, R }, { F - 0.22, R }, { F - 0.2, R * 1.3 }, { F - 0.12, R * 1.35 }, { F, R * 2.1 }, { F, R * 1.85 }, { F - 0.1, R * 0.8 } }, 0, 0, 24);
-		{ NoHit Scope(G.Dark); Lathe(G.Dark, { { F - 0.1, R * 0.8 }, { F - 0.3, R * 0.7 }, { F - 0.3, 0 } }, 0, 0, 16); }
-		Fins(G.Dark, 0.86, F - 0.24, 5, R, R * 1.9, 0, 0, 20);
-		Skin(G.Barrel, { Sq(0.8, 0.07, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(0.86, 0.085, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(F - 0.24, 0.085, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(F - 0.19, 0.06, 0.012, 0, R * 1.9 + 0.018, 3.0, 16) });
+		Lathe(G.Barrel, { { 0.45, 0 }, { 0.45, R * 1.6 }, { 0.62, R * 1.6 }, { 0.645, R }, { F - 0.2, R }, { F - 0.18, R * 1.3 }, { F - 0.1, R * 1.35 }, { F, R * 2.1 }, { F, R * 1.85 }, { F - 0.08, R * 0.8 } }, 0, 0, 24);
+		{ NoHit Scope(G.Dark); Lathe(G.Dark, { { F - 0.08, R * 0.8 }, { F - 0.28, R * 0.7 }, { F - 0.28, 0 } }, 0, 0, 16); }
+		Fins(G.Dark, 0.665, F - 0.215, 5, R, R * 1.9, 0, 0, 20);
+		Skin(G.Barrel, { Sq(0.63, 0.07, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(0.67, 0.085, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(F - 0.215, 0.085, 0.016, 0, R * 1.9 + 0.022, 3.0, 16), Sq(F - 0.18, 0.06, 0.012, 0, R * 1.9 + 0.018, 3.0, 16) });
 		// pilot igniter under the nozzle: a thin line, an electrode, a small lit jet
-		Pipe(G.Steel, G.Dark, { V3(0.5, 0, -0.14), V3(0.8, 0, -0.12), V3(F - 0.16, 0, -R * 2.0), V3(F - 0.03, 0, -R * 2.3) }, 0.009);
-		{ NoHit Scope(G.Glow); G.Glow.Ellipsoid(V3(F - 0.01, 0, -R * 2.3), V3(0.016, 0.012, 0.012), 10, 6); }
+		Pipe(G.Steel, G.Dark, { V3(0.5, 0, -0.14), V3(0.7, 0, -0.12), V3(F - 0.16, 0, -R * 2.0), V3(F - 0.03, 0, -R * 2.3) }, 0.009);
+		{ NoHit Scope(G.Glow); G.Glow.Ellipsoid(V3(F - 0.012, 0, -R * 2.3), V3(0.01, 0.008, 0.008), 10, 6); }
 		// pressure regulator with a gauge on the flank
 		{ NoHit Scope(G.Steel); G.Steel.Tube(V3(0.3, 0.14, 0.02), V3(0.3, 0.185, 0.02), 0.045, 0.045, 18); }
 		{ NoHit Scope(G.Glow); G.Glow.Tube(V3(0.3, 0.185, 0.02), V3(0.3, 0.188, 0.02), 0.034, 0.034, 18); }
@@ -551,71 +577,86 @@ namespace RDGun
 			{
 				const double A = (90.0 + 360.0 / Tines * I) * RDCore::RdDeg, Cy = std::cos(A), Cz = std::sin(A);
 				NoHit ScopeA(G.Steel), ScopeB(G.Glow);
-				G.Steel.Hose({ V3(0.52, Cy * 0.085, Cz * 0.085), V3(0.6, Cy * 0.15, Cz * 0.15), V3(1.0, Cy * 0.16, Cz * 0.16), V3(F - 0.12, Cy * 0.1, Cz * 0.1), V3(F - 0.035, Cy * 0.045, Cz * 0.045) }, 0.016, 10);
-				G.Glow.Ellipsoid(V3(F - 0.022, Cy * 0.042, Cz * 0.042), V3(0.022, 0.018, 0.018), 10, 6);
+				const V3 TipA(F - 0.1, Cy * 0.088, Cz * 0.088), TipB(F - 0.045, Cy * 0.05, Cz * 0.05), Dir = RDCore::Norm(TipB - TipA);
+				G.Steel.Hose({ V3(0.52, Cy * 0.085, Cz * 0.085), V3(0.6, Cy * 0.15, Cz * 0.15), V3(0.98, Cy * 0.16, Cz * 0.16), TipA, TipB }, 0.016, 10);
+				// electrode: a ceramic collar, a tapered tungsten point, a pin-prick of light where the arc strikes
+				{ NoHit Scope(G.Dark); G.Dark.Tube(TipA - Dir * 0.012, TipA + Dir * 0.014, 0.022, 0.02, 12); }
+				G.Steel.Tube(TipB - Dir * 0.004, TipB + Dir * 0.026, 0.017, 0.005, 12);
+				G.Glow.Ellipsoid(TipB + Dir * 0.029, V3(0.006, 0.006, 0.006), 8, 5);
 				G.Steel.Tube(V3(0.6, Cy * 0.15, Cz * 0.15), V3(0.62, Cy * 0.05, Cz * 0.05), 0.012, 0.012, 8);
 			}
-			{ NoHit Scope(G.Glow); Lathe(G.Glow, { { 1.0, 0.0 }, { 1.0, 0.03 }, { 1.03, 0.02 }, { 1.05, 0.0 } }, 0, 0, 14); }
+			// the discharge post on the axis: a steel stub with a small lit cap that marks the muzzle
+			Lathe(G.Steel, { { 0.99, 0.0 }, { 0.99, 0.03 }, { F - 0.03, 0.022 }, { F - 0.016, 0.015 }, { F - 0.016, 0.0 } }, 0, 0, 16);
+			{ NoHit Scope(G.Glow); Lathe(G.Glow, { { F - 0.016, 0.0 }, { F - 0.016, 0.012 }, { F - 0.006, 0.009 }, { F, 0.0 } }, 0, 0, 14); }
 			CoolantLines(G, 0.18, 0.56, 0.15, 0.085);
 			return;
 		}
 		if (bPlasma)
 		{
-			// containment bottle with lit windows, magnetic rings on stays, an open three-prong muzzle
+			// containment bottle with lit windows, a neck through two magnetic rings, an open three-prong muzzle
 			const double R = S.Damage > 60 ? 0.105 : 0.085;
-			Lathe(G.Barrel, { { 0.44, 0 }, { 0.44, R * 0.9 }, { 0.5, R * 1.15 }, { 0.78, R * 1.15 }, { 0.84, R * 0.8 }, { 0.86, R * 0.55 }, { F - 0.3, R * 0.5 }, { F - 0.28, R * 0.8 }, { F - 0.22, R * 0.8 }, { F - 0.2, R * 0.5 }, { F - 0.2, R * 0.38 } }, 0, 0, 26);
-			{ NoHit Scope(G.Dark); Lathe(G.Dark, { { F - 0.2, R * 0.38 }, { F - 0.45, R * 0.36 }, { F - 0.45, 0 } }, 0, 0, 16); }
+			Lathe(G.Barrel, { { 0.44, 0 }, { 0.44, R * 0.9 }, { 0.48, R * 1.15 }, { 0.66, R * 1.15 }, { 0.7, R * 0.8 }, { 0.72, R * 0.5 }, { F - 0.2, R * 0.5 }, { F - 0.185, R * 0.82 }, { F - 0.12, R * 0.82 }, { F - 0.1, R * 0.56 }, { F - 0.1, R * 0.4 } }, 0, 0, 26);
+			{ NoHit Scope(G.Dark); Lathe(G.Dark, { { F - 0.1, R * 0.4 }, { F - 0.3, R * 0.38 }, { F - 0.3, 0 } }, 0, 0, 16); }
+			{ NoHit Scope(G.Glow); Lathe(G.Glow, { { F - 0.11, R * 0.37 }, { F - 0.105, R * 0.2 }, { F - 0.1, 0.0 } }, 0, 0, 16); }
 			for (int I = 0; I < 6; ++I)
 			{
 				const double A = RDCore::RdTau * (I + 0.5) / 6.0;
 				NoHit Scope(G.Glow);
 				const Frame Save = G.Glow.F;
 				G.Glow.F = Save * Frame::Roll(A / RDCore::RdDeg);
-				G.Glow.Block(V3(0.64, 0, R * 1.15), V3(0.1, R * 0.16, 0.004), 0.003);
+				G.Glow.Block(V3(0.57, 0, R * 1.15), V3(0.055, R * 0.15, 0.004), 0.003);
 				G.Glow.F = Save;
 			}
-			for (double X : { 0.52, 0.76 }) Lathe(G.Steel, { { X - 0.018, R * 1.15 }, { X - 0.012, R * 1.24 }, { X + 0.012, R * 1.24 }, { X + 0.018, R * 1.15 } }, 0, 0, 26);
-			for (int I = 0; I < 3; ++I)
+			for (double X : { 0.5, 0.64 }) Lathe(G.Steel, { { X - 0.018, R * 1.15 }, { X - 0.012, R * 1.24 }, { X + 0.012, R * 1.24 }, { X + 0.018, R * 1.15 } }, 0, 0, 26);
+			for (double X : { 0.765, 0.825 })
 			{
-				const double X = 0.92 + I * (F - 1.3) / 2.0;
-				Lathe(G.Steel, { { X - 0.02, R * 0.5 }, { X - 0.02, R * 0.92 }, { X + 0.02, R * 0.92 }, { X + 0.02, R * 0.5 } }, 0, 0, 24);
+				// magnetic ring: a chamfered steel collar with a lit band let into its face
+				Lathe(G.Steel, { { X - 0.02, R * 0.5 }, { X - 0.02, R * 0.86 }, { X - 0.012, R * 0.95 }, { X + 0.012, R * 0.95 }, { X + 0.02, R * 0.86 }, { X + 0.02, R * 0.5 } }, 0, 0, 26);
 				NoHit Scope(G.Glow);
-				Lathe(G.Glow, { { X - 0.006, R * 0.92 }, { X - 0.006, R * 0.95 }, { X + 0.006, R * 0.95 }, { X + 0.006, R * 0.92 } }, 0, 0, 24);
+				Lathe(G.Glow, { { X - 0.005, R * 0.945 }, { X - 0.005, R * 0.962 }, { X + 0.005, R * 0.962 }, { X + 0.005, R * 0.945 } }, 0, 0, 26);
 			}
 			for (int I = 0; I < 3; ++I)
 			{
-				// prongs: blades that sweep forward to the muzzle plane
+				// stays from the bottle shoulder to the collars, and prongs: blades that sweep forward to the muzzle plane
+				const double A = (90.0 + 120.0 * I) * RDCore::RdDeg;
+				{ NoHit Scope(G.Steel); G.Steel.Tube(V3(0.67, std::cos(A) * R * 1.02, std::sin(A) * R * 1.02), V3(0.825, std::cos(A) * R * 0.92, std::sin(A) * R * 0.92), 0.007, 0.007, 8); }
 				const Frame Save = G.Barrel.F;
 				G.Barrel.F = Save * Frame::Roll(90.0 + 120.0 * I);
-				G.Barrel.Fin({ { F - 0.3, R * 0.6 }, { F - 0.24, R * 1.25 }, { F - 0.04, R * 1.05 }, { F, R * 0.7 }, { F - 0.02, R * 0.52 }, { F - 0.2, R * 0.6 } }, -0.014, 0.014, 0.005);
+				G.Barrel.Fin({ { F - 0.2, R * 0.6 }, { F - 0.15, R * 1.22 }, { F - 0.04, R * 1.05 }, { F, R * 0.7 }, { F - 0.02, R * 0.52 }, { F - 0.12, R * 0.6 } }, -0.013, 0.013, 0.005);
 				G.Barrel.F = Save;
 			}
 			CoolantLines(G, 0.18, 0.5, 0.15, R * 1.15);
 			CoolantLines(G, 0.18, 0.5, 0.15, R * 1.15, 0, -1.0);
 			return;
 		}
-		// beam: heat-sink stack, an optical tube held by three rods, focusing rings, a lens you can see glow
+		// beam: heat-sink stack, a focusing collar, an optical tube held by three rods, a lens you can see glow
 		const bool bTwin = S.Id.rfind("twin", 0) == 0;
-		const double R = S.Damage > 20 ? 0.07 : 0.058;
+		const double R = S.Damage > 20 ? 0.07 : 0.058, Xh = F - 0.235;
 		for (int B = 0; B < (bTwin ? 2 : 1); ++B)
 		{
 			const double Z = bTwin ? (B == 0 ? -0.075 : 0.075) : 0.0, K = bTwin ? 0.72 : 1.0, Rr = R * K;
-			Lathe(G.Barrel, { { 0.45, 0 }, { 0.45, Rr * 1.1 }, { 0.6, Rr * 1.1 }, { 0.62, Rr * 0.8 }, { F - 0.26, Rr * 0.8 }, { F - 0.24, Rr * 1.25 }, { F - 0.03, Rr * 1.25 }, { F, Rr * 1.12 }, { F, Rr * 0.95 }, { F - 0.035, Rr * 0.9 } }, 0, Z, 26);
+			Lathe(G.Barrel, { { 0.45, 0 }, { 0.45, Rr * 1.25 }, { 0.555, Rr * 1.25 }, { 0.575, Rr * 0.75 }, { Xh, Rr * 0.75 }, { Xh + 0.015, Rr * 1.28 }, { F - 0.03, Rr * 1.28 }, { F, Rr * 1.14 }, { F, Rr * 0.95 }, { F - 0.035, Rr * 0.9 } }, 0, Z, 26);
 			{ NoHit Scope(G.Glow); Lathe(G.Glow, { { F - 0.035, Rr * 0.9 }, { F - 0.02, Rr * 0.5 }, { F - 0.015, 0 } }, 0, Z, 20); }
-			Fins(G.Dark, 0.64, F - 0.5, bTwin ? 6 : 8, Rr * 0.8, Rr * 1.7, 0, Z, 22);
-			for (double X : { F - 0.42, F - 0.33 })
+			Fins(G.Dark, 0.585, 0.735, bTwin ? 5 : 6, Rr * 0.75, Rr * 1.62, 0, Z, 22);
 			{
-				Lathe(G.Steel, { { X - 0.014, Rr * 0.8 }, { X - 0.014, Rr * 1.15 }, { X + 0.014, Rr * 1.15 }, { X + 0.014, Rr * 0.8 } }, 0, Z, 22);
+				// focusing collar: chamfered steel with a lit band let into it
+				const double X = 0.775;
+				Lathe(G.Steel, { { X - 0.018, Rr * 0.75 }, { X - 0.018, Rr * 1.1 }, { X - 0.01, Rr * 1.22 }, { X + 0.01, Rr * 1.22 }, { X + 0.018, Rr * 1.1 }, { X + 0.018, Rr * 0.75 } }, 0, Z, 24);
 				NoHit Scope(G.Glow);
-				Lathe(G.Glow, { { X - 0.004, Rr * 1.15 }, { X - 0.004, Rr * 1.18 }, { X + 0.004, Rr * 1.18 }, { X + 0.004, Rr * 1.15 } }, 0, Z, 22);
+				Lathe(G.Glow, { { X - 0.004, Rr * 1.215 }, { X - 0.004, Rr * 1.235 }, { X + 0.004, Rr * 1.235 }, { X + 0.004, Rr * 1.215 } }, 0, Z, 24);
 			}
-			for (double X : { F - 0.19, F - 0.12, F - 0.05 }) Strip(G.Dark, V3(X, 0, Z + Rr * 1.25), V3(0.02, Rr * 0.5, 0.003));
+			for (double X : { F - 0.19, F - 0.12, F - 0.05 }) Strip(G.Dark, V3(X, 0, Z + Rr * 1.28), V3(0.02, Rr * 0.5, 0.003));
 		}
+		// rods from the receiver's nose to a flange round the lens housing
+		const double Rod = R * (bTwin ? 2.3 : 1.72);
+		if (bTwin) Skin(G.Steel, { Sq(Xh + 0.01, Rod * 1.05, Rod * 1.05, 0, 0, 3.2, 24), Sq(Xh + 0.035, Rod * 1.05, Rod * 1.05, 0, 0, 3.2, 24) });
+		else Lathe(G.Steel, { { Xh + 0.01, R * 1.2 }, { Xh + 0.01, Rod * 1.1 }, { Xh + 0.02, Rod * 1.16 }, { Xh + 0.035, Rod * 1.16 }, { Xh + 0.045, Rod * 1.05 }, { Xh + 0.045, R * 1.2 } }, 0, 0, 26);
 		for (int I = 0; I < 3; ++I)
 		{
-			const double A = (30.0 + 120.0 * I) * RDCore::RdDeg, Rr = R * (bTwin ? 2.3 : 1.72);
+			const double A = (30.0 + 120.0 * I) * RDCore::RdDeg;
 			NoHit Scope(G.Steel);
-			G.Steel.Tube(V3(0.5, std::cos(A) * Rr, std::sin(A) * Rr), V3(F - 0.47, std::cos(A) * Rr, std::sin(A) * Rr), 0.008, 0.008, 8);
+			G.Steel.Tube(V3(0.5, std::cos(A) * Rod, std::sin(A) * Rod), V3(Xh + 0.02, std::cos(A) * Rod, std::sin(A) * Rod), 0.008, 0.008, 8);
+			Bolt(G.Steel, V3(Xh + 0.045, std::cos(A) * Rod, std::sin(A) * Rod), V3(1, 0, 0), 0.009);
 		}
 		CoolantLines(G, 0.18, 0.56, 0.15, R * 1.1);
 		// power coupling on top: a fat cable into the optical bench
@@ -686,8 +727,8 @@ namespace RDGun
 			// fusion tiers II and III: the flank seam becomes a light line in the gun's colour, tier III adds a second below
 			for (double Sd : { -1.0, 1.0 })
 			{
-				Strip(G.Glow, V3(G.RecLen * 0.22, Sd * G.RecW * 1.008, G.RecZ + G.RecH * 0.4), V3(G.RecLen * 0.31, G.RecW * 0.012, 0.005));
-				if (S.FuseTier >= 3) Strip(G.Glow, V3(G.RecLen * 0.3, Sd * G.RecW * 0.99, G.RecZ - G.RecH * 0.64), V3(G.RecLen * 0.16, G.RecW * 0.012, 0.004));
+				FlankStrip(G.Glow, G.RecLen * 0.22, G.RecW, G.RecH, 3.4, G.RecZ, G.RecH * 0.36, Sd, V3(G.RecLen * 0.31, G.RecW * 0.014, 0.005), 0.3);
+				if (S.FuseTier >= 3) FlankStrip(G.Glow, G.RecLen * 0.3, G.RecW, G.RecH, 3.4, G.RecZ, -G.RecH * 0.64, Sd, V3(G.RecLen * 0.16, G.RecW * 0.014, 0.004), 0.3);
 			}
 		}
 		const double K = G.Scale;
