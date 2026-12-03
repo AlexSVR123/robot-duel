@@ -368,13 +368,13 @@ void ARobotArena::BuildVillage(const FMapDef& Map, bool bWar)
 				Pillars.Add(FVector2D(Body->GetComponentLocation()));
 				Footprints.Add(Blocks.Last());
 			}
-			Live(Cube, VAt(C.C, G + C.H - .02f), YawY(C.Deg), FVector(C.W + .14f, C.L, .18f), { { TEXT(""), MConcrete } }, false, TEXT("concrete coping"));
-			Live(Cube, VAt(C.C, G + .28f), YawY(C.Deg), FVector(C.W + .04f, C.L, .56f), { { TEXT(""), MPlinth } }, false, TEXT("concrete foundation"));
+			Static(Cube, VAt(C.C, G + C.H - .02f), YawY(C.Deg), FVector(C.W + .14f, C.L, .18f), { { TEXT(""), MConcrete } });
+			Static(Cube, VAt(C.C, G + .28f), YawY(C.Deg), FVector(C.W + .04f, C.L, .56f), { { TEXT(""), MPlinth } });
 			const int32 Bays = FMath::Max(1, FMath::RoundToInt(C.L / 4.f));
 			for (int32 i = 0; i <= Bays; ++i)
 			{
 				const FVector2D P = C.C + Along * FMath::Clamp(-C.L * .5f + C.L * i / Bays, -C.L * .5f + .24f, C.L * .5f - .24f);
-				Live(Cube, VAt(P, G + C.H * .5f), YawY(C.Deg), FVector(C.W + .08f, .42f, C.H), { { TEXT(""), MConcrete } }, false, TEXT("concrete pier"));
+				Static(Cube, VAt(P, G + C.H * .5f), YawY(C.Deg), FVector(C.W + .08f, .42f, C.H), { { TEXT(""), MConcrete } });
 			}
 		}
 		BuildVillageTower();

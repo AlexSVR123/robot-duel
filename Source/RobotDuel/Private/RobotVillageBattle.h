@@ -14,8 +14,8 @@ namespace RobotAlesino::Battle
 
 	struct FBeaconSpec { const TCHAR* Name; FVector2D C; float R; };
 	inline const FBeaconSpec BeaconSpecs[] = {
-		{ TEXT("Farm yard"), FVector2D(-48.f, 40.f), 8.f },
-		{ TEXT("Water tower court"), FVector2D(32.f, 12.f), 8.f },
+		{ TEXT("Farm yard"), FVector2D(-56.f, 21.f), 8.f },
+		{ TEXT("Water tower"), FVector2D(32.f, 12.f), 8.f },
 		{ TEXT("Cottage yard"), FVector2D(59.f, -20.f), 8.f },
 	};
 	/** Deg is the long-axis angle from map +x toward +z. All dimensions are full metres.
@@ -35,10 +35,10 @@ namespace RobotAlesino::Battle
 		{ TEXT("Red west baffle"), FVector2D(-25.f, 66.f), 0.f, 20.f, .8f, 5.2f, ECoverRole::Base },
 		{ TEXT("Red east baffle"), FVector2D(28.f, 66.f), 0.f, 22.f, .8f, 5.2f, ECoverRole::Base },
 		// Broken courtyard outlines, not enclosures: opposing entries and a wide rear approach at every beacon.
-		{ TEXT("Farm road screen"), FVector2D(-48.f, 28.f), 0.f, 24.f, .8f, 5.2f, ECoverRole::Pocket },
-		{ TEXT("Farm west return"), FVector2D(-64.f, 43.f), 90.f, 10.f, .8f, 5.2f, ECoverRole::Pocket },
-		{ TEXT("Farm east return"), FVector2D(-32.f, 28.f), 90.f, 16.f, .8f, 5.2f, ECoverRole::Pocket },
-		{ TEXT("Farm rear return"), FVector2D(-32.f, 48.f), 90.f, 8.f, .8f, 5.2f, ECoverRole::Pocket },
+		{ TEXT("Farm road screen"), FVector2D(-56.f, 9.f), 0.f, 24.f, .8f, 5.2f, ECoverRole::Pocket },
+		{ TEXT("Farm west return"), FVector2D(-72.f, 24.f), 90.f, 10.f, .8f, 5.2f, ECoverRole::Pocket },
+		{ TEXT("Farm east return"), FVector2D(-35.f, 12.5f), 90.f, 17.f, .8f, 5.2f, ECoverRole::Pocket },
+		{ TEXT("Farm rear return"), FVector2D(-40.f, 33.f), 90.f, 8.f, .8f, 5.2f, ECoverRole::Pocket },
 		{ TEXT("Tower road screen"), FVector2D(32.f, 4.6f), 0.f, 16.f, .8f, 5.2f, ECoverRole::Pocket },
 		{ TEXT("Tower west return"), FVector2D(20.f, 28.f), 90.f, 8.f, .8f, 5.2f, ECoverRole::Pocket },
 		{ TEXT("Tower east return"), FVector2D(46.f, 22.f), 90.f, 8.f, .8f, 5.2f, ECoverRole::Pocket },

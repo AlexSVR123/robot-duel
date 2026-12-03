@@ -134,7 +134,7 @@ struct FVillageBalanceReview : TSharedFromThis<FVillageBalanceReview>
         IConsoleManager::Get().FindConsoleVariable(TEXT("rd.VillageTactics"))->Set(Candidate ? 1 : 0, ECVF_SetByConsole);
         FMath::RandInit(4807); FMath::SRandInit(4807);
         G()->EnterMenu(); G()->SetMapChoice(3); G()->SetMode(ERobotMatchMode::Team5v5Watch); G()->BattleRule = ERobotBattleRule::SectorControl;
-        G()->PlayerPreset = G()->EnemyPreset = 1; G()->bUseCustomLoadouts = false;
+        G()->ShownA = G()->ShownB = G()->PlayerPreset = G()->EnemyPreset = 1; G()->bUseCustomLoadouts = false;
         G()->StartMatch(); G()->FinishPerks(); G()->Countdown = 0.f; G()->State = ERobotMatchState::Fight; G()->SetActorTickEnabled(false);
         Check(War() && Arena() && G()->Robots.Num() == 10, TEXT("native Village 5v5 creates all ten actual spawn slots"));
         if (!War() || !Arena() || G()->Robots.Num() != 10) { Finish(); return; }
