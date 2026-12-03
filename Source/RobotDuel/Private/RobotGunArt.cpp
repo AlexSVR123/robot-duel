@@ -2,7 +2,7 @@
 //
 // One UStaticMesh per material layer of a weapon, built once per process and shared by every robot that carries
 // that weapon. The barrel and the body carry box collision (one box per solid shape); the small parts never take a
-// hit of their own. The muzzle stays where ARobotPawn::BuildWeapon has always put it (RDGun::Front).
+// hit of their own. Physical carrier origins and bore ends come from the same model recipe as their mesh.
 //
 // rd.SculptedGuns 0 goes back to the imported SM_BastionGun* meshes for robots built after the change.
 
@@ -130,9 +130,11 @@ namespace
 	const RDGun::Gun& SculptedGunModel(const RDGun::Spec& S, FString& OutKey)
 	{
 		static TMap<FString, TSharedPtr<RDGun::Gun>> Models;
+		const auto Architecture = RobotWeaponArchitecture::ForWeapon(S.Kind, S.Id);
 		// everything the shape depends on is in the key, so a rebalanced or upgraded weapon never reuses a stale mesh
-		OutKey = FString::Printf(TEXT("%s_%s_%s_%d_%d_%d_%d_%d"), UTF8_TO_TCHAR(S.Id.c_str()), UTF8_TO_TCHAR(S.Kind.c_str()), UTF8_TO_TCHAR(S.Fx.c_str()),
-			FMath::RoundToInt32(float(S.Damage) * 10.f), FMath::RoundToInt32(float(S.FireRate) * 10.f), S.Pellets, S.Salvo, S.FuseTier);
+		OutKey = FString::Printf(TEXT("v2_%s_%s_%s_%d_%d_%d_%d_%d_c%d_b%d_f%d"), UTF8_TO_TCHAR(S.Id.c_str()), UTF8_TO_TCHAR(S.Kind.c_str()), UTF8_TO_TCHAR(S.Fx.c_str()),
+			FMath::RoundToInt32(float(S.Damage) * 10.f), FMath::RoundToInt32(float(S.FireRate) * 10.f), S.Pellets, S.Salvo, S.FuseTier,
+			Architecture.Clusters, Architecture.BarrelsPerCluster, Architecture.FixedBarrels);
 		if (TSharedPtr<RDGun::Gun>* Found = Models.Find(OutKey)) return **Found;
 		TSharedPtr<RDGun::Gun> G = MakeShared<RDGun::Gun>(RDGun::Build(S));
 		Models.Add(OutKey, G);
@@ -193,12 +195,32 @@ bool ARobotPawn::BuildSculptedGun(const FFittedWeapon& Wp, USceneComponent* Moun
 	Add(G.Glow, TEXT("Glow"), Mount, FVector::ZeroVector, GlowCol, FRobotSurface(GlowCol, 0.f, 0.4f).Glow(GlowCol, GlowStrength), true);
 	if (G.bSpin)
 	{
-		// the barrel cluster hangs on its own pivot, which TickFusedLook turns while the gun fires
-		USceneComponent* Spin = AddPivot(Mount, FVector(float(G.SpinX), 0.f, 0.f) * Sc, FName(*(Zone.ToString() + TEXT("_spin"))));
-		GunSpinners.Add(Zone, Spin);
-		if (UStaticMeshComponent* M = Add(G.SpinBarrel, TEXT("SpinBarrel"), Spin, FVector::ZeroVector, Gunmetal, FRobotSurface(Gunmetal, 0.9f, 0.36f).Detail(TEXT("Grain"), 5.f, 0.18f), false))
-			M->ComponentTags.Add(TEXT("RDGunBarrel"));
-		Add(G.SpinSteel, TEXT("SpinSteel"), Spin, FVector::ZeroVector, SteelCol, FRobotSurface(SteelCol, 0.92f, 0.28f), false);
+		// Only the carrier prototype turns. Housing, gearbox, cooling lines and yokes
+		// remain on Mount, with one parallel shaft per cluster on the shared drive.
+		for (size_t C = 0; C < G.Rotors.size(); ++C)
+		{
+			const auto& Rotor = G.Rotors[C];
+			USceneComponent* Spin = AddPivot(Mount, FVector(Rotor.Centre.X, Rotor.Centre.Y, Rotor.Centre.Z) * Sc,
+				FName(*FString::Printf(TEXT("%s_spin_%d"), *Zone.ToString(), int32(C))));
+			GunSpinners.FindOrAdd(Zone).Add(Spin);
+			if (UStaticMeshComponent* M = Add(G.SpinBarrel, TEXT("SpinBarrel"), Spin, FVector::ZeroVector, Gunmetal, FRobotSurface(Gunmetal, 0.9f, 0.36f).Detail(TEXT("Grain"), 5.f, 0.18f), false))
+			{
+				M->ComponentTags.Add(TEXT("RDGunBarrel")); M->ComponentTags.Add(TEXT("RotaryBarrel"));
+			}
+			Add(G.SpinSteel, TEXT("SpinSteel"), Spin, FVector::ZeroVector, SteelCol, FRobotSurface(SteelCol, 0.92f, 0.28f), false);
+			for (const auto& Tip : Rotor.Muzzles)
+			{
+				auto& Tips = GunBarrelMuzzles.FindOrAdd(Zone);
+				Tips.Add(AddPivot(Spin, FVector(Tip.X, Tip.Y, Tip.Z) * Sc,
+					FName(*FString::Printf(TEXT("%s_barrel_%d"), *Zone.ToString(), Tips.Num()))));
+			}
+		}
+	}
+	else for (const auto& Tip : G.FixedMuzzles)
+	{
+		auto& Tips = GunBarrelMuzzles.FindOrAdd(Zone);
+		Tips.Add(AddPivot(Mount, FVector(Tip.X, Tip.Y, Tip.Z) * Sc,
+			FName(*FString::Printf(TEXT("%s_barrel_%d"), *Zone.ToString(), Tips.Num()))));
 	}
 	if (!First) return false;
 	OutFront = float(G.Front);

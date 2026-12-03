@@ -639,8 +639,6 @@ void ARobotPawn::BuildModel()
 void ARobotPawn::BuildWeapon(const FFittedWeapon& Wp, USceneComponent* Mount, FName Zone, float Sc)
 {
 	const FWeaponDef& D = Wp.Def;
-	if (RobotRotary::Spec(Wp).IsRotary()) { BuildRotaryWeapon(Wp, Mount, Zone, Sc); return; }
-	if (Wp.Id == TEXT("twinHmg")) { BuildTwinWeapon(Wp, Mount, Zone, Sc); return; }
 	const FString& K = D.Kind;
 	const FLinearColor Gun = Hex(TEXT("#3b4148")), Dk = Hex(TEXT("#23272b"));
 	const FLinearColor Acc = D.Col.IsEmpty() ? Pal.Accent : Hex(D.Col);
@@ -656,9 +654,11 @@ void ARobotPawn::BuildWeapon(const FFittedWeapon& Wp, USceneComponent* Mount, FN
 	float SculptedFront = Front;
 	if (BuildSculptedGun(Wp, Mount, Zone, Sc, SculptedFront))
 	{
-		AddPivot(Mount, FVector(Front + 0.05f, 0, 0) * Sc, FName(*(TEXT("muzzle_") + Wp.Slot)));
+		AddPivot(Mount, FVector(SculptedFront, 0, 0) * Sc, FName(*(TEXT("muzzle_") + Wp.Slot)));
 		return;
 	}
+	if (RobotRotary::Spec(Wp).IsRotary()) { BuildRotaryWeapon(Wp, Mount, Zone, Sc); return; }
+	if (Wp.Id == TEXT("twinHmg")) { BuildTwinWeapon(Wp, Mount, Zone, Sc); return; }
 	if (UStaticMeshComponent* GunMesh = AddRobotMesh(WeaponArt, Mount, FVector::ZeroVector, FVector(Sc), D.bFused ? Acc : Pal.Primary, Zone))
 	{
 		// the gun body takes a gun skin; without one a shop gun follows the frame's paint and a fused gun keeps its own colour

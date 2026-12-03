@@ -1,14 +1,15 @@
 #include "RobotRotary.h"
+#include "RobotWeaponArchitecture.h"
 
 FRobotRotarySpec RobotRotary::Spec(const FWeaponDef& Def, const FString& Id)
 {
 	FRobotRotarySpec S;
-	if (Def.Kind != TEXT("bullet")) return S;
-	if (Id == TEXT("basicMg")) { S.Barrels = 3; S.SpinUpSeconds = 0.28f; S.CoastSeconds = 0.65f; }
-	else if (Id == TEXT("minigun") || Id == TEXT("vulcan")) S.Barrels = 6;
-	else if (Id == TEXT("hellfire")) { S.Barrels = 6; S.SpinUpSeconds = 0.55f; S.CoastSeconds = 1.1f; }
-	else if (Id == TEXT("shredder")) { S.Clusters = 3; S.Barrels = 9; S.SpinUpSeconds = 0.55f; S.CoastSeconds = 1.1f; }
-	else if (Id == TEXT("reaper")) { S.Barrels = 4; S.SpinUpSeconds = 0.65f; S.CoastSeconds = 1.35f; }
+	const auto Layout = RobotWeaponArchitecture::ForWeapon(TCHAR_TO_UTF8(*Def.Kind), TCHAR_TO_UTF8(*Id));
+	S.Barrels = Layout.RotaryBarrels(); S.Clusters = FMath::Max(1, Layout.Clusters);
+	if (!S.IsRotary()) return S;
+	if (Id == TEXT("basicMg")) { S.SpinUpSeconds = 0.28f; S.CoastSeconds = 0.65f; }
+	else if (Id == TEXT("hellfire") || Id == TEXT("shredder")) { S.SpinUpSeconds = 0.55f; S.CoastSeconds = 1.1f; }
+	else if (Id == TEXT("reaper")) { S.SpinUpSeconds = 0.65f; S.CoastSeconds = 1.35f; }
 	if (S.IsRotary()) S.FullSpeedDegrees = FMath::Max(0.f, Def.FireRate) * 360.f / S.Barrels;
 	return S;
 }

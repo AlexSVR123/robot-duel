@@ -7,6 +7,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "HAL/IConsoleManager.h"
@@ -152,12 +153,33 @@ void RunRotaryTest(const TArray<FString>& Args, UWorld* World)
 			if (!IsValid(Tip) || !Tip->GetAttachParent()) { BoreFaces = false; continue; }
 			Geometry &= FVector::DotProduct(Tip->GetForwardVector(), Axis) > .9999;
 			for (int32 J = 0; J < I; ++J) Geometry &= FVector::Dist(Tip->GetComponentLocation(), W.BarrelMuzzles[J]->GetComponentLocation()) > 1.f;
-			// Compare against rendered mesh bounds, not the pivot-building formula: a tube must visibly end here.
+			// Inspect rendered crown geometry rather than recomputing the muzzle formula.
 			bool AtFace = false;
 			for (const USceneComponent* Child : Tip->GetAttachParent()->GetAttachChildren()) if (const auto* Mesh = Cast<UStaticMeshComponent>(Child)) if (Mesh->GetStaticMesh())
 			{
 				const auto Bounds = Mesh->GetStaticMesh()->GetBounds();
-				for (float Sign : {-1.f, 1.f})
+				if (Mesh->ComponentHasTag(TEXT("RDGunArt")))
+				{
+					// A baked cluster has real hollow bores, so there is no vertex at
+					// the hole's centre. Its front rim must surround this local tip.
+					const FVector LocalTip = Mesh->GetComponentTransform().InverseTransformPosition(Tip->GetComponentLocation());
+					const auto* Data = Mesh->GetStaticMesh()->GetRenderData();
+					uint8 Quadrants = 0;
+					if (Data && Data->LODResources.Num() && FMath::Abs(LocalTip.X - Bounds.Origin.X - Bounds.BoxExtent.X) < .4f)
+					{
+						const auto& Positions = Data->LODResources[0].VertexBuffers.PositionVertexBuffer;
+						if (Positions.GetVertexData()) for (uint32 Vertex = 0; Vertex < Positions.GetNumVertices(); ++Vertex)
+						{
+							const FVector V(Positions.VertexPosition(Vertex));
+							const FVector Offset = V - LocalTip;
+							const double RadiusSq = Offset.Y * Offset.Y + Offset.Z * Offset.Z;
+							if (FMath::Abs(Offset.X) < .25f && RadiusSq > .0025 && RadiusSq < 9.)
+								Quadrants |= uint8(1u << ((Offset.Y >= 0. ? 1 : 0) | (Offset.Z >= 0. ? 2 : 0)));
+						}
+					}
+					AtFace |= Quadrants == 15;
+				}
+				else for (float Sign : {-1.f, 1.f})
 				{
 					const FVector Face = Mesh->GetComponentTransform().TransformPosition(Bounds.Origin + FVector(0, 0, Sign * Bounds.BoxExtent.Z));
 					AtFace |= FVector::Dist(Face, Tip->GetComponentLocation()) < .2f;
