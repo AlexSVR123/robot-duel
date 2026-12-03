@@ -90,6 +90,17 @@ struct FRotaryNetReview : TSharedFromThis<FRotaryNetReview>
 			}
 		}
 	}
+	void PublishState(const ARobotDuelGameMode* Game)
+	{
+		// This isolated fixture disables the match actor's normal Tick. Publish only
+		// its public presentation fields, without invoking gameplay or private sync.
+		if (auto* State = ARobotNetGameState::Get(W()))
+		{
+			State->MatchState = Game->State; State->Countdown = Game->Countdown; State->MatchTime = Game->MatchTime;
+			State->Combatants = Game->Robots; State->bTeamMode = Game->IsTeamBattle(); State->MapChoice = Game->MapChoice();
+			State->bSceneReady = true; State->bWaitingForPerk = false; State->ForceNetUpdate();
+		}
+	}
 	void BuildFixture()
 	{
 		auto* G = W()->GetAuthGameMode<ARobotDuelGameMode>(); G->BuildSlots(); G->bBalanceTeams = false; G->StartMatch(); G->FinishPerks();
@@ -113,7 +124,7 @@ struct FRotaryNetReview : TSharedFromThis<FRotaryNetReview>
 			for (auto& Slot : GS->Slots) Slot.Player = nullptr;
 			if (Pilot && GS->Slots.Num()) { GS->Slots[0].Player = Pilot->PlayerState; GS->Slots[0].Name = TEXT("Rotary network pilot"); }
 		}
-		G->State = ERobotMatchState::Fight; G->Countdown = 0.f; G->SetActorTickEnabled(false); G->SyncNetState(); URobotCombatSubsystem::Get(W())->bFighting = true;
+		G->State = ERobotMatchState::Fight; G->Countdown = 0.f; G->SetActorTickEnabled(false); PublishState(G); URobotCombatSubsystem::Get(W())->bFighting = true;
 		Check(Owner.IsValid() && Donor.IsValid() && Owner->IsNetRemoteHuman(), TEXT("host fixture has a real remote human and a server-driven donor"));
 		Write(TEXT("host-ready"), TEXT("ready")); Phase = 2;
 	}
@@ -169,7 +180,7 @@ struct FRotaryNetReview : TSharedFromThis<FRotaryNetReview>
 			if (Epoch < 0.f) return true;
 		}
 		const auto* Net = URobotNetSubsystem::Get(W()); const float T = (Host() ? W()->GetTimeSeconds() : Net ? Net->ServerNow() : W()->GetTimeSeconds()) - Epoch;
-		if (Host()) { Controls(Donor.Get(), T); auto* G = W()->GetAuthGameMode<ARobotDuelGameMode>(); G->MatchTime = FMath::Max(0.f, T); G->Countdown = -Epoch; G->SyncNetState(); if (T > 6.9f) Write(TEXT("allow-late"), TEXT("join")); }
+		if (Host()) { Controls(Donor.Get(), T); auto* G = W()->GetAuthGameMode<ARobotDuelGameMode>(); G->MatchTime = FMath::Max(0.f, T); G->Countdown = -Epoch; PublishState(G); if (T > 6.9f) Write(TEXT("allow-late"), TEXT("join")); }
 		else if (!Late()) Controls(Owner.Get(), T);
 		const auto& Remote = Donor->Weapons[0]; const auto& Mine = Owner->Weapons[0];
 		if (!Host()) { PreShotRemote |= Remote.Rotary.bDrive && Remote.Rotary.Speed01 > .01f && Remote.ShotSequence == 0; PreShotOwner |= Mine.Rotary.Speed01 > .01f && Mine.ShotSequence == 0; CoastRemote |= !Remote.Rotary.bDrive && Remote.Rotary.Speed01 > .05f && Remote.Rotary.Speed01 < .99f && T > 2.7f; if (Late()) LatePhase |= Remote.Rotary.Speed01 > .2f && Remote.Rotary.PhaseDegrees > 1.f && Remote.ShotSequence > 0; }
