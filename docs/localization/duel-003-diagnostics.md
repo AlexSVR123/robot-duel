@@ -15,3 +15,12 @@ Do not merge this branch.
 Parent: `e59d445` (build 543 SUCCESS: catalog + LocalizeGear, main tests).
 
 Adds only Heat/Fire/Damage/reach/`not yet`/joined assertions from PR #67.
+
+TeamCity build **545** SUCCESS.
+
+Gear-name group `feature/duel-003-diagnostics-gear-tests` (`5964dad`) was TeamCity
+**547 FAILED** (~30 min). Tooltip tests were green, so a gear `%s` sentence hangs.
+
+## Fusion only (`feature/duel-003-diagnostics-fusion-test`)
+
+Parent: `b357088`. One extra assertion: the fusion preview line.

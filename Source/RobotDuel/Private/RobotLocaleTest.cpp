@@ -118,6 +118,8 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("heat wait keeps the seconds"), FRobotLocale::Tr(TEXT("Heat 45% | Cooling for next shot: 1.25 s")), FString(TEXT("Нагрев 45% | Остывание перед следующим выстрелом: 1.25 с")));
 	TestEqual(TEXT("reach line"), FRobotLocale::Tr(TEXT("Best use 40 m | Unlimited reach | 80 m/s")), FString(TEXT("Опт. дальность 40 м | Дальность не ограничена | 80 м/с")));
 	TestEqual(TEXT("recipe not built"), FRobotLocale::Tr(TEXT("not yet")), FString(TEXT("Не собрано")));
+	TestEqual(TEXT("fusion preview"), FRobotLocale::Tr(TEXT("Machine gun + Flamethrower = Incendiary MG (tier I), 45 dps in the right hand, one MK lower")),
+		FString(TEXT("Пулемёт + Огнемёт = Зажигательный пулемёт (уровень I), 45 ед. урона/с в правой руке, на один MK ниже")));
 
 	TestEqual(TEXT("storm line keeps both numbers"), FRobotLocale::Tr(TEXT("WHITEOUT  45 s  sight 20 m")), FString(TEXT("ПУРГА  45 с  видимость 20 м")));
 	TestEqual(TEXT("negative temperature"), FRobotLocale::Tr(TEXT("Clearing  -12 C  fresh snow")), FString(TEXT("Проясняется  -12 °C  свежий снег")));
