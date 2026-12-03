@@ -23,6 +23,9 @@ struct FRobotAutumnArt
 	static bool HasArt();
 	/** Give a mesh component's named slot a material (nothing happens when either is missing). */
 	static void Slot(UMeshComponent* C, const TCHAR* SlotName, UMaterialInterface* M);
+	/** House-scale weathering, shared by live pieces and distant batches without making material instances.
+	 *  World centimetres; CPD / building PICD 0..3 = foundation Z, eave Z, seed, valid. Only building batches. */
+	static void Weathering(UMeshComponent* C, float BaseZcm, float EaveZcm, float Seed01, int32 InstanceIndex = INDEX_NONE);
 	/** What the wind actor publishes to every material. */
 	struct FWind
 	{
