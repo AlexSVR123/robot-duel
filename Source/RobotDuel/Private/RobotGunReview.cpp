@@ -77,26 +77,23 @@ namespace
 	const int32 ShotLooks[] = { 0, 0, 0, 1, 2, 2, 2, 2 };
 	static_assert(UE_ARRAY_COUNT(ShotNames) == UE_ARRAY_COUNT(ShotFrames) && UE_ARRAY_COUNT(ShotNames) == UE_ARRAY_COUNT(ShotLooks), "one view and one look a picture");
 
-	/** The shadow probe (sets 8 and 9, the plasma gun's rings and the rotary cannon's barrels): where the stepped shadow
-	 *  edges on round parts come from, photographed on the close view and on the whole robot (where a softer or dithered
-	 *  shadow would show as light leaking where parts touch). Runs 4 to 7 changed only the sun's shadow settings, and
-	 *  nothing but cascaded shadow maps or no dynamic shadows at all moved the steps: not the sun's shadow resolution
-	 *  (LOD bias down to -4), rays, dither, size, screen ray, a normal bias from 0.5 to 32, Lumen, distance-field or contact
-	 *  shadows. The arena's four floodlights are spot lights about 50 m away that cast shadows too, and at dusk they give
-	 *  more light than the sun; a local light's virtual shadow map is at most 16k across, which is several millimetres a
-	 *  texel at that range. So this probe takes each light's shadows away in turn and tries the local-light settings.
-	 *  Each variant starts from the settings the review found. Lights: 1 the sun casts no shadow, 2 the floodlights cast
-	 *  none; FloodRadius above 0 sets the floodlights' source radius (cm). */
+	/** The shadow probe (sets 8 and 9, the plasma gun's rings and the rotary cannon's barrels): the stepped shadow edges
+	 *  that round parts showed at about 1 m, photographed on the close view and on the whole robot (where too much dither
+	 *  would show as light leaking where parts touch). Runs 4 to 7 changed only the sun's shadow settings and nothing moved
+	 *  the steps; run 8 found they are the arena floodlights' shadows (they go with the floodlights' shadows, stay without
+	 *  the sun's), too coarse at about 50 m for a local light's virtual shadow map, which is at most 16k across: a finer
+	 *  local LOD bias and a softer floodlight change nothing, a dither over 8 texels smooths them. Config/DefaultEngine.ini
+	 *  now sets that dither; the probe keeps the engine's 2 and the neighbours for comparison. Each variant starts from the
+	 *  settings the review found. Lights: 1 the sun casts no shadow, 2 the floodlights cast none; FloodRadius above 0 sets
+	 *  the floodlights' source radius (cm). */
 	struct FShadowVariant { const TCHAR* Name; int32 Lights; float FloodRadius; const TCHAR* Cvars; };
 	const int32 ProbeSets[] = { 7, 8 };
 	const FShadowVariant ShadowVariants[] = {
 		{ TEXT("base"), 0, 0.f, TEXT("") },
+		{ TEXT("dither-local-2"), 0, 0.f, TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleLocal=2") },
+		{ TEXT("dither-local-6"), 0, 0.f, TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleLocal=6") },
+		{ TEXT("dither-local-12"), 0, 0.f, TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleLocal=12") },
 		{ TEXT("flood-no-shadow"), 2, 0.f, TEXT("") },
-		{ TEXT("sun-no-shadow"), 1, 0.f, TEXT("") },
-		{ TEXT("dither-local-4"), 0, 0.f, TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleLocal=4") },
-		{ TEXT("dither-local-8"), 0, 0.f, TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleLocal=8") },
-		{ TEXT("lodbias-local-2"), 0, 0.f, TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal=-2") },
-		{ TEXT("flood-soft-400"), 0, 400.f, TEXT("r.Shadow.Virtual.SMRT.MaxRayAngleFromLight=0.1") },
 		{ TEXT("csm"), 0, 0.f, TEXT("r.Shadow.Virtual.Enable=0") },
 	};
 	// every console variable a variant touches, so each variant starts clean and the probe can put them all back
