@@ -2,7 +2,7 @@
 //
 // One UStaticMesh per material layer of a weapon, built once per process and shared by every robot that carries
 // that weapon. The barrel and the body carry box collision (one box per solid shape); the small parts never take a
-// hit of their own. The muzzle stays where ARobotPawn::BuildWeapon has always put it (RDGun::Front).
+// hit of their own. Physical carrier origins and bore ends come from the same model recipe as their mesh.
 //
 // rd.SculptedGuns 0 goes back to the imported SM_BastionGun* meshes for robots built after the change.
 
@@ -11,11 +11,13 @@
 #include "RobotDuelData.h"
 #include "RobotProjectile.h" // FRobotShapes
 #include "RobotGunShapes.h"
+#include "RobotGunWear.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/Crc.h"
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -130,9 +132,11 @@ namespace
 	const RDGun::Gun& SculptedGunModel(const RDGun::Spec& S, FString& OutKey)
 	{
 		static TMap<FString, TSharedPtr<RDGun::Gun>> Models;
+		const auto Architecture = RobotWeaponArchitecture::ForWeapon(S.Kind, S.Id);
 		// everything the shape depends on is in the key, so a rebalanced or upgraded weapon never reuses a stale mesh
-		OutKey = FString::Printf(TEXT("%s_%s_%s_%d_%d_%d_%d_%d"), UTF8_TO_TCHAR(S.Id.c_str()), UTF8_TO_TCHAR(S.Kind.c_str()), UTF8_TO_TCHAR(S.Fx.c_str()),
-			FMath::RoundToInt32(float(S.Damage) * 10.f), FMath::RoundToInt32(float(S.FireRate) * 10.f), S.Pellets, S.Salvo, S.FuseTier);
+		OutKey = FString::Printf(TEXT("v2_%s_%s_%s_%d_%d_%d_%d_%d_c%d_b%d_f%d"), UTF8_TO_TCHAR(S.Id.c_str()), UTF8_TO_TCHAR(S.Kind.c_str()), UTF8_TO_TCHAR(S.Fx.c_str()),
+			FMath::RoundToInt32(float(S.Damage) * 10.f), FMath::RoundToInt32(float(S.FireRate) * 10.f), S.Pellets, S.Salvo, S.FuseTier,
+			Architecture.Clusters, Architecture.BarrelsPerCluster, Architecture.FixedBarrels);
 		if (TSharedPtr<RDGun::Gun>* Found = Models.Find(OutKey)) return **Found;
 		TSharedPtr<RDGun::Gun> G = MakeShared<RDGun::Gun>(RDGun::Build(S));
 		Models.Add(OutKey, G);
@@ -161,14 +165,22 @@ bool ARobotPawn::BuildSculptedGun(const FFittedWeapon& Wp, USceneComponent* Moun
 	const FLinearColor SteelCol = URobotDuelDataSubsystem::HexColor(TEXT("#8d959d"));
 	const FLinearColor GlowCol = D.bFused || D.IsEnergy() ? Acc : Pal.Glow;
 
+	// every layer but the lights wears the gun's history (RobotGunWear.cpp): soot from the muzzle back, in model cm
+	const float SootFrom = float(G.Front * RD_M * 0.55), SootTo = float(G.Front * RD_M);
+	const float Seed = float(FCrc::StrCrc32(*(RobotName + Zone.ToString())) % 1000u) / 100.f;
+	TArray<UMaterialInstanceDynamic*> WornLayers;
 	UStaticMeshComponent* First = nullptr;
-	auto Add = [&](const RDCore::Kit& K, const TCHAR* Layer, USceneComponent* Parent, const FVector& LocM, const FLinearColor& Col, const FRobotSurface& Surf, bool bGlow) -> UStaticMeshComponent*
+	// Paint: 1 = painted, so its chips show bare steel. OriginX: where the layer's own origin sits along the gun (cm).
+	auto Add = [&](const RDCore::Kit& K, const TCHAR* Layer, USceneComponent* Parent, const FVector& LocM, const FLinearColor& Col, const FRobotSurface& Surf, bool bGlow,
+		float Paint, float OriginX) -> UStaticMeshComponent*
 	{
 		UStaticMesh* Mesh = BakeGunKit(K, Key + TEXT("_") + Layer);
 		if (!Mesh) return nullptr;
 		UStaticMeshComponent* M = AddShape(Mesh, Parent, LocM, FVector(Sc), Col, Zone);
 		if (!M) return nullptr;
-		M->SetMaterial(0, FRobotArt::Surface(this, Surf));
+		UMaterialInstanceDynamic* Mat = bGlow ? FRobotArt::Surface(this, Surf) : FRobotGunWear::Make(this, Surf, Paint, SootFrom - OriginX, SootTo - OriginX, Seed);
+		M->SetMaterial(0, Mat);
+		if (!bGlow && Mat) WornLayers.Add(Mat);
 		M->ComponentTags.Add(TEXT("RDGunArt"));
 		if (K.Boxes.empty()) M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		if (bGlow)
@@ -181,26 +193,48 @@ bool ARobotPawn::BuildSculptedGun(const FFittedWeapon& Wp, USceneComponent* Moun
 	};
 
 	// the barrel (with the shroud and the receiver's nose) comes first: it is the part's aim point and the mesh that glows when hot
-	if (UStaticMeshComponent* M = Add(G.Barrel, TEXT("Barrel"), Mount, FVector::ZeroVector, Gunmetal, FRobotSurface(Gunmetal, 0.9f, 0.36f).Detail(TEXT("Grain"), 5.f, 0.18f), false))
+	if (UStaticMeshComponent* M = Add(G.Barrel, TEXT("Barrel"), Mount, FVector::ZeroVector, Gunmetal, FRobotSurface(Gunmetal, 0.9f, 0.36f).Detail(TEXT("Grain"), 5.f, 0.18f), false, 0.f, 0.f))
 		M->ComponentTags.Add(TEXT("RDGunBarrel"));
-	if (UStaticMeshComponent* M = Add(G.Body, TEXT("Body"), Mount, FVector::ZeroVector, BodyCol, FRobotSurface(BodyCol, 0.3f, 0.5f).Detail(TEXT("Grain"), 3.f, 0.3f), false))
+	if (UStaticMeshComponent* M = Add(G.Body, TEXT("Body"), Mount, FVector::ZeroVector, BodyCol, FRobotSurface(BodyCol, 0.3f, 0.5f).Detail(TEXT("Grain"), 3.f, 0.3f), false, 1.f, 0.f))
 		NotePaint(M, EPaintRole::GunBody, D.bFused ? 0.f : 1.f); // a gun skin recolours the body; the frame's paint moves a shop gun with it
-	Add(G.Dark, TEXT("Dark"), Mount, FVector::ZeroVector, DarkCol, FRobotSurface(DarkCol, 0.5f, 0.55f).Detail(TEXT("Grain"), 4.f, 0.3f), false);
-	Add(G.Steel, TEXT("Steel"), Mount, FVector::ZeroVector, SteelCol, FRobotSurface(SteelCol, 0.92f, 0.28f), false);
-	Add(G.Accent, TEXT("Accent"), Mount, FVector::ZeroVector, Acc, FRobotSurface(Acc, 0.1f, 0.5f), false);
+	Add(G.Dark, TEXT("Dark"), Mount, FVector::ZeroVector, DarkCol, FRobotSurface(DarkCol, 0.5f, 0.55f).Detail(TEXT("Grain"), 4.f, 0.3f), false, 0.5f, 0.f);
+	Add(G.Steel, TEXT("Steel"), Mount, FVector::ZeroVector, SteelCol, FRobotSurface(SteelCol, 0.92f, 0.28f), false, 0.f, 0.f);
+	Add(G.Accent, TEXT("Accent"), Mount, FVector::ZeroVector, Acc, FRobotSurface(Acc, 0.1f, 0.5f), false, 0.7f, 0.f);
 	// a pale light (white, lilac) at full strength blooms into a flat white blob: dim it so its shape and colour still read
 	const float GlowStrength = 4.f * FMath::Clamp(0.6f / FMath::Max(GlowCol.GetLuminance(), 0.01f), 0.55f, 1.f);
-	Add(G.Glow, TEXT("Glow"), Mount, FVector::ZeroVector, GlowCol, FRobotSurface(GlowCol, 0.f, 0.4f).Glow(GlowCol, GlowStrength), true);
+	Add(G.Glow, TEXT("Glow"), Mount, FVector::ZeroVector, GlowCol, FRobotSurface(GlowCol, 0.f, 0.4f).Glow(GlowCol, GlowStrength), true, 0.f, 0.f);
 	if (G.bSpin)
 	{
-		// the barrel cluster hangs on its own pivot, which TickFusedLook turns while the gun fires
-		USceneComponent* Spin = AddPivot(Mount, FVector(float(G.SpinX), 0.f, 0.f) * Sc, FName(*(Zone.ToString() + TEXT("_spin"))));
-		GunSpinners.Add(Zone, Spin);
-		if (UStaticMeshComponent* M = Add(G.SpinBarrel, TEXT("SpinBarrel"), Spin, FVector::ZeroVector, Gunmetal, FRobotSurface(Gunmetal, 0.9f, 0.36f).Detail(TEXT("Grain"), 5.f, 0.18f), false))
-			M->ComponentTags.Add(TEXT("RDGunBarrel"));
-		Add(G.SpinSteel, TEXT("SpinSteel"), Spin, FVector::ZeroVector, SteelCol, FRobotSurface(SteelCol, 0.92f, 0.28f), false);
+		// Only the carrier prototype turns. Housing, gearbox, cooling lines and yokes
+		// remain on Mount, with one parallel shaft per cluster on the shared drive.
+		for (size_t C = 0; C < G.Rotors.size(); ++C)
+		{
+			const auto& Rotor = G.Rotors[C];
+			USceneComponent* Spin = AddPivot(Mount, FVector(Rotor.Centre.X, Rotor.Centre.Y, Rotor.Centre.Z) * Sc,
+				FName(*FString::Printf(TEXT("%s_spin_%d"), *Zone.ToString(), int32(C))));
+			GunSpinners.FindOrAdd(Zone).Add(Spin);
+			const float SpinOrigin = float(Rotor.Centre.X * RD_M);
+			if (UStaticMeshComponent* M = Add(G.SpinBarrel, TEXT("SpinBarrel"), Spin, FVector::ZeroVector, Gunmetal, FRobotSurface(Gunmetal, 0.9f, 0.36f).Detail(TEXT("Grain"), 5.f, 0.18f), false, 0.f, SpinOrigin))
+			{
+				M->ComponentTags.Add(TEXT("RDGunBarrel")); M->ComponentTags.Add(TEXT("RotaryBarrel"));
+			}
+			Add(G.SpinSteel, TEXT("SpinSteel"), Spin, FVector::ZeroVector, SteelCol, FRobotSurface(SteelCol, 0.92f, 0.28f), false, 0.f, SpinOrigin);
+			for (const auto& Tip : Rotor.Muzzles)
+			{
+				auto& Tips = GunBarrelMuzzles.FindOrAdd(Zone);
+				Tips.Add(AddPivot(Spin, FVector(Tip.X, Tip.Y, Tip.Z) * Sc,
+					FName(*FString::Printf(TEXT("%s_barrel_%d"), *Zone.ToString(), Tips.Num()))));
+			}
+		}
+	}
+	else for (const auto& Tip : G.FixedMuzzles)
+	{
+		auto& Tips = GunBarrelMuzzles.FindOrAdd(Zone);
+		Tips.Add(AddPivot(Mount, FVector(Tip.X, Tip.Y, Tip.Z) * Sc,
+			FName(*FString::Printf(TEXT("%s_barrel_%d"), *Zone.ToString(), Tips.Num()))));
 	}
 	if (!First) return false;
+	FRobotGunWear::Track(this, Zone, Wp.Id, WornLayers);
 	OutFront = float(G.Front);
 	return true;
 }

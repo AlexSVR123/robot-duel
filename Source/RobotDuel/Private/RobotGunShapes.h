@@ -4,11 +4,12 @@
 // same code outside Unreal to draw the designs. RobotGunArt.cpp turns each layer into a runtime UStaticMesh.
 //
 // Space: metres before the mount's scale, origin at the gun mount, X forward along the bore, Y right, Z up.
-// The muzzle of every family stays where the game has always put it: RDGun::Front(kind) (ARobotPawn::BuildWeapon
-// places the muzzle pivot 5 cm past it). Recoil, heat, shell ejection and aiming all key on that point.
+// Barrel-end metadata is emitted by the same assembly that makes each bore. Its distance remains RDGun::Front;
+// no extra gap is added between a sculpted muzzle and the rounds, gas or residual smoke that leave it.
 #pragma once
 
 #include "RobotCoreShapes.h"
+#include "../Public/RobotWeaponArchitecture.h"
 
 namespace RDGun
 {
@@ -31,11 +32,19 @@ namespace RDGun
 	 *  the rear housing that takes the gun's paint, so a gun reads two-tone rather than as one painted toy. */
 	struct Gun
 	{
+		struct Rotor
+		{
+			V3 Centre; // mount-space axis origin
+			std::vector<V3> Muzzles; // carrier-local bore ends, in exact prototype geometry order
+		};
 		Kit Barrel, Body, Dark, Steel, Accent, Glow;
 		/** A barrel cluster that turns about the bore (rotary guns): modelled about the X axis at SpinX. */
 		Kit SpinBarrel, SpinSteel;
 		bool bSpin = false;
 		double SpinX = 0.5;
+		/** A single prototype is instanced on independent parallel shafts (three on Shredder). */
+		std::vector<Rotor> Rotors;
+		std::vector<V3> FixedMuzzles;
 		double Front = 1.75;
 		/** The model is designed at 1/Scale and grown uniformly, so it has a mech's girth and still ends at Front. */
 		double Scale = 1.0;
@@ -63,6 +72,12 @@ namespace RDGun
 	 *  corner. A profile that ends by running back inside itself makes a real bore; start or end at radius 0 to close. */
 	inline void Lathe(Kit& K, const Prof& P, double Y0 = 0, double Z0 = 0, int Sides = 20, double Squash = 1.0)
 	{
+		// round parts get enough sides to stay round at about 1 m, in silhouette and in their highlights: at most about
+		// 0.9 cm a facet, and 24 sides for anything wider than a thin pipe
+		double Widest = 0;
+		for (const auto& Pt : P) Widest = (std::max)(Widest, Pt.second);
+		Sides = (std::max)(Sides, (std::min)(48, int(std::ceil(RDCore::RdTau * Widest / 0.009))));
+		if (Widest > 0.025) Sides = (std::max)(Sides, 24);
 		const size_t M0 = K.Mark();
 		for (size_t S = 0; S + 1 < P.size(); ++S)
 		{
@@ -304,36 +319,51 @@ namespace RDGun
 	inline void BuildBullet(Gun& G, const Spec& S)
 	{
 		const double F = G.Front;
-		const bool bRotary = S.FireRate >= 15.0 || S.Fx == "rotary" || S.Fx == "thermite";
+		const auto Architecture = RobotWeaponArchitecture::ForWeapon(S.Kind, S.Id);
+		const bool bRotary = Architecture.RotaryBarrels() > 0;
 		const bool bScatter = S.Pellets > 1;
-		const bool bTwin = S.Id.rfind("twin", 0) == 0;
+		const bool bTwin = Architecture.FixedBarrels == 2;
 		const bool bNeedle = !bScatter && S.Salvo > 1;
 		const bool bCannon = !bRotary && !bScatter && S.Damage >= 20.0;
 		const double Cal = (std::max)(0.02, (std::min)(0.06, 0.018 + S.Damage / 2200.0 + (bCannon ? 0.014 : 0.0)));
 
 		if (bRotary)
 		{
-			// drive housing, a six-barrel cluster on a carrier that really turns, a fixed front yoke
-			Receiver(G, 0.5, 0.17, 0.165, 0.9);
-			const int N = S.FuseTier >= 3 ? 8 : 6;
-			const double Rc = S.FuseTier >= 3 ? 0.105 : 0.092, Rb = 0.022, X0 = 0.5;
+			// Detailed stationary drive, linked shafts and a reusable rotating barrel carrier.
+			const bool Triple = Architecture.Clusters > 1;
+			Receiver(G, 0.5, Triple ? 0.21 : 0.17, Triple ? 0.205 : 0.165, 0.9);
+			const int N = Architecture.BarrelsPerCluster;
+			const double Rc = Triple ? 0.05 : S.FuseTier >= 3 ? 0.105 : 0.092, Rb = Triple ? 0.019 : 0.022, X0 = 0.5;
 			G.bSpin = true; G.SpinX = X0;
+			for (int C = 0; C < Architecture.Clusters; ++C)
+			{
+				Gun::Rotor Rotor;
+				const double A = RDCore::RdTau * C / Architecture.Clusters + RDCore::RdTau * 0.25;
+				Rotor.Centre = Triple ? V3(X0, std::cos(A) * 0.12, std::sin(A) * 0.12) : V3(X0, 0, 0);
+				G.Rotors.push_back(Rotor);
+			}
 			// cluster is modelled about its own origin (the spin pivot)
 			for (int I = 0; I < N; ++I)
 			{
 				const double A = RDCore::RdTau * double(I) / double(N), Y = std::cos(A) * Rc, Z = std::sin(A) * Rc;
 				Tube(G.SpinBarrel, G.SpinSteel, 0.0, F - X0, Rb, Rb * 0.55, Y, Z, 12);
+				for (auto& Rotor : G.Rotors) Rotor.Muzzles.push_back(V3(F - X0, Y, Z));
 			}
 			Lathe(G.SpinSteel, { { 0.0, 0 }, { 0.0, Rc + 0.045 }, { 0.1, Rc + 0.045 }, { 0.13, Rc + 0.02 }, { 0.13, 0.03 } }, 0, 0, 24);
 			for (double X : { 0.32, 0.6, F - X0 - 0.09 })
 				Lathe(G.SpinSteel, { { X - 0.02, Rc - 0.03 }, { X - 0.02, Rc + 0.034 }, { X + 0.02, Rc + 0.034 }, { X + 0.02, Rc - 0.03 } }, 0, 0, 24);
+			// An indexed clamp bolt breaks radial symmetry, keeping acceleration readable.
+			Bolt(G.SpinSteel, V3(F - X0 - 0.09, Rc + 0.034, 0), V3(0, 1, 0), 0.008);
 			Lathe(G.SpinBarrel, { { 0.1, 0.03 }, { F - X0 - 0.12, 0.03 }, { F - X0 - 0.1, 0 } }, 0, 0, 12);
 			// fixed parts: drive motor and gearbox under the breech, a yoke arm out to the front bearing
 			{ NoHit Scope(G.Dark); G.Dark.Tube(V3(0.12, 0, -0.26), V3(0.47, 0, -0.26), 0.075, 0.075, 18); }
 			Lathe(G.Steel, { { 0.47, 0.0 }, { 0.47, 0.085 }, { 0.5, 0.085 }, { 0.5, 0.0 } }, 0, -0.26, 18);
 			Fins(G.Steel, 0.16, 0.42, 6, 0.07, 0.088, 0, -0.26, 18);
-			Piston(G.Dark, G.Steel, V3(0.3, 0, 0.19), V3(X0 + 0.44, 0, Rc + 0.07), 0.02, 0.5);
-			Strip(G.Dark, V3(X0 + 0.44, 0, Rc + 0.05), V3(0.03, 0.05, 0.02));
+			for (const auto& Rotor : G.Rotors)
+			{
+				Piston(G.Dark, G.Steel, V3(0.3, Rotor.Centre.Y, Rotor.Centre.Z + Rc + 0.1), V3(X0 + 0.44, Rotor.Centre.Y, Rotor.Centre.Z + Rc + 0.07), 0.02, 0.5);
+				Strip(G.Dark, V3(X0 + 0.44, Rotor.Centre.Y, Rotor.Centre.Z + Rc + 0.05), V3(0.03, 0.05, 0.02));
+			}
 			CoolantLines(G, 0.2, 0.52, 0.17, 0.15);
 			// ammunition chute: curved links from a drum behind the receiver
 			for (int I = 0; I < 7; ++I)
@@ -377,6 +407,7 @@ namespace RDGun
 			// stepped barrel: chamber section inside the shroud, a taper, the tube with two bands, a brake
 			Lathe(G.Barrel, { { Jx - 0.1, 0 }, { Jx - 0.1, Rb * 1.7 }, { Jx + Jl + 0.02, Rb * 1.7 }, { Jx + Jl + 0.07, Rb * 1.18 }, { F - Bl - Rb, Rb * 1.18 }, { F - Bl, Rb * 1.05 } }, Y, 0, 22);
 			Brake(G.Barrel, G.Dark, F - Bl, F, Rb * (bCannon ? 2.2 : 1.8), Rb * 0.62, bCannon ? 3 : bNeedle ? 1 : 2, Y, 0);
+			if (bTwin) G.FixedMuzzles.push_back(V3(F, Y, 0));
 			const double Gx = Jx + Jl + (F - Bl - Jx - Jl) * 0.5;
 			Lathe(G.Steel, { { Gx - 0.03, Rb * 1.18 }, { Gx - 0.022, Rb * 1.6 }, { Gx + 0.022, Rb * 1.6 }, { Gx + 0.03, Rb * 1.18 } }, Y, 0, 18);
 			if (bNeedle)
@@ -738,6 +769,12 @@ namespace RDGun
 			for (std::pair<V3, V3>& B : L->Boxes) { B.first = B.first * K; B.second = B.second * K; }
 		}
 		G.SpinX *= K;
+		for (auto& Rotor : G.Rotors)
+		{
+			Rotor.Centre = Rotor.Centre * K;
+			for (V3& Muzzle : Rotor.Muzzles) Muzzle = Muzzle * K;
+		}
+		for (V3& Muzzle : G.FixedMuzzles) Muzzle = Muzzle * K;
 		G.Front = Front(S.Kind);
 		return G;
 	}

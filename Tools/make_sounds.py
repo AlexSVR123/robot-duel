@@ -707,7 +707,11 @@ def main():
 
 
 if __name__ == '__main__':
-    if len(sys.argv) > 1 and sys.argv[1] == 'impacts':
+    if len(sys.argv) > 1 and sys.argv[1] == 'ballistic':
+        import build_ballistic_audio
+        print(f'{build_ballistic_audio.build_bank()} ballistic reports/rotary loops written')
+        print(build_ballistic_audio.validate())
+    elif len(sys.argv) > 1 and sys.argv[1] == 'impacts':
         print(f'{impact_sounds()} armor impact sounds written')
     elif len(sys.argv) > 1 and sys.argv[1] == 'modules':
         print(f'{module_sounds()} module sounds written')  # only the module bank, leaves the rest untouched

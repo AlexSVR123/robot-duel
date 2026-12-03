@@ -117,11 +117,14 @@ int main(int Argc, char** Argv)
 			Draw(I, X0, Y0, Tw, Th, Cams[C], G.Steel, Steel, 0.9, 0);
 			Draw(I, X0, Y0, Tw, Th, Cams[C], G.Accent, Acc, 0.1, 0);
 			Draw(I, X0, Y0, Tw, Th, Cams[C], G.Glow, Glow, 0, 1);
-			Draw(I, X0, Y0, Tw, Th, Cams[C], G.SpinBarrel, Gunmetal, 0.9, 0, V3(G.SpinX, 0, 0));
-			Draw(I, X0, Y0, Tw, Th, Cams[C], G.SpinSteel, Steel, 0.9, 0, V3(G.SpinX, 0, 0));
+			for (const auto& Rotor : G.Rotors)
+			{
+				Draw(I, X0, Y0, Tw, Th, Cams[C], G.SpinBarrel, Gunmetal, 0.9, 0, Rotor.Centre);
+				Draw(I, X0, Y0, Tw, Th, Cams[C], G.SpinSteel, Steel, 0.9, 0, Rotor.Centre);
+			}
 		}
-		const size_t N = G.Body.T.size() + G.Barrel.T.size() + G.Dark.T.size() + G.Steel.T.size() + G.Accent.T.size() + G.Glow.T.size() + G.SpinBarrel.T.size() + G.SpinSteel.T.size();
-		std::printf("%-12s %-7s triangles %zu, hit boxes %zu\n", Specs[R].Id.c_str(), Specs[R].Kind.c_str(), N, G.Body.Boxes.size() + G.Barrel.Boxes.size() + G.SpinBarrel.Boxes.size());
+		const size_t N = G.Body.T.size() + G.Barrel.T.size() + G.Dark.T.size() + G.Steel.T.size() + G.Accent.T.size() + G.Glow.T.size() + G.Rotors.size() * (G.SpinBarrel.T.size() + G.SpinSteel.T.size());
+		std::printf("%-12s %-7s triangles %zu, hit boxes %zu\n", Specs[R].Id.c_str(), Specs[R].Kind.c_str(), N, G.Body.Boxes.size() + G.Barrel.Boxes.size() + G.Rotors.size() * G.SpinBarrel.Boxes.size());
 		Tris += N;
 	}
 	Ao(I);

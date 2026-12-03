@@ -554,11 +554,11 @@ void URobotNetSubsystem::ReplayOne(const FRobotNetEvent& E)
 	switch (E.Type)
 	{
 	case ERobotNetEv::WorldImpact:
-		FRobotFx::WorldImpact(Ctx, FRobotNet::MakeHit(this, E.A, E.N), E.B / 1000.f, E.F[0], ERobotImpactSurface(E.U2));
+		FRobotFx::WorldImpact(Ctx, FRobotNet::MakeHit(this, E.A, E.N), E.B / 1000.f, E.F[0], ERobotImpactSurface(E.U2), E.F[1]);
 		break;
 	case ERobotNetEv::Muzzle: FRobotFx::Muzzle(Ctx, E.A, E.N, E.Col, E.F[0], b1); break;
 	case ERobotNetEv::Sparks: FRobotFx::Sparks(Ctx, E.A, E.Col, E.F[0], (E.Mask & FRobotNetEvent::MN) ? E.N : FVector::ZeroVector); break;
-	case ERobotNetEv::ImpactDebris: FRobotFx::ImpactDebris(Ctx, E.A, E.B / 1000.f, E.N, E.F[0], b1, b2, ERobotBlastSurface(E.U2)); break;
+	case ERobotNetEv::ImpactDebris: FRobotFx::ImpactDebris(Ctx, E.A, E.B / 1000.f, E.N, E.F[0], b1, b2, ERobotBlastSurface(E.U2), E.F[1]); break;
 	case ERobotNetEv::Beam: FRobotFx::Beam(Ctx, E.A, E.B, E.Col, E.F[0], E.F[1], E.F[2], b1); break;
 	case ERobotNetEv::Aerosol: FRobotFx::Aerosol(Ctx, E.A, E.F[0], E.F[1], E.F[2], b1); break;
 	case ERobotNetEv::Blast: FRobotFx::Blast(Ctx, E.A, E.F[0], E.Col); break;
@@ -583,7 +583,7 @@ void URobotNetSubsystem::ReplayOne(const FRobotNetEvent& E)
 	case ERobotNetEv::ShockRing: FRobotFx::ShockRing(Ctx, E.A, E.F[0], E.Col); break;
 	case ERobotNetEv::GunMuzzle: FRobotWeaponFx::Muzzle(Robot(E.Src)?static_cast<const UObject*>(Robot(E.Src)):Ctx, FRobotNet::UnpackWeapon(this, E), E.A, E.N); break;
 	case ERobotNetEv::GunHitscan: FRobotWeaponFx::Hitscan(Ctx, FRobotNet::UnpackWeapon(this, E), E.A, E.B, b1, FRobotNet::MakeHit(this, E.B, E.N)); break;
-	case ERobotNetEv::GunImpact: FRobotWeaponFx::Impact(Ctx, FRobotNet::UnpackWeapon(this, E), FRobotNet::MakeHit(this, E.A, E.N), E.B / 1000.f, E.F[0], b1, b2); break;
+	case ERobotNetEv::GunImpact: FRobotWeaponFx::Impact(Ctx, FRobotNet::UnpackWeapon(this, E), FRobotNet::MakeHit(this, E.A, E.N), E.B / 1000.f, E.F[0], b1, b2, E.Flag(FRobotNetEvent::FB3)); break;
 	case ERobotNetEv::GunBlast: FRobotWeaponFx::Blast(Ctx, FRobotNet::UnpackWeapon(this, E), E.A, E.F[0], E.N, b1); break;
 	case ERobotNetEv::PlasmaSplat: FRobotPlasmaFx::Splat(Ctx, E.Col, E.F[1], FRobotNet::MakeHit(this, E.A, E.N), E.B / 1000.f, E.F[0], b1); break;
 	case ERobotNetEv::SndPlay: FRobotSound::Play(Ctx, E.Str, E.A, E.F[0], E.F[1], E.F[2], b1); break;

@@ -9,7 +9,9 @@
 #include "RobotDuelData.h"
 #include "RobotNet.h"
 #include "RobotMastery.h"
+#include "RobotRotary.h"
 #include "RobotGait.h"
+#include "RobotLegFit.h"
 #include "RobotPawn.generated.h"
 
 class UBoxComponent;
@@ -120,6 +122,13 @@ struct FRobotWeapon
 	void CoolWeapon(float Dt, float CoolingScale = 1.f);
 	void AddShotHeat();
 	UPROPERTY() TObjectPtr<USceneComponent> Muzzle;
+	/** Physical bore tips; kept separate from the central aim/recoil reference above. */
+	UPROPERTY() TArray<TObjectPtr<USceneComponent>> BarrelMuzzles;
+	uint32 ShotSequence = 0;
+	FRobotRotaryState Rotary;
+	USceneComponent* ShotMuzzle() const;
+	FVector ShotOrigin() const;
+	FVector ShotDirection() const;
 	/** 'L', 'R' or 'S' (shoulders): which trigger fires it. */
 	TCHAR Group = 'L';
 };
@@ -139,6 +148,17 @@ struct FRobotInput
 	UPROPERTY(BlueprintReadWrite) bool bFireR = false;
 	UPROPERTY(BlueprintReadWrite) bool bFireS = false;
 	UPROPERTY(BlueprintReadWrite) bool bSuper = false;
+};
+
+/** Compact remote presentation: drive intent arrives before the first shot. */
+USTRUCT()
+struct FRobotNetRotor
+{
+	GENERATED_BODY()
+	UPROPERTY() uint8 Speed = 0;
+	UPROPERTY() uint16 Phase = 0;
+	UPROPERTY() bool bDrive = false;
+	UPROPERTY() uint32 ShotSequence = 0;
 };
 
 USTRUCT(BlueprintType)
@@ -350,8 +370,10 @@ public:
 	UPROPERTY(ReplicatedUsing = OnRep_NetMove) FRobotNetMove NetMove;
 	/** Packed damage state. */
 	UPROPERTY(ReplicatedUsing = OnRep_NetHealth) FRobotNetHealth NetHealth;
+	UPROPERTY(ReplicatedUsing = OnRep_NetRotary) TArray<FRobotNetRotor> NetRotary;
 	UFUNCTION() void OnRep_NetSpawn();
 	UFUNCTION() void OnRep_NetMove();
+	UFUNCTION() void OnRep_NetRotary();
 	UFUNCTION() void OnRep_NetHealth(const FRobotNetHealth& Old);
 	/** A friend's inputs (the last few repeat, so a lost packet costs nothing). */
 	UFUNCTION(Server, Unreliable) void ServerMoves(const TArray<FRobotNetInput>& Moves);
@@ -417,6 +439,8 @@ protected:
 	UStaticMeshComponent* AddCyl(USceneComponent* Parent, const FVector& LocM, float RadiusM, float LengthM, const FLinearColor& Color, FName Zone, bool bAlongX = true);
 	USceneComponent* AddPivot(USceneComponent* Parent, const FVector& LocM, FName Name);
 	void AddPlate(USceneComponent* Parent, FName Zone, const FVector& LocM, const FVector& SizeM, bool bFront);
+	/** The plates and guards of one stepping leg (RobotLegFit::Shells: proven clear of the foot by RobotLegFitTest). */
+	void AddLegShells(USceneComponent* Leg, FName Zone, RobotLegFit::ELegs Legs, bool bAegis, float LegHipM, float Side);
 	void BuildWeapon(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Scale);
 	/** Tier II/III fusion guns (RobotWeaponLook.cpp): rotary barrel clusters, muzzle brakes, coil rings, tesla stacks,
 	 *  fuel tanks, missile tubes... on top of the gun body, Front = the muzzle (m, before scale). */
@@ -426,13 +450,18 @@ protected:
 	 *  is not used on it). False when rd.SculptedGuns is 0 or nothing was built. */
 	bool BuildSculptedGun(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc, float& OutFront);
 	static bool SculptedGunsEnabled();
+	/** Separate fixed receiver and rotating carrier, each barrel owns its real muzzle. */
+	void BuildRotaryWeapon(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc);
+	void BuildTwinWeapon(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Sc);
+	void UpdateRotaryWeapon(FRobotWeapon& W, float Dt, bool bDrive, bool bOperational);
+	void StopWeaponMotion();
 	/** A glowing (additive, unlit) part that TickFusedLook drives. Shape 0 box, 1 cylinder along X, 2 sphere. */
 	UStaticMeshComponent* AddGlowPart(USceneComponent* Parent, int32 Shape, const FVector& LocM, const FVector& SizeM, const FLinearColor& Color, FName Zone, float Bright);
-	/** Spins rotary barrels while the gun fires and pulses its glowing parts with heat and each shot. */
+	/** Pulses glowing parts with heat and each shot; rotary motion uses the physical drive state. */
 	void TickFusedLook(const FRobotWeapon& W, float Dt);
 	TMap<FName, TArray<FRobotGunGlow>> GunGlows;
-	TMap<FName, TWeakObjectPtr<USceneComponent>> GunSpinners;
-	TMap<FName, float> GunSpin;
+	TMap<FName, TArray<TWeakObjectPtr<USceneComponent>>> GunSpinners;
+	TMap<FName, TArray<TObjectPtr<USceneComponent>>> GunBarrelMuzzles;
 	/** Sculpted frames (Corvid, Anvil, Heron; RobotCoreArt.cpp): builds torso, cockpit, arms, plates and gun mounts. False for other frames. */
 	bool BuildSculptedCore();
 	static bool IsSculptedCore(const FString& ChassisId);
@@ -530,4 +559,5 @@ protected:
 	TArray<int32> NetGunSalvo;
 	int32 NetPerksApplied = 0;
 	float NetDustT = 0.f;
+	float NetRotaryT = 0.f;
 };
