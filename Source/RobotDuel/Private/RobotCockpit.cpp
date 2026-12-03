@@ -1,6 +1,8 @@
 #include "RobotCockpit.h"
 #include "RobotCockpitShapes.h"
 #include "RobotCockpitSound.h"
+#include "RobotCabinGlass.h"
+#include "RobotCabinShell.h"
 #include "RobotPawn.h"
 #include "RobotPlayerController.h"
 #include "RobotVideoSettings.h"
@@ -70,16 +72,22 @@ namespace
 		return RDCab::LampNone;
 	}
 
-	/** One box of the cabin, hidden until the view is taken. Seen by the pilot only; it takes no shots, throws no
-	 *  shadow and keeps out of the lighting of the world. */
-	UStaticMeshComponent* CabinMesh(ARobotPawn* P, USceneComponent* Parent, const RDCab::Piece& Piece, UMaterialInterface* Mat)
+	TAutoConsoleVariable<int32> CVarCockpitFinish(TEXT("rd.Cockpit.Finish"), 1,
+		TEXT("1: the cabin's frame, panels and paint are solids with bevelled edges and fittings. 0: plain boxes. Read when a cockpit is built."), ECVF_Default);
+
+	/** One box of the cabin, or with Solid a whole solid of it, hidden until the view is taken. Seen by the pilot
+	 *  only; it takes no shots, throws no shadow and keeps out of the lighting of the world. */
+	UStaticMeshComponent* CabinMesh(ARobotPawn* P, USceneComponent* Parent, const RDCab::Piece& Piece, UMaterialInterface* Mat, UStaticMesh* Solid = nullptr)
 	{
 		UStaticMeshComponent* M = NewObject<UStaticMeshComponent>(P);
-		M->SetStaticMesh(FRobotShapes::Cube());
+		M->SetStaticMesh(Solid ? Solid : FRobotShapes::Cube());
 		M->SetupAttachment(Parent);
-		M->SetRelativeLocation(FVector(Piece.Loc.X, Piece.Loc.Y, Piece.Loc.Z) * RD_M);
-		M->SetRelativeRotation(FRotator(float(Piece.Pitch), float(Piece.Yaw), 0.f));
-		M->SetRelativeScale3D(FVector(Piece.Size.X, Piece.Size.Y, Piece.Size.Z));
+		if (!Solid)
+		{
+			M->SetRelativeLocation(FVector(Piece.Loc.X, Piece.Loc.Y, Piece.Loc.Z) * RD_M);
+			M->SetRelativeRotation(FRotator(float(Piece.Pitch), float(Piece.Yaw), 0.f));
+			M->SetRelativeScale3D(FVector(Piece.Size.X, Piece.Size.Y, Piece.Size.Z));
+		}
 		M->SetMaterial(0, Mat);
 		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		M->SetGenerateOverlapEvents(false);
@@ -109,7 +117,7 @@ struct FRobotCabinDamage
 	/** Stars of cracks in the pane so far; each is drawn from Seed and its number, so a frame always cracks the same way. */
 	int32 Stars = 0;
 	uint32 Seed = 1;
-	float LastStar = -100.f, LastSpark = -100.f, SparkT = 1.f;
+	float LastStar = -100.f, LastSpark = -100.f, LastSplat = -100.f, SparkT = 1.f;
 	bool bBroken = false;
 	double IncomingSeen = -1.e9;
 	/** Threat ring: when each lamp was last lit (world seconds), and whether by a hit (red) or a near miss (amber). */
@@ -230,20 +238,32 @@ void URobotCockpitComponent::Build()
 	UMaterialInstanceDynamic* PaintMat = FRobotArt::Surface(P, FRobotSurface(Paint, 0.35f, 0.42f).Detail(TEXT("Grain"), 3.f, 0.25f));
 	// cracks are pale and catch a little light of their own, so they show against a dark wall and a bright sky alike
 	CrackMat = FRobotArt::Surface(P, FRobotSurface(FLinearColor(0.62f, 0.68f, 0.72f), 0.f, 0.25f).Glow(FLinearColor(0.75f, 0.88f, 1.f), 0.5f));
-	for (const RDCab::Piece& Piece : RDCab::MakeCabin(Fit))
+	// Frame, panels and paint are one solid each, every edge bevelled and the fittings with them. A solid that
+	// cannot be made falls back to the plain boxes it was made from. Lamps stay single: each is lit on its own.
+	const std::vector<RDCab::Piece> Pieces = RDCab::MakeCabin(Fit);
+	PieceCount = int32(Pieces.size());
+	const bool bFinish = CVarCockpitFinish.GetValueOnGameThread() != 0;
+	const TPair<RDCab::EMat, UMaterialInstanceDynamic*> Solids[] = { { RDCab::EMat::Frame, FrameMat }, { RDCab::EMat::Panel, PanelMat }, { RDCab::EMat::Paint, PaintMat } };
+	for (const TPair<RDCab::EMat, UMaterialInstanceDynamic*>& Solid : Solids)
 	{
-		UMaterialInstanceDynamic* Mat = Piece.Mat == RDCab::EMat::Panel ? PanelMat : Piece.Mat == RDCab::EMat::Paint ? PaintMat : FrameMat;
-		if (Piece.Mat == RDCab::EMat::Lamp)
-		{
-			Mat = FRobotArt::Surface(P, FRobotSurface(FLinearColor(0.02f, 0.02f, 0.02f), 0.f, 0.4f).Glow(Glow, 0.f));
-			LampMats.Add(Mat);
-			LampIds.Add(Piece.Lamp);
-		}
+		UStaticMesh* Mesh = bFinish ? RobotCabinBakeKit(RDCab::MakeShell(Fit, Solid.Key)) : nullptr;
+		if (Mesh) { Shell.Add(CabinMesh(P, Cabin, RDCab::Piece(), Solid.Value, Mesh)); continue; }
+		for (const RDCab::Piece& Piece : Pieces)
+			if (Piece.Mat == Solid.Key) Shell.Add(CabinMesh(P, Cabin, Piece, Solid.Value));
+	}
+	for (const RDCab::Piece& Piece : Pieces)
+	{
+		if (Piece.Mat != RDCab::EMat::Lamp) continue;
+		UMaterialInstanceDynamic* Mat = FRobotArt::Surface(P, FRobotSurface(FLinearColor(0.02f, 0.02f, 0.02f), 0.f, 0.4f).Glow(Glow, 0.f));
+		LampMats.Add(Mat);
+		LampIds.Add(Piece.Lamp);
 		Shell.Add(CabinMesh(P, Cabin, Piece, Mat));
 	}
+	// the windscreen: dust, mud and cracks on thin layers behind the frame. Without it cracks are plain bars
+	Glass = FRobotCabinGlass::Make(P, Cabin, Fit, Damage->Seed);
 	bBuilt = true;
 	UE_LOG(LogTemp, Log, TEXT("Robot Duel: %s cockpit (%s) for %s, eye %.2f m forward and %.2f m above the hip, %d pieces"), *P->Loadout.Chassis,
-		UTF8_TO_TCHAR(RDCab::StyleName(Fit.Style)), *P->RobotName, EyeM.X, EyeM.Z, Shell.Num());
+		UTF8_TO_TCHAR(RDCab::StyleName(Fit.Style)), *P->RobotName, EyeM.X, EyeM.Z, PieceCount);
 }
 
 void URobotCockpitComponent::HideHull(bool bHide)
@@ -281,6 +301,7 @@ void URobotCockpitComponent::Engage()
 	Eye->SetActive(true);
 	for (UStaticMeshComponent* M : Shell) if (M) M->SetVisibility(true);
 	for (UStaticMeshComponent* M : Cracks) if (M) M->SetVisibility(true);
+	if (Glass) Glass->Show(true);
 	LookYaw = LookPitch = 0.f;
 	LookFrame = 0;
 	if (Damage) Damage->IncomingSeen = P->IncomingAt; // fire taken before the pilot sat down is not shown
@@ -301,6 +322,7 @@ void URobotCockpitComponent::Disengage()
 	if (P && P->Camera) P->Camera->SetActive(true);
 	for (UStaticMeshComponent* M : Shell) if (M) M->SetVisibility(false);
 	for (UStaticMeshComponent* M : Cracks) if (M) M->SetVisibility(false);
+	if (Glass) Glass->Show(false);
 	LookYaw = LookPitch = 0.f;
 	LookFrame = 0;
 	HideHull(false);
@@ -337,7 +359,14 @@ void URobotCockpitComponent::TurnHead(float YawDeg, float PitchDeg)
 void URobotCockpitComponent::CrackGlass(const FVector& Toward, float Strength)
 {
 	ARobotPawn* P = Robot();
-	if (!bBuilt || !P || !Damage || !Cabin || Cracks.Num() >= MaxCrackPieces) return;
+	if (!bBuilt || !P || !Damage || !Cabin) return;
+	if (Glass)
+	{
+		Glass->Crack(Toward, Strength);
+		++Damage->Stars;
+		return;
+	}
+	if (Cracks.Num() >= MaxCrackPieces) return;
 	const RDCab::Glass G = RDCab::GlassOf(Damage->Fit);
 	// where the hit shows on the pane; one from the side or from behind cracks it anywhere
 	double U = FMath::FRandRange(float(G.U0), float(G.U1)) * 0.8, V = FMath::FRandRange(float(G.V0), float(G.V1)) * 0.8;
@@ -391,6 +420,13 @@ void URobotCockpitComponent::ShowThreat(const FVector& From, bool bHurt)
 	if (!bHurt && Damage->bThreatHurt[I] && Now - Damage->ThreatAt[I] < ThreatLife) return;
 	Damage->ThreatAt[I] = Now;
 	Damage->bThreatHurt[I] = bHurt;
+}
+
+int32 URobotCockpitComponent::CrackStars() const { return Damage ? Damage->Stars : 0; }
+
+void URobotCockpitComponent::MuddyGlass(const FVector& Toward, float Size)
+{
+	if (Glass) Glass->Splat(Toward, Size);
 }
 
 int32 URobotCockpitComponent::LitThreat() const
@@ -484,6 +520,7 @@ void URobotCockpitComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	HideT -= Dt;
 	if (HideT <= 0.f) { HideT = 0.25f; HideHull(true); } // a plate can change its mesh when it is first hit
 	TickMotion(*P, Dt, FRobotCockpit::Motion());
+	if (Glass) Glass->Tick(*P, Dt, Eye->GetComponentLocation());
 	TickDamage(*P, Dt);
 	TickLamps(*P);
 	TickSound(*P, Dt);
@@ -570,6 +607,8 @@ void URobotCockpitComponent::TickMotion(ARobotPawn& P, float Dt, float Motion)
 		HeadV += FVector(-0.45f, -Side * 0.10f, W.Group == 'S' ? -0.10f : 0.05f) * R;
 		RotV += FVector(30.f, Side * 14.f, Side * 10.f) * R;
 		if (Sound && Gap > 0.03f) Sound->Thump(R, Side);
+		// the flash of your own gun lights the dust on the glass and the cracks in it
+		if (Glass) Glass->Flash(FMath::Min(1.f, 0.2f + R), FLinearColor(2.4f, 1.7f, 1.0f));
 	}
 
 	// ---- hits taken: RecordImpact stamps the part on the host and on a client alike
@@ -591,6 +630,17 @@ void URobotCockpitComponent::TickMotion(ARobotPawn& P, float Dt, float Motion)
 		if (Sound && Now - LastClang > 0.07f) { LastClang = Now; Sound->Clang(J, -float(Dir.Y), bCanopy); }
 		ShowThreat(-Dir, true); // the lamp on the side it came from
 		if (!Damage) continue;
+		if (Glass)
+		{
+			// a blow close by lights the glass for a moment, and a hard one throws soot and dirt at it
+			const FVector Toward = Cabin->GetComponentTransform().InverseTransformVectorNoScale(Part.ImpactPoint - Eye->GetComponentLocation());
+			Glass->Flash(0.6f * FMath::Min(J, 1.f), FLinearColor(2.2f, 1.5f, 0.9f));
+			if (J > 0.45f && Now - Damage->LastSplat > 0.35f && FMath::FRand() < 0.6f)
+			{
+				Damage->LastSplat = Now;
+				Glass->Splat(Toward, 0.012f + 0.03f * FMath::Min(J, 1.f));
+			}
+		}
 		if (bCanopy)
 		{
 			// the pane cracks as the canopy wears down, and at once under a heavy blow
