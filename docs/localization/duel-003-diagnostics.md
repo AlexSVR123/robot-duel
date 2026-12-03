@@ -9,3 +9,12 @@ itself.
 - PR under diagnosis: #67 (`feature/duel-003-shop-localization`)
 
 Do not merge this branch.
+
+## Catalog-only group (`feature/duel-003-diagnostics-catalog`)
+
+Parent: `1b7ee48` (TeamCity build 526 SUCCESS).
+
+This commit copies the PR #67 Russian catalog and allows `not yet` → «Не собрано»
+in the case check. Game C++, HUD, `LocalizeGear`, and new locale assertions are
+unchanged. Goal: see whether the larger dictionary alone makes Editor/Shipping
+or `RobotDuel.*` fail.
