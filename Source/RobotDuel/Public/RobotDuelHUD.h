@@ -164,6 +164,8 @@ private:
 	void DrawSettings(ARobotDuelGameMode* G, class ARobotPlayerController* PC);
 	float DrawRobotPanel(ARobotPawn* R, float X, float Y, float W);
 	void DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& Gun, float X, float Y, float W, float Height);
+	/** The robot picture of the damage panel, Height pixels square and centred on Cx (RobotBodyDoll.cpp). */
+	void DrawBodyDoll(const ARobotPawn& R, float Cx, float Top, float Height);
 	FString WeaponInfo(const ARobotPawn& R,const FRobotWeapon& Gun) const;
 	ARobotPawn* EnemyPanelRobot(ARobotDuelGameMode* G) const;
 	float ModuleIconsHeight(const ARobotPawn& R, float Width) const;
