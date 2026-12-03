@@ -5,8 +5,8 @@
 // about 1.1 m as bought (side-new, close-new), the side again part way through its life (side-used) and after a long
 // career and a dusty match (side-worn, close-worn; RobotGunWear.cpp), the view along it over the arm, and the whole
 // robot. Duel fusion is off for the review (it would swap the right hand gun for a merged one). On sets 8 and 9 a shadow probe
-// photographs the close view and the whole robot under several shadow settings (probe-*), logging each, and puts
-// everything back.
+// photographs the close view and the whole robot under several shadow and light settings (probe-*), logging each with
+// how much light the sun and each floodlight put on the gun, and puts everything back.
 // Pictures go to Saved/GunReview; the log names the render settings and ends with GUN_REVIEW_COMPLETE.
 #include "RobotGunShapes.h"
 #include "RobotGunWear.h"
@@ -23,6 +23,7 @@
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/StaticMesh.h"
@@ -76,29 +77,31 @@ namespace
 	const int32 ShotLooks[] = { 0, 0, 0, 1, 2, 2, 2, 2 };
 	static_assert(UE_ARRAY_COUNT(ShotNames) == UE_ARRAY_COUNT(ShotFrames) && UE_ARRAY_COUNT(ShotNames) == UE_ARRAY_COUNT(ShotLooks), "one view and one look a picture");
 
-	/** The shadow probe (sets 8 and 9, the plasma gun's rings and the rotary cannon's barrels): how far the virtual shadow map's normal bias has to go before round parts lose their
-	 *  stepped shadow edge in a low sun, photographed on the close view and on the whole robot (where too much bias
-	 *  would show as light leaking where parts touch). Runs 4 to 6 found the steps are the shadow terminator of the
-	 *  faceted surfaces: whole facets near the edge of the light fall into the shadow of their neighbours while their
-	 *  smooth shading still says lit. They go with dynamic shadows and under cascaded shadow maps, and nothing else
-	 *  changed them: shadow-map resolution (LOD bias down to -4), rays, dither, page pool, sun size, screen ray, Lumen,
-	 *  distance-field or contact shadows. The VSM normal bias grows with distance to the camera, not with the shadow
-	 *  map's resolution, so the default 0.5 is far too small at 1 m. Each variant starts from the settings the review
-	 *  found; Sun 0 keeps the sun's own source angle. */
-	struct FShadowVariant { const TCHAR* Name; float Sun; const TCHAR* Cvars; };
+	/** The shadow probe (sets 8 and 9, the plasma gun's rings and the rotary cannon's barrels): where the stepped shadow
+	 *  edges on round parts come from, photographed on the close view and on the whole robot (where a softer or dithered
+	 *  shadow would show as light leaking where parts touch). Runs 4 to 7 changed only the sun's shadow settings, and
+	 *  nothing but cascaded shadow maps or no dynamic shadows at all moved the steps: not the sun's shadow resolution
+	 *  (LOD bias down to -4), rays, dither, size, screen ray, a normal bias from 0.5 to 32, Lumen, distance-field or contact
+	 *  shadows. The arena's four floodlights are spot lights about 50 m away that cast shadows too, and at dusk they give
+	 *  more light than the sun; a local light's virtual shadow map is at most 16k across, which is several millimetres a
+	 *  texel at that range. So this probe takes each light's shadows away in turn and tries the local-light settings.
+	 *  Each variant starts from the settings the review found. Lights: 1 the sun casts no shadow, 2 the floodlights cast
+	 *  none; FloodRadius above 0 sets the floodlights' source radius (cm). */
+	struct FShadowVariant { const TCHAR* Name; int32 Lights; float FloodRadius; const TCHAR* Cvars; };
 	const int32 ProbeSets[] = { 7, 8 };
 	const FShadowVariant ShadowVariants[] = {
-		{ TEXT("base"), 0.f, TEXT("") },
-		{ TEXT("normalbias-0.5"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=0.5") },
-		{ TEXT("normalbias-4"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=4") },
-		{ TEXT("normalbias-8"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=8") },
-		{ TEXT("normalbias-16"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=16") },
-		{ TEXT("normalbias-32"), 0.f, TEXT("r.Shadow.Virtual.NormalBias=32") },
-		{ TEXT("lodbias-4"), 0.f, TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional=-4 r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving=-4") },
-		{ TEXT("csm"), 0.f, TEXT("r.Shadow.Virtual.Enable=0") },
+		{ TEXT("base"), 0, 0.f, TEXT("") },
+		{ TEXT("flood-no-shadow"), 2, 0.f, TEXT("") },
+		{ TEXT("sun-no-shadow"), 1, 0.f, TEXT("") },
+		{ TEXT("dither-local-4"), 0, 0.f, TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleLocal=4") },
+		{ TEXT("dither-local-8"), 0, 0.f, TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleLocal=8") },
+		{ TEXT("lodbias-local-2"), 0, 0.f, TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal=-2") },
+		{ TEXT("flood-soft-400"), 0, 400.f, TEXT("r.Shadow.Virtual.SMRT.MaxRayAngleFromLight=0.1") },
+		{ TEXT("csm"), 0, 0.f, TEXT("r.Shadow.Virtual.Enable=0") },
 	};
 	// every console variable a variant touches, so each variant starts clean and the probe can put them all back
-	const TCHAR* const ShadowCvars[] = { TEXT("r.Shadow.Virtual.NormalBias"), TEXT("r.Shadow.Virtual.Enable"), TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectional"), TEXT("r.Shadow.Virtual.ResolutionLodBiasDirectionalMoving") };
+	const TCHAR* const ShadowCvars[] = { TEXT("r.Shadow.Virtual.Enable"), TEXT("r.Shadow.Virtual.NormalBias"), TEXT("r.Shadow.Virtual.SMRT.TexelDitherScaleLocal"),
+		TEXT("r.Shadow.Virtual.ResolutionLodBiasLocal"), TEXT("r.Shadow.Virtual.SMRT.MaxRayAngleFromLight"), TEXT("r.Shadow.Virtual.SMRT.RayCountLocal") };
 	FString CvarText(const TCHAR* Name) { const IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(Name); return C ? C->GetString() : FString(TEXT("?")); }
 
 	struct FGunReview
@@ -106,7 +109,7 @@ namespace
 		TWeakObjectPtr<UWorld> W; TWeakObjectPtr<ARobotPawn> Robot; TWeakObjectPtr<ACameraActor> Cam; FTimerHandle Timer;
 		int32 Set = -1, Shot = 0, Pass = 0, Fail = 0, WasBlueFusion = 1, WasRedFusion = 1; bool Capture = false, Quit = false, bWasCockpit = false, bWasCustom = false; double Ready = 0.; FString Dir;
 		/** The shadow probe: -1 not running, then four steps a variant (see ProbeStep). */
-		int32 Probe = -1, ProbedSet = -1; float SunAngle = -1.f; TMap<FString, FString> ShadowWas;
+		int32 Probe = -1, ProbedSet = -1; TMap<FString, FString> ShadowWas;
 		/** When a picture waiting on shader compilation is taken anyway. */
 		double ShaderDeadline = -1.;
 
@@ -345,15 +348,27 @@ namespace
 
 		ADirectionalLight* Sun() const { TActorIterator<ADirectionalLight> It(W.Get()); return It ? *It : nullptr; }
 
+		/** The arena's floodlights (spot lights on the towers) as the probe found them, to put back. */
+		struct FFlood { TWeakObjectPtr<USpotLightComponent> L; bool bShadow; float Radius; };
+		TArray<FFlood> Floods; int32 SunShadowWas = -1;
+
 		void ApplyShadows(int32 Variant)
 		{
 			if (ShadowWas.Num() == 0)
 				for (const TCHAR* Name : ShadowCvars) ShadowWas.Add(Name, CvarText(Name));
 			UDirectionalLightComponent* L = Sun() ? Cast<UDirectionalLightComponent>(Sun()->GetLightComponent()) : nullptr;
-			if (L && SunAngle < 0.f) SunAngle = L->LightSourceAngle;
+			if (L && SunShadowWas < 0) SunShadowWas = L->CastShadows ? 1 : 0;
+			if (Floods.Num() == 0)
+				for (TActorIterator<ARobotArena> It(W.Get()); It; ++It)
+				{
+					TArray<USpotLightComponent*> Spots; It->GetComponents(Spots);
+					for (USpotLightComponent* S : Spots) Floods.Add({ S, S->CastShadows != 0, S->SourceRadius });
+				}
 			for (const TPair<FString, FString>& Was : ShadowWas)
 				if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*Was.Key)) C->Set(*Was.Value, ECVF_SetByConsole);
-			if (Variant < 0) { if (L && SunAngle >= 0.f) L->SetLightSourceAngle(SunAngle); return; } // put everything back
+			if (L && SunShadowWas >= 0) L->SetCastShadows(SunShadowWas != 0);
+			for (const FFlood& F : Floods) if (F.L.IsValid()) { F.L->SetCastShadows(F.bShadow); F.L->SetSourceRadius(F.Radius); }
+			if (Variant < 0) return; // everything is back
 			const FShadowVariant& V = ShadowVariants[Variant];
 			TArray<FString> Pairs; FString(V.Cvars).ParseIntoArrayWS(Pairs);
 			for (const FString& Pair : Pairs)
@@ -363,10 +378,28 @@ namespace
 				if (IConsoleVariable* C = IConsoleManager::Get().FindConsoleVariable(*Name)) C->Set(*Value, ECVF_SetByConsole);
 				else UE_LOG(LogTemp, Warning, TEXT("GUN_REVIEW probe: no console variable %s"), *Name);
 			}
-			if (L) L->SetLightSourceAngle(V.Sun > 0.f ? V.Sun : SunAngle);
+			if (L && (V.Lights & 1)) L->SetCastShadows(false);
+			for (const FFlood& F : Floods)
+				if (F.L.IsValid())
+				{
+					if (V.Lights & 2) F.L->SetCastShadows(false);
+					if (V.FloodRadius > 0.f) F.L->SetSourceRadius(V.FloodRadius);
+				}
 			FString Now;
 			for (const TCHAR* Name : ShadowCvars) Now += FString::Printf(TEXT(" %s=%s"), Name, *CvarText(Name));
-			UE_LOG(LogTemp, Display, TEXT("GUN_REVIEW probe %s: sun angle %.2f (own %.2f),%s"), V.Name, L ? L->LightSourceAngle : -1.f, SunAngle, *Now);
+			// how much light each source puts on the gun: the sun in lux, each floodlight's candelas over distance squared
+			FString Lights = L ? FString::Printf(TEXT(" sun %.1f lux, shadow %d;"), L->Intensity, L->CastShadows ? 1 : 0) : FString(TEXT(" no sun;"));
+			FGunBox B;
+			const FVector At = GunBox(B) ? B.Centre() : FVector::ZeroVector;
+			for (const FFlood& F : Floods)
+				if (F.L.IsValid())
+				{
+					const FVector D = At - F.L->GetComponentLocation();
+					const float M = float(D.Size()) / RD_M, Off = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(FVector::DotProduct(D.GetSafeNormal(), F.L->GetForwardVector())), -1.f, 1.f)));
+					Lights += FString::Printf(TEXT(" flood %.0f m, %.1f lux, %.0f deg off axis (cone %.0f/%.0f), radius %.0f cm, shadow %d;"), M,
+						F.L->Intensity / FMath::Max(1.f, M * M), Off, F.L->InnerConeAngle, F.L->OuterConeAngle, F.L->SourceRadius, F.L->CastShadows ? 1 : 0);
+				}
+			UE_LOG(LogTemp, Display, TEXT("GUN_REVIEW probe %s:%s%s"), V.Name, *Now, *Lights);
 		}
 
 		/** Four steps a variant: set it up on the close view and let the shadows settle, photograph it, move to the
@@ -378,7 +411,8 @@ namespace
 			if (Variant >= int32(UE_ARRAY_COUNT(ShadowVariants)))
 			{
 				ApplyShadows(-1);
-				UE_LOG(LogTemp, Display, TEXT("GUN_REVIEW probe done: settings restored (sun angle %.2f)"), SunAngle);
+				Floods.Reset(); SunShadowWas = -1; // the next set's match may bring its own lights
+				UE_LOG(LogTemp, Display, TEXT("GUN_REVIEW probe done: settings and lights restored"));
 				Probe = -1; ProbedSet = Set; Shot = 0; Ready = Now + 1.;
 				return;
 			}
