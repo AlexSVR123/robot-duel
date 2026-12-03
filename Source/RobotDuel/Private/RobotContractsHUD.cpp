@@ -107,8 +107,8 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	Y += ContractFont(15.f) * 1.5f;
 	MenuText(Sel.Name, RX + 20.f, Y, KInk, 30.f, 0, RW - 40.f);
 	Y += ContractFont(30.f) * 1.25f;
-	const TArray<FString> Desc = MenuWrapLines(Sel.Desc, 16.f, RW - 40.f);
-	for (int32 I = 0; I < FMath::Min(2, Desc.Num()); ++I) { MenuText(Desc[I], RX + 20.f, Y, KMute, 16.f, 0, RW - 40.f); Y += ContractFont(16.f) * 1.3f; }
+	const TArray<FString> Desc = MenuWrapLines(FRobotLocale::Tr(Sel.Desc), 16.f, RW - 40.f);
+	for (int32 I = 0; I < FMath::Min(2, Desc.Num()); ++I) { MenuText(FRobotDisplay::Ready(Desc[I]), RX + 20.f, Y, KMute, 16.f, 0, RW - 40.f); Y += ContractFont(16.f) * 1.3f; }
 	Y += 8.f;
 	auto Fact = [&](const TCHAR* Label, const FRobotDisplay& Value, const FLinearColor& Col)
 	{
