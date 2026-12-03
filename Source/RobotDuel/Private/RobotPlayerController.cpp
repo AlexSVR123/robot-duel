@@ -617,6 +617,7 @@ bool ARobotPlayerController::DoNetButton(const FHudButton& B)
 	else if (A == TEXT("netjoinlobby")) { if (On) On->JoinLobby(B.Arg); }
 	else if (A == TEXT("netpublic")) { if (On) On->SetPublicLobby(B.Arg != 0); }
 	else if (A == TEXT("netbalance")) { if (G && G->IsOnlineHost()) G->SetBalanceTeams(B.Arg != 0); }
+	else if (A == TEXT("netcockpit")) { if (G && G->IsOnlineHost()) G->SetCockpitOnly(B.Arg != 0); }
 	else if (A == TEXT("netnotice")) { if (On) On->Notice.Reset(); }
 	else if (A == TEXT("netkick"))
 	{

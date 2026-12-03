@@ -9,7 +9,7 @@ bool FRobotLobbyTest::RunTest(const FString&)
 	// ---- what a lobby advertises survives the trip through the session text
 	FRobotLobbyInfo A;
 	A.bPublic = true; A.Version = TEXT("0.1.2026.12.01.2"); A.Map = 4; A.bTeam = true; A.bSector = true;
-	A.Seats = 6; A.Humans = 2; A.HostRank = 7; A.bInMatch = true;
+	A.Seats = 6; A.Humans = 2; A.HostRank = 7; A.bInMatch = true; A.bCockpitOnly = true;
 	FRobotLobbyInfo B;
 	TestTrue(TEXT("a packed lobby unpacks"), FRobotLobbyInfo::Unpack(A.Pack(), B));
 	B.bPublic = true; // the public flag travels as its own session value
@@ -18,29 +18,36 @@ bool FRobotLobbyTest::RunTest(const FString&)
 	FRobotLobbyInfo Duel;
 	TestTrue(TEXT("a default duel lobby unpacks"), FRobotLobbyInfo::Unpack(Duel.Pack(), B));
 	TestTrue(TEXT("duel: two seats, one open, no version needed"), B.Seats == 2 && B.OpenSeats() == 1 && !B.bTeam && B.Version.IsEmpty());
-	TestTrue(TEXT("the arena has no sector objective, whatever the text says"), FRobotLobbyInfo::Unpack(TEXT("1|v|0|0|1|2|1|0|0"), B) && !B.bSector);
+	TestTrue(TEXT("the arena has no sector objective, whatever the text says"), FRobotLobbyInfo::Unpack(TEXT("2|v|0|0|1|2|1|0|0|0"), B) && !B.bSector);
+	TestTrue(TEXT("a cockpit-only lobby says so in the list"), FRobotLobbyInfo::Unpack(TEXT("2|v|3|1|0|6|2|4|0|1"), B) && B.bCockpitOnly);
+	TestTrue(TEXT("an ordinary lobby leaves the view free"), FRobotLobbyInfo::Unpack(Duel.Pack(), B) && !B.bCockpitOnly);
 	FRobotLobbyInfo C = A;
 	C.Humans = 3;
 	TestTrue(TEXT("a change in seats is a change to advertise"), C != A);
+	FRobotLobbyInfo D = A;
+	D.bCockpitOnly = false;
+	TestTrue(TEXT("switching the cockpit rule is a change to advertise"), D != A);
 
 	// ---- text written by a stranger's game is taken whole or not at all
 	const TCHAR* Bad[] = {
 		TEXT(""),
-		TEXT("1|v|0|0|0|2|1|0"),      // a value missing
-		TEXT("1|v|0|0|0|2|1|0|0|9"),  // one too many
-		TEXT("2|v|0|0|0|2|1|0|0"),    // another format
-		TEXT("1|v|8|0|0|2|1|0|0"),    // no such map
-		TEXT("1|v|0|0|0|6|1|0|0"),    // a duel with six seats
-		TEXT("1|v|0|1|0|2|1|0|0"),    // 3 vs 3 with two seats
-		TEXT("1|v|0|1|0|10|1|0|0"),   // 5 vs 5 does not exist online
-		TEXT("1|v|0|1|0|6|7|0|0"),    // more people than seats
-		TEXT("1|v|0|0|0|2|-1|0|0"),   // signs are not digits
-		TEXT("1|v|0|0|0|2|1|100|0"),  // rank above the bound
-		TEXT("1|v|0|0|0|2|1|0|2"),    // not yes or no
-		TEXT("1|v v|0|0|0|2|1|0|0"),  // a version with a space
-		TEXT("1|v|00000|0|0|2|1|0|0"),// too long for a number
-		TEXT("1|v| 0|0|0|2|1|0|0"),   // padding
-		TEXT("1|v|0|0|0|2|1|0|0\n"),  // trailing junk
+		TEXT("2|v|0|0|0|2|1|0"),      // a value missing
+		TEXT("2|v|0|0|0|2|1|0|0|0|9"),  // one too many
+		TEXT("3|v|0|0|0|2|1|0|0|0"),    // another format
+		TEXT("2|v|8|0|0|2|1|0|0|0"),    // no such map
+		TEXT("2|v|0|0|0|6|1|0|0|0"),    // a duel with six seats
+		TEXT("2|v|0|1|0|2|1|0|0|0"),    // 3 vs 3 with two seats
+		TEXT("2|v|0|1|0|10|1|0|0|0"),   // 5 vs 5 does not exist online
+		TEXT("2|v|0|1|0|6|7|0|0|0"),    // more people than seats
+		TEXT("2|v|0|0|0|2|-1|0|0|0"),   // signs are not digits
+		TEXT("2|v|0|0|0|2|1|100|0|0"),  // rank above the bound
+		TEXT("2|v|0|0|0|2|1|0|2|0"),    // not yes or no
+		TEXT("2|v v|0|0|0|2|1|0|0|0"),  // a version with a space
+		TEXT("2|v|00000|0|0|2|1|0|0|0"),// too long for a number
+		TEXT("2|v| 0|0|0|2|1|0|0|0"),   // padding
+		TEXT("2|v|0|0|0|2|1|0|0|0\n"),  // trailing junk
+		TEXT("2|v|0|0|0|2|1|0|0|2"),  // cockpit rule not yes or no
+		TEXT("1|v|0|0|0|2|1|0|0"),    // the format before the cockpit rule
 	};
 	for (const TCHAR* Text : Bad)
 	{

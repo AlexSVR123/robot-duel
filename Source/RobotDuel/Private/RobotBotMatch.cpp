@@ -25,6 +25,7 @@
 #include "RobotCombat.h"
 #include "RobotDiagnostics.h"
 #include "RobotDuelData.h"
+#include "RobotModules.h"
 #include "RobotWar.h"
 #include "RobotWarAI.h"
 #include "RobotNav.h"
@@ -198,6 +199,7 @@ namespace
 			LastTarget.Reset();
 			Taken[0] = Taken[1] = Flips = MajorityChanges = 0; LastMajority = INDEX_NONE; PointNow.Reset(); PointLastSide.Reset();
 			Lives.Reset(); KillSpan.Reset(); KillBurst.Reset();
+			if (URobotModulesSubsystem* MS = URobotModulesSubsystem::Get(World.Get())) MS->Downs.Reset();
 			TierUp = TierEven = TierDown = Quick = 0; FirstKill = INDEX_NONE;
 			for (int32 Team = 0; Team < 2; ++Team) { Hot[Team] = 0.f; for (int32 K = 0; K < 3; ++K) TierAt[Team][K] = -1.f; }
 		}
@@ -230,6 +232,23 @@ namespace
 				ShareSum[0] / FMath::Max(0.01f, ShareTime[0]), ShareSum[1] / FMath::Max(0.01f, ShareTime[1]),
 				Firing[0] / FMath::Max(0.01f, PilotTime[0]), Firing[1] / FMath::Max(0.01f, PilotTime[1]), Sight[0] / FMath::Max(0.01f, PilotTime[0]), Sight[1] / FMath::Max(0.01f, PilotTime[1]),
 				Retargets[0] * 60.f / FMath::Max(0.01f, PilotTime[0]), Retargets[1] * 60.f / FMath::Max(0.01f, PilotTime[1]), *Plans[0], *Plans[1], Taken[0], Taken[1], Flips, MajorityChanges);
+			// drone armour (docs/BALANCE.md): drones shot down by an enemy, how long they lasted from the first hit and from
+			// launch, their hit points, and the time from the first hit by the killer's best gun tier
+			if (const URobotModulesSubsystem* MS = URobotModulesSubsystem::Get(World.Get()))
+			{
+				int32 Lost[2] = { 0, 0 };
+				TArray<float> Ttk, Life, Hp, ByTier[4];
+				for (const URobotModulesSubsystem::FDroneDown& Dd : MS->Downs)
+				{
+					if (Dd.Team >= 0 && Dd.Team < 2) ++Lost[Dd.Team];
+					Ttk.Add(Dd.Ttk); Life.Add(Dd.Life); Hp.Add(Dd.MaxHp);
+					ByTier[FMath::Clamp(Dd.KillerTier, 0, 3)].Add(Dd.Ttk);
+				}
+				FString Tiers;
+				for (int32 K = 0; K < 4; ++K) Tiers += FString::Printf(TEXT("%st%d:%.1f/%d"), K ? TEXT(",") : TEXT(""), K, Median(ByTier[K]), ByTier[K].Num());
+				Line += FString::Printf(TEXT(" drones_down=%d/%d drone_ttk_median_s=%.1f drone_life_median_s=%.1f drone_hp_median=%.0f drone_ttk_by_tier=[%s]"),
+					Lost[0], Lost[1], Median(Ttk), Median(Life), Median(Hp), *Tiers);
+			}
 			// balance: how long kills take, whether tiers decide them, whether heat ever binds (docs/BALANCE.md)
 			FString Times;
 			// the list is capped: the Shipping diagnostics log keeps 1600 characters of a line
