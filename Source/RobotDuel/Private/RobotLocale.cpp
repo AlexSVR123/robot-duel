@@ -458,7 +458,7 @@ namespace
 			TEXT("Reuses: %s"),
 			TEXT("Not yours yet: %s"),
 		};
-		for (const TCHAR* Item : GearTemplates) if (Key == Item) return true;
+		for (const TCHAR* Item : GearTemplates) if (Key.Equals(Item, ESearchCase::CaseSensitive)) return true;
 		return false;
 	}
 
