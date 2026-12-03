@@ -100,13 +100,35 @@ FString Tooltip(UWorld* World, const FString& Source)
 {
 	if (!FRobotLocale::IsRussian()) return Source;
 	CollectNames(World);
+	// A weapon tooltip is several sentences: the gun, the robot on the next
+	// line, then each stat line. "Heat" and "Fire" are not substituted inside
+	// a longer line, so each stat line is one template. The first line is the
+	// gun even when a person in the match is called the same thing; that name
+	// is kept as typed only on the robot's line. A teammate card is one
+	// sentence of several lines ("Damage dealt:", not "Damage 12.0").
 	int32 Break = INDEX_NONE;
-	// A weapon's tooltip names the weapon first and its robot on the second line.
-	if (Source.FindChar(TEXT('\n'), Break) && !FRobotLocale::LedByName(Source, SeenPeople, SeenLabels))
+	const bool bWeapon = Source.Contains(TEXT("\nHeat "), ESearchCase::CaseSensitive)
+		|| Source.Contains(TEXT("\nFire "), ESearchCase::CaseSensitive)
+		|| (Source.Contains(TEXT("\nDamage "), ESearchCase::CaseSensitive)
+			&& !Source.Contains(TEXT("\nDamage dealt:"), ESearchCase::CaseSensitive))
+		|| Source.Contains(TEXT("\nBest use "), ESearchCase::CaseSensitive)
+		|| Source.Contains(TEXT("\nFuel jet"), ESearchCase::CaseSensitive)
+		|| Source.Contains(TEXT("\nBlast core"), ESearchCase::CaseSensitive);
+	const bool bSplit = bWeapon
+		|| (Source.FindChar(TEXT('\n'), Break) && FRobotLocale::LedByName(Source.Mid(Break + 1), SeenPeople, SeenLabels));
+	if (bSplit)
 	{
-		const FString Rest = Source.Mid(Break + 1);
-		if (FRobotLocale::LedByName(Rest, SeenPeople, SeenLabels))
-			return FRobotLocale::Tr(Source.Left(Break)) + TEXT("\n") + FRobotLocale::TrLine(Rest, SeenPeople, SeenLabels);
+		TArray<FString> Lines;
+		Source.ParseIntoArrayLines(Lines, false);
+		FString Out;
+		for (int32 i = 0; i < Lines.Num(); ++i)
+		{
+			if (i > 0) Out += TEXT("\n");
+			Out += (i > 0 && FRobotLocale::LedByName(Lines[i], SeenPeople, SeenLabels))
+				? FRobotLocale::TrLine(Lines[i], SeenPeople, SeenLabels)
+				: FRobotLocale::Tr(Lines[i]);
+		}
+		return Out;
 	}
 	return FRobotLocale::TrLine(Source, SeenPeople, SeenLabels);
 }

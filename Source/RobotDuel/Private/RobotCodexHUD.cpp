@@ -147,7 +147,7 @@ void ARobotDuelHUD::DrawMenuCodex(ARobotDuelGameMode* G)
 		MenuPanel(RX + 18.f, RY + 20.f, Big, Big, FLinearColor(0.045f, 0.06f, 0.075f, 0.94f), bHave ? FLinearColor(TierColors[T].R, TierColors[T].G, TierColors[T].B, 0.6f) : CEdge);
 		FRobotWeaponIcons::Draw(Canvas, CodexSelection, (RX + 18.f + 8.f) * MU, (RY + 20.f + 8.f) * MU, (Big - 16.f) * MU, bHave ? FLinearColor::White : COutline, bHave ? ERobotIconStyle::Color : ERobotIconStyle::Line);
 		float Y = RY + 20.f;
-		for (const FString& Line : MenuWrapLines(W->Name, 28.f, Tw)) { MenuText(Line, Tx, Y, CInk, 28.f, 0, Tw); Y += CodexFont(28.f) * 1.15f; }
+		for (const FString& Line : MenuWrapLines(FRobotLocale::Tr(W->Name), 28.f, Tw)) { MenuText(FRobotDisplay::Ready(Line), Tx, Y, CInk, 28.f, 0, Tw); Y += CodexFont(28.f) * 1.15f; }
 		Y += 4.f;
 		MenuText(FString::Printf(TEXT("TIER%s"), *URobotDuelDataSubsystem::TierLabel(W->FuseTier)) + (Branch ? TEXT("   |   ") + Branch->Name : FString()), Tx, Y, TierColors[T], 16.f, 0, Tw);
 		Y += CodexFont(16.f) * 1.5f;
@@ -157,8 +157,8 @@ void ARobotDuelHUD::DrawMenuCodex(ARobotDuelGameMode* G)
 
 		Y = RY + 20.f + Big + 14.f;
 		const float Lh = CodexFont(16.f) * 1.3f;
-		const TArray<FString> Desc = MenuWrapLines(W->Desc, 16.f, RW - 36.f);
-		for (int32 I = 0; I < FMath::Min(3, Desc.Num()); ++I) { MenuText(Desc[I], RX + 18.f, Y, CMute, 16.f, 0, RW - 36.f); Y += Lh; }
+		const TArray<FString> Desc = MenuWrapLines(FRobotLocale::Tr(W->Desc), 16.f, RW - 36.f);
+		for (int32 I = 0; I < FMath::Min(3, Desc.Num()); ++I) { MenuText(FRobotDisplay::Ready(Desc[I]), RX + 18.f, Y, CMute, 16.f, 0, RW - 36.f); Y += Lh; }
 		Y += 10.f;
 
 		// every recipe that makes it, with the ones this pilot has used marked
