@@ -827,6 +827,8 @@ void ARobotDuelHUD::DrawInspectionControls(ARobotDuelGameMode* G)
 	const bool bPaused = G->IsSimulationPaused();
 	const bool bOnline = FRobotNet::IsOnline(this);
 	const bool bInspect = G->IsWatchMode() || G->IsPlayerSpectating() || bPaused || G->State == ERobotMatchState::Over;
+	// A pilot in the fight has no camera to choose: the camera panel is for spectators, the respawn wait, a pause and the results.
+	if (!bInspect) return;
 	const auto* PC = Cast<ARobotPlayerController>(PlayerOwner);
 	if (PC && !PC->bInspectionControlsVisible)
 	{
