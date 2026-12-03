@@ -55,6 +55,8 @@ enum class ERobotNetEv : uint8
 	Break, House,
 	// a tree caught fire (sent reliably): every machine then burns its own copy
 	TreeFire,
+	// a plasma bolt landed: its splash, drops and cooling print (RobotPlasmaFx)
+	PlasmaSplat,
 	Count
 };
 

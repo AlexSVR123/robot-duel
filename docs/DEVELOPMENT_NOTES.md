@@ -409,6 +409,18 @@ Burning parts, map fires and fuel projectiles use an original 32-frame turbulent
 
 Local diagnostic session logs are written to `Saved/Diagnostics/RobotDuel-<UTC timestamp>-pid<id>.log`. They record map/match changes, purchases, refits/respawns and a snapshot every 10 seconds of process memory, free system memory, actor count, live/pooled effects, pause/speed and the maximum recent simulation frame. Each entry is appended and closed immediately. Normal shutdown writes `clean_exit`; its absence indicates interruption, including a forced close during development. Unreal crash reports include RD.SessionLog, RD.LastAction, RD.MapMode, RD.Memory and RD.Effects. This logger writes locally and does not initiate uploads. `rd.Diagnostics` flushes a snapshot and prints the path.
 
+## Uneven tracers and plasma that lands
+
+**Bullets.** Every round still shows a trace, but no two are alike: each rolls its own streak length, width, brightness, burn flicker and a slight colour shift when it is fired (`ARobotProjectile::SetupLook`). About one in three burns clean and bright. Now and then (10-20% of shots, shared between a shotgun's pellets) a few grains of unburnt powder leave the muzzle with the round and die within a few metres (`FRobotPlasmaFx::MuzzleGrains`). All of this is drawn locally by each machine; flight, aim and damage are unchanged.
+
+**Plasma in flight.** A bolt is pinched off at the muzzle as a drop with a tail and draws itself into a ball in about a third of a second, with a small damped wobble and constant volume (`RobotPlasma::ShapeAt`). A few droplets break off the tail while it closes.
+
+**Plasma on impact.** The existing contact + blast damage is unchanged. On top of it the bolt lands as a hot, thick mass (`FRobotPlasmaFx::Splat`): it flattens and smears along its flight, throws heavy drops, creeps down steep faces, and leaves a print that cools from orange to dull red over about three seconds above a lasting melt scar (three overlapping `ARobotScars::AddMelt` patches; on a robot they ride on the struck part). The server sends one `PlasmaSplat` event per landing.
+
+**Grazing hits.** A bolt has a width: its centre and four rim points are traced (`ARobotProjectile::Graze`; the rim is only traced when a hostile robot is beside the flight path). If only some of the five meet the robot, that share of the damage, blast radius and impulse lands on it, and 70% of the rest leaves as a loose spray on the side that missed. The spray is a real server-side round (`FRobotShot::bSpray`): slower, half the penetration, cooled to nothing within 6-14 m, so it can burn a robot standing behind or mark the wall there, and it never splits again. Online, the server alone decides both parts; clients only draw the spray from its `Proj` event. Walls and the ground always take the whole bolt, so shooting past your own cover is unaffected.
+
+Check: `Automation RunTests RobotDuel.Combat.Plasma` (shape, energy bookkeeping of the split, the event's wire trip).
+
 ## Aegis assault chassis
 
 Aegis is an original selectable frame/preset: a layered breastplate and raised collar around a recessed sensor head, rounded shoulder housings, twin rear heat exchangers, hydraulic actuators and four real weapon mounts. It reuses normal armour, cockpit, limb and weapon damage zones and the Fortress super. Its 42-tonne payload, 430 core HP and moderate mobility trade capacity and protection for a little more speed than Juggernaut. All instances share the generated meshes.

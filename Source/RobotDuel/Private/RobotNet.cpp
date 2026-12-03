@@ -6,6 +6,7 @@
 #include "RobotFx.h"
 #include "RobotScars.h"
 #include "RobotWeaponFx.h"
+#include "RobotPlasmaFx.h"
 #include "RobotSound.h"
 #include "RobotModules.h"
 #include "RobotArena.h"
@@ -85,7 +86,7 @@ int32 FRobotNetEvent::Priority() const
 	case ERobotNetEv::TreeFire:
 		return 0;
 	case ERobotNetEv::Muzzle: case ERobotNetEv::GunMuzzle: case ERobotNetEv::Beam: case ERobotNetEv::GunHitscan: case ERobotNetEv::Float:
-	case ERobotNetEv::RobotMark: case ERobotNetEv::GunImpact: case ERobotNetEv::Flash:
+	case ERobotNetEv::RobotMark: case ERobotNetEv::GunImpact: case ERobotNetEv::Flash: case ERobotNetEv::PlasmaSplat:
 		return 1;
 	case ERobotNetEv::SndPlay: return F[1] >= 200.f ? 0 : 1;
 	default: return 2;
@@ -100,6 +101,7 @@ float FRobotNetEvent::CullCm() const
 	case ERobotNetEv::Scorch: case ERobotNetEv::RobotKick: case ERobotNetEv::Aerosol:
 		return 12000.f;
 	case ERobotNetEv::Float: case ERobotNetEv::RobotMark: case ERobotNetEv::GunImpact: case ERobotNetEv::Muzzle: case ERobotNetEv::GunMuzzle:
+	case ERobotNetEv::PlasmaSplat:
 		return 20000.f;
 	case ERobotNetEv::SndPlay: return FMath::Max(2000.f, F[1] * 100.f);
 	default: return 0.f; // blasts, beams, rounds, log: always
@@ -583,6 +585,7 @@ void URobotNetSubsystem::ReplayOne(const FRobotNetEvent& E)
 	case ERobotNetEv::GunHitscan: FRobotWeaponFx::Hitscan(Ctx, FRobotNet::UnpackWeapon(this, E), E.A, E.B, b1, FRobotNet::MakeHit(this, E.B, E.N)); break;
 	case ERobotNetEv::GunImpact: FRobotWeaponFx::Impact(Ctx, FRobotNet::UnpackWeapon(this, E), FRobotNet::MakeHit(this, E.A, E.N), E.B / 1000.f, E.F[0], b1, b2); break;
 	case ERobotNetEv::GunBlast: FRobotWeaponFx::Blast(Ctx, FRobotNet::UnpackWeapon(this, E), E.A, E.F[0], E.N, b1); break;
+	case ERobotNetEv::PlasmaSplat: FRobotPlasmaFx::Splat(Ctx, E.Col, E.F[1], FRobotNet::MakeHit(this, E.A, E.N), E.B / 1000.f, E.F[0], b1); break;
 	case ERobotNetEv::SndPlay: FRobotSound::Play(Ctx, E.Str, E.A, E.F[0], E.F[1], E.F[2], b1); break;
 	case ERobotNetEv::Log: if (C) C->Log(E.Str, E.Col, int32(E.U)-1, E.U2!=0); break;
 	case ERobotNetEv::Float: if (C) C->Float(E.A, E.Str, E.Col, E.F[0]); break;
@@ -606,6 +609,7 @@ void URobotNetSubsystem::ReplayOne(const FRobotNetEvent& E)
 		FRobotShot Shot;
 		Shot.Def = FRobotNet::UnpackWeapon(this, E);
 		Shot.WeaponKey = b1 ? FName(TEXT("drone_rocket")) : NAME_None;
+		Shot.bSpray = b2; // a loose lump thrown off a plasma bolt that only clipped its target
 		if (E.Mask & FRobotNetEvent::MU2) Shot.Mk = FMath::Max(1, int32(E.U2));
 		const FVector Dir = E.B.GetSafeNormal();
 		FActorSpawnParameters P;
