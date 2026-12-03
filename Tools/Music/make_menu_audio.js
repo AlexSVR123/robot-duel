@@ -153,69 +153,104 @@ function cymbalSwell(rise, r, tail = 2.5) {
 	return o;
 }
 
+// ------------------------------------------------------------------ organ, piano, clock
+/** A pipe-organ note: a few stops, two pipes each, a hair apart so the rank beats slowly. stops: [[harmonic, gain], ...]. */
+function organ(bus, start, f, dur, vel, o, r) {
+	const stops = o.stops || [[1, 1], [2, 0.5], [3, 0.2], [4, 0.25]], att = o.att || 0.06, rel = o.rel || 0.22, pan = o.pan || 0, spread = o.spread === undefined ? 0.3 : o.spread, swell = o.swell || 0;
+	const n = Math.floor((dur + rel * 4) * SR), s0 = Math.floor(start);
+	for (const [h, g] of stops) for (let rank = 0; rank < 2; rank++) {
+		const fr = f * h * Math.pow(2, ((r() - 0.5) * 5) / 1200), ph0 = r() * TAU, [gl, gr] = panGains(pan + (rank ? spread : -spread) * (0.5 + 0.5 * r()));
+		if (fr > 9000) continue;
+		const amp = vel * g * 0.5, w = TAU * fr / SR, on = att * (0.7 + 0.6 * r()) / Math.sqrt(h); // small pipes speak sooner
+		for (let i = 0; i < n; i++) {
+			const tt = i / SR;
+			let e = tt < on ? tt / on : 1; e = e * e * (3 - 2 * e);
+			if (swell) e *= (1 - swell) + swell * Math.min(1, tt / dur);
+			if (tt > dur) e *= Math.exp(-(tt - dur) / rel);
+			if (i > n - 441) e *= (n - i) / 441;
+			const x = w * i + ph0, v = (Math.sin(x) + 0.12 * Math.sin(2 * x) + 0.05 * Math.sin(3 * x)) * e * amp; // a pipe is not quite a sine
+			let idx = s0 + i; if (idx < 0 && bus.wrap) idx += bus.wrap;
+			if (idx >= 0 && idx < bus.n) { bus.L[idx] += v * gl; bus.R[idx] += v * gr; }
+		}
+	}
+}
+/** A soft felt piano note: slightly stretched partials, the upper ones gone within a second. */
+function piano(bus, start, f, vel, r, pan = 0, len = 4.5) {
+	const n = Math.floor(len * SR), o = new Float32Array(n);
+	for (let k = 1; k <= 8; k++) {
+		const fk = f * k * Math.sqrt(1 + 0.0004 * k * k); if (fk > 8000) break;
+		const amp = Math.pow(k, -1.3) * (k === 1 ? 1 : 0.6 + 0.4 * vel), d = 0.9 + 0.55 * k, p = r() * TAU, w = TAU * fk / SR;
+		for (let i = 0; i < n; i++) o[i] += Math.sin(w * i + p) * amp * Math.exp(-i / SR * d);
+	}
+	for (let i = 0; i < n; i++) o[i] *= Math.min(1, i / (0.006 * SR)) * vel * 0.5;
+	for (let i = 0; i < 1200; i++) o[i] += (r() * 2 - 1) * Math.exp(-i / 180) * 0.03 * vel; // the hammer
+	biquad(o, 'lp', 1800 + 2500 * vel, 0.7);
+	mixMono(bus, fadeEnds(o, 0.001, 0.3), start, 1, pan);
+}
+function tick(vel, r) {
+	const n = 1800, o = new Float32Array(n);
+	for (let i = 0; i < n; i++) { const tt = i / SR; o[i] = (Math.sin(TAU * 2300 * tt) * Math.exp(-tt * 320) + Math.sin(TAU * 1150 * tt) * Math.exp(-tt * 200) * 0.5 + (r() * 2 - 1) * Math.exp(-tt * 900) * 0.4) * vel; }
+	return fadeEnds(o, 0.0002, 0.004);
+}
+
 // ------------------------------------------------------------------ the theme
-// "Iron Vigil": D minor, 72 BPM, 24 bars (80 s). A quiet march for the background, not a fanfare:
-// a soft horn carries the tune, a fife joins it an octave up for the second half, and a snare taps
-// the march over low strings and a plucked bass. No big drums, no choir, no brass section.
-// Bars 1-4 open, 5-12 the horn, 13-20 horn and fife, 21-24 fall back into bar 1.
+// "Iron Vigil": D minor, 72 BPM, 24 bars (80 s). Quiet and patient, in the manner of the organ
+// film scores of the 2010s: a pipe organ holds the harmony, a flute stop turns a broken-chord
+// figure in eighths, a clock ticks, and a soft piano plays the tune. In the second half a brighter
+// rank doubles the figure in sixteenths and swells, then it all falls back. The tune, the figure
+// and the harmony are this project's own; nothing is taken from an existing score.
+// Bars 1-4 organ and clock, 5-12 the piano, 13-20 the swell, 21-24 fall back into bar 1.
 function renderTheme() {
-	const r = rng(20261203), BPM = 72, SPB = SR * 60 / BPM, BARS = 24, N = Math.round(BARS * 4 * SPB), TAIL = 9 * SR;
+	const r = rng(20261204), BPM = 72, SPB = SR * 60 / BPM, BARS = 24, N = Math.round(BARS * 4 * SPB), TAIL = 11 * SR;
 	const at = (bar, beat) => ((bar - 1) * 4 + (beat - 1)) * SPB, sec = (beats) => beats * 60 / BPM;
 	const mk = () => { const b = st(N + TAIL); b.wrap = N; return b; }; // anything that starts before bar 1 belongs to the end of the loop
-	// buses: lead stem (horn, fife, high strings) and bed stem (pads, bass, string march, snare)
-	const brassB = mk(), choirB = mk(), drumB = mk(), hiB = mk(), padB = mk(), pulseB = mk(), ostB = mk(), softDrumB = mk();
+	// buses: lead stem (the tune, the bright sixteenths, high strings) and bed stem (organ, figure, clock, low drum)
+	const melB = mk(), figB = mk(), hiB = mk(), padB = mk(), arpB = mk(), tickB = mk(), softDrumB = mk();
 	const CH = { Dm: [38, [62, 65, 69]], Bb: [34, [58, 62, 65]], F: [41, [60, 65, 69]], C: [36, [60, 64, 67]], Gm: [31, [58, 62, 67]], A: [33, [61, 64, 69]], DmA: [33, [62, 65, 69]] };
 	const prog = ['Dm', 'Dm', 'Bb', 'A', 'Dm', 'Bb', 'F', 'C', 'Dm', 'Bb', 'Gm', 'A', 'Dm', 'Bb', 'F', 'C', 'Gm', 'DmA', 'Bb', 'A', 'Dm', 'Dm', 'Bb', 'A'];
 	const sect = (bar) => bar <= 4 ? 0 : bar <= 12 ? 1 : bar <= 20 ? 2 : 3;
+	const figure = [0, 2, 1, 2, 3, 2, 1, 2]; // root, fifth, third, fifth, octave, fifth, third, fifth
 
 	for (let bar = 1; bar <= BARS; bar++) {
-		const [root, tri] = CH[prog[bar - 1]], s = sect(bar), fifth = prog[bar - 1] === 'DmA' ? 38 : root + 7;
+		const [root, tri] = CH[prog[bar - 1]], s = sect(bar), tones = [tri[0], tri[1], tri[2], tri[0] + 12];
 		const held = bar < BARS && prog[bar] === prog[bar - 1] ? 1 : 0, first = bar === 1 || prog[bar - 2] !== prog[bar - 1];
-		// --- bed: low pad (root + fifth) and a string pad on the triad
+		const rise = s === 2 ? (bar - 13) / 7 : 0; // 0..1 through the swell
+		// --- bed: the pedal and a low chord on soft stops
 		if (first) {
-			const len = sec(4 * (1 + held)) + 0.3, v = [0.3, 0.34, 0.38, 0.3][s];
-			ens(padB, at(bar, 1) - 0.25 * SR, hz(root), len, v, { voices: 5, det: 9, att: 0.5, rel: 0.5, fcBase: 180, fcEnv: 240, fcKey: 1, vib: 0.001, spread: 0.5 }, r);
-			ens(padB, at(bar, 1) - 0.25 * SR, hz(root + 7), len, v * 0.5, { voices: 4, det: 8, att: 0.6, rel: 0.5, fcBase: 200, fcEnv: 260, fcKey: 1, vib: 0.001, spread: 0.6 }, r);
-			for (const m of tri) ens(padB, at(bar, 1) - 0.3 * SR, hz(m - (m > 64 ? 12 : 0)), len, [0.2, 0.24, 0.28, 0.2][s], { voices: 6, det: 13, att: 0.7, rel: 0.7, fcBase: 500, fcEnv: 1100, vib: 0.0035, vibRate: 5.3, spread: 0.8 }, r);
+			const len = sec(4 * (1 + held)) + 0.2;
+			organ(padB, at(bar, 1) - 0.15 * SR, hz(root), len, [0.26, 0.3, 0.36, 0.26][s], { stops: [[1, 1], [2, 0.35], [3, 0.08]], att: 0.25, rel: 0.5, spread: 0.2 }, r);
+			for (const m of tri) organ(padB, at(bar, 1) - 0.15 * SR, hz(m - 12), len, [0.11, 0.12, 0.14, 0.11][s], { stops: [[1, 1], [2, 0.3]], att: 0.3, rel: 0.6, spread: 0.6 }, r);
 		}
-		// --- bed: a plucked bass on the first and third beat
-		for (const [beat, m, v] of [[1, root + 12, 0.4], [3, fifth, 0.3]])
-			ens(pulseB, at(bar, beat), hz(m), sec(0.5), v * [0.8, 1, 1, 0.8][s], { voices: 2, det: 5, att: 0.008, rel: 0.12, decay: 0.35, fcBase: 160, fcEnv: 500, fcKey: 1, vib: 0, spread: 0.1, jit: 0.002 }, r);
-		// --- bed: a light string march on the second and fourth beat while the tune plays: eighth, two sixteenths
-		if (s === 1 || s === 2) for (const b of [2, 4]) [[0, 1], [0.5, 0.62], [0.75, 0.74]].forEach(([o, amp], k) =>
-			ens(ostB, at(bar, b + o), hz(k === 1 && b === 4 ? fifth + 12 : root + 12), sec(0.2), [0, 0.16, 0.22, 0][s] * amp, { voices: 4, det: 12, att: 0.012, rel: 0.07, decay: 0.13, fcBase: 450, fcEnv: 1500, vib: 0, pan: 0.3, spread: 0.35, jit: 0.012 }, r));
-		// --- lead: one held note in the high strings under the fife
-		if (s === 2) ens(hiB, at(bar, 1) - 0.2 * SR, hz(tri[2] + 12), sec(3.95), 0.12, { voices: 6, det: 12, att: 0.5, rel: 0.6, fcBase: 1200, fcEnv: 1500, vib: 0.004, vibRate: 5.6, pan: -0.3, spread: 0.5 }, r);
+		// --- bed: the figure in eighths on a flute stop
+		for (let e = 0; e < 8; e++)
+			organ(arpB, at(bar, 1 + e * 0.5), hz(tones[figure[e]]), sec(0.46), [0.1, 0.14, 0.17, 0.11][s] * (e % 4 === 0 ? 1.15 : e % 2 ? 0.8 : 0.92), { stops: [[1, 1], [2, 0.25]], att: 0.03, rel: 0.12, pan: -0.15, spread: 0.25 }, r);
+		// --- lead: a brighter rank doubles the figure in sixteenths an octave up, swelling to the end of the section
+		if (s === 2) for (let e = 0; e < 16; e++)
+			organ(figB, at(bar, 1 + e * 0.25), hz(tones[figure[e % 8]] + 12), sec(0.23), (0.045 + 0.075 * rise) * (e % 4 === 0 ? 1.15 : 0.9), { stops: [[1, 1], [2, 0.5], [4, 0.2]], att: 0.02, rel: 0.09, pan: 0.2, spread: 0.3 }, r);
+		// --- lead: one held note in the high strings through the swell
+		if (s === 2) ens(hiB, at(bar, 1) - 0.2 * SR, hz(tri[2] + 12), sec(3.95), 0.08 + 0.08 * rise, { voices: 6, det: 12, att: 0.5, rel: 0.6, fcBase: 1200, fcEnv: 1500, vib: 0.004, vibRate: 5.6, pan: -0.3, spread: 0.5 }, r);
+		// --- bed: the clock on every beat, and a low drum under the first beat of every other bar while the tune plays
+		for (let b = 1; b <= 4; b++) mixMono(tickB, tick(0.05 * (b === 1 ? 1.3 : 1), r), at(bar, b), 1, 0.35);
+		if ((s === 1 || s === 2) && bar % 2 === 1) mixMono(softDrumB, taiko(0.22 + 0.08 * rise, r, 55), at(bar, 1), 0.5, 0);
 	}
-	// --- lead: the tune
+	// --- lead: the tune. Piano an octave up throughout; the organ takes it at pitch in the swell
 	const mel = [[5, 1, 2, 62], [5, 3, 1, 65], [5, 4, 1, 64], [6, 1, 3, 62], [6, 4, 1, 58], [7, 1, 2, 60], [7, 3, 1, 65], [7, 4, 1, 69], [8, 1, 3, 67], [8, 4, 1, 64],
 		[9, 1, 2, 65], [9, 3, 1, 69], [9, 4, 1, 67], [10, 1, 3, 65], [10, 4, 1, 62], [11, 1, 2, 67], [11, 3, 1, 70], [11, 4, 1, 69], [12, 1, 4, 69],
 		[13, 1, 2, 62], [13, 3, 1, 65], [13, 4, 1, 64], [14, 1, 3, 62], [14, 4, 1, 58], [15, 1, 2, 60], [15, 3, 1, 65], [15, 4, 1, 69], [16, 1, 3, 67], [16, 4, 1, 64],
 		[17, 1, 2, 70], [17, 3, 1, 74], [17, 4, 1, 72], [18, 1, 3, 69], [18, 4, 1, 65], [19, 1, 2, 67], [19, 3, 1, 65], [19, 4, 1, 62], [20, 1, 4, 64], [21, 1, 7, 62]];
 	for (const [bar, beat, len, m] of mel) {
-		const s = sect(bar), d = sec(len) * 0.97;
-		const horn = { voices: 2, det: 5, att: 0.09, rel: s === 3 ? 0.9 : 0.2, fcBase: 250, fcEnv: s === 3 ? 700 : 1100, vib: 0.0035, vibRate: 5, pan: -0.15, spread: 0.08, scoop: 0.008, jit: 0.01 };
-		ens(brassB, at(bar, beat), hz(m), d, s === 3 ? 0.35 : 0.5, horn, r);
-		// the fife: little more than the fundamental, an octave above the horn
-		if (s === 2) ens(hiB, at(bar, beat), hz(m + 12), d, 0.2, { voices: 1, det: 0, att: 0.05, rel: 0.12, fcBase: 200, fcEnv: 300, fcKey: 1.2, vib: 0.006, vibRate: 5.5, pan: 0.2, spread: 0, jit: 0.004 }, r);
+		const s = sect(bar), human = r() * 0.012 * SR;
+		piano(melB, at(bar, beat) + human, hz(m + 12), s === 3 ? 0.38 : 0.5, r, 0.1);
+		piano(melB, at(bar, beat) + human + 0.008 * SR, hz(m), s === 3 ? 0.26 : 0.3, r, -0.1);
+		if (s === 2 || s === 3) organ(melB, at(bar, beat), hz(m), sec(len) * 0.97, s === 3 ? 0.1 : 0.15 + 0.06 * (bar - 13) / 7, { stops: [[1, 1], [2, 0.6], [3, 0.3], [4, 0.3], [6, 0.1]], att: 0.08, rel: s === 3 ? 0.8 : 0.25, pan: -0.2, spread: 0.2 }, r);
 	}
 
-	// --- drums: a snare tapping the march, a soft bass drum every other bar, two short rolls
-	for (let bar = 1; bar <= BARS; bar++) {
-		const v = [0.1, 0.14, 0.17, 0.09][sect(bar)];
-		for (let b = 1; b <= 4; b++) [[0, 1], [0.5, 0.6], [0.75, 0.72]].forEach(([o, amp]) => mixMono(softDrumB, snare(v * amp * (0.9 + 0.2 * r()), r), at(bar, b + o) + r() * 0.004 * SR, 0.5, 0.18));
-		if (bar % 2 === 1) mixMono(softDrumB, taiko(0.3, r, 60), at(bar, 1), 0.5, -0.1);
-	}
-	for (const bar of [12, 20]) for (let i = 0; i < 8; i++) mixMono(softDrumB, snare(0.06 + 0.012 * i, r), at(bar, 4 + i * 0.125), 0.5, 0.18);
-
-	// --- tone shaping, then both stems through the same hall
-	both(choirB, (x) => { const a = Float32Array.from(x), b = Float32Array.from(x), c = Float32Array.from(x); biquad(a, 'bp', 650, 2.2); biquad(b, 'bp', 1080, 3); biquad(c, 'bp', 2500, 3.5); for (let i = 0; i < x.length; i++) x[i] = a[i] * 1.6 + b[i] * 1.1 + c[i] * 0.5 + x[i] * 0.12; });
-	both(brassB, (x) => { biquad(x, 'peak', 520, 1, 2.5); biquad(x, 'peak', 1500, 1.2, 2); biquad(x, 'peak', 3600, 0.7, 4); biquad(x, 'hp', 45, 0.7); });
-	both(hiB, (x) => biquad(x, 'hp', 220, 0.7)); both(ostB, (x) => biquad(x, 'hp', 60, 0.7)); both(padB, (x) => biquad(x, 'hp', 28, 0.7));
+	// --- tone shaping, then both stems into the same large stone room
+	both(padB, (x) => biquad(x, 'hp', 28, 0.7)); both(arpB, (x) => biquad(x, 'hp', 120, 0.7)); both(melB, (x) => biquad(x, 'hp', 80, 0.7)); both(hiB, (x) => biquad(x, 'hp', 220, 0.7));
 	const lead = mk(), bed = mk(), sendL = mk(), sendB = mk();
-	for (const [b, dry, send] of [[brassB, 0.85, 0.5], [choirB, 0.5, 0.6], [drumB, 1, 0.5], [hiB, 0.6, 0.6]]) { add(lead, b, dry); add(sendL, b, dry * send); }
-	for (const [b, dry, send] of [[padB, 0.9, 0.35], [pulseB, 0.85, 0.12], [ostB, 0.8, 0.4], [softDrumB, 1, 0.55]]) { add(bed, b, dry); add(sendB, b, dry * send); }
-	add(lead, reverb(sendL, { rt: 3.4, damp: 4200 }), 1); add(bed, reverb(sendB, { rt: 3.1, damp: 3600 }), 1);
+	for (const [b, dry, send] of [[melB, 1.5, 0.5], [figB, 0.8, 0.55], [hiB, 0.6, 0.6]]) { add(lead, b, dry); add(sendL, b, dry * send); }
+	for (const [b, dry, send] of [[padB, 0.9, 0.45], [arpB, 0.85, 0.5], [tickB, 1, 0.3], [softDrumB, 1, 0.5]]) { add(bed, b, dry); add(sendB, b, dry * send); }
+	add(lead, reverb(sendL, { rt: 5.2, damp: 3600, pre: 0.04, size: 1.25 }), 1); add(bed, reverb(sendB, { rt: 5.2, damp: 3200, pre: 0.04, size: 1.25 }), 1);
 	// fold the tail over the start: the hall of the last bar rings into bar 1, so the loop has no seam
 	const fold = (b) => { const o = st(N); for (let i = 0; i < N; i++) { o.L[i] = b.L[i]; o.R[i] = b.R[i]; } for (let i = 0; i < TAIL; i++) { o.L[i] += b.L[N + i]; o.R[i] += b.R[N + i]; } return o; };
 	const leadF = fold(lead), bedF = fold(bed);

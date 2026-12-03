@@ -14,8 +14,8 @@ The main menu has three layers of sound: a theme, a hangar ambience and interfac
 
 | File | What it is |
 | --- | --- |
-| `theme_lead.wav` | Stem with the tune: a soft horn, a fife an octave above it in the second half, one held note in the high strings. Full on the home page; turned down and low-passed on the other pages. |
-| `theme_bed.wav` | Stem with the pads, a plucked bass, a light string march and a snare tapping the march. Plays on every page. Same length as the lead. |
+| `theme_lead.wav` | Stem with the tune on a soft piano (and on the organ in the second half), the bright organ sixteenths of the swell and one held note in the high strings. Full on the home page; turned down and low-passed on the other pages. |
+| `theme_bed.wav` | Stem with the organ pedal and chords, the broken-chord figure on a flute stop, a ticking clock and a soft low drum. Plays on every page. Same length as the lead. |
 | `theme.wav` | Optional. Used when neither stem exists: one file, same level on every page. |
 | `amb_bed.wav` | Looping air bed: rumble, wind, ventilation hum. |
 | `amb_<group>_vN.wav` | One-shot events, played at random times, pans and levels. Groups now: `artillery`, `gunfire`, `machine`, `metal`, `radio`, `flyby`, `siren`. |
@@ -45,7 +45,7 @@ More takes of an event are more files: `amb_radio_v5.wav` is picked up by name. 
 
 ## Where the current audio comes from
 
-All of it is rendered by `Tools/Music/make_menu_audio.js` (Node, no packages): oscillators, noise, filters and a reverb written in that file. There are no samples, no recordings and no output of a music-generation service in it. The theme, "Iron Vigil", is a 24-bar piece in D minor at 72 BPM (an 80 s loop) written as note lists in the script. It is a quiet background march by the owner's request, not a fanfare: no big drums, no choir, no brass section, and an even level of about -20 dBFS RMS. The horn enters in bar 5, about 13 s in. The radio voices are a pulse train through moving filters and contain no words.
+All of it is rendered by `Tools/Music/make_menu_audio.js` (Node, no packages): oscillators, noise, filters and a reverb written in that file. There are no samples, no recordings and no output of a music-generation service in it. The theme, "Iron Vigil", is a 24-bar piece in D minor at 72 BPM (an 80 s loop) written as note lists in the script. By the owner's request it is quiet background music in the manner of the organ film scores of the 2010s: a pipe organ, a repeating figure, a clock, a soft piano and one slow swell, at about -24 to -18 dBFS RMS. The piano enters in bar 5, about 13 s in. The tune, the figure and the harmony are the project's own; no melody or figure of an existing score is used. The radio voices are a pulse train through moving filters and contain no words.
 
 The script and the piece were written with an AI coding assistant. On Steam that belongs in the content survey as pre-generated AI content (music and sound).
 
