@@ -23,7 +23,9 @@
     "partly_fixed_003_3_1": "Исправлено частично в DUEL-003.3.1; остаток остаётся в DUEL-003.3",
     "open_limitation": "Открыто: известное ограничение; исправление требует изменения сетевого протокола",
     "open_translation": "Открыто: нужен перевод составной строки (DUEL-003.3)",
-    "moved_to_007": "Перенесено в DUEL-007 (вёрстка и мини-карта)"
+    "moved_to_007": "Перенесено в DUEL-007 (вёрстка и мини-карта)",
+    "open_wording": "Открыто: формулировка предложена визуальным тестированием, в словарь не внесена",
+    "moved_to_labs": "Перенесено в этап перевода лабораторий"
    },
    "rows[].evidence": "доказано — подтверждено кодом и расчётом; гипотеза — предложение по стилю или риск, не проверенный в игре",
    "rows[].shown_at_audit": "что показывала игра по расчёту на базовом коммите",
@@ -44,7 +46,26 @@
    "rows[].update_003_3_1": "что изменилось для пункта в DUEL-003.3.1; исходные поля пункта не менялись",
    "rows[].status_before_003_3_1": "статус пункта до DUEL-003.3.1, если этап его изменил",
    "duel_003_3_1.changes[]": "все изменения словаря DUEL-003.3.1 относительно main f28ccab: before = null для нового ключа",
-   "duel_003_3_1.not_added": "пункты, которые этап должен был добавить, но не добавил, и причина"
+   "duel_003_3_1.not_added": "пункты, которые этап должен был добавить, но не добавил, и причина",
+   "rows[].code_state": {
+    "_": "исправлен ли пункт в исходном коде или словаре ветки; выводится из status",
+    "fixed": "Исправлено в коде",
+    "partly": "Исправлено в коде частично",
+    "not_fixed": "Не исправлено",
+    "not_needed": "Изменение не требуется"
+   },
+   "rows[].visual_state": {
+    "_": "что известно о пункте из игры; ни одно исправление пока не подтверждено в игре",
+    "confirmed": "Подтверждено визуальным тестированием",
+    "seen": "Замечание визуального тестирования; после него в игре не проверялось",
+    "not_checked": "Визуальная проверка не проводилась"
+   },
+   "rows[].observed_in": "сборка, в которой замечание сделано при визуальном тестировании",
+   "rows[].shown_now_calc": "что показывает код и словарь ветки по расчёту Python-копией алгоритма; игра не запускалась",
+   "rows[].tracked_in": "пункты аудита, в которых тот же дефект уже учтён; замечание визуального тестирования не заводит второй дефект",
+   "rows[].update_003_3_2": "что изменилось для пункта в DUEL-003.3.2; исходные поля пункта не менялись",
+   "rows[].status_before_003_3_2": "статус пункта до DUEL-003.3.2, если этап его изменил",
+   "rows[].evidence_before_003_3_2": "значение evidence до DUEL-003.3.2, если этап его изменил"
   },
   "note_003_2_1": "Проценты полноты по разделам (summary, sections, strings) посчитаны для DUEL-003.2 и в DUEL-003.2.1 не пересчитывались."
  },
@@ -519,7 +540,11 @@
      "before": "%d к/с",
      "after": "%d кадр/с"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-002",
@@ -539,7 +564,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-003",
@@ -560,7 +589,11 @@
    "resolution_note": "",
    "changes": [],
    "strings": [],
-   "update_003_2_1": "Вопрос открыт. В подсказке наблюдателя по VIS-003–005 принята запись «клавиша — действие»; здесь предлагается та же."
+   "update_003_2_1": "Вопрос открыт. В подсказке наблюдателя по VIS-003–005 принята запись «клавиша — действие»; здесь предлагается та же.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-004",
@@ -591,7 +624,11 @@
      "text": "BOT",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-005",
@@ -617,7 +654,11 @@
      "after": "Уничтожение"
     }
    ],
-   "strings": []
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-006",
@@ -648,7 +689,11 @@
      "after": "Уничтожение: первая сторона до %d убийств побеждает. Роботы возрождаются. Лимит %d мин."
     }
    ],
-   "strings": []
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-007",
@@ -668,7 +713,11 @@
    "status_text": "Закрыто без изменения словаря",
    "resolution_note": "Противоречие снято исправлением D3-005: название режима и его правила начинаются со слова «Уничтожение».",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_needed",
+   "code_state_text": "Изменение не требуется",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-008",
@@ -694,7 +743,11 @@
      "after": "Цель боя"
     }
    ],
-   "strings": []
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-009",
@@ -714,7 +767,11 @@
    "status_text": "Закрыто без изменения словаря",
    "resolution_note": "Решение подтверждает действующий перевод «Контроль секторов».",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_needed",
+   "code_state_text": "Изменение не требуется",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-010",
@@ -763,7 +820,11 @@
      "before": "Маяк Фростпика",
      "after": "Маяк Ледяного перевала"
     }
-   ]
+   ],
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-011",
@@ -789,7 +850,11 @@
      "text": "%d vs %d: mountain pass, three points, whiteouts",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-012",
@@ -815,7 +880,11 @@
      "text": "%d vs %d elimination",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-013",
@@ -841,7 +910,11 @@
      "text": "%d vs %d: credits, shops, respawns",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-014",
@@ -867,7 +940,11 @@
      "text": "%.0f m yard, shops, first to %d",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-015",
@@ -893,7 +970,11 @@
      "text": "Small ring, %.0f m",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-016",
@@ -925,7 +1006,11 @@
      "text": "Damage and HP +%d%%, %d%% lighter, guns MK%d, modules MK%d",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-017",
@@ -951,7 +1036,11 @@
      "text": "Auto: %s",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-018",
@@ -977,7 +1066,11 @@
      "text": "%s + %s = %s (tier%s), %d dps in the right hand, one MK lower",
      "status_after": "partial"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-019",
@@ -1003,7 +1096,11 @@
      "text": " AI",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-020",
@@ -1032,7 +1129,11 @@
      "before": "Бой на свалке во дворе: заработайте кредиты, закупитесь и первыми возьмите пять убийств.",
      "after": "Бой за утиль на Свалке: заработайте кредиты, закупитесь и первыми возьмите пять убийств."
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-021",
@@ -1064,7 +1165,11 @@
      "text": "FUSION TECH TREE",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-022",
@@ -1096,7 +1201,11 @@
      "text": "All branches",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-023",
@@ -1128,7 +1237,11 @@
      "text": "Select a node to assemble",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-024",
@@ -1154,7 +1267,11 @@
      "text": "\nSelected hand only; all missing parts and recipe fees included.",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-025",
@@ -1186,7 +1303,11 @@
      "text": "BASE PARTS -> I -> II -> III",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-026",
@@ -1218,7 +1339,11 @@
      "text": "Recipe %d / %d  >",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-027",
@@ -1250,7 +1375,11 @@
      "text": "ASSEMBLE IN",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-028",
@@ -1282,7 +1411,11 @@
      "text": "LEFT / LMB",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-029",
@@ -1314,7 +1447,11 @@
      "text": "RIGHT / RMB",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-030",
@@ -1346,7 +1483,11 @@
      "text": "Missing parts",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-031",
@@ -1378,7 +1519,11 @@
      "text": "Recipe fees",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-032",
@@ -1404,7 +1549,11 @@
      "text": "Trade-in: %s / -%d cr",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-033",
@@ -1436,7 +1585,11 @@
      "text": "Buys all missing ingredients",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-034",
@@ -1462,7 +1615,11 @@
      "text": "Reuses: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-035",
@@ -1494,7 +1651,11 @@
      "text": "Result MK%d / %.1f t",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-036",
@@ -1520,7 +1681,11 @@
      "text": "Other hand kept: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-037",
@@ -1552,7 +1717,11 @@
      "text": "Optional: consume both fitted guns",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-038",
@@ -1584,7 +1753,11 @@
      "text": "Fuse pair / %d cr",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-039",
@@ -1646,7 +1819,11 @@
      "text": "Replace ",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-040",
@@ -1686,7 +1863,11 @@
      "before": "Нужно %d кр.",
      "after": "Требуется %d кр."
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-041",
@@ -1718,7 +1899,11 @@
      "text": "Cannot assemble here",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-042",
@@ -1750,7 +1935,11 @@
      "text": "Assembly includes parts + every recipe fee. Only the selected hand changes. MK comes from salvage.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-043",
@@ -1778,7 +1967,11 @@
     }
    ],
    "update_003_2_1": "«Куплен компонент: Роторная пушка (120 кр.)» — через ключи «Bought ingredient:» и «credits» (VIS-020).",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-044",
@@ -1818,7 +2011,11 @@
      "before": "Гнёзда  %d / %d",
      "after": "Слоты: %d/%d"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-045",
@@ -1844,7 +2041,11 @@
      "text": " - free mount",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-046",
@@ -1876,7 +2077,11 @@
      "text": "%d matching salvage pieces = next MK automatically. No shop payment.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-047",
@@ -1916,7 +2121,11 @@
      "before": "Лучшая дист. %.0f м / %.1f т",
      "after": "Опт. дальность: %.0f м / %.1f т"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-048",
@@ -1942,7 +2151,11 @@
      "text": "Tier ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-049",
@@ -1974,7 +2187,11 @@
      "text": "MK%d fitted",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-050",
@@ -2006,7 +2223,11 @@
      "text": "%d / %d pieces",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-051",
@@ -2038,7 +2259,11 @@
      "text": "%d items",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-052",
@@ -2058,7 +2283,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "Значение типа модуля приходит как %s. Перенесено вместе с D3-053.",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-053",
@@ -2078,7 +2307,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "Слова passive / active / drone в нижнем регистре как отдельные ключи начали бы заменяться внутри любых английских фраз (проверено расчётом: 38 побочных замен). Нужен вызов Tr в месте показа или запись в список исключений.",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-054",
@@ -2115,7 +2348,11 @@
      "text": "Replace only / %d cr",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-055",
@@ -2147,7 +2384,11 @@
      "text": "Buy + fuse / %d cr",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-056",
@@ -2179,7 +2420,11 @@
      "text": "Fusion needs %d cr",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-057",
@@ -2211,7 +2456,11 @@
      "text": "%s / %d cr",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-058",
@@ -2268,7 +2517,11 @@
      "text": "Replace ",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-059",
@@ -2294,7 +2547,11 @@
      "text": "Fit in empty ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-060",
@@ -2320,7 +2577,11 @@
      "text": "Replace ",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-061",
@@ -2346,7 +2607,11 @@
      "text": "REPLACES ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-062",
@@ -2372,7 +2637,11 @@
      "text": "Fits EMPTY ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-063",
@@ -2398,7 +2667,11 @@
      "text": "Fit in empty ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-064",
@@ -2429,7 +2702,11 @@
      "text": "Assemble: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-065",
@@ -2462,7 +2739,11 @@
     }
    ],
    "update_003_2_1": "Ключ «Bought:» (VIS-020, D3-285). Регистр названия предмета — в DUEL-003.3.",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-066",
@@ -2495,7 +2776,11 @@
     }
    ],
    "update_003_2_1": "Ключ «Upgrade:» → «Улучшено:» (VIS-022, D3-285). Регистр названия предмета — в DUEL-003.3.",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-067",
@@ -2515,7 +2800,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-068",
@@ -2597,7 +2886,11 @@
      "status_after": "none"
     }
    ],
-   "update_003_3_1": "Ключ «Bulwark» теперь переводится как «Оплот» (D3-294). Имя наёмного робота Bulwark, показанное отдельно, поэтому выглядит как «Оплот»; остальные имена наёмников остаются английскими. Решение по именам наёмников не принято."
+   "update_003_3_1": "Ключ «Bulwark» теперь переводится как «Оплот» (D3-294). Имя наёмного робота Bulwark, показанное отдельно, поэтому выглядит как «Оплот»; остальные имена наёмников остаются английскими. Решение по именам наёмников не принято.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-069",
@@ -2643,7 +2936,11 @@
      "text": "Scrapper",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-070",
@@ -2689,7 +2986,11 @@
      "text": " with any gun",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-071",
@@ -2715,7 +3016,11 @@
      "text": "Codex: build every gun of the ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-072",
@@ -2741,7 +3046,11 @@
      "text": "Pilot rank: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-073",
@@ -2777,7 +3086,11 @@
      "text": "Not yours yet: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-074",
@@ -2803,7 +3116,11 @@
      "text": " (Steam add-on)",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-075",
@@ -2835,7 +3152,11 @@
      "text": "Gun drone",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-076",
@@ -2867,7 +3188,11 @@
      "text": "Laser drone",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-077",
@@ -2899,7 +3224,11 @@
      "text": "Rocket drone",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-078",
@@ -2931,7 +3260,11 @@
      "text": "Kamikaze drone",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-079",
@@ -2962,7 +3295,11 @@
      "text": "Drone rocket",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-080",
@@ -2994,7 +3331,11 @@
      "text": "Cockpit",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-081",
@@ -3031,7 +3372,11 @@
      "text": "Core",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-082",
@@ -3073,7 +3418,11 @@
      "text": "Right leg",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-083",
@@ -3125,7 +3474,11 @@
      "text": "Right leg",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-084",
@@ -3167,7 +3520,11 @@
      "text": "Right track",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-085",
@@ -3209,7 +3566,11 @@
      "text": "Right pod",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-086",
@@ -3296,7 +3657,11 @@
      "text": "%s plate",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-087",
@@ -3316,7 +3681,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-088",
@@ -3337,7 +3706,11 @@
    "resolution_note": "",
    "changes": [],
    "strings": [],
-   "update_003_2_1": "Вопрос открыт. Новый ключ «Biped leg» (обозначение утиля) повторяет название в ангаре и меняется вместе с ним."
+   "update_003_2_1": "Вопрос открыт. Новый ключ «Biped leg» (обозначение утиля) повторяет название в ангаре и меняется вместе с ним.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-089",
@@ -3358,7 +3731,11 @@
    "resolution_note": "",
    "changes": [],
    "strings": [],
-   "update_003_2_1": "Вопрос открыт. Новый ключ «Hover pod» (обозначение утиля) повторяет название в ангаре и меняется вместе с ним (VIS-021)."
+   "update_003_2_1": "Вопрос открыт. Новый ключ «Hover pod» (обозначение утиля) повторяет название в ангаре и меняется вместе с ним (VIS-021).",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-090",
@@ -3378,7 +3755,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-091",
@@ -3404,7 +3785,11 @@
      "text": " / FUSION ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-092",
@@ -3424,7 +3809,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-093",
@@ -3444,7 +3833,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-094",
@@ -3470,7 +3863,11 @@
      "text": " x%d burst",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-095",
@@ -3490,7 +3887,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-096",
@@ -3510,7 +3911,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-097",
@@ -3530,7 +3935,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-098",
@@ -3551,7 +3960,11 @@
    "resolution_note": "",
    "changes": [],
    "strings": [],
-   "update_003_2_1": "Строки из одного числа и единицы переведены (D3-286). Составные строки остаются в DUEL-003.3."
+   "update_003_2_1": "Строки из одного числа и единицы переведены (D3-286). Составные строки остаются в DUEL-003.3.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-099",
@@ -3585,7 +3998,11 @@
      "before": "Синдервейк: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость.",
      "after": "Пепельная пустошь: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость."
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-100",
@@ -3605,7 +4022,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-101",
@@ -3625,7 +4046,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-102",
@@ -3645,7 +4070,11 @@
    "status_text": "Закрыто без изменения словаря",
    "resolution_note": "Противоречие снято исправлением D3-005.",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_needed",
+   "code_state_text": "Изменение не требуется",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-103",
@@ -3671,7 +4100,11 @@
      "text": "Contract %d cleared: %s",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-104",
@@ -3707,7 +4140,11 @@
      "text": "Unlocked: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-105",
@@ -3733,7 +4170,11 @@
      "text": "Next contract: %s",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-106",
@@ -3753,7 +4194,12 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_3_2": "Наблюдалось в main-13 (VIS-038). Ревью предлагает «Недельный контракт: завершить 6 матчей» вместо «Неделя: …».",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-107",
@@ -3779,7 +4225,11 @@
      "text": "Weekly contract done: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-108",
@@ -3805,7 +4255,11 @@
      "text": "Unlocked for %d weekly contracts: %s",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-109",
@@ -3837,7 +4291,11 @@
      "text": "and %d more weekly contracts moved on",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-110",
@@ -3863,7 +4321,11 @@
      "text": "Contract %d not cleared: %s. It stays open.",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-111",
@@ -3894,7 +4356,11 @@
      "text": "Contract %d: %s. Your robot is on basic gear.",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-112",
@@ -3920,7 +4386,11 @@
      "text": " (bots only)",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-113",
@@ -3940,7 +4410,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-114",
@@ -3969,7 +4443,11 @@
      "before": "Право двора",
      "after": "Права на Свалку"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-115",
@@ -4000,7 +4478,11 @@
      "text": "%s took the perk: %s",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-116",
@@ -4036,7 +4518,11 @@
      "text": "%s took the perk: %s MK%d",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-117",
@@ -4073,7 +4559,11 @@
      "text": "%s: no perk taken, pilot health +%d%%",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-118",
@@ -4105,7 +4595,11 @@
      "text": "Perk round %d (MK%d)",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-119",
@@ -4137,7 +4631,11 @@
      "text": "Perk round %d: pick 1, 2 or 3 (MK%d)",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-120",
@@ -4168,7 +4666,11 @@
      "text": "%s complete%s",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-121",
@@ -4194,7 +4696,11 @@
      "text": "New in the codex: %s (tier%s)",
      "status_after": "partial"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-122",
@@ -4226,7 +4732,12 @@
      "text": "RECIPES  %d / %d",
      "status_after": "full"
     }
-   ]
+   ],
+   "update_003_3_2": "Дефект наблюдался в main-13 (VIS-047); исправление в игре не проверялось.",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-123",
@@ -4258,7 +4769,12 @@
      "text": "%d / %d built",
      "status_after": "full"
     }
-   ]
+   ],
+   "update_003_3_2": "Дефект наблюдался в main-13 (VIS-043); ревью предлагает запись «Собрано: 0/9».",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-124",
@@ -4294,7 +4810,12 @@
      "text": "Reward: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_3_2": "Наблюдалось в main-13 (VIS-044). Ревью предлагает «Награда: эмблема «Жнец»» со строчной буквой в названии награды.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-125",
@@ -4326,7 +4847,12 @@
      "text": "RECIPES  (%d)",
      "status_after": "full"
     }
-   ]
+   ],
+   "update_003_3_2": "Дефект наблюдался в main-13 (VIS-041); исправление в игре не проверялось.",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-126",
@@ -4346,7 +4872,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-127",
@@ -4403,7 +4933,11 @@
      "text": "Outer ring",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-128",
@@ -4475,7 +5009,11 @@
      "text": "North relay",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-129",
@@ -4527,7 +5065,11 @@
      "text": "Old Mine",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-130",
@@ -4599,7 +5141,11 @@
      "text": "Core",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-131",
@@ -4681,7 +5227,11 @@
      "text": "Crater floor",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-132",
@@ -4753,7 +5303,11 @@
      "text": "North sluice",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-133",
@@ -4805,7 +5359,11 @@
      "text": "Courtyards",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-134",
@@ -4857,7 +5415,11 @@
      "text": "Yards",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-135",
@@ -4890,7 +5452,11 @@
     }
    ],
    "update_003_3_1": "Панель захвата и подсказка значка маяка получают переведённое название (RobotObjectivesHUD.cpp:49, :157). Строки журнала «Red captured %s», «Blue team lost %s» по-прежнему несут английское название: аргумент сохранённого предложения не переводится.",
-   "status_before_003_3_1": "moved_to_003_3"
+   "status_before_003_3_1": "moved_to_003_3",
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-136",
@@ -4916,7 +5482,11 @@
      "after": "ЛАВИННЫЙ МАЯК / 02"
     }
    ],
-   "strings": []
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-137",
@@ -4962,7 +5532,11 @@
      "text": "Clear",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-138",
@@ -4988,7 +5562,11 @@
      "text": "Overcast",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-139",
@@ -5014,7 +5592,11 @@
      "text": "Overcast",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-140",
@@ -5046,7 +5628,11 @@
      "text": "WHITEOUT in %.0f s  from the west",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-141",
@@ -5083,7 +5669,11 @@
      "text": "WHITEOUT  %.0f s",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-142",
@@ -5128,7 +5718,11 @@
      "before": "Проясняется  %.0f C  свежий снег",
      "after": "Проясняется  %.0f °C  свежий снег"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-143",
@@ -5160,7 +5754,11 @@
      "text": "WHITEOUT FROM THE WEST  %.0f s",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-144",
@@ -5192,7 +5790,11 @@
      "text": "WHITEOUT  %.0f s",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-145",
@@ -5224,7 +5826,11 @@
      "text": "Sandstorm / sight %.0fm",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-146",
@@ -5256,7 +5862,11 @@
      "text": "Blowing dust / gusts",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-147",
@@ -5296,7 +5906,11 @@
      "before": "Сухой ветер / 38 C",
      "after": "Сухой ветер / 38 °C"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-148",
@@ -5328,7 +5942,11 @@
      "text": "Dust front / sight %.0f m",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-149",
@@ -5368,7 +5986,11 @@
      "before": "Порывы с реголитом / -41 C",
      "after": "Порывы с реголитом / -41 °C"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-150",
@@ -5408,7 +6030,11 @@
      "before": "Разреженный ветер / -38 C / 7 мбар",
      "after": "Разреженный ветер / -38 °C / 7 мбар"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-151",
@@ -5464,7 +6090,11 @@
      "text": "sea breeze",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-152",
@@ -5497,7 +6127,11 @@
     }
    ],
    "update_003_2_1": "Подсказка карточки собирается построчно, первая строка идёт по шаблону «%s: %d credits, +%.0f/s» (VIS-019). Вид числа — в DUEL-003.3.",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-153",
@@ -5525,7 +6159,11 @@
     }
    ],
    "update_003_2_1": "«Защита при возрождении: +20% к урону / 20% сопротивления урону». Название самой защиты — вопрос D3-154.",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-154",
@@ -5546,7 +6184,11 @@
    "resolution_note": "",
    "changes": [],
    "strings": [],
-   "update_003_2_1": "Вопрос открыт. В новой строке подсказки использовано «Защита при возрождении», как в действующем ключе «Guard %ds» → «Защита %d с». Баннер «SPAWN GUARD» не менялся."
+   "update_003_2_1": "Вопрос открыт. В новой строке подсказки использовано «Защита при возрождении», как в действующем ключе «Guard %ds» → «Защита %d с». Баннер «SPAWN GUARD» не менялся.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-155",
@@ -5577,7 +6219,11 @@
      "text": " AI",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-156",
@@ -5609,7 +6255,11 @@
      "text": "Guard %ds",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-157",
@@ -5629,7 +6279,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-158",
@@ -5649,7 +6303,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-159",
@@ -5681,7 +6339,11 @@
      "text": "Team rank: damage dealt, then kills, then fewer deaths. Exact ties keep their starting order. K/D = kills/deaths.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-160",
@@ -5723,7 +6385,11 @@
      "text": "BOT",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-161",
@@ -5749,7 +6415,11 @@
      "text": "DMG",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-162",
@@ -5786,7 +6456,11 @@
      "text": "%s / team rank #%d\nDamage dealt: %.0f\nKills: %d / Deaths: %d\nRank: damage, kills, then fewer deaths.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-163",
@@ -5808,7 +6482,11 @@
    "changes": [],
    "strings": [],
    "update_003_2_1": "Подсказка наблюдателя выводится по одному шаблону (VIS-003, VIS-004, VIS-005).",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-164",
@@ -5836,7 +6514,11 @@
     }
    ],
    "update_003_2_1": "Шаблон «Camera: %s»; название камеры или имя робота подставляется уже в показанном виде.",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-165",
@@ -5872,7 +6554,11 @@
      "text": " AI",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-166",
@@ -5898,7 +6584,11 @@
      "text": "SPACE",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_needed",
+   "code_state_text": "Изменение не требуется",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-167",
@@ -5918,7 +6608,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-168",
@@ -5938,7 +6632,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "Строка состояния модулей собирается из частей через пробелы; перенесена целиком (D3-168–173).",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-169",
@@ -5964,7 +6662,11 @@
      "text": "Kamikaze %d",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-170",
@@ -5990,7 +6692,11 @@
      "text": "Smoke ready",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-171",
@@ -6016,7 +6722,11 @@
      "text": "Smoke %ds",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-172",
@@ -6042,7 +6752,11 @@
      "text": "PD on",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-173",
@@ -6068,7 +6782,11 @@
      "text": "Drone rebuild %.0f%% / %ds (%d queued)",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-174",
@@ -6106,7 +6824,11 @@
     }
    ],
    "update_003_2_1": "Обозначения, которые даёт игра, переведены полными ключами (VIS-002).",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-175",
@@ -6142,7 +6864,11 @@
      "text": " AI",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-176",
@@ -6162,7 +6888,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-177",
@@ -6182,7 +6912,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-178",
@@ -6202,7 +6936,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-179",
@@ -6279,7 +7017,11 @@
      "text": "%s wins: %s",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-180",
@@ -6307,7 +7049,11 @@
     }
    ],
    "update_003_2_1": "Шаблон «%s WINS» → «ПОБЕДИТЕЛЬ: %s». Имя остаётся в том регистре, в котором записано: ToUpper движка не меняет кириллицу.",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-181",
@@ -6339,7 +7085,11 @@
      "text": "Salvage war won %d to %d",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-182",
@@ -6371,7 +7121,11 @@
      "text": "Time up: %d kills each, more damage dealt",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-183",
@@ -6403,7 +7157,11 @@
      "text": "Time up: %d kills to %d",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-184",
@@ -6435,7 +7193,12 @@
      "text": "Sector Control: enemy reserves exhausted",
      "status_after": "full"
     }
-   ]
+   ],
+   "update_003_3_2": "Перевод «резерв врага исчерпан» не нейтрален: строку видят обе стороны. Ревью предлагает «резервы проигравшей команды исчерпаны» (VIS-027).",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-185",
@@ -6467,7 +7230,11 @@
      "text": "Sector Control: more reserves at time limit",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-186",
@@ -6499,7 +7266,11 @@
      "text": "Sector Control: majority secured in overtime",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-187",
@@ -6651,7 +7422,12 @@
      "text": "Marshal",
      "status_after": "full"
     }
-   ]
+   ],
+   "update_003_3_2": "Непереведённое звание наблюдалось в main-13 («НОВЫЙ РАНГ: Cadet», VIS-034); исправление в игре не проверялось.",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-188",
@@ -6683,7 +7459,11 @@
      "text": "Staff Sergeant",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-189",
@@ -6715,7 +7495,11 @@
      "text": "Veteran Ace",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-190",
@@ -6747,7 +7531,11 @@
      "text": "Iron Legend",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-191",
@@ -6773,7 +7561,11 @@
      "text": "Rank %d",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-192",
@@ -6793,7 +7585,12 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_3_2": "Визуальное тестирование main-13 предлагает «НОВОЕ ЗВАНИЕ» (VIS-034), то есть «звание» для rank. В словарь не внесено.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-193",
@@ -6819,7 +7616,11 @@
      "text": "Unranked",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-194",
@@ -6845,7 +7646,11 @@
      "text": "Level %d",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-195",
@@ -6871,7 +7676,11 @@
      "text": "%s mastery %d: %s",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-196",
@@ -6897,7 +7706,11 @@
      "text": "Unlocked for %s: %s",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-197",
@@ -6923,7 +7736,11 @@
      "text": "%s mastery +%s   (level %d, %s / %s)",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-198",
@@ -6949,7 +7766,11 @@
      "text": "%s mastery +%s   (level %d, top)",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-199",
@@ -6981,7 +7802,11 @@
      "text": "and %d more in the hangar",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-200",
@@ -7003,7 +7828,11 @@
    "changes": [],
    "strings": [],
    "update_003_2_1": "Шаблон «%s  (you)» → «%s  (вы)»; имя игрока не переводится.",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-201",
@@ -7023,7 +7852,12 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "В новых строках использовано «убийств», как в действующих правилах режима («до %d убийств»).",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_3_2": "Визуальное тестирование main-13 предлагает для строки таблицы итогов «Уничтожено противников» (VIS-028). В словарь не внесено.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-202",
@@ -7055,7 +7889,11 @@
      "text": "Connection lost: %s",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-203",
@@ -7087,7 +7925,11 @@
      "text": "Joining %s ...",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-204",
@@ -7119,7 +7961,11 @@
      "text": "No Steam overlay. Friends can join by IP: %s",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-205",
@@ -7150,7 +7996,11 @@
      "text": " AI",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-206",
@@ -7182,7 +8032,11 @@
      "text": "Purchase requires a living robot inside a shop dome.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-207",
@@ -7225,7 +8079,11 @@
     }
    ],
    "update_003_2_1": "«Куплено: Роторная пушка (120 кр.)» (VIS-020).",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-208",
@@ -7257,7 +8115,11 @@
      "text": "Robot hired",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-209",
@@ -7303,7 +8165,11 @@
      "text": " AI",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-210",
@@ -7329,7 +8195,11 @@
      "text": "Player",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-211",
@@ -7349,7 +8219,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-212",
@@ -7369,7 +8243,11 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-213",
@@ -7401,7 +8279,11 @@
      "text": "Ricochet",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-214",
@@ -7433,7 +8315,11 @@
      "text": "Shop shield",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-215",
@@ -7465,7 +8351,11 @@
      "text": "Reactive",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-216",
@@ -7497,7 +8387,11 @@
      "text": "Pierced %s",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-217",
@@ -7534,7 +8428,11 @@
      "text": "%s: cockpit broken open, pilot exposed",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-218",
@@ -7571,7 +8469,11 @@
      "text": "%s: pilot knocked out",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-219",
@@ -7603,7 +8505,11 @@
      "text": "Pilot knocked out",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-220",
@@ -7634,7 +8540,11 @@
      "text": "%s: %s destroyed",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-221",
@@ -7665,7 +8575,11 @@
      "text": ", %s lost",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-222",
@@ -7696,7 +8610,11 @@
      "text": ", immobilised",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-223",
@@ -7733,7 +8651,11 @@
      "text": "%s: core destroyed",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-224",
@@ -7775,7 +8697,11 @@
      "text": "Core destroyed",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-225",
@@ -7807,7 +8733,11 @@
      "text": "On fire",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-226",
@@ -7839,7 +8769,11 @@
      "text": "Crash %d",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-227",
@@ -7871,7 +8805,11 @@
      "text": "Overheating",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-228",
@@ -7903,7 +8841,11 @@
      "text": "Overheated: cooling",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-229",
@@ -7934,7 +8876,11 @@
      "text": "%s: %s overheated, emitter shut down to cool",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-230",
@@ -7971,7 +8917,11 @@
      "text": "%s overheated: weapons locked",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-231",
@@ -8003,7 +8953,11 @@
      "text": "Jammed",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-232",
@@ -8035,7 +8989,11 @@
      "text": "Staggered",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-233",
@@ -8067,7 +9025,11 @@
      "text": "House collapsed",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-234",
@@ -8104,7 +9066,11 @@
      "text": "%s: kamikaze drone shot down",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-235",
@@ -8166,7 +9132,11 @@
      "text": "%s: %s shot down",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-236",
@@ -8203,7 +9173,11 @@
      "text": "%s launched a kamikaze drone",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-237",
@@ -8240,7 +9214,11 @@
      "text": "%s: shield down, rebooting",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-238",
@@ -8277,7 +9255,11 @@
      "text": "%s pops smoke",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-239",
@@ -8323,7 +9305,11 @@
      "after": "Ракетный дрон восстановлен"
     }
    ],
-   "strings": []
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-240",
@@ -8360,7 +9346,11 @@
      "text": "Kamikaze drone restocked",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-241",
@@ -8391,7 +9381,11 @@
      "text": "%s bought %s",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-242",
@@ -8428,7 +9422,11 @@
      "text": "%s: supply drop",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-243",
@@ -8454,7 +9452,11 @@
      "text": "%s (already MK%d)",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-244",
@@ -8482,7 +9484,11 @@
     }
    ],
    "update_003_2_1": "«Роторная пушка теперь MK2», «Подвесные подушки теперь MK2», «Рука рамы «Боец» теперь MK2» (VIS-021, VIS-023).",
-   "status_before_003_2_1": "moved_to_003_3"
+   "status_before_003_2_1": "moved_to_003_3",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-245",
@@ -8508,7 +9514,11 @@
      "text": "%s salvage %d/%d",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-246",
@@ -8539,7 +9549,11 @@
      "text": "attacks together (%d robots)",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-247",
@@ -8566,7 +9580,11 @@
      "status_after": "none"
     }
    ],
-   "update_003_2_1": "Формулировка по VIS-017. Согласование с подлежащим во множественном числе остаётся в DUEL-003.3."
+   "update_003_2_1": "Формулировка по VIS-017. Согласование с подлежащим во множественном числе остаётся в DUEL-003.3.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-248",
@@ -8603,7 +9621,11 @@
      "text": "%s respawned",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-249",
@@ -8640,7 +9662,11 @@
      "status_after": "none"
     }
    ],
-   "update_003_2_1": "Имена в строке теперь защищены и показываются как в остальном интерфейсе («Вы (Бастион) vs Красный 3 (Бастион)»); слово «vs» остаётся до DUEL-003.3."
+   "update_003_2_1": "Имена в строке теперь защищены и показываются как в остальном интерфейсе («Вы (Бастион) vs Красный 3 (Бастион)»); слово «vs» остаётся до DUEL-003.3.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-250",
@@ -8677,7 +9703,11 @@
      "text": "%d vs %d AI vs AI: %d AI pilots. Team elimination; no respawns.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-251",
@@ -8714,7 +9744,11 @@
      "text": "%d vs %d: you + %d allied AI. Eliminate the enemy team; no respawns.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-252",
@@ -8751,7 +9785,11 @@
      "text": "%d vs %d AI vs AI: %d AI pilots earn credits, shop and respawn independently.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-253",
@@ -8788,7 +9826,11 @@
      "text": "%d vs %d: you + %d allied AI. Each robot earns credits and shops independently; all %d respawn.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-254",
@@ -8843,7 +9885,11 @@
      "before": "Перевал Фростпик: три точки за скалой — Лавинный маяк на седловине, Ледниковый цех и Старая шахта. Ледяной камин и штольня прорезают массивы. Каждые несколько минут с ледника сходит пурга: меняйте под ней фланг.",
      "after": "Ледяной перевал: три точки за скалой — Лавинный маяк на седловине, Ледниковый цех и Старая шахта. Ледяной камин и штольня прорезают массивы. Каждые несколько минут с ледника сходит пурга: меняйте под ней фланг."
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-255",
@@ -8875,7 +9921,11 @@
      "text": "Salvage war: earn credits near the centre, shop under the blue domes (B). First to %d kills wins.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-256",
@@ -8922,7 +9972,11 @@
      "text": "Weather: %s",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-257",
@@ -8959,7 +10013,11 @@
      "text": "Whiteout coming off the glacier from the west. Sight will drop to about 20 m: pick your flank.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-258",
@@ -8996,7 +10054,11 @@
      "text": "Whiteout. Markers of your own team and the three points still show; the enemy is as blind as you are.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-259",
@@ -9028,7 +10090,11 @@
      "text": "The storm is passing. Fresh snow lies over the pass.",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-260",
@@ -9115,7 +10181,11 @@
      "status_after": "none"
     }
    ],
-   "update_003_2_1": "Для «Bought: » и «Upgrade: » добавлены ключи с двоеточием (D3-285); «Camera: », « WINS», «  (you)» заменены шаблонами в коде. Остальные ключи этого вида — в DUEL-003.3."
+   "update_003_2_1": "Для «Bought: » и «Upgrade: » добавлены ключи с двоеточием (D3-285); «Camera: », « WINS», «  (you)» заменены шаблонами в коде. Остальные ключи этого вида — в DUEL-003.3.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-261",
@@ -9135,7 +10205,11 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-262",
@@ -9156,7 +10230,11 @@
    "resolution_note": "",
    "changes": [],
    "strings": [],
-   "update_003_2_1": "См. D3-287: список исключений сравнивается без учёта регистра."
+   "update_003_2_1": "См. D3-287: список исключений сравнивается без учёта регистра.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-263",
@@ -9176,7 +10254,11 @@
    "status_text": "Открыто: нужна визуальная проверка в собранной игре",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-264",
@@ -9197,7 +10279,11 @@
    "resolution_note": "",
    "changes": [],
    "strings": [],
-   "update_003_2_1": "Подпись «Best use» теперь «Опт. дальность» (по расчёту около 110 при колонке 135). «Скорострельность» и «Струя топлива» не менялись."
+   "update_003_2_1": "Подпись «Best use» теперь «Опт. дальность» (по расчёту около 110 при колонке 135). «Скорострельность» и «Струя топлива» не менялись.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-265",
@@ -9217,7 +10303,11 @@
    "status_text": "Открыто: нужна визуальная проверка в собранной игре",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-266",
@@ -9237,7 +10327,11 @@
    "status_text": "Открыто: нужна визуальная проверка в собранной игре",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-267",
@@ -9268,7 +10362,11 @@
      "text": "Blue ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-268",
@@ -9288,7 +10386,11 @@
    "status_text": "Открыто: нужна визуальная проверка в собранной игре",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-269",
@@ -9314,7 +10416,11 @@
      "text": "Fitted ",
      "status_after": "full"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-270",
@@ -9345,7 +10451,11 @@
      "text": "Enemy ",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-271",
@@ -9365,7 +10475,11 @@
    "status_text": "Открыто: нужна визуальная проверка в собранной игре",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-272",
@@ -9391,7 +10505,11 @@
      "text": "RS",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-273",
@@ -9411,7 +10529,11 @@
    "status_text": "Открыто: нужна визуальная проверка в собранной игре",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-274",
@@ -9467,7 +10589,11 @@
      "text": "ADVANCING",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-275",
@@ -9498,7 +10624,11 @@
      "text": "Stage 1 / model and weapons laboratory",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-276",
@@ -9524,7 +10654,11 @@
      "text": "First wave in 10 seconds. Escort route / destroy the enemy HQ.",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-277",
@@ -9600,7 +10734,12 @@
      "text": "Robot Core 50%",
      "status_after": "full"
     }
-   ]
+   ],
+   "update_003_3_2": "Наблюдалось в игре (VIS-053). Включено в этап перевода лабораторий.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-278",
@@ -9641,7 +10780,12 @@
      "text": "Combined: mixed impact",
      "status_after": "partial"
     }
-   ]
+   ],
+   "update_003_3_2": "Наблюдалось в игре (VIS-053, VIS-054: «Комбинация: kinetic  /  MK1 common»). Включено в этап перевода лабораторий.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-279",
@@ -9687,7 +10831,12 @@
      "text": "Ready. Space fires; R fits a clean plate.",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_3_2": "Наблюдалось в игре (VIS-053). Включено в этап перевода лабораторий.",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-280",
@@ -9713,7 +10862,11 @@
      "text": " (not on sale yet)",
      "status_after": "none"
     }
-   ]
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-281",
@@ -9764,7 +10917,11 @@
      "after": "Уровень I и подходящая пара дают уровень II; ещё один рецепт — уровень III. МК считается отдельно."
     }
    ],
-   "strings": []
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-282",
@@ -9823,7 +10980,11 @@
    "commits": [
     "32ddf125ea0552a46a7d50722bb5f50520895069"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-283",
@@ -9852,7 +11013,12 @@
     "a711737f29dcfa1a36bd6950fa2cd88a6e4f0fea",
     "cd2f6266eee3319e96fa4322c232c64ea91bc47b"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "update_003_3_2": "Следствия дефекта наблюдались в main-13: «убийств» (VIS-028), «настройки» (VIS-049). Исправление в игре не проверялось.",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-284",
@@ -9899,7 +11065,11 @@
     "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
    ],
    "visual_check": "NOT RUN",
-   "update_003_3_1": "Защита распространена на имя хоста в списке лобби, имя наблюдателя и сообщения о подключении, выходе и удалении (D3-288…D3-291). Ограничение для клиента, вошедшего после выхода игрока, выделено в D3-292."
+   "update_003_3_1": "Защита распространена на имя хоста в списке лобби, имя наблюдателя и сообщения о подключении, выходе и удалении (D3-288…D3-291). Ограничение для клиента, вошедшего после выхода игрока, выделено в D3-292.",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-285",
@@ -9928,7 +11098,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-286",
@@ -10025,7 +11199,12 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "update_003_3_2": "Разделитель тысяч наблюдался в main-13: «+1,384 опыта», «1,384 / 2,500 опыта», «1,059» (VIS-033, VIS-036, VIS-037). Ревью предлагает «ед. опыта».",
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-287",
@@ -10058,7 +11237,12 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "update_003_3_2": "Следствия наблюдались в main-13: «GUNS 0 / 47» (VIS-046, исправлено). В строке расшифровки опыта «Kills» и «Damage» по расчёту остаются английскими (VIS-035).",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "VIS-001",
@@ -10081,7 +11265,11 @@
    "strings": [],
    "related_rows": [],
    "commits": [],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "not_needed",
+   "code_state_text": "Изменение не требуется",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-002",
@@ -10160,7 +11348,11 @@
    "commits": [
     "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-003",
@@ -10193,7 +11385,11 @@
    "commits": [
     "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-004",
@@ -10226,7 +11422,11 @@
    "commits": [
     "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-005",
@@ -10259,7 +11459,11 @@
    "commits": [
     "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-006",
@@ -10312,7 +11516,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-007",
@@ -10339,7 +11547,11 @@
    "commits": [
     "a711737f29dcfa1a36bd6950fa2cd88a6e4f0fea"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-008",
@@ -10389,7 +11601,11 @@
     "a711737f29dcfa1a36bd6950fa2cd88a6e4f0fea",
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-009",
@@ -10420,7 +11636,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-010",
@@ -10461,7 +11681,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-011",
@@ -10492,7 +11716,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-012",
@@ -10526,7 +11754,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-013",
@@ -10579,7 +11811,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-014",
@@ -10617,7 +11853,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-015",
@@ -10642,7 +11882,11 @@
     "D3-051"
    ],
    "commits": [],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-016",
@@ -10670,7 +11914,11 @@
    "commits": [
     "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-017",
@@ -10708,7 +11956,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-018",
@@ -10734,7 +11986,11 @@
     "D3-162"
    ],
    "commits": [],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-019",
@@ -10775,7 +12031,11 @@
     "2ec89afef6d60fe5269b9384fe343735b673176c",
     "90a210cd83373e4682811e40bbfc57522960d110"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-020",
@@ -10821,7 +12081,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-021",
@@ -10881,7 +12145,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-022",
@@ -10920,7 +12188,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-023",
@@ -11018,7 +12290,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-024",
@@ -11051,7 +12327,11 @@
    "commits": [
     "2ec89afef6d60fe5269b9384fe343735b673176c"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-025",
@@ -11100,7 +12380,11 @@
    "commits": [
     "32ddf125ea0552a46a7d50722bb5f50520895069"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-026",
@@ -11138,7 +12422,11 @@
    "commits": [
     "32ddf125ea0552a46a7d50722bb5f50520895069"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "D3-288",
@@ -11165,7 +12453,11 @@
    "commits": [
     "84fd8bd085ed353347d3d6c87d4940d6c45a4258"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-289",
@@ -11193,7 +12485,11 @@
    "commits": [
     "84fd8bd085ed353347d3d6c87d4940d6c45a4258"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-290",
@@ -11227,7 +12523,11 @@
    "commits": [
     "84fd8bd085ed353347d3d6c87d4940d6c45a4258"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-291",
@@ -11256,7 +12556,11 @@
    "commits": [
     "84fd8bd085ed353347d3d6c87d4940d6c45a4258"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-292",
@@ -11282,7 +12586,11 @@
     "D3-291"
    ],
    "commits": [],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-293",
@@ -11326,7 +12634,11 @@
    "commits": [
     "eeb3f1514845cf3051de2fc1deaac78e73b08d9d"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "D3-294",
@@ -11359,7 +12671,11 @@
    "commits": [
     "eeb3f1514845cf3051de2fc1deaac78e73b08d9d"
    ],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась"
   },
   {
    "id": "VIS-053",
@@ -11375,14 +12691,32 @@
    "where": "RobotWeaponRange.cpp:209, :240–338, :419, :468, :472, :474, :476, :479, :481",
    "audit_note": "Замечание визуального ревью, передано в задании DUEL-003.3.1. Причина установлена чтением кода и расчётом; в игре не проверялось.",
    "added_in": "DUEL-003.3.1",
-   "status": "open_translation",
-   "status_text": "Открыто: нужен перевод составной строки (DUEL-003.3)",
+   "status": "moved_to_labs",
+   "status_text": "Перенесено в этап перевода лабораторий",
    "resolution_note": "Не исправлялось. Строки собираются через FString::Printf и переводятся по фразам, поэтому переведена только часть: «Angle from normal», «Plate yaw / crossfire», названия орудий, «PAUSED». Без перевода остаются «deg», «distance 8 m», «plate armour 20», «backer HP», «MK1 common», «case %d / %d», названия комбинаций («kinetic», «thermal», «mixed impact», «Crossfire: -45 / 0 / +45 deg»), строки состояния («Clean steel fixture. …», «Manual firing», «Firing native weapon(s)...», «Recorded: plate -%.1f | …», «Shot queued | cooldown %.1f s at this speed», «Cooling | %d rounds fired | …») и строка динамической плиты «%.0f deg | path %.2f cm, armour %.1f | %d cuts, %d rejected | removed %.2f kg | backer %.0f HP | cut %.1f / collision %.1f ms» целиком. Кнопки переведены, кроме «%.0f deg»; в «Меню [Tab]» и в нижней подсказке латиницей остаются только обозначения клавиш. Перечень составлен по коду и расчёту; какие именно строки отмечены в ревью, в задании не указано. Лаборатория — инструмент разработки вне 11 разделов.",
    "changes": [],
    "strings": [],
-   "related_rows": [],
+   "related_rows": [
+    "D3-277",
+    "D3-278",
+    "D3-279",
+    "VIS-050",
+    "VIS-052",
+    "VIS-054"
+   ],
    "commits": [],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "update_003_3_2": "Уточнено визуальным тестированием: без перевода остаются kinetic, MK1 common, deg, distance, plate armour, HP, backer HP, «Clean steel fixture. Space fires; arrows select weapon / angle.» Все эти фрагменты входят в перечень пункта. Те же строки уже описаны аудитом (D3-277, D3-278, D3-279) с предложенными переводами; отдельные дефекты не заводятся. Пункт включён в этап перевода лабораторий.",
+   "status_before_003_3_2": "open_translation",
+   "tracked_in": [
+    "D3-277",
+    "D3-278",
+    "D3-279"
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   },
   {
    "id": "VIS-054",
@@ -11390,7 +12724,7 @@
    "section_name": "Лаборатории и Factory Assault (вне 11 разделов)",
    "class": "Риск обрезания",
    "priority": "P3",
-   "evidence": "гипотеза",
+   "evidence": "доказано",
    "source": "METAL WEAPON LAB — заголовок лаборатории оружия",
    "sample": "",
    "shown_at_audit": "Заголовок лаборатории накладывается на соседний текст (наблюдение визуального ревью)",
@@ -11407,7 +12741,873 @@
     "VIS-053"
    ],
    "commits": [],
-   "visual_check": "NOT RUN"
+   "visual_check": "NOT RUN",
+   "update_003_3_2": "Место подтверждено визуальным тестированием: заголовок «МЕТАЛЛИЧЕСКАЯ ОРУЖЕЙНАЯ» накладывается на строку «Комбинация: kinetic  /  MK1 common» (RobotWeaponRange.cpp:468). Предположение о карточках «Мастерской» снято. Расчёт ширины (376 px из 399 px) оказался заниженным, поэтому расчёты ширины в реестре нельзя считать заменой проверки в игре. Остаётся в DUEL-007.",
+   "evidence_before_003_3_2": "гипотеза",
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-027",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Некорректный перевод",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Sector Control: enemy reserves exhausted",
+   "sample": "",
+   "shown_at_audit": "Контроль секторов: enemy reserves exhausted",
+   "proposed": "Контроль секторов: резервы проигравшей команды исчерпаны",
+   "where": "RobotSectorControl.cpp:92; RobotDuelHUD.cpp:607; RobotDuelGameMode.cpp:913; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "partly_fixed",
+   "status_text": "Исправлено частично в DUEL-003.2",
+   "resolution_note": "Перевод добавлен в DUEL-003.2 (D3-184), но он не нейтрален. Замечание подтверждено кодом: причина окончания матча — одна строка для обеих сторон. Она стоит под заголовком итогов и у победителя, и у проигравшего и в том же виде передаётся клиентам; для проигравшего «резерв врага» — его собственный резерв. То же в журнале боя: «%s побеждает: контроль секторов, резерв врага исчерпан». Чтобы принять предложение, меняются два значения словаря: «Sector Control: enemy reserves exhausted» и «%s wins: Sector Control: enemy reserves exhausted» (предлагается «%s побеждает: контроль секторов, резервы проигравшей команды исчерпаны»). В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-184"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Контроль секторов: резерв врага исчерпан",
+   "tracked_in": [
+    "D3-184"
+   ],
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-028",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Терминология",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Kills (строка таблицы итогов)",
+   "sample": "",
+   "shown_at_audit": "убийств",
+   "proposed": "Уничтожено противников",
+   "where": "RobotDuelHUD.cpp:617, :644; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "partly_fixed_003_2_1",
+   "status_text": "Исправлено частично в DUEL-003.2.1; остаток перенесён в DUEL-003.3",
+   "resolution_note": "Строчная буква — следствие дефекта поиска (D3-283): в main-13 ключи «Kills» и «kills» считались одним, побеждало значение «убийств». Исправлено в DUEL-003.2.1: подпись строки теперь «Убийства». Формулировка «Уничтожено противников» не внесена: общий термин для kills не выбран (D3-201). Ключ «Kills» как отдельная строка используется только в этих двух местах таблицы итогов. В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-283",
+    "D3-201"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Убийства",
+   "tracked_in": [
+    "D3-283",
+    "D3-201"
+   ],
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-029",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Терминология",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "Parts destroyed",
+   "sample": "",
+   "shown_at_audit": "Уничтожено частей",
+   "proposed": "Уничтожено деталей",
+   "where": "RobotDuelHUD.cpp:620, :649; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "open_wording",
+   "status_text": "Открыто: формулировка предложена визуальным тестированием, в словарь не внесена",
+   "resolution_note": "Одно значение словаря. В словаре part везде переведено как «часть» (24 ключа), «деталь» не используется; замена в одной строке даст два термина для одного понятия, поэтому решение нужно принять для термина в целом. В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Уничтожено частей",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-030",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Терминология",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "Plates broken",
+   "sample": "",
+   "shown_at_audit": "Разбито плит",
+   "proposed": "Разрушено бронеплит",
+   "where": "RobotDuelHUD.cpp:621, :650; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "open_wording",
+   "status_text": "Открыто: формулировка предложена визуальным тестированием, в словарь не внесена",
+   "resolution_note": "Одно значение словаря. В словаре plate переведено как «плита» в 42 ключах и как «бронеплита» в двух; решение нужно принять для термина в целом. В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Разбито плит",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-031",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Некорректный перевод",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "Match time",
+   "sample": "",
+   "shown_at_audit": "Время матча",
+   "proposed": "Длительность матча",
+   "where": "RobotDuelHUD.cpp:622, :652; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "open_wording",
+   "status_text": "Открыто: формулировка предложена визуальным тестированием, в словарь не внесена",
+   "resolution_note": "Одно значение словаря; ключ используется только в таблице итогов. В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Время матча",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-032",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Динамическая строка",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "\"%s %.0f %s | %s\" из частей «You:», «damage», «survived» / «robot destroyed»",
+   "sample": "You: 0 damage | survived",
+   "shown_at_audit": "Вы: 0 урона | уцелел",
+   "proposed": "Нанесено урона: 0 | Робот уцелел",
+   "where": "RobotDuelHUD.cpp:623",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_003_3",
+   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "resolution_note": "Строка итогов командного боя склеивается в коде из четырёх отдельно переведённых частей, поэтому словарь не может изменить порядок слов. Нужна правка кода: одна строка-шаблон на каждый исход (робот уцелел / робот уничтожен) и два ключа словаря: «Нанесено урона: %.0f | Робот уцелел», «Нанесено урона: %.0f | Робот уничтожен».",
+   "changes": [],
+   "strings": [],
+   "related_rows": [],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Вы: 0 урона | уцелел",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-033",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Единицы измерения",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "+%s XP (число печатает FText::AsNumber)",
+   "sample": "+1,384 XP",
+   "shown_at_audit": "+1,384 опыта",
+   "proposed": "+1 384 ед. опыта",
+   "where": "RobotDuelHUD.cpp:562; RobotContractsHUD.cpp:94, :124, :158; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_003_3",
+   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "resolution_note": "Две части. 1) Запятая — разделитель тысяч английской записи: число форматирует код игры, словарь вид числа не меняет (style-ru.md, раздел 3). Разделитель тысяч перенесён в DUEL-003.3 ещё в DUEL-003.2.1 (D3-286). 2) «ед. опыта» — значения трёх ключей: «+%s XP», «%s XP», «%s / %s XP»; они используются на экране итогов, в контрактах и в ангаре. В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-286",
+    "VIS-037"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "+1,384 опыта",
+   "tracked_in": [
+    "D3-286"
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-034",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Терминология",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "   RANK UP: %s + название звания",
+   "sample": "",
+   "shown_at_audit": "НОВЫЙ РАНГ: Cadet",
+   "proposed": "НОВОЕ ЗВАНИЕ: Кадет",
+   "where": "RobotDuelHUD.cpp:561–563; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "partly_fixed",
+   "status_text": "Исправлено частично в DUEL-003.2",
+   "resolution_note": "Названия званий переведены в DUEL-003.2 (D3-187). Слово «РАНГ» осталось: вопрос «ранг или звание» открыт (D3-192); предложение ревью отвечает на него — «звание». Чтобы принять, меняется одно значение словаря: «   RANK UP: %s» → «   НОВОЕ ЗВАНИЕ: %s». В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-187",
+    "D3-192"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "+1,384 опыта   НОВЫЙ РАНГ: Кадет",
+   "tracked_in": [
+    "D3-187",
+    "D3-192"
+   ],
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-035",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Некорректный перевод",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Строка расшифровки опыта: «Victory» / «Defeat» + число",
+   "sample": "Defeat 325   |   Credits earned 1,059",
+   "shown_at_audit": "Поражение 325",
+   "proposed": "За поражение: 325 ед. опыта (за победу — так же); всю строку начинать словами «Начислено опыта:»",
+   "where": "RobotRewards.cpp:24–38; RobotDuelHUD.cpp:565–567",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_003_3",
+   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "resolution_note": "Назначение числа установлено по коду: это опыт за исход матча, а не счёт. На арене он постоянный (победа 350, поражение 120). На больших картах начисляется за каждую минуту матча, не больше 20 минут (победа 150, поражение 50 в минуту): 325 — это 6,5 минуты проигранного матча. Сумма подтверждает: 325 + 1 059 = 1 384, итог из VIS-033. Строка состоит из частей «исход», «урон», «детали» (арена) либо «исход», «уничтожения», «захваты», «кредиты» (большие карты); нулевые части не показываются. Подпись, что это опыт, в строке отсутствует. Нужна правка кода: строка склеивается из английских подписей и чисел. Сейчас в ней по расчёту остаются английские «Kills» и «Damage» (D3-287): «Победа 325   |   Kills 300   |   Захваты 250   |   Заработано кредитов 1,059», «Damage 120   |   Части 60».",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-287",
+    "VIS-033",
+    "VIS-036"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Поражение 325   |   Заработано кредитов 1,059",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-036",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Некорректный перевод",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "«Credits earned» + число в строке расшифровки опыта",
+   "sample": "Credits earned 1,059",
+   "shown_at_audit": "Заработано кредитов 1,059",
+   "proposed": "Ревью: «Заработано кредитов: 1 059». По коду число — опыт, поэтому предлагается «За заработанные кредиты: 1 059 ед. опыта»",
+   "where": "RobotRewards.cpp:38; RobotDuelHUD.cpp:566, :645",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_003_3",
+   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "resolution_note": "Число — не кредиты, а опыт, начисленный за кредиты: 0,25 ед. опыта за кредит (то есть заработано около 4 236 кредитов). Запись «Заработано кредитов: 1 059» сообщала бы неверное количество кредитов. Тот же ключ «Credits earned» подписывает строку таблицы итогов боя 1 на 1, где показаны именно кредиты, поэтому двум значениям нужны разные исходные строки — это правка кода. Разделитель тысяч — как в VIS-033.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "VIS-033",
+    "VIS-035"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Заработано кредитов 1,059",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-037",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Единицы измерения",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "%s / %s XP",
+   "sample": "1,384 / 2,500 XP",
+   "shown_at_audit": "1,384 / 2,500 опыта",
+   "proposed": "1 384 / 2 500 ед. опыта",
+   "where": "RobotDuelHUD.cpp:574; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_003_3",
+   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "resolution_note": "Та же причина и то же решение, что в VIS-033: разделитель тысяч задаёт код (D3-286), «ед. опыта» — значение ключа «%s / %s XP». В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-286",
+    "VIS-033"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "1,384 / 2,500 опыта",
+   "tracked_in": [
+    "D3-286"
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-038",
+   "section": 6,
+   "section_name": "Контракты и задания",
+   "class": "Динамическая строка",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Weekly: %s   %s / %s",
+   "sample": "Weekly: Finish 6 matches   1 / 6",
+   "shown_at_audit": "Weekly: Закончить 6 матчей",
+   "proposed": "Недельный контракт: завершить 6 матчей",
+   "where": "RobotContracts.cpp:298; RobotDuelHUD.cpp:578",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_003_3",
+   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "resolution_note": "Тот же дефект, что D3-106; отдельный дефект не заводится. Строка склеивается в коде; ключ «Weekly: » оканчивается пробелом и перед латинской буквой не подставляется (D3-285). Шаблон словаря не помогает: название контракта в %s осталось бы английским. Нужна правка кода. «Закончить» → «завершить» — значения ключей «Finish 6 matches» и «Finish 5 arena matches»; строчная буква после двоеточия возможна только после правки кода.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-106",
+    "D3-285"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Weekly: Закончить 6 матчей   1 / 6",
+   "tracked_in": [
+    "D3-106"
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-039",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Некорректный перевод",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "Rematch  (Enter)",
+   "sample": "",
+   "shown_at_audit": "Ещё раз (Enter)",
+   "proposed": "Повторить матч (Enter)",
+   "where": "RobotDuelHUD.cpp:656; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "open_wording",
+   "status_text": "Открыто: формулировка предложена визуальным тестированием, в словарь не внесена",
+   "resolution_note": "Одно значение словаря. По расчёту ширины «Повторить матч  (Enter)» занимает около 206 из 250 px кнопки при 1080p; расчёт не заменяет проверки в игре. В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Ещё раз  (Enter)",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-040",
+   "section": 5,
+   "section_name": "Характеристики и описания",
+   "class": "Обход локализации",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Описание орудия в кодексе (поле desc), например пулемёта с термитными патронами",
+   "sample": "A machine gun fed with thermite-tipped rounds from a fuel-cooled breech. Harder hitting, and one round in four sets the spot on fire.",
+   "shown_at_audit": "Описание на английском",
+   "proposed": "Переводить описание целиком до разбиения на строки",
+   "where": "RobotCodexHUD.cpp:160–161; та же схема: RobotCodexHUD.cpp:150, RobotContractsHUD.cpp:110–111",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_003_3",
+   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "resolution_note": "Полный перевод в словаре есть и был в main-13: «Пулемёт с термитными патронами и охлаждаемым топливом затвором. Бьёт сильнее, и каждый четвёртый патрон поджигает место попадания.» Точный ключ есть у описаний всех 63 орудий. Причина в коде: английский текст сначала делится на строки по ширине панели, затем каждая строка переводится отдельно, а обрывок предложения ключом не является. Поэтому любое описание длиннее одной строки остаётся английским. Так же выводятся название орудия в кодексе, если оно не помещается в одну строку, и описание контракта (по коду; в игре не наблюдалось). В других местах меню текст сначала переводится, потом делится (RobotMenuHUD.cpp:192). Исправление — правка кода в трёх местах; в DUEL-003.3.2 не вносилось. Точки разбиения в примере условны: они зависят от ширины панели.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "A machine gun fed with thermite-tipped rounds from a fuel-cooled / breech. Harder hitting, and one round in four sets the spot on fire.",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-041",
+   "section": 7,
+   "section_name": "Перки и улучшения",
+   "class": "Нет перевода",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "RECIPES  (%d)",
+   "sample": "RECIPES  (1)",
+   "shown_at_audit": "RECIPES (1)",
+   "proposed": "РЕЦЕПТЫ (1)",
+   "where": "RobotCodexHUD.cpp:173; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "fixed",
+   "status_text": "Исправлено в DUEL-003.2",
+   "resolution_note": "Исправлено в DUEL-003.2 (D3-125): ключ добавлен после сборки main-13.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-125"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "РЕЦЕПТЫ  (1)",
+   "tracked_in": [
+    "D3-125"
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-042",
+   "section": 7,
+   "section_name": "Перки и улучшения",
+   "class": "Некорректный перевод",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "not yet",
+   "sample": "",
+   "shown_at_audit": "ещё нет",
+   "proposed": "Не собрано",
+   "where": "RobotCodexHUD.cpp:198; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "open_wording",
+   "status_text": "Открыто: формулировка предложена визуальным тестированием, в словарь не внесена",
+   "resolution_note": "Одно значение словаря; ключ используется только в строке рецепта. Парная подпись — «СОБРАНО»; подпись выбранного орудия — «ЕЩЁ НЕ СОБРАНО». В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "ещё нет",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-043",
+   "section": 7,
+   "section_name": "Перки и улучшения",
+   "class": "Нет перевода",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "%d / %d built",
+   "sample": "0 / 9 built",
+   "shown_at_audit": "0 / 9 built",
+   "proposed": "Собрано: 0/9",
+   "where": "RobotCodexHUD.cpp:112; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "partly_fixed",
+   "status_text": "Исправлено частично в DUEL-003.2",
+   "resolution_note": "Перевод добавлен в DUEL-003.2 (D3-123). От предложения отличается записью: нет двоеточия, вокруг косой черты пробелы. Вид счётчика («0 / 9» или «0/9») — общий вопрос для VIS-043, VIS-046 и VIS-047; решение не принято.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-123",
+    "VIS-046",
+    "VIS-047"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Собрано 0 / 9",
+   "tracked_in": [
+    "D3-123"
+   ],
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-044",
+   "section": 7,
+   "section_name": "Перки и улучшения",
+   "class": "Динамическая строка",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "\"Reward: \" / \"Reward earned: \" + название награды",
+   "sample": "Reward: Reaper emblem",
+   "shown_at_audit": "Reward: Эмблема «Жнец»",
+   "proposed": "Награда: эмблема «Жнец»; так же для остальных семи ветвей",
+   "where": "RobotCodexHUD.cpp:113",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_003_3",
+   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "resolution_note": "Тот же дефект, что D3-124; отдельный дефект не заводится. Строка склеивается в коде; ключ «Reward: » оканчивается пробелом и перед латинской буквой не подставляется (D3-260, D3-285). Два пути: правка кода (шаблон «Reward: %s» с переведённым названием) либо только словарь — 16 полных ключей («Reward: Reaper emblem» → «Награда: эмблема «Жнец»» и «Reward earned: …» для восьми ветвей). Строчная буква в слове «эмблема» возможна только во втором пути или после правки кода.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-124",
+    "D3-260",
+    "D3-285",
+    "VIS-045"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Reward: Эмблема «Жнец»",
+   "tracked_in": [
+    "D3-124"
+   ],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-045",
+   "section": 7,
+   "section_name": "Перки и улучшения",
+   "class": "Некорректный перевод",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "Sun lance emblem",
+   "sample": "",
+   "shown_at_audit": "Эмблема солнечного копья",
+   "proposed": "Эмблема «Солнечное копьё»",
+   "where": "ru.json; RobotDuelData.json: codex/branches/4/rewardName, cosmetics/items/24/name",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "open_wording",
+   "status_text": "Открыто: формулировка предложена визуальным тестированием, в словарь не внесена",
+   "resolution_note": "Одно значение словаря. Остальные семь эмблем ветвей уже записаны по образцу «Эмблема «…»»; орудие Sun lance в словаре — «Солнечное копьё». В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "VIS-044"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Эмблема солнечного копья",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-046",
+   "section": 7,
+   "section_name": "Перки и улучшения",
+   "class": "Терминология",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "GUNS  %d / %d",
+   "sample": "GUNS  0 / 47",
+   "shown_at_audit": "GUNS 0 / 47",
+   "proposed": "ОРУЖИЕ 0/47",
+   "where": "RobotCodexHUD.cpp:76; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "partly_fixed_003_2_1",
+   "status_text": "Исправлено частично в DUEL-003.2.1; остаток перенесён в DUEL-003.3",
+   "resolution_note": "Перевод добавлен в DUEL-003.2.1: слово GUNS не подставлялось внутри строки (D3-287), строке дан полный ключ. От предложения отличается термином: в словаре gun — «орудие» (35 ключей из 55, в том числе вкладка ангара «ОРУДИЯ»), «оружие» — в девяти. Решение нужно принять для термина в целом. Вид счётчика («0 / 9» или «0/9») — общий вопрос для VIS-043, VIS-046 и VIS-047; решение не принято.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-287",
+    "VIS-043",
+    "VIS-047"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "ОРУДИЯ  0 / 47",
+   "tracked_in": [
+    "D3-287"
+   ],
+   "code_state": "partly",
+   "code_state_text": "Исправлено в коде частично",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-047",
+   "section": 7,
+   "section_name": "Перки и улучшения",
+   "class": "Нет перевода",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "RECIPES  %d / %d",
+   "sample": "RECIPES  0 / 85",
+   "shown_at_audit": "RECIPES 0 / 85",
+   "proposed": "РЕЦЕПТЫ 0/85",
+   "where": "RobotCodexHUD.cpp:77; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "fixed",
+   "status_text": "Исправлено в DUEL-003.2",
+   "resolution_note": "Исправлено в DUEL-003.2 (D3-122): ключ добавлен после сборки main-13. Вид счётчика («0 / 9» или «0/9») — общий вопрос для VIS-043, VIS-046 и VIS-047; решение не принято.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-122",
+    "VIS-043",
+    "VIS-046"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "РЕЦЕПТЫ  0 / 85",
+   "tracked_in": [
+    "D3-122"
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-048",
+   "section": 1,
+   "section_name": "Главное меню и настройки",
+   "class": "Нет перевода",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "VSync",
+   "sample": "",
+   "shown_at_audit": "VSync",
+   "proposed": "Вертикальная синхронизация",
+   "where": "RobotVideoSettings.cpp:189; RobotDuelHUD.cpp:772; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "open_wording",
+   "status_text": "Открыто: формулировка предложена визуальным тестированием, в словарь не внесена",
+   "resolution_note": "Ключа в словаре нет. Ширина проверена расчётом: подпись строки настроек получает около 230 px при 1080p, «Вертикальная синхронизация» занимает около 213 px (93 %); самая длинная нынешняя подпись того же столбца, «Макс. частота кадров», — около 155 px. Запас меньше погрешности расчёта: в VIS-054 расчёт дал 94 %, а в игре текст наложился. Текст шире поля обрезается с многоточием, полный виден при наведении. Короткий вариант — «Верт. синхронизация» (около 150 px). Нужна проверка в игре. В словарь не внесено: этап DUEL-003.3.2 ограничен реестром и документацией.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "VSync",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-049",
+   "section": 1,
+   "section_name": "Главное меню и настройки",
+   "class": "Стиль и регистр",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "SETTINGS / Settings",
+   "sample": "",
+   "shown_at_audit": "настройки",
+   "proposed": "Настройки, если это самостоятельный заголовок",
+   "where": "RobotDuelHUD.cpp:740, :1387; RobotMenuHUD.cpp:358, :395; RobotLocale.cpp",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Строчная буква — следствие дефекта поиска (D3-283): в main-13 ключи «SETTINGS», «Settings» и «settings» считались одним, побеждало значение «настройки». Исправлено в DUEL-003.2.1. Заголовок панели настроек и пункт главного меню в английской версии набраны прописными и по стандарту (style-ru.md, раздел 2) показываются как «НАСТРОЙКИ»; кнопка в лобби клиента — «Настройки». Строчное «настройки» осталось только как название действия клавиши Esc в списке управления и в подсказке «Esc настройки»; это не заголовки.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-283"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "НАСТРОЙКИ (заголовок панели и пункт главного меню); Настройки (кнопка)",
+   "tracked_in": [
+    "D3-283"
+   ],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-050",
+   "section": 12,
+   "section_name": "Лаборатории и Factory Assault (вне 11 разделов)",
+   "class": "Некорректный перевод",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "Run all + save",
+   "sample": "",
+   "shown_at_audit": "Прогнать всё и сохранить",
+   "proposed": "Запустить все тесты и сохранить результаты; для кнопки — короткий вариант",
+   "where": "RobotWeaponRange.cpp:481; ru.json",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_labs",
+   "status_text": "Перенесено в этап перевода лабораторий",
+   "resolution_note": "Одно значение словаря. Кнопка лаборатории оружия шириной 130 единиц; подписи другого места для полной формы в лаборатории нет. Короткий вариант для кнопки — «Тесты + запись»: по расчёту около 138 px из 174 px при 1080p. «Все тесты + запись» — около 173 px, вплотную. Полная форма по расчёту — около 408 px. Включено в этап перевода лабораторий вместе с VIS-053; вёрстка кнопок — VIS-052.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "VIS-052",
+    "VIS-053"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Прогнать всё и сохранить",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-051",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Риск обрезания",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "SHOP (подпись магазина на мини-карте)",
+   "sample": "",
+   "shown_at_audit": "Надписи «МАГАЗИН» перекрывают обозначения объектов мини-карты и выходят за её границы",
+   "proposed": "Убрать текст, сохранив маркеры магазинов",
+   "where": "RobotDuelHUD.cpp:1093–1098",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_007",
+   "status_text": "Перенесено в DUEL-007 (вёрстка и мини-карта)",
+   "resolution_note": "Не исправлялось: вёрстка и мини-карта отнесены к DUEL-007. По коду подпись рисуется над каждым магазином по центру, без ограничения ширины и без проверки границ мини-карты, шрифтом не меньше обычного размера интерфейса. По расчёту «МАГАЗИН» занимает около 72 px против 40 px у SHOP при 1080p. Маркер магазина — окружность — рисуется отдельной строкой кода и при удалении текста сохраняется. Ключ «SHOP» как отдельная строка используется только здесь.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "МАГАЗИН",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+  },
+  {
+   "id": "VIS-052",
+   "section": 12,
+   "section_name": "Лаборатории и Factory Assault (вне 11 разделов)",
+   "class": "Риск обрезания",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "Кнопки лаборатории оружия",
+   "sample": "",
+   "shown_at_audit": "Текст выходит за границы кнопок: «Прогнать всё и сохранить», «Свободный»",
+   "proposed": "Ограничить текст шириной кнопки или сократить подписи",
+   "where": "RobotWeaponRange.cpp:465, :478–489",
+   "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
+   "added_in": "DUEL-003.3.2",
+   "status": "moved_to_007",
+   "status_text": "Перенесено в DUEL-007 (вёрстка и мини-карта)",
+   "resolution_note": "Не исправлялось: вёрстка отнесена к DUEL-007. По коду кнопка лаборатории рисует подпись без ограничения ширины. По расчёту при 1080p шире кнопки: «Прогнать всё и сохранить» (234 px при 174 px), «Свободный обзор» (162 при 92), «Следующий в очереди» (203 при 147), «Стрельба очередью» (179 при 147), «Выстрел в очереди» (173 при 147), «Продолжить [P]» (141 при 136); вплотную — «Комбинация» (113 при 114). Перечень по расчёту неполон и неточен: в VIS-054 расчёт занизил ширину. Короткие подписи — в этапе перевода лабораторий (VIS-050).",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "VIS-050",
+    "VIS-053",
+    "VIS-054"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN",
+   "observed_in": "main-13 (5634470)",
+   "shown_now_calc": "Прогнать всё и сохранить; Свободный обзор",
+   "tracked_in": [],
+   "code_state": "not_fixed",
+   "code_state_text": "Не исправлено",
+   "visual_state": "seen",
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
   }
  ],
  "strings": [
@@ -19280,5 +21480,176 @@
     "commit": "eeb3f1514845cf3051de2fc1deaac78e73b08d9d"
    }
   ]
+ },
+ "duel_003_3_2": {
+  "title": "DUEL-003.3.2 — замечания визуального тестирования main-13",
+  "previous_commit": "98e6708263cb48e0a7151f9aafb8ed652575c0aa",
+  "scope": "Только реестр и документация. Словарь (1500 записей) и код не менялись.",
+  "registry_rows": 348,
+  "rows_added": [
+   "VIS-027",
+   "VIS-028",
+   "VIS-029",
+   "VIS-030",
+   "VIS-031",
+   "VIS-032",
+   "VIS-033",
+   "VIS-034",
+   "VIS-035",
+   "VIS-036",
+   "VIS-037",
+   "VIS-038",
+   "VIS-039",
+   "VIS-040",
+   "VIS-041",
+   "VIS-042",
+   "VIS-043",
+   "VIS-044",
+   "VIS-045",
+   "VIS-046",
+   "VIS-047",
+   "VIS-048",
+   "VIS-049",
+   "VIS-050",
+   "VIS-051",
+   "VIS-052"
+  ],
+  "rows_updated": [
+   "D3-106",
+   "D3-122",
+   "D3-123",
+   "D3-124",
+   "D3-125",
+   "D3-184",
+   "D3-187",
+   "D3-192",
+   "D3-201",
+   "D3-277",
+   "D3-278",
+   "D3-279",
+   "D3-283",
+   "D3-286",
+   "D3-287",
+   "VIS-053",
+   "VIS-054"
+  ],
+  "rows_by_status": {
+   "closed_no_change": 4,
+   "fixed": 135,
+   "fixed_003_2_1": 36,
+   "fixed_003_3_1": 5,
+   "kept_by_decision": 1,
+   "moved_to_003_3": 90,
+   "moved_to_007": 3,
+   "moved_to_labs": 2,
+   "open_limitation": 1,
+   "open_needs_decision": 24,
+   "open_needs_visual_check": 11,
+   "open_not_reachable": 8,
+   "open_out_of_scope": 6,
+   "open_wording": 7,
+   "partly_fixed": 4,
+   "partly_fixed_003_2_1": 9,
+   "partly_fixed_003_3_1": 2
+  },
+  "rows_by_code_state": {
+   "Исправлено в коде": 176,
+   "Исправлено в коде частично": 15,
+   "Не исправлено": 152,
+   "Изменение не требуется": 5
+  },
+  "rows_by_visual_state": {
+   "Подтверждено визуальным тестированием": 0,
+   "Замечание визуального тестирования; после него в игре не проверялось": 54,
+   "Визуальная проверка не проводилась": 294
+  },
+  "vis_027_054_by_status": {
+   "fixed": 2,
+   "fixed_003_2_1": 1,
+   "moved_to_003_3": 8,
+   "moved_to_007": 3,
+   "moved_to_labs": 2,
+   "open_wording": 7,
+   "partly_fixed": 3,
+   "partly_fixed_003_2_1": 2
+  },
+  "vis_027_054_by_code_state": {
+   "Исправлено в коде": 3,
+   "Исправлено в коде частично": 5,
+   "Не исправлено": 20,
+   "Изменение не требуется": 0
+  },
+  "vis_027_054_tracked_in_earlier_rows": [
+   "VIS-027",
+   "VIS-028",
+   "VIS-033",
+   "VIS-034",
+   "VIS-037",
+   "VIS-038",
+   "VIS-041",
+   "VIS-043",
+   "VIS-044",
+   "VIS-046",
+   "VIS-047",
+   "VIS-049",
+   "VIS-053"
+  ],
+  "vis_027_054_not_in_earlier_rows": [
+   "VIS-029",
+   "VIS-030",
+   "VIS-031",
+   "VIS-032",
+   "VIS-035",
+   "VIS-036",
+   "VIS-039",
+   "VIS-040",
+   "VIS-042",
+   "VIS-045",
+   "VIS-048",
+   "VIS-050",
+   "VIS-051",
+   "VIS-052",
+   "VIS-054"
+  ],
+  "next_stages": {
+   "DUEL-003.3 (перевод, правка кода)": [
+    "VIS-027",
+    "VIS-028",
+    "VIS-029",
+    "VIS-030",
+    "VIS-031",
+    "VIS-032",
+    "VIS-033",
+    "VIS-034",
+    "VIS-035",
+    "VIS-036",
+    "VIS-037",
+    "VIS-038",
+    "VIS-039",
+    "VIS-040",
+    "VIS-042",
+    "VIS-043",
+    "VIS-044",
+    "VIS-045",
+    "VIS-046",
+    "VIS-048"
+   ],
+   "этап перевода лабораторий": [
+    "VIS-050",
+    "VIS-053"
+   ],
+   "DUEL-007 (вёрстка и мини-карта)": [
+    "VIS-051",
+    "VIS-052",
+    "VIS-054"
+   ],
+   "без дальнейшей работы, кроме проверки в игре": [
+    "VIS-041",
+    "VIS-047",
+    "VIS-049"
+   ]
+  },
+  "visual_check": "NOT RUN",
+  "closes_not_added_of_003_3_1": "VIS-027…VIS-052 добавлены"
  }
 }
