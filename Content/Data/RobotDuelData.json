@@ -5009,7 +5009,16 @@
    "zoneSmart": 0,
    "orbit": 0.5,
    "shootDrones": 0.25,
-   "tactics": 0.3
+   "tactics": 0.3,
+   "cover": 0.1,
+   "lanes": 0.15,
+   "dodge": 0.15,
+   "flameCare": 0.15,
+   "keepRange": 0.2,
+   "threat": 0.1,
+   "disarm": 0.05,
+   "discipline": 0.3,
+   "bSuppress": false
   },
   "normal": {
    "name": "Veteran",
@@ -5020,7 +5029,16 @@
    "zoneSmart": 0.5,
    "orbit": 0.8,
    "shootDrones": 0.6,
-   "tactics": 0.75
+   "tactics": 0.75,
+   "cover": 0.4,
+   "lanes": 0.5,
+   "dodge": 0.5,
+   "flameCare": 0.5,
+   "keepRange": 0.55,
+   "threat": 0.4,
+   "disarm": 0.25,
+   "discipline": 0.8,
+   "bSuppress": false
   },
   "hard": {
    "name": "Ace",
@@ -5031,7 +5049,36 @@
    "zoneSmart": 1,
    "orbit": 1,
    "shootDrones": 1,
-   "tactics": 1
+   "tactics": 1,
+   "cover": 0.75,
+   "lanes": 0.8,
+   "dodge": 0.8,
+   "flameCare": 0.85,
+   "keepRange": 0.85,
+   "threat": 0.75,
+   "disarm": 0.6,
+   "discipline": 0.95,
+   "bSuppress": true
+  },
+  "expert": {
+   "name": "Legend",
+   "aimError": 0.5,
+   "lead": 1,
+   "reaction": 0.12,
+   "heatLimit": 0.8,
+   "zoneSmart": 1,
+   "orbit": 1,
+   "shootDrones": 1,
+   "tactics": 1,
+   "cover": 1,
+   "lanes": 1,
+   "dodge": 1,
+   "flameCare": 1,
+   "keepRange": 1,
+   "threat": 1,
+   "disarm": 1,
+   "discipline": 1,
+   "bSuppress": true
   }
  },
  "presets": [

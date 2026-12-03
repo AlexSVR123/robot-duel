@@ -17,13 +17,27 @@ struct FRobotDetour
 	float Until = 0.f;
 };
 
+/** Fighting tricks a pilot may or may not use, by its level (FAIDef has a chance for each; RobotAITactics.cpp). */
+enum class ERobotTrick : uint8
+{
+	Cover,      // fighting several enemies: stand where only one of them has a line of fire
+	Lanes,      // stay out of a teammate's line of fire, and step clear when a teammate blocks one's own
+	Dodge,      // under fire: move across the line of fire and change direction
+	FlameCare,  // stay out of an enemy flamethrower's reach unless one's own is stronger
+	KeepRange,  // hold the distance at which one's guns do best against the enemy's
+	Threat,     // weigh enemies by what their working guns can do; a disarmed robot comes last
+	Disarm,     // shoot the enemy's most dangerous gun off
+	Discipline, // no firing beyond a gun's range at a target the rounds will miss (rd.AI.LongShots)
+	Count
+};
+
 UCLASS()
 class ROBOTDUEL_API ARobotAIController : public AAIController
 {
 	GENERATED_BODY()
 public:
 	ARobotAIController();
-	/** Level: easy, normal, hard (keys into DATA.ai). */
+	/** Level: easy, normal, hard, expert (keys into DATA.ai). */
 	void Setup(ARobotPawn* InTarget, const FString& Level);
 	virtual void Tick(float DeltaSeconds) override;
 	/** Team combat: choose a living enemy, retaining useful targets to avoid thrashing. */
@@ -66,7 +80,52 @@ public:
 	/** Long shots (rd.AI.LongShots) apply to this pilot's side. */
 	bool LongShots() const;
 
+	// ---- fighting tricks by level (RobotAITactics.cpp) ----
+	/** The tricks are live: a match is being fought and rd.AI.Tricks covers this pilot's side. */
+	bool TricksLive() const;
+	/** Does this pilot use the trick now? Decided against its level's chance for a few seconds at a time: a rookie does
+	 *  the clever thing now and then, the top level always. False whenever the tricks are not live. */
+	bool Uses(ERobotTrick Trick) const;
+	float TrickChance(ERobotTrick Trick) const;
+	/** Damage per second of a robot's working guns, all firing (no range, no accuracy). 0: it is disarmed. */
+	static float Firepower(const ARobotPawn* Robot);
+	/** The share of Gun's rounds expected to hit Target from DistM, for a pilot with this aim error (m at 30 m) and lead. */
+	static float ShotChance(const FRobotWeapon& Gun, const ARobotPawn* Shooter, const ARobotPawn* Target, float DistM, float AimError, float Lead);
+	/** What From's working guns can be expected to do to At from DistM, damage per second, for a pilot with this aim. */
+	static float Output(const ARobotPawn* From, const ARobotPawn* At, float DistM, float AimError, float Lead);
+	/** The enemy's most dangerous working gun worth shooting off from here: its part, or the arm that carries it. None: aim as usual. */
+	FName DisarmZone() const;
+	/** Read by the bot-match tool: enemies with a line of fire on this pilot at its last look, and whether a teammate stood in its own. */
+	int32 ShootersNow = 0;
+	bool bLaneBlocked = false, bDodging = false;
+
 protected:
+	/** Twice a second: who can shoot at this robot, the best distance to fight from, a place in cover, a step out of a
+	 *  teammate's line of fire. Tick only reads the results. */
+	void ThinkTactics(const ARobotPawn* T, bool bVisible, bool bTravelling);
+	/** Blended into the movement Tick has worked out. */
+	void ApplyTactics(FVector2D& Mv, const FVector2D& To, bool bTravelling, bool bRouted, float Dt);
+	mutable bool TrickOn[int32(ERobotTrick::Count)] = {};
+	mutable double TrickUntil[int32(ERobotTrick::Count)] = {};
+	float TacticsT = 0.f;
+	/** KeepRange: the distance (m) at which this robot's guns do best against its target's; 0 = not worked out. */
+	float BestRangeM = 0.f;
+	/** FlameCare: stay at least this far (m) from the target; 0 = nothing to respect. */
+	float FlameFloorM = 0.f;
+	/** FlameCare: away from flamethrowers other than the target's. */
+	FVector2D FlamePush = FVector2D::ZeroVector;
+	/** Cover: a place nearby where only the target has a line of fire (or where this pilot's own line is clear). */
+	TOptional<FVector2D> Post;
+	bool bPostShuffle = false;
+	/** Lanes: the way out of a teammate's line of fire, or the way that clears this pilot's own (0 = none); and holding
+	 *  back behind a teammate in a passage too narrow to step aside in. */
+	FVector2D LaneStep = FVector2D::ZeroVector;
+	TWeakObjectPtr<const ARobotPawn> HoldBehind;
+	float LaneBlockedT = 0.f;
+	/** Dodge: when to change direction next, the side being taken, and the last warning acted on. */
+	float JinkT = 0.f, JinkDir = 1.f;
+	double JinkedAt = -1.e9;
+	bool bJinkRoom[2] = { true, true };
 	FName PickZone() const;
 	FString Decide();
 	TOptional<FVector2D> CoverFrom(const FVector2D& Tp) const;

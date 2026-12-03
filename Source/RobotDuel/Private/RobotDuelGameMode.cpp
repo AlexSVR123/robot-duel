@@ -35,7 +35,7 @@
 
 namespace
 {
-	const TCHAR* Skills[] = { TEXT("easy"), TEXT("normal"), TEXT("hard") };
+	const TCHAR* Skills[] = { TEXT("easy"), TEXT("normal"), TEXT("hard"), TEXT("expert") };
 	int32 Wrap(int32 V, int32 N) { return N > 0 ? ((V % N) + N) % N : 0; }
 }
 
@@ -514,8 +514,9 @@ void ARobotDuelGameMode::MenuStep(ERobotMenuRow Row, int32 Dir)
 	auto StepSkill = [&](FString& L)
 	{
 		int32 I = 1;
-		for (int32 k = 0; k < 3; ++k) if (L == Skills[k]) I = k;
-		L = Skills[Wrap(I + Dir, 3)];
+		const int32 Count = UE_ARRAY_COUNT(Skills);
+		for (int32 k = 0; k < Count; ++k) if (L == Skills[k]) I = k;
+		L = Skills[Wrap(I + Dir, Count)];
 	};
 	// the menu camera turns to the robot whose row is being changed
 	if (Row == ERobotMenuRow::BlueRobot || Row == ERobotMenuRow::BlueGear || Row == ERobotMenuRow::BlueFusion) MenuShowTeam = 0;

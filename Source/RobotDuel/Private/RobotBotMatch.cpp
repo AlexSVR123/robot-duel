@@ -1,6 +1,7 @@
 // Unattended AI vs AI matches for looking at what the bots do, not only who wins.
 //   Editor / development builds, console:
-//     rd.BotMatch [map=0+2+5|all] [size=1+3+5] [rule=sector|elim] [skill=normal] [blue=normal] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [quit]
+//     rd.BotMatch [map=0+2+5|all] [size=1+3+5] [rule=sector|elim] [skill=normal] [blue=normal] [red=normal] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [quit]
+//   skill, blue, red: easy, normal, hard, expert (blue=expert red=hard sets one level against another).
 //   player: the first robot is the local player's, standing still (for looking at the HUD while it is shot at:
 //   a rendered run saves pictures while incoming-fire arcs are up).
 //   preset=same (the default) gives both sides the same random robot each match, so a result says something
@@ -63,6 +64,11 @@ namespace
 		float PilotTime[2] = { 0.f, 0.f }, Firing[2] = { 0.f, 0.f }, Sight[2] = { 0.f, 0.f };
 		int32 Retargets[2] = { 0, 0 };
 		TMap<TWeakObjectPtr<const ARobotAIController>, TWeakObjectPtr<const ARobotPawn>> LastTarget;
+		/** How the fighting tricks show (RobotAITactics.cpp), measured here the same way for both sides. Pilot-seconds: with
+		 *  two or more armed enemies holding a line of fire on the robot; with a teammate standing in the pilot's own line of
+		 *  fire; inside the reach of an enemy flamethrower. Summed over the time the target is in sight: speed across the
+		 *  line to the target (m/s) and the distance to it (m). */
+		float Exposed[2] = { 0.f, 0.f }, LaneBlocked[2] = { 0.f, 0.f }, FlameTime[2] = { 0.f, 0.f }, SideSum[2] = { 0.f, 0.f }, RangeSum[2] = { 0.f, 0.f };
 		/** Sector Control: beacons taken per side, beacons that went from one side to the other, changes of the side holding the majority. */
 		int32 Taken[2] = { 0, 0 }, Flips = 0, MajorityChanges = 0, LastMajority = INDEX_NONE;
 		TArray<int32> PointNow, PointLastSide;
@@ -174,6 +180,7 @@ namespace
 			FMemory::Memzero(PlanTime);
 			ShareSum[0] = ShareSum[1] = ShareTime[0] = ShareTime[1] = 0.f;
 			for (int32 Team = 0; Team < 2; ++Team) { PilotTime[Team] = Firing[Team] = Sight[Team] = 0.f; Retargets[Team] = 0; }
+			for (int32 Team = 0; Team < 2; ++Team) Exposed[Team] = LaneBlocked[Team] = FlameTime[Team] = SideSum[Team] = RangeSum[Team] = 0.f;
 			LastTarget.Reset();
 			Taken[0] = Taken[1] = Flips = MajorityChanges = 0; LastMajority = INDEX_NONE; PointNow.Reset(); PointLastSide.Reset();
 			Lives.Reset(); KillSpan.Reset(); KillBurst.Reset();
@@ -207,6 +214,15 @@ namespace
 				ShareSum[0] / FMath::Max(0.01f, ShareTime[0]), ShareSum[1] / FMath::Max(0.01f, ShareTime[1]),
 				Firing[0] / FMath::Max(0.01f, PilotTime[0]), Firing[1] / FMath::Max(0.01f, PilotTime[1]), Sight[0] / FMath::Max(0.01f, PilotTime[0]), Sight[1] / FMath::Max(0.01f, PilotTime[1]),
 				Retargets[0] * 60.f / FMath::Max(0.01f, PilotTime[0]), Retargets[1] * 60.f / FMath::Max(0.01f, PilotTime[1]), *Plans[0], *Plans[1], Taken[0], Taken[1], Flips, MajorityChanges);
+			// the fighting tricks: under several guns at once, a teammate in the way, movement across the line of fire,
+			// the distance fought from, time in a flamethrower's reach, parts shot off
+			int32 Parts[2] = { 0, 0 };
+			for (ARobotPawn* R : M->Robots) if (R && R->Team >= 0 && R->Team < 2) Parts[R->Team] += R->Tally.Parts;
+			Line += FString::Printf(TEXT(" exposed=%.2f/%.2f lane_blocked=%.2f/%.2f sideways=%.1f/%.1f range=%.0f/%.0f flame_s=%.0f/%.0f parts=%d/%d"),
+				Exposed[0] / FMath::Max(0.01f, PilotTime[0]), Exposed[1] / FMath::Max(0.01f, PilotTime[1]),
+				LaneBlocked[0] / FMath::Max(0.01f, Sight[0]), LaneBlocked[1] / FMath::Max(0.01f, Sight[1]),
+				SideSum[0] / FMath::Max(0.01f, Sight[0]), SideSum[1] / FMath::Max(0.01f, Sight[1]),
+				RangeSum[0] / FMath::Max(0.01f, Sight[0]), RangeSum[1] / FMath::Max(0.01f, Sight[1]), FlameTime[0], FlameTime[1], Parts[0], Parts[1]);
 			// balance: how long kills take, whether tiers decide them, whether heat ever binds (docs/BALANCE.md)
 			FString Times;
 			// the list is capped: the Shipping diagnostics log keeps 1600 characters of a line
@@ -283,7 +299,38 @@ namespace
 						Firing[R->Team] += Dt;
 						if (R->bOverheated || R->Weapons.ContainsByPredicate([](const FRobotWeapon& Wp) { return Wp.bThermalLocked; })) Hot[R->Team] += Dt;
 					}
-					if (AI->HasCurrentVisual()) Sight[R->Team] += Dt;
+					const bool bInSight = AI->HasCurrentVisual();
+					if (bInSight) Sight[R->Team] += Dt;
+					{
+						const FVector2D Here(R->GetActorLocation());
+						int32 Lines = 0; bool bFlame = false;
+						for (const ARobotPawn* X : M->Robots)
+						{
+							if (!X || X->Team == R->Team || X->IsOut() || X->bSafe) continue;
+							const float Far = float(FVector2D::Distance(Here, FVector2D(X->GetActorLocation()))) / RD_M;
+							for (const FRobotWeapon& Wp : X->Weapons)
+								if (Wp.Fit.Def.Kind == TEXT("flame") && Far <= Wp.Fit.Def.Range)
+									if (const FRobotPart* Gp = X->Part(Wp.PartKey); Gp && Gp->IsAlive()) bFlame = true;
+							if (Far <= FMath::Max(X->Reach() * 1.2f, 20.f) && ARobotAIController::Firepower(X) > 0.f && RobotPerception::VisibleTarget(X, R)) ++Lines;
+						}
+						if (Lines >= 2) Exposed[R->Team] += Dt;
+						if (bFlame) FlameTime[R->Team] += Dt;
+						const ARobotPawn* Tg = AI->Target.Get();
+						const FVector2D Line = Tg ? FVector2D(Tg->GetActorLocation()) - Here : FVector2D::ZeroVector;
+						if (const float Len = float(Line.Size()); bInSight && Len > 1.f)
+						{
+							const FVector2D Dir = Line / Len;
+							SideSum[R->Team] += Dt * FMath::Abs(float(R->Vel.Y * Dir.X - R->Vel.X * Dir.Y));
+							RangeSum[R->Team] += Dt * Len / RD_M;
+							for (const ARobotPawn* A : M->Robots)
+							{
+								if (!A || A == R || A->Team != R->Team || A->IsOut()) continue;
+								const FVector2D Off = FVector2D(A->GetActorLocation()) - Here;
+								const float Along = float(Off | Dir);
+								if (Along > 150.f && Along < Len - 150.f && FMath::Abs(float(Dir.X * Off.Y - Dir.Y * Off.X)) < 300.f) { LaneBlocked[R->Team] += Dt; break; }
+							}
+						}
+					}
 					TWeakObjectPtr<const ARobotPawn>& Was = LastTarget.FindOrAdd(AI);
 					if (Was.IsValid() && AI->Target.IsValid() && Was.Get() != AI->Target.Get()) ++Retargets[R->Team];
 					Was = AI->Target.Get();
@@ -390,7 +437,7 @@ namespace
 		Maps.ReplaceInline(TEXT("+"), TEXT(",")); Sizes.ReplaceInline(TEXT("+"), TEXT(","));
 		if (FParse::Value(*Line, TEXT("rule="), Rule)) Run->bSector = !Rule.StartsWith(TEXT("elim"));
 		if (FParse::Value(*Line, TEXT("skill="), Skill)) Run->Blue = Run->Red = Skill;
-		FParse::Value(*Line, TEXT("blue="), Run->Blue);
+		FParse::Value(*Line, TEXT("blue="), Run->Blue); FParse::Value(*Line, TEXT("red="), Run->Red);
 		FParse::Value(*Line, TEXT("time="), Run->Limit); FParse::Value(*Line, TEXT("speed="), Run->Speed); FParse::Value(*Line, TEXT("seed="), Seed);
 		Run->Speed = FMath::Clamp(Run->Speed, 0.25f, 8.f);
 		FParse::Value(*Line, TEXT("repeat="), Repeat);

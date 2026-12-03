@@ -224,6 +224,11 @@ void FRobotTeamBrain::Think(UWorld* W)
 		if (ARobotAIController* P = Cast<ARobotAIController>(Mine[I]->GetController())) { Pilots[I] = P; ++NAI; Smart += P->L.Tactics; }
 	if (NAI == 0) return;
 	Smart /= NAI;
+	// How far this side weighs threats (ERobotTrick::Threat, by the pilots' level): a robot that has lost its guns
+	// is left for last by the team as well.
+	float ThreatSense = 0.f;
+	for (const ARobotAIController* P : Pilots) if (P && P->TricksLive()) ThreatSense += P->TrickChance(ERobotTrick::Threat);
+	ThreatSense /= NAI;
 	const int32 Parts = CVarParts.GetValueOnGameThread();
 
 	// ---- the plan ----
@@ -270,7 +275,8 @@ void FRobotTeamBrain::Think(UWorld* W)
 			float Alone = 60.f;
 			for (const FRobotTeamSighting& Q : Sightings) if (&Q != &S && Q.Robot.IsValid() && Now - Q.At < 8.) Alone = FMath::Min(Alone, DistM(V2(Q.Point), V2(S.Point)));
 			float V = (1.2f - X->Health01()) + 0.25f * S.SeenBy + FMath::Clamp(Alone / 40.f, 0.f, 1.f) * (Plan == ERobotTeamPlan::Skirmish ? 0.9f : 0.4f)
-				- DistM(V2(S.Point), Centre) / 60.f + (X == Prev ? 0.8f : 0.f) + (X->IsImmobile() ? 0.3f : 0.f) - (X->IsCamoHidden() ? 0.5f : 0.f);
+				- DistM(V2(S.Point), Centre) / 60.f + (X == Prev ? 0.8f : 0.f) + (X->IsImmobile() ? 0.3f : 0.f) - (X->IsCamoHidden() ? 0.5f : 0.f)
+				- (ARobotAIController::Firepower(X) <= 0.f ? 1.6f * ThreatSense : 0.f);
 			if (V > Bs) { Bs2 = Bs; Pick2 = Pick; Bs = V; Pick = X; }
 			else if (V > Bs2) { Bs2 = V; Pick2 = X; }
 		}

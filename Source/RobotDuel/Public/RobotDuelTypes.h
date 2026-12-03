@@ -549,6 +549,18 @@ struct FAIDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Orbit = 0.8f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ShootDrones = 0.6f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Tactics = 0.75f;
+	/** Fighting tricks (ERobotTrick, RobotAITactics.cpp): the chance, 0..1, that a pilot of this level uses each one
+	 *  while a few seconds last. 1 = always, as the top level does; every level has every trick. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cover = 0.4f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Lanes = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Dodge = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float FlameCare = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float KeepRange = 0.55f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Threat = 0.4f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Disarm = 0.25f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Discipline = 0.8f;
+	/** Fires for a moment at where its target was last seen (the two top levels). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bSuppress = false;
 };
 
 // ---------------------------------------------------------------- loadouts
