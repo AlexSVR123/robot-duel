@@ -36,7 +36,8 @@ public:
 	void Init(ARobotPawn* InRobot, ERobotDroneKind InKind, const FModuleMk& InM, int32 InIdx);
 	virtual void Tick(float Dt) override;
 
-	void Hurt(float Dmg, ARobotPawn* Src);
+	/** Kind: the weapon kind that hit it ("bullet", "beam", "rail", ...), "blast" for a blast, empty when unknown. */
+	void Hurt(float Dmg, ARobotPawn* Src, const FString& HitKind = FString());
 	/** Shot down (a kamikaze drone still goes off, weaker). */
 	void Kill(ARobotPawn* Src, bool bQuiet = false);
 	void Detonate(const FVector& P, float Power = 1.f);
@@ -45,6 +46,32 @@ public:
 	static FLinearColor KindColor(ERobotDroneKind K);
 	bool IsArmed() const { return Kind == ERobotDroneKind::Gun || Kind == ERobotDroneKind::Laser || Kind == ERobotDroneKind::Rocket; }
 	bool IsFixer() const { return Kind == ERobotDroneKind::Repair || Kind == ERobotDroneKind::Patch; }
+
+	// ---- drone armour (docs/BALANCE.md, rules.droneArmor) ----
+	/** What the robot's defensive modules give one drone. */
+	struct FGuard
+	{
+		/** chance a bullet or rail round glances off (deflector coating) */
+		float Glance = 0.f;
+		/** share the reactive charge takes off a heavy hit, and whether it has gone off */
+		float Cut = 0.f;
+		bool bReactiveSpent = false;
+		/** the drone's own field (energy shield) */
+		float FieldHp = 0.f;
+	};
+	struct FHitSplit { float Hull = 0.f, Field = 0.f; bool bGlance = false, bReactive = false; };
+	/** Hit point factor from the owner's guns: the best of tier factor x (1 + MK/grade bonus x LevelFollow), 1..MaxScale. */
+	static float GearScale(const FDroneArmorRules& A, int32 FuseTier, float DamageMult);
+	static float GearScale(const FDroneArmorRules& A, const ARobotPawn* Owner);
+	/** Where a hit's damage goes. Roll: 0..1, decides a glance. Spends the reactive charge and the field. */
+	static FHitSplit Filter(const FRulesDef& R, FGuard& G, const FString& HitKind, float Dmg, float Roll);
+	/** Takes up the owner's defensive modules (perks may come after the drone was built). */
+	void RefreshGuard();
+	FGuard Guard;
+	float GearMult = 1.f, FieldMax = 0.f, FieldRegen = 0.f, FieldDelay = 0.f, FieldIdle = 99.f;
+	bool bFieldSet = false;
+	/** world seconds: built, first hurt (-1: never) */
+	float BornAt = 0.f, FirstHurtAt = -1.f;
 
 	bool bAlive = true;
 	TWeakObjectPtr<ARobotPawn> Robot;
@@ -186,6 +213,10 @@ public:
 	TArray<ARobotDrone*> AllDrones() const;
 	/** Live drones that do not belong to Team. */
 	TArray<ARobotDrone*> HostileDrones(int32 Team) const;
+
+	/** One drone shot down by an enemy, for the bot match balance counters (kamikaze drones are left out). */
+	struct FDroneDown { int32 Team = 0, OwnerTier = 0, KillerTier = 0; float Life = 0.f, Ttk = 0.f, MaxHp = 0.f; };
+	TArray<FDroneDown> Downs;
 
 	struct FSmokeScreen { FVector Pos = FVector::ZeroVector; float RadiusCm = 600.f; float T = 6.f; float Fx = 0.f; float Delay = 0.5f; };
 	TArray<FSmokeScreen> Smokes;
