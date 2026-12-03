@@ -27,6 +27,8 @@ struct FRobotPartDamageFlash
 	float PreviousHp=0.f,PreviousMax=0.f,Strength=0.f;
 	double AtReal=-100.;
 };
+/** One direction incoming fire came from, for the arcs round the middle of the screen. */
+struct FRobotIncomingArc { float Bearing = 0.f; double At = 0.; bool bTraced = false; };
 
 /** A clickable area of the HUD (rebuilt every frame). */
 struct FHudButton
@@ -69,7 +71,7 @@ public:
 	void MenuAction(FName Action,int32 Arg);
 	/** Keyboard navigation of the current menu page; called by the player controller every menu frame. */
 	void MenuKeys(class ARobotPlayerController* PC,ARobotDuelGameMode* G);
-	/** 0 home, 1 match setup, 2 play with friends, 3 workshop, 4 codex, 5 hangar, 6 contracts. */
+	/** 0 home, 1 match setup, 2 play online (public lobbies, host, join), 3 workshop, 4 codex, 5 hangar, 6 contracts. */
 	int32 MenuPage=0;
 	/** Hangar page: 0 frames, 1 guns, 2 pilot. */
 	int32 HangarTab=0;
@@ -96,6 +98,10 @@ private:
 	void DrawMenuHome(ARobotDuelGameMode* G);
 	void DrawMenuPlay(ARobotDuelGameMode* G);
 	void DrawMenuFriends(ARobotDuelGameMode* G);
+	/** The public lobbies on the Play online page, and the message shown over the menu when an online match ended. */
+	void DrawMenuLobbyList(class URobotOnlineSubsystem* On,float X,float Y,float W,float H);
+	void DrawMenuNotice();
+	int32 LobbyPage=0;
 	void DrawMenuWorkshop(ARobotDuelGameMode* G);
 	/** The fusion codex page (RobotCodexHUD.cpp): the whole tree by branch and tier, filled in from the pilot profile. */
 	void DrawMenuCodex(ARobotDuelGameMode* G);
@@ -168,6 +174,11 @@ private:
 	void UpdatePartDamageFeedback(ARobotDuelGameMode* G);
 	void DrawPartDamageFlash(const ARobotPawn& R,FName Part,float X,float Y,float W,float H,float SizeScale=1.f);
 	TMap<TWeakObjectPtr<const ARobotPawn>,TMap<FName,FRobotPartDamageFlash>> PartDamageFlashes;
+	/** Where incoming fire came from: one fading arc round the middle of the screen per direction (RobotIncomingHUD.cpp). */
+	void DrawIncomingArcs(ARobotDuelGameMode* G);
+	TArray<FRobotIncomingArc> IncomingArcs;
+	TWeakObjectPtr<const ARobotPawn> IncomingRobot;
+	double IncomingSeenAt = -1.e9;
 	TArray<FString> CombatFeedMessages;
 	/** A gun or module icon. Guns are painted pictures (RobotWeaponIcons.h): Color sets their opacity and an MK bar, or tints them when bTintWeapon is set. */
 	void DrawLoadoutIcon(const FString& Id, bool bModule, float X, float Y, float Size, const FLinearColor& Color, bool bTintWeapon = false);

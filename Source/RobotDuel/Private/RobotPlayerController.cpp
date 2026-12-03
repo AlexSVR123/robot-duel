@@ -245,7 +245,7 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	else if (B.Action == TEXT("step")) { G->MenuFocus = B.Row; G->MenuStep(B.Row, B.Arg); }
 	else if (B.Action == TEXT("start") || B.Action == TEXT("rematch")) G->StartMatch();
 	else if (B.Action == TEXT("menu")) G->EnterMenu();
-	else if (B.Action == TEXT("quit")) ConsoleCommand(TEXT("quit"));
+	else if (B.Action == TEXT("quit")) { if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) On->HostClosing(); ConsoleCommand(TEXT("quit")); }
 	else if (B.Action == TEXT("closeshop")) { if (G->War) G->War->CloseShop(); }
 	else if(B.Action.ToString().StartsWith(TEXT("shop_"))){if(auto* H=Cast<ARobotDuelHUD>(GetHUD()))H->ShopAction(B.Action,B.Arg);}
 	else if (B.Action == TEXT("buy") && G->War && G->War->ShopItems.IsValidIndex(B.Arg))
@@ -326,6 +326,9 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		for (const TPair<FString, FString>& Worn : FRobotCosmetics::LocalWorn(this)) { Slots.Add(Worn.Key); Items.Add(Worn.Value); }
 		ServerSetCosmetics(Slots, Items);
 	}
+	// and its pilot rank, for the lobby: once after joining, and again when a match raises it
+	if (GetNetMode() == NM_Client)
+		if (const int32 Rank = PilotRank(); Rank != SentRank) { SentRank = Rank; ServerSetPilotRank(Rank); }
 	RefreshPilotInputContext();
 	ON_SCOPE_EXIT { RefreshPilotInputContext(); }; // actions can change context during this frame
 	FRobotAimZoom::Update(*this,float(FApp::GetDeltaTime()));
@@ -604,6 +607,20 @@ bool ARobotPlayerController::DoNetButton(const FHudButton& B)
 	else if (A == TEXT("netleave")) { if (On) On->Leave(this); }
 	else if (A == TEXT("netslot")) { if (G && !FRobotNet::IsClient(this)) G->NetTakeSlot(PlayerState, B.Arg); else ServerTakeSlot(B.Arg); }
 	else if (A == TEXT("netspectate")) { ServerSpectate(); } else if (A == TEXT("netpreset")) { if (G && !FRobotNet::IsClient(this)) G->NetStepPreset(PlayerState, B.Arg); else ServerStepPreset(B.Arg); }
+	// public lobbies: the list, the host's switches and tools, and closing a notice
+	else if (A == TEXT("netfind")) { if (On) On->FindLobbies(); }
+	else if (A == TEXT("netjoinlobby")) { if (On) On->JoinLobby(B.Arg); }
+	else if (A == TEXT("netpublic")) { if (On) On->SetPublicLobby(B.Arg != 0); }
+	else if (A == TEXT("netbalance")) { if (G && G->IsOnlineHost()) G->SetBalanceTeams(B.Arg != 0); }
+	else if (A == TEXT("netnotice")) { if (On) On->Notice.Reset(); }
+	else if (A == TEXT("netkick"))
+	{
+		// the host only, and only on the second press within four seconds: a slip of the mouse removes nobody
+		const double Now = GetWorld()->GetRealTimeSeconds();
+		if (!G || !G->IsOnlineHost()) {}
+		else if (RemoveAsk == B.Arg && Now - RemoveAskAt < 4.) { RemoveAsk = INDEX_NONE; G->NetRemovePlayer(B.Arg); }
+		else { RemoveAsk = B.Arg; RemoveAskAt = Now; }
+	}
 	return true;
 }
 

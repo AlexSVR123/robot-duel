@@ -1,4 +1,5 @@
 #include "RobotProjectile.h"
+#include "RobotPerception.h"
 #include "RobotVillageScenery.h"
 #include "RobotSound.h"
 #include "Components/AudioComponent.h"
@@ -568,6 +569,9 @@ void ARobotProjectile::Tick(float Dt)
 	FHitResult Hit;
 	const bool bHit = C->FirstHit(Prev, Seg, Len / RD_M + 0.05f, ShotOwner.Get(), Hit);
 	PathDistanceM+=FVector::Dist(Prev,bHit?FVector(Hit.ImpactPoint):Next)/RD_M;
+	RobotPerception::NoteNearMiss(ShotOwner.Get(), Prev, bHit ? FVector(Hit.ImpactPoint) : Next); // a tracer past a robot shows where it came from
+	if (!bHit && (D.Kind == TEXT("rocket") || D.Kind == TEXT("shell") || D.Kind == TEXT("plasma")))
+		RobotPerception::NoteIncomingRound(ShotOwner.Get(), Next, Vel, Warned); // a rocket or a shell seen coming leads back to its launcher
 	const float VelocityRatio=FMath::Clamp(float(Vel.Size())/FMath::Max(1.f,D.Speed),0.f,1.5f);
 	const float MotionEnergy=VelocityRatio*VelocityRatio;
 	const float ThermalEnergy=D.Kind==TEXT("plasma")?FRobotBallistics::EnergyEfficiency(D,PathDistanceM):1.f;

@@ -169,7 +169,12 @@ void FRobotTeamBrain::Think(UWorld* W)
 	{
 		int32 SeenBy = 0; uint32 Mask = 0;
 		for (int32 I = 0; I < N; ++I)
-			if (RobotPerception::VisibleTarget(Mine[I], Foe)) { ++SeenBy; Mask |= 1u << I; }
+		{
+			// a pilot tracking this enemy counts while it has it in sight; anyone else only if it notices it now
+			const ARobotAIController* AI = Cast<ARobotAIController>(Mine[I]->GetController());
+			const bool bSees = AI && AI->Target.Get() == Foe ? AI->HasCurrentVisual() : RobotPerception::Noticed(Mine[I], Foe);
+			if (bSees) { ++SeenBy; Mask |= 1u << I; }
+		}
 		if (!SeenBy) continue;
 		AnyMask |= Mask;
 		FRobotTeamSighting* S = Sightings.FindByPredicate([Foe](const FRobotTeamSighting& Q) { return Q.Robot.Get() == Foe; });
