@@ -1,10 +1,15 @@
 // Unattended AI vs AI matches for looking at what the bots do, not only who wins.
 //   Editor / development builds, console:
-//     rd.BotMatch [map=0+2+5|all] [size=1+3+5] [rule=sector|elim] [skill=normal] [blue=normal] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [quit]
+//     rd.BotMatch [map=0+2+5|all] [size=1+3+5] [rule=sector|elim] [skill=normal] [blue=normal] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N]
+//                 [layout=proving] [bluekit=<kit id|N>] [redkit=<kit id|N>] [quit]
 //   player: the first robot is the local player's, standing still (for looking at the HUD while it is shot at:
 //   a rendered run saves pictures while incoming-fire arcs are up).
 //   preset=same (the default) gives both sides the same random robot each match, so a result says something
 //   about the pilots; with rd.AI.TeamBrain 2 or 3 only one side has the team brain.
+//   layout=, bluekit=, redkit= make every map 0 match a test duel (RobotTestDuel.cpp, docs/TACTICS.md): that arena layout
+//   (DATA.arenaLayouts, default classic) and a core kit robot per side (DATA.kitPresets); a side without a kit gets the
+//   other side's, and with neither both sides get the same random kit robot each match. Kits replace preset=, and the
+//   large maps ignore all three. The menu's own setup comes back after each match.
 //   Any build, including the packaged Shipping game, command line (the game quits when the matches are done):
 //     -RDBotMatch=map=2+5,size=3,time=240
 // One line per match: time to the first sighting and the first damage, time spent pushing against something,
@@ -16,6 +21,7 @@
 // 5 Cinderwake, 6 Coral Cove, 7 Mars.
 #include "RobotDuelGameMode.h"
 #include "RobotAIController.h"
+#include "RobotArenaLayout.h"
 #include "RobotCombat.h"
 #include "RobotDiagnostics.h"
 #include "RobotDuelData.h"
@@ -53,6 +59,8 @@ namespace
 		int32 Preset = -1, Wins[2] = { 0, 0 }, Leads[2] = { 0, 0 }, Unfinished = 0;
 		float Limit = 240.f, Speed = 4.f;
 		FString Blue = TEXT("normal"), Red = TEXT("normal");
+		/** Test duels on map 0: the layout and the kit robot per side (INDEX_NONE: the other side's, or a random one). */
+		bool bTest = false; FString Layout; int32 Kit[2] = { INDEX_NONE, INDEX_NONE };
 		double T0 = -1., Last = 0.;
 		float FirstSight = -1.f, FirstDamage = -1.f, Stuck = 0.f;
 		TMap<FString, float> StuckBy;
@@ -139,6 +147,12 @@ namespace
 			}
 		}
 		ARobotDuelGameMode* G() const { return World.IsValid() ? World->GetAuthGameMode<ARobotDuelGameMode>() : nullptr; }
+		/** The kit robot's id on that side in a test duel, "-" outside one. */
+		static FString KitId(const ARobotDuelGameMode* M, int32 Team)
+		{
+			const TArray<FPresetDef>& Kits = URobotDuelDataSubsystem::D(M).KitPresets;
+			return M->bTestDuel && Kits.IsValidIndex(M->TestKitInPlay[Team]) ? Kits[M->TestKitInPlay[Team]].Id : FString(TEXT("-"));
+		}
 
 		void Next()
 		{
@@ -167,7 +181,14 @@ namespace
 				M->bUseCustomLoadouts = false;
 				M->PlayerPreset = M->EnemyPreset = M->ShownA = M->ShownB = Pick;
 			}
-			M->StartMatch();
+			const FRobotDuelData& D = URobotDuelDataSubsystem::D(World.Get());
+			if (bTest && Case.Map == 0 && D.KitPresets.Num() > 0)
+			{
+				const int32 Any = FMath::RandRange(0, D.KitPresets.Num() - 1);
+				const int32 BlueKit = Kit[0] >= 0 ? Kit[0] : Kit[1] >= 0 ? Kit[1] : Any, RedKit = Kit[1] >= 0 ? Kit[1] : BlueKit;
+				if (!M->StartTestDuel(M->Mode, Layout, BlueKit, RedKit, Red)) M->StartMatch(); // logged as TEST_DUEL refused
+			}
+			else M->StartMatch();
 			M->FinishPerks();
 			M->Countdown = 0.f;
 			T0 = -1.; Waited = 0; FirstSight = FirstDamage = -1.f; Stuck = 0.f; StuckBy.Reset(); bPictured = false; NextTrace = 0.f; ArcShots = 0; ArcShotAt = -1.e9;
@@ -199,8 +220,10 @@ namespace
 			else if (!M->War) { Score[0] = float(M->AliveOnTeam(0)); Score[1] = float(M->AliveOnTeam(1)); }
 			const int32 Lead = FMath::IsNearlyEqual(Score[0], Score[1], 0.01f) ? INDEX_NONE : Score[0] > Score[1] ? 0 : 1;
 			if (Result == TEXT("blue")) ++Wins[0]; else if (Result == TEXT("red")) ++Wins[1]; else { ++Unfinished; if (Lead >= 0) ++Leads[Lead]; }
-			FString Line = FString::Printf(TEXT("map=%d name=\"%s\" size=%d rule=%s skill=%s/%s robot=\"%s\" result=%s lead=%s score=%.0f/%.0f duration_s=%.0f first_sight_s=%.1f first_damage_s=%.1f stuck_s=%.1f worst_stuck_s=%.1f worst=\"%s\" kills=%d/%d alive=%d/%d damage=%.0f/%.0f shots=%d/%d hit_share=%.2f/%.2f same_target=%.2f/%.2f firing=%.2f/%.2f in_sight=%.2f/%.2f retargets_min=%.1f/%.1f plans_blue=[%s] plans_red=[%s] beacons_taken=%d/%d beacon_flips=%d majority_changes=%d"),
-				Case.Map, *M->MapName(Case.Map), Case.Size, Case.Map == 0 ? TEXT("duel") : bSector ? TEXT("sector") : TEXT("elim"), *Blue, *Red, *M->PresetName(M->ShownA), *Result,
+			FString Line = FString::Printf(TEXT("map=%d name=\"%s\" size=%d rule=%s skill=%s/%s robot=\"%s\" layout=%s blue_kit=%s red_kit=%s result=%s lead=%s score=%.0f/%.0f duration_s=%.0f first_sight_s=%.1f first_damage_s=%.1f stuck_s=%.1f worst_stuck_s=%.1f worst=\"%s\" kills=%d/%d alive=%d/%d damage=%.0f/%.0f shots=%d/%d hit_share=%.2f/%.2f same_target=%.2f/%.2f firing=%.2f/%.2f in_sight=%.2f/%.2f retargets_min=%.1f/%.1f plans_blue=[%s] plans_red=[%s] beacons_taken=%d/%d beacon_flips=%d majority_changes=%d"),
+				Case.Map, *M->MapName(Case.Map), Case.Size, Case.Map == 0 ? TEXT("duel") : bSector ? TEXT("sector") : TEXT("elim"), *Blue, *Red,
+				M->bTestDuel ? *M->KitName(M->TestKitInPlay[0]) : *M->PresetName(M->ShownA), Case.Map != 0 ? TEXT("-") : M->ArenaLayout.IsEmpty() ? FRobotArenaLayout::Classic : *M->ArenaLayout,
+				*KitId(M, 0), *KitId(M, 1), *Result,
 				Lead == 0 ? TEXT("blue") : Lead == 1 ? TEXT("red") : TEXT("even"), Score[0], Score[1], T, FirstSight, FirstDamage, Stuck, Worst, *WorstName,
 				Kills[0], Kills[1], M->AliveOnTeam(0), M->AliveOnTeam(1), Dealt[0], Dealt[1], Shots[0], Shots[1],
 				float(Hits[0]) / FMath::Max(1, Shots[0]), float(Hits[1]) / FMath::Max(1, Shots[1]),
@@ -383,7 +406,7 @@ namespace
 		if (BotRun.IsValid() && BotRun->World.IsValid()) BotRun->World->GetTimerManager().ClearTimer(BotRun->Timer);
 		TSharedRef<FBotMatchRun> Run = MakeShared<FBotMatchRun>();
 		Run->World = W;
-		FString Maps = TEXT("0"), Sizes = TEXT("3"), Rule, Skill, PresetArg;
+		FString Maps = TEXT("0"), Sizes = TEXT("3"), Rule, Skill, PresetArg, KitArg[2];
 		int32 Seed = 1, Repeat = 1;
 		// -ExecCmds splits on commas, so lists are written with +: map=0+2+5
 		FParse::Value(*Line, TEXT("map="), Maps, false); FParse::Value(*Line, TEXT("size="), Sizes, false);
@@ -395,6 +418,17 @@ namespace
 		Run->Speed = FMath::Clamp(Run->Speed, 0.25f, 8.f);
 		FParse::Value(*Line, TEXT("repeat="), Repeat);
 		if (FParse::Value(*Line, TEXT("preset="), PresetArg)) Run->Preset = PresetArg == TEXT("menu") ? -2 : PresetArg.IsNumeric() ? FCString::Atoi(*PresetArg) : -1;
+		// test duels: none of these names holds another argument's name ("blue=", "preset=")
+		const FRobotDuelData& D = URobotDuelDataSubsystem::D(W);
+		Run->bTest |= FParse::Value(*Line, TEXT("layout="), Run->Layout);
+		Run->bTest |= FParse::Value(*Line, TEXT("bluekit="), KitArg[0]);
+		Run->bTest |= FParse::Value(*Line, TEXT("redkit="), KitArg[1]);
+		for (int32 Team = 0; Team < 2; ++Team)
+		{
+			Run->Kit[Team] = FRobotArenaLayout::KitIndex(D, KitArg[Team]);
+			if (!KitArg[Team].IsEmpty() && Run->Kit[Team] == INDEX_NONE) UE_LOG(LogTemp, Warning, TEXT("BOT_MATCH no kit robot '%s' (DATA.kitPresets ids or numbers); using a random one"), *KitArg[Team]);
+		}
+		if (Run->bTest && !FRobotArenaLayout::Has(D, Run->Layout)) { UE_LOG(LogTemp, Warning, TEXT("BOT_MATCH no arena layout '%s'; using classic"), *Run->Layout); Run->Layout.Reset(); }
 		Run->bQuit = bQuit;
 		Run->bTrace = Line.Contains(TEXT("trace"));
 		Run->bPlayer = Line.Contains(TEXT("player"));
@@ -436,7 +470,7 @@ bool RobotBotMatchPackageRun(UWorld* World)
 #if !UE_BUILD_SHIPPING
 namespace
 {
-	FAutoConsoleCommandWithWorldAndArgs BotMatch(TEXT("rd.BotMatch"), TEXT("Unattended AI vs AI matches with behaviour counters. [map=0+2|all] [size=1+3+5] [rule=sector|elim] [skill=..] [blue=..] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [quit]"),
+	FAutoConsoleCommandWithWorldAndArgs BotMatch(TEXT("rd.BotMatch"), TEXT("Unattended AI vs AI matches with behaviour counters. [map=0+2|all] [size=1+3+5] [rule=sector|elim] [skill=..] [blue=..] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [layout=proving] [bluekit=<kit id|N>] [redkit=<kit id|N>] [quit]"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) { StartBotMatches(W, FString::Join(Args, TEXT(" ")), Args.Contains(TEXT("quit"))); }));
 }
 #endif

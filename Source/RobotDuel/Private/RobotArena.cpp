@@ -327,7 +327,7 @@ void ARobotArena::Build(const FMapDef& Map, bool bWar)
 		for (int32 k = 0; k < FMath::Max(1, Cn.Height); ++k)
 		{
 			const int32 Ci = (Cn.ColorIdx + k) % 4;
-			if (UStaticMeshComponent* Box = Solid(FVector(P.X, P.Y, 130.f + k * 260.f), FVector(2.5f, 6.1f, 2.6f), Cn.Rot + k * 9.f,
+			if (UStaticMeshComponent* Box = Solid(FVector(P.X, P.Y, 130.f + k * 260.f), FVector(2.5f, 6.1f, 2.6f), Cn.Rot + k * Cn.Twist,
 				Mat(FName(*FString::Printf(TEXT("container%d"), Ci)), LContainer(Hex(ContCols[Ci])))))
 				Box->ComponentTags.Add(TEXT("Metal")); // steel: sparks, no chipped concrete
 		}

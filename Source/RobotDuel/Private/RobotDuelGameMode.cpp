@@ -32,6 +32,7 @@
 #include "RobotOnline.h"
 #include "RobotVillageScenery.h"
 #include "RobotMenuPreview.h"
+#include "RobotArenaLayout.h"
 
 namespace
 {
@@ -238,14 +239,17 @@ void ARobotDuelGameMode::EnsureArena()
 {
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	const bool bWar = bLargeMap;
-	if (!Arena || ArenaBuiltFor != MapChoice() || Arena->bWarMap != bWar)
+	// the arena layout counts only on map 0: the war maps ignore it
+	const FString Layout = bLargeMap || FRobotArenaLayout::IsClassic(ArenaLayout) || &ArenaDef() == &D.Arena ? FString() : ArenaLayout;
+	if (!Arena || ArenaBuiltFor != MapChoice() || Arena->bWarMap != bWar || ArenaBuiltLayout != Layout)
 	{
 		if (Arena) Arena->Destroy();
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		Arena = GetWorld()->SpawnActor<ARobotArena>(ARobotArena::StaticClass(), FTransform::Identity, P);
-		Arena->Build(bLargeMap ? WarMapDef() : D.Arena, bWar);
+		Arena->Build(MapDefInPlay(), bWar);
 		ArenaBuiltFor = MapChoice();
+		ArenaBuiltLayout = Layout;
 	}
 	else Arena->ResetProps();
 }
@@ -333,7 +337,7 @@ namespace
 
 const FFusionRecipe* ARobotDuelGameMode::PickFusion(const FRobotLoadout& Lo, int32 Team) const
 {
-	if (bLargeMap) return nullptr;
+	if (bLargeMap || bTestDuel) return nullptr; // a test duel flies the kit robots as they are
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	const int32 Set = Team == 0 ? BlueFusion : RedFusion;
 	const FChassisDef* Ch = D.Chassis.Find(Lo.Chassis);
@@ -424,7 +428,7 @@ void ARobotDuelGameMode::SpawnPreview()
 	ARobotPawn* B = SpawnRobot(1, D.Presets[ShownB].Loadout, D.Presets[ShownB].Name, ARobotArena::ToUE(5.5f, 0.f), -0.35f);
 	if (A && B)
 	{
-		RobotMenuPreview::Place(A,B,bLargeMap?WarMapDef():D.Arena);
+		RobotMenuPreview::Place(A,B,MapDefInPlay());
 		A->Enemy = B; B->Enemy = A;
 	}
 	RefreshPreviewLook();
@@ -435,6 +439,7 @@ void ARobotDuelGameMode::EnterMenu()
 	FRobotDiagnostics::Event(this,TEXT("menu_begin"),TEXT("retiring match actors"));
 	if (bClientPresentation) return;
 	EndContract(); // a contract fight borrowed the match setup: put the person's own choices back
+	EndTestDuel(); // so did a test duel
 	const bool bReturnFromTraining=RobotMenuSession::Restore(this);
 	ResetSimulationClock(false);
 	ClearBattle();
@@ -581,7 +586,7 @@ void ARobotDuelGameMode::StartMatch()
 	const bool bWar = bLargeMap;
 	const FRobotLoadout LoA = bUseCustomLoadouts ? PlayerLoadout : Pick(ShownA);
 	const FRobotLoadout LoB = bUseCustomLoadouts ? EnemyLoadout : Pick(ShownB);
-	const FMapDef& M = bLargeMap ? WarMapDef() : D.Arena;
+	const FMapDef& M = MapDefInPlay();
     const float TeamYaw=0.f;
     auto TeamPosition=[&](int32 Team,int32 Slot)
     {
@@ -664,7 +669,12 @@ void ARobotDuelGameMode::StartMatch()
 	}
 	if (bWatch) { WatchCam = ERobotWatchCam::Overview; UpdateSpectator(0.f, true); }
 	ApplyViewTarget();
-	if (!bWar) BeginDuelPerks(); // the war has its own perk rounds every couple of minutes
+	if (bTestDuel)
+	{
+		if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
+			C->Log(FString::Printf(TEXT("Test duel on %s. Blue: %s. Red: %s. No perks, fusion or rewards."), *FRobotArenaLayout::Name(D, ArenaLayout), *KitName(TestKitInPlay[0]), *KitName(TestKitInPlay[1])), FLinearColor(1.f, 0.88f, 0.54f));
+	}
+	else if (!bWar) BeginDuelPerks(); // the war has its own perk rounds every couple of minutes
 }
 
 int32 ARobotDuelGameMode::AliveOnTeam(int32 Team)const
@@ -770,7 +780,7 @@ void ARobotDuelGameMode::UpdateSpectator(float Dt, bool bSnap)
 		float ShiftDeg = 0.f;
 		if (bMenuMapOverview || !Show)
 		{
-			const float RadiusCm = (bLargeMap ? WarMapDef() : URobotDuelDataSubsystem::D(this).Arena).Radius * 100.f;
+			const float RadiusCm = MapDefInPlay().Radius * 100.f;
 			Mid = FVector(0.f, 0.f, FRobotGround::Z(0.f, 0.f) + 200.f);
 			Dist = FMath::Clamp(RadiusCm * 1.35f, 3000.f, 26000.f);
 			Pitch = -24.f;

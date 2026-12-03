@@ -254,7 +254,7 @@ void ARobotDuelGameMode::StartOnlineMatch()
  }
  else
  {
-  const auto& M=D.Arena;
+  const auto& M=ArenaDef(); // online: always the classic arena
   for(int32 I=0;I<Frames.Num();++I)
   {
    const int32 Team=I%2,Pos=I/2,Slot=bTeam?Team*3+Pos:Team;

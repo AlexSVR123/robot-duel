@@ -43,7 +43,7 @@ struct FReview:TSharedFromThis<FReview>
     }
     void Inspect()
     {
-        auto* Mode=G();const auto& D=URobotDuelDataSubsystem::D(World.Get());const auto& Map=Mode->bLargeMap?Mode->WarMapDef():D.Arena;
+        auto* Mode=G();const auto& Map=Mode->MapDefInPlay();
         Check(Mode->Robots.Num()==2,FString::Printf(TEXT("case=%d map=%d two display robots"),Case,Mode->MapChoice()));
         const ARobotPawn* Shown=nullptr;
         for(const auto& P:Mode->Robots)if(auto* R=P.Get())
