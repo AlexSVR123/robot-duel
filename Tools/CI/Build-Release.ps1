@@ -1,9 +1,21 @@
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-fA-F]{40}$')][string]$Commit,
-    [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')][string]$Version
+    [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')][string]$Version,
+    [string]$Branch='main',
+    [switch]$Preview,
+    [string]$DistributionRoot
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+if(($Branch -cne 'main') -ne [bool]$Preview){throw 'Non-main releases must explicitly use Preview.'}
+if($Preview){
+    . (Join-Path $PSScriptRoot 'Preview-Common.ps1')
+    $buildChannel=Get-PreviewChannel $Branch
+    if(-not $Version.StartsWith(('preview-'+$buildChannel+'-'),[StringComparison]::Ordinal)){throw 'Preview tag does not match branch.'}
+    if(-not $DistributionRoot){throw 'Preview builds require trusted distribution tools outside the source checkout.'}
+    # Branch build scripts must never inherit the publication credential.
+    Remove-Item Env:ROBOTDUEL_RELEASE_TOKEN -ErrorAction SilentlyContinue
+}
 $buildMutex=New-Object Threading.Mutex($false,'Global\BuildboxHeavyWork')
 $buildOwned=$false
 $buildTotalTime=[Diagnostics.Stopwatch]::StartNew()
@@ -21,6 +33,7 @@ function Write-BuildJson([string]$Path,$Value) {
 }
 try {
     $buildStageTime=[Diagnostics.Stopwatch]::StartNew()
+    Write-Output 'Waiting for the shared ASUS heavy-work slot...'
     try{$buildOwned=$buildMutex.WaitOne([TimeSpan]::FromHours(8))}catch [Threading.AbandonedMutexException]{$buildOwned=$true}
     if(-not$buildOwned){throw 'ASUS build queue timed out.'}
     Write-BuildTiming 'QueueWait' $buildStageTime
@@ -33,17 +46,23 @@ try {
     $env:GIT_LFS_SKIP_SMUDGE='1'
     $buildCheckout='D:\Dev\CI\RobotDuel'
     $buildReleaseRoot='D:\Builds\RobotDuel\Releases'
+    $buildMarkerRoot='D:\Builds\RobotDuel'
+    if($Preview){
+        $buildCheckout='D:\Dev\CI\RobotDuelPreview'
+        $buildMarkerRoot=Join-Path 'D:\Builds\RobotDuel\Previews' $buildChannel
+        $buildReleaseRoot=Join-Path $buildMarkerRoot 'Releases'
+    }
     $buildRelease=Join-Path $buildReleaseRoot $Version
     if(Test-Path -LiteralPath $buildRelease){throw 'Release output already exists; use a new build number.'}
     New-Item -ItemType Directory -Path 'D:\Dev\CI',$buildReleaseRoot -Force|Out-Null
     if(-not(Test-Path -LiteralPath (Join-Path $buildCheckout '.git'))){
-        & git clone --single-branch --branch main https://github.com/AlexSVR123/robot-duel.git $buildCheckout
+        & git clone --single-branch --branch $Branch https://github.com/AlexSVR123/robot-duel.git $buildCheckout
         Assert-BuildExit 'Clone'
     }
-    & git -C $buildCheckout fetch origin '+refs/heads/main:refs/remotes/origin/main'
-    Assert-BuildExit 'Fetch main'
-    & git -C $buildCheckout merge-base --is-ancestor $Commit origin/main
-    Assert-BuildExit 'Trusted main commit check'
+    & git -C $buildCheckout fetch origin ('+refs/heads/'+$Branch+':refs/remotes/origin/'+$Branch)
+    Assert-BuildExit 'Fetch source branch'
+    & git -C $buildCheckout merge-base --is-ancestor $Commit ('refs/remotes/origin/'+$Branch)
+    Assert-BuildExit 'Trusted source commit check'
     & git -C $buildCheckout lfs install --local
     Assert-BuildExit 'Git LFS configuration'
     & git -C $buildCheckout config --local lfs.storage D:/BuildCache/GitLFS/robot-duel
@@ -75,11 +94,12 @@ try {
     Assert-BuildExit 'Shipping package'
     Write-BuildTiming 'BuildCookRun' $buildStageTime
     $buildLauncher=Join-Path $buildCheckout 'Tools\Launcher'
+    if($DistributionRoot){$buildLauncher=Join-Path $DistributionRoot 'Tools\Launcher'}
     & (Join-Path $buildLauncher 'Build-Launcher.ps1')
     Write-BuildTiming 'Launcher' $buildStageTime
     $buildPython='C:\Users\Admin\AppData\Local\Python\pythoncore-3.14-64\python.exe'
-    $buildPrepareArgs=@((Join-Path $buildLauncher 'Source\prepare_release.py'),'--game',(Join-Path $buildPackage 'Windows'),'--output',$buildRelease,'--version',$Version,'--commit',$Commit,'--tools',(Join-Path $buildLauncher 'ThirdParty\HDiffPatch\windows64'))
-    $buildPublishedFile='D:\Builds\RobotDuel\published.json'
+    $buildPrepareArgs=@((Join-Path $buildLauncher 'Source\prepare_release.py'),'--game',(Join-Path $buildPackage 'Windows'),'--output',$buildRelease,'--version',$Version,'--commit',$Commit,'--branch',$Branch,'--tools',(Join-Path $buildLauncher 'ThirdParty\HDiffPatch\windows64'))
+    $buildPublishedFile=Join-Path $buildMarkerRoot 'published.json'
     if(Test-Path -LiteralPath $buildPublishedFile){
         $buildPublished=[IO.File]::ReadAllText($buildPublishedFile)|ConvertFrom-Json
         $buildPrevious=[IO.Path]::GetFullPath([string]$buildPublished.ReleaseDirectory)
@@ -90,7 +110,7 @@ try {
     Assert-BuildExit 'Release and patch verification'
     Write-BuildTiming 'ReleaseAssets' $buildStageTime
     Compress-Archive -Path (Join-Path $buildLauncher 'Windows\RobotDuelLauncher.exe'),(Join-Path $buildLauncher 'Windows\hpatchz.exe'),(Join-Path $buildLauncher 'Windows\THIRD-PARTY-NOTICES.txt'),(Join-Path $buildLauncher 'Windows\Licenses') -DestinationPath (Join-Path $buildRelease 'RobotDuelLauncher-Windows.zip')
-    Write-BuildJson 'D:\Builds\RobotDuel\latest.json' ([ordered]@{Version=$Version;Commit=$Commit;ReleaseDirectory=$buildRelease;Executable=(Join-Path $buildRelease 'game\RobotDuel.exe');BuiltUtc=[DateTime]::UtcNow.ToString('o')})
+    Write-BuildJson (Join-Path $buildMarkerRoot 'latest.json') ([ordered]@{Version=$Version;Commit=$Commit;Branch=$Branch;ReleaseDirectory=$buildRelease;Executable=(Join-Path $buildRelease 'game\RobotDuel.exe');BuiltUtc=[DateTime]::UtcNow.ToString('o')})
     Write-Output "ASUS_PLAYABLE_BUILD_READY $Version $Commit"
     Write-BuildTiming 'Finalize' $buildStageTime
 } finally {
