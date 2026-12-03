@@ -128,6 +128,7 @@ void ARobotBulwark::Collapse()
 		C->FxSparks(GetActorLocation(), WallColor(Team), 2.f);
 	}
 	FRobotSound::Play(this, TEXT("shield_down"), GetActorLocation(), 1.f, 120.f);
+	UE_LOG(LogTemp, Display, TEXT("SUPER_WALL team=%d soaked=%.0f life_left=%.1f"), Team, MaxHp - FMath::Max(0.f, Hp), FMath::Max(0.f, Life));
 	Destroy();
 }
 
@@ -384,6 +385,7 @@ void ARobotDecoy::Hurt(float Dmg, const FVector& Pt)
 void ARobotDecoy::Pop()
 {
 	if (IsActorBeingDestroyed()) return;
+	UE_LOG(LogTemp, Display, TEXT("SUPER_DECOY shot=%s life_left=%.1f fooled=%d"), Hp <= 0.f ? TEXT("yes") : TEXT("no"), FMath::Max(0.f, Life), Fooled.Num());
 	Hp = 0.f;
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 	{

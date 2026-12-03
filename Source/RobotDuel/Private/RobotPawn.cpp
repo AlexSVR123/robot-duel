@@ -1198,6 +1198,7 @@ void ARobotPawn::UseSuper()
 	FRobotSuperClock::Spend(D.Cooldown, SuperMaxCharges(), SuperCd, SuperCharges);
 	C->Float(TorsoPos() + FVector(0, 0, 220.f), D.Name, FLinearColor(1.f, 0.88f, 0.54f), 1.3f);
 	C->Log(FString::Printf(TEXT("%s: %s!"), *RobotName, *D.Name), TeamColor);
+	UE_LOG(LogTemp, Display, TEXT("SUPER_USE t=%.1f team=%d robot=%s super=%s hp=%.2f"), C->Time, Team, *RobotName, *SuperId, Health01());
 	const FVector P = GetActorLocation();
 
 	if (SuperId == TEXT("hunter"))
