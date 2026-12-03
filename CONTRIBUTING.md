@@ -8,6 +8,7 @@ Use GitHub Issues for bugs and proposals, and pull requests for changes. Start f
 | --- | --- |
 | Rules, presets, economy data | `Content/Data/RobotDuelData.json`, `RobotDuelDataSubsystem` |
 | Robot movement, aiming, parts | `RobotPawn`, `RobotPlayerController`, `RobotAimZoom` |
+| Legs, walking, leg armour | `RobotGait`, `RobotLegFit`, `RobotTread`; read [docs/ROBOT_ANIMATION.md](docs/ROBOT_ANIMATION.md) before you design or change a robot |
 | Damage and weapons | `RobotCombat`, `RobotProjectile`, `RobotWeaponFx`, `RobotCoreArmor` |
 | AI and purchases | `RobotAIController`, `RobotWar` |
 | Match/menu/HUD | `RobotDuelGameMode`, `RobotDuelHUD`, other `RobotHud*` / `RobotMenu*` files |
