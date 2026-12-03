@@ -8,6 +8,7 @@
 #include "RobotScars.h"
 #include "RobotNiagaraFire.h"
 #include "RobotGunFeel.h"
+#include "RobotMuzzleFlash.h"
 #include "Components/PrimitiveComponent.h"
 #include "Engine/HitResult.h"
 #include "Engine/World.h"
@@ -171,6 +172,9 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	FVector Rt, Up; Basis(Dir, Rt, Up);
 	const FLinearColor C = GunCol(D, FLinearColor(1.f, 0.75f, 0.4f));
 	const FLinearColor Fire(1.f, 0.55f, 0.18f), WhiteHot(1.f, 0.92f, 0.75f);
+	// Every flash below is torn flame cards or thin rays (RobotMuzzleFlash.cpp), new in shape each shot: no glowing balls.
+	const FVector Carry = RobotMuzzleFlash::CarryOf(W);
+	auto Flash = [&](const FVector& At, const FVector& Along, FRobotMuzzleFlash F) { F.Carry = Carry; RobotMuzzleFlash::Draw(W, At, Along, F); };
 	switch (S)
 	{
 	case ERobotGunFx::Thermite:
@@ -179,16 +183,11 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 		// a rotary flash is a star: a short forward cone plus petals out of the brake ports, a new roll each shot
 		const bool bTherm = S == ERobotGunFx::Thermite;
 		const FLinearColor Fc = bTherm ? FLinearColor(1.f, 0.62f, 0.25f) : FLinearColor(1.f, 0.78f, 0.42f);
-		Glow(H, O + Dir * 8.f, Dir * 2.f, 0.28f * Sq, 0.1f, Hot(Fc, 0.6f, 14.f), Hot(Fc, 0.f, 3.f), 0.045f);
-		Jet(H, O, Dir, 0.25f * Sq, (bTherm ? 0.9f : 1.2f) * Sq, 0.14f * Sq, 0.05f, Hot(Fc, 0.45f, 11.f), Hot(Fc, 0.f, 2.f), 0.05f);
-		const int32 Petals = S == ERobotGunFx::Rotary ? 5 : 4;
-		const float Roll0 = R(0.f, 2.f * PI);
-		for (int32 i = 0; i < Petals; ++i)
-		{
-			const float A = Roll0 + i * 2.f * PI / Petals;
-			const FVector Side = (Rt * FMath::Cos(A) + Up * FMath::Sin(A)) * 0.8f + Dir * 0.6f;
-			Jet(H, O + Dir * 4.f, Side.GetSafeNormal(), 0.12f * Sq, 0.42f * Sq, 0.06f, 0.02f, Hot(Fc, 0.3f, 8.f), Hot(Fc, 0.f, 1.5f), 0.04f);
-		}
+		FRobotMuzzleFlash F;
+		F.Color = Fc; F.Length = (bTherm ? 0.32f : 0.4f) * Sq; F.Width = 0.2f * Sq;
+		F.Petals = S == ERobotGunFx::Rotary ? 5 : 4; F.PetalAngle = 52.f; F.PetalLength = 0.6f;
+		F.Bright = 8.f; F.Life = 0.05f; F.Smoke = 0.35f;
+		Flash(O, Dir, F);
 		// GunFeel ejects spent cases at the breech and tracks residual muzzle smoke.
 		if (bTherm && Chance(0.5f)) // thermite flecks shed at the muzzle
 			for (int32 i = 0; i < 3; ++i) Streak(H, O + Dir * 10.f, Cone(Dir, 25.f) * R(4.f, 9.f), 0.012f, Hot(WhiteHot, 0.5f, 12.f), Hot(Fire, 0.f, 3.f), R(0.2f, 0.4f));
@@ -197,16 +196,18 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	}
 	case ERobotGunFx::Precision:
 	{
-		// muzzle brake: most of the gas goes out sideways in two flat jets, a small flash ahead, a ring of shocked air
-		Glow(H, O + Dir * 6.f, FVector::ZeroVector, 0.22f, 0.08f, Hot(C, 0.7f, 14.f), Hot(C, 0.f, 3.f), 0.04f);
+		// muzzle brake: most of the gas goes out sideways in two torn jets, a short flash with a few petals straight
+		// ahead, and the brake's smoke thrown out to both sides
+		FRobotMuzzleFlash F;
+		F.Color = C; F.Length = 0.32f; F.Width = 0.17f; F.Petals = 3; F.PetalAngle = 32.f; F.PetalLength = 0.5f;
+		F.Ports = { FVector(0.25f, -1.f, 0.f), FVector(0.25f, 1.f, 0.f) }; F.PortLength = 0.6f;
+		F.Bright = 8.f; F.Life = 0.045f; F.Smoke = 0.45f;
+		Flash(O, Dir, F);
 		for (float Sd : { -1.f, 1.f })
 		{
 			const FVector Side = (Rt * Sd + Dir * 0.25f).GetSafeNormal();
-			Jet(H, O + Dir * 4.f, Side, 0.2f, 0.75f, 0.12f, 0.04f, Hot(C, 0.4f, 10.f), Hot(C, 0.f, 1.5f), 0.05f);
 			FRobotFx::Smoke(W, O + Side * 30.f, 0.35f, 0.9f, 0.2f, Side * 2.5f + FVector(0, 0, 0.4f));
 		}
-		Jet(H, O, Dir, 0.2f, 0.6f, 0.1f, 0.03f, Hot(C, 0.5f, 9.f), Hot(C, 0.f, 1.5f), 0.04f);
-		Ring(H, O + Dir * 25.f, Dir, 0.1f, 0.9f, Hot(C, 0.8f, 1.2f), 0.12f, 0.6f);
 		FVector G;
 		if (LowToGround(W, O, 260.f, G)) // the blast lifts dust off the ground under the gun
 			for (int32 i = 0; i < 3; ++i) Dust(W, G + Rt * R(-80.f, 80.f), R(0.5f, 0.8f), 1.6f, 0.32f, (Rt * R(-2.f, 2.f) + Dir * 1.f) + FVector(0, 0, 0.5f));
@@ -234,7 +235,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	{
 		// the igniter: a small blue pilot flame that never goes out, and a hot, clean core where the jet leaves the nozzle
 		const bool bPh = S == ERobotGunFx::Phoenix;
-		Glow(H, O, FVector::ZeroVector, 0.1f, 0.06f, FLinearColor(0.25f, 0.45f, 1.f) * 6.f, FLinearColor(0.2f, 0.35f, 1.f) * 2.f, 0.08f);
+		RobotMuzzleFlash::Corona(W, O, Dir, FLinearColor(0.25f, 0.45f, 1.f), 0.1f, 4, 0.08f, 6.f, Carry);
 		FRobotFx::Flame(W,O+Dir*40.f,Dir*3.f,Dir,.26f,bPh?1.6f:1.f,.1f,2.f);
 		if (Chance(0.3f)) FRobotFx::Smoke(W, O + Dir * 120.f, 0.5f, 1.2f, 0.5f, Dir * 2.f + FVector(0, 0, 1.f)); // black, oily smoke off the jet
 		if (bPh && Chance(0.35f)) // burning gel drips off the jet and keeps burning where it lands
@@ -244,17 +245,18 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	}
 	case ERobotGunFx::HighExplosive:
 	{
-		// a heavy gun: a fireball out of the brake, gas jets to the sides, a smoke ring rolling forward, a dust skirt
-		Glow(H, O + Dir * 15.f, Dir * 3.f, 0.45f * Sq, 1.1f * Sq, Hot(Fire, 0.6f, 14.f), Hot(FLinearColor(0.7f, 0.2f, 0.05f), 0.f, 1.f), 0.09f, 4.f);
-		Jet(H, O, Dir, 0.5f * Sq, 1.8f * Sq, 0.25f * Sq, 0.1f, Hot(Fire, 0.5f, 10.f), Hot(Fire, 0.f, 1.5f), 0.07f);
-		for (float Sd : { -1.f, 1.f }) Jet(H, O + Dir * 5.f, (Rt * Sd + Dir * 0.15f).GetSafeNormal(), 0.3f, 1.1f * Sq, 0.18f, 0.06f, Hot(Fire, 0.4f, 9.f), Hot(Fire, 0.f, 1.f), 0.06f);
+		// a heavy gun: a big torn flash out of the brake, gas jets to the sides, a smoke ring rolling forward, a dust skirt
+		FRobotMuzzleFlash F;
+		F.Color = Fire; F.Length = 1.05f * Sq; F.Width = 0.5f * Sq; F.Petals = 5; F.PetalAngle = 45.f; F.PetalLength = 0.55f;
+		F.Ports = { FVector(0.15f, -1.f, 0.f), FVector(0.15f, 1.f, 0.f) }; F.PortLength = 1.f * Sq;
+		F.Bright = 8.f; F.Life = 0.08f; F.Smoke = 0.f; // the ring of smoke below is its smoke
+		Flash(O, Dir, F);
 		for (int32 i = 0; i < 10; ++i)
 		{
 			const float A = i * 2.f * PI / 10.f;
 			const FVector Out = Rt * FMath::Cos(A) + Up * FMath::Sin(A);
 			FRobotFx::Smoke(W, O + Dir * 40.f + Out * 25.f, 0.4f * Sq, R(1.4f, 2.2f), 0.35f, Out * 1.4f + Dir * 3.f + FVector(0, 0, 0.3f));
 		}
-		Ring(H, O + Dir * 30.f, Dir, 0.2f, 2.2f * Sq, Hot(Fire, 0.7f, 1.5f), 0.14f, 0.7f);
 		FVector G;
 		if (LowToGround(W, O, 320.f, G))
 		{
@@ -267,9 +269,9 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	}
 	case ERobotGunFx::Rail:
 	{
-		// the slug leaves inside a ball of plasma (the armature burning away); sabot petals peel off; the air rings
+		// the slug leaves in a crackling corona (the armature burning away); sabot petals peel off; the air rings
 		const FLinearColor Rc = GunCol(D, FLinearColor(0.6f, 0.88f, 1.f));
-		Glow(H, O + Dir * 10.f, Dir * 2.f, 0.35f * Sq, 1.4f * Sq, Hot(Rc, 0.8f, 18.f), Hot(Rc, 0.f, 1.f), 0.12f, 5.f);
+		RobotMuzzleFlash::Corona(W, O + Dir * 6.f, Dir, Rc, 0.9f * Sq, 10, 0.08f, 12.f, Carry);
 		Ring(H, O + Dir * 20.f, Dir, 0.15f, 1.6f * Sq, Hot(Rc, 0.6f, 3.f), 0.16f);
 		Ring(H, O + Dir * 120.f, Dir, 0.1f, 1.f * Sq, Hot(Rc, 0.8f, 1.5f), 0.22f, 0.6f);
 		for (int32 i = 0; i < 3; ++i) // sabot petals
@@ -287,16 +289,16 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	{
 		// the magnetic sheath closes round the bolt: a bright ring at the muzzle, vented plasma curling off
 		Ring(H, O + Dir * 10.f, Dir, 0.08f, 0.6f, Hot(C, 0.6f, 6.f), 0.1f);
-		Glow(H, O + Dir * 8.f, FVector::ZeroVector, 0.25f, 0.45f, Hot(C, 0.7f, 12.f), Hot(C, 0.f, 1.f), 0.07f);
-		for (int32 i = 0; i < 4; ++i)
-			Glow(H, O + Dir * 10.f, (Rt * R(-1.f, 1.f) + Up * R(-0.3f, 1.f)).GetSafeNormal() * R(1.f, 3.f), 0.08f, 0.2f, Hot(C, 0.4f, 6.f), Hot(C, 0.f, 0.5f), R(0.2f, 0.4f), 2.f, -1.f);
+		RobotMuzzleFlash::Corona(W, O + Dir * 4.f, Dir, C, 0.45f, 7, 0.06f, 10.f, Carry);
+		for (int32 i = 0; i < 4; ++i) // vented plasma curls away in thin wisps
+			Streak(H, O + Dir * 10.f, Carry + (Rt * R(-1.f, 1.f) + Up * R(-0.3f, 1.f)).GetSafeNormal() * R(1.f, 3.f), 0.02f, Hot(C, 0.4f, 6.f), Hot(C, 0.f, 0.5f), R(0.15f, 0.3f), -1.f, 2.f, 0.05f, false);
 		FRobotFx::Flash(W, O, C, 2.8f, 9.f);
 		return true;
 	}
 	case ERobotGunFx::Fusion:
 	{
-		// lens flare: a hot point with a four-armed star across the emitter's aperture
-		Glow(H, O + Dir * 5.f, FVector::ZeroVector, 0.3f * Sq, 0.12f, Hot(C, 0.8f, 16.f), Hot(C, 0.2f, 3.f), 0.08f);
+		// lens flare: a burst of short rays with a four-armed star across the emitter's aperture
+		RobotMuzzleFlash::Corona(W, O + Dir * 3.f, Dir, C, 0.35f * Sq, 6, 0.07f, 12.f, Carry);
 		for (int32 i = 0; i < 2; ++i)
 		{
 			const FVector Ax = i == 0 ? Rt : Up;
@@ -322,7 +324,7 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 			const FVector B = O + Cone(Dir, 70.f) * R(30.f, 70.f);
 			Bolt(W, A, B, Ac, 0.02f, 0.06f, 0.25f, nullptr);
 		}
-		Glow(H, O, FVector::ZeroVector, 0.35f * Sq, 0.15f, Hot(Ac, 0.7f, 10.f), Hot(Ac, 0.f, 2.f), 0.1f);
+		RobotMuzzleFlash::Corona(W, O, Dir, Ac, 0.35f * Sq, 8, 0.08f, 9.f, Carry);
 		FRobotFx::Flash(W, O, Ac, 3.f * P, 10.f);
 		return true;
 	}
@@ -330,9 +332,14 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	{
 		// backblast: the motor lights in the tube, the blast goes out of the back as a cloud of smoke and dust
 		const FLinearColor Ex(1.f, 0.82f, 0.55f);
-		Glow(H, O, Dir * 2.f, 0.3f * Sq, 0.6f, Hot(Ex, 0.7f, 12.f), Hot(Fire, 0.f, 1.f), 0.08f, 3.f);
 		const FVector Back = -Dir;
-		Jet(H, O - Dir * 90.f, Back, 0.3f, 1.2f * Sq, 0.2f, 0.4f, Hot(Fire, 0.4f, 8.f), Hot(Fire, 0.f, 1.f), 0.1f, true);
+		FRobotMuzzleFlash Mouth; // the motor's flame showing at the front of the tube as the missile leaves
+		Mouth.Color = Ex; Mouth.Length = 0.3f * Sq; Mouth.Width = 0.18f * Sq; Mouth.Petals = 0; Mouth.Bright = 7.f; Mouth.Life = 0.06f; Mouth.Smoke = 0.f;
+		Flash(O, Dir, Mouth);
+		FRobotMuzzleFlash Blast; // the backblast out of the rear of the tube
+		Blast.Color = Fire; Blast.Length = 1.1f * Sq; Blast.Width = 0.45f * Sq; Blast.Petals = 3; Blast.PetalAngle = 25.f; Blast.PetalLength = 0.6f;
+		Blast.Bright = 7.f; Blast.Life = 0.1f; Blast.Smoke = 0.f;
+		Flash(O - Dir * 90.f, Back, Blast);
 		for (int32 i = 0; i < 4; ++i) FRobotFx::Smoke(W, O - Dir * R(100.f, 220.f), R(0.6f, 1.f) * Sq, R(2.f, 3.f), 0.25f, Back * R(2.f, 4.f) + FVector(R(-1.f, 1.f), R(-1.f, 1.f), 0.6f));
 		FVector G;
 		if (LowToGround(W, O - Dir * 150.f, 400.f, G)) for (int32 i = 0; i < 3; ++i) Dust(W, G + FVector(R(-60.f, 60.f), R(-60.f, 60.f), 0.f), R(0.7f, 1.f) * Sq, 2.5f, 0.32f, Back * 2.f + FVector(0, 0, 0.5f));
@@ -341,9 +348,11 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	}
 	case ERobotGunFx::Artillery:
 	{
-		// a mortar's thump: flame up the barrel, a fat cloud rolling out, the ground round the robot jumps
-		Glow(H, O + Dir * 20.f, Dir * 3.f, 0.5f * Sq, 1.4f * Sq, Hot(Fire, 0.6f, 12.f), Hot(FLinearColor(0.6f, 0.18f, 0.05f), 0.f, 0.8f), 0.1f, 4.f);
-		Jet(H, O, Dir, 0.4f, 1.6f * Sq, 0.3f, 0.12f, Hot(Fire, 0.5f, 9.f), Hot(Fire, 0.f, 1.f), 0.08f);
+		// a mortar's thump: flame up out of the barrel, a fat cloud rolling out, the ground round the robot jumps
+		FRobotMuzzleFlash F;
+		F.Color = Fire; F.Length = 1.f * Sq; F.Width = 0.5f * Sq; F.Petals = 4; F.PetalAngle = 35.f; F.PetalLength = 0.5f;
+		F.Bright = 8.f; F.Life = 0.09f; F.Smoke = 0.f;
+		Flash(O, Dir, F);
 		for (int32 i = 0; i < 6; ++i) FRobotFx::Smoke(W, O + Dir * R(20.f, 80.f), R(0.6f, 1.f) * Sq, R(2.5f, 3.5f), 0.3f, Cone(Dir, 50.f) * R(1.f, 3.f));
 		FVector G;
 		if (LowToGround(W, O, 600.f, G))
@@ -357,6 +366,15 @@ bool FRobotWeaponFx::Muzzle(const UObject* W, const FWeaponDef& D, const FVector
 	}
 	default: return false;
 	}
+}
+
+void FRobotWeaponFx::ShotLook(const UObject* W, const FWeaponDef& D, const FVector& O, const FVector& Base)
+{
+	if (Muzzle(W, D, O, Base) || D.Kind == TEXT("flame")) return; // a tier II/III fusion gun's own muzzle effect, or the fuel jet
+	const FLinearColor Fallback = D.Kind == TEXT("beam") ? FLinearColor(1.f, 0.48f, 0.42f) : D.Kind == TEXT("rail") ? FLinearColor(0.62f, 0.89f, 1.f) : FLinearColor(1.f, 0.81f, 0.48f);
+	const FLinearColor Fc = GunCol(D, Fallback);
+	if (D.bHold) FRobotFx::Beam(W, O, O + Base * 6.f, Fc, 0.12f, 0.08f, 0.8f, false); // the lens glows while it holds
+	else FRobotFx::Muzzle(W, O, Base, Fc, .8f + D.Damage * .004f, D.IsEnergy() || D.Kind == TEXT("rail")); // a rail gun burns no powder either
 }
 
 // ------------------------------------------------------------------ flight
