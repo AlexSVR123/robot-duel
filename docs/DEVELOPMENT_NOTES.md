@@ -38,6 +38,7 @@ If the arena still looks plain grey, open the console (backtick key) in the edit
 | Left / right mouse | Left / right arm guns |
 | Space | Shoulder guns |
 | F | Superpower |
+| V | Cockpit view and back to the chase camera (also Settings > Pilot view) |
 | B | Salvage war: open the shop at your base or a shop dome, or the hangar at base (Esc or Tab closes it) |
 | Tab or M | Back to the main menu |
 | Esc (in a match) or O (anywhere) | Settings: brightness, gamma, contrast, glow, motion blur, quality, resolution, display mode, render scale, VSync, frame cap, HUD size, volume, controls scheme, mouse sensitivity |
@@ -442,3 +443,26 @@ Console shortcuts:
 - `rd.MarsDust front` / `rd.MarsDust calm` / `rd.MarsDust auto`.
 - `rd.MarsReview [capture] [quit] [quick]`: layout and fairness checks, live AI matches, screenshots in `Saved/Screenshots/Mars` (report in `review.txt` there).
 - `rd.MapBench 6 7 quit`: the same full-AI 5v5 benchmark on Coral Cove and MARS 2230 (`Saved/MapBench/bench.txt`).
+
+## Cockpit view
+
+**V** in a fight, or Settings > Pilot view, puts the camera in the pilot's seat (`RobotCockpit.h/.cpp`). It is local to the player's own PC: nothing is replicated, so it is the same for the host and for a friend who joined, and nobody else sees the cabin.
+
+- **View:** the robot's torso and cockpit meshes are hidden from its own pilot (they keep their shadow); arms, guns and legs stay, so the barrels in the picture are the barrels that fire. The eye is placed per robot so both arm guns end in the lower corner windows, whatever their length (`RDCab::MakeFit` in `RobotCockpitShapes.h`). On a wide frame with short guns the corner pillars step aside instead of hiding a muzzle.
+- **Cabin:** a frame of boxes in one of seven shapes chosen from the chassis: bubble canopy (Scout, Raider), faceted canopy (Specter), prow (Corvid), low visor (Panther), cupola (Brawler, Hornet, Heron), armoured slit (Juggernaut, Titan, Warden, Anvil) and sensor head (Aegis). Light frames see a lot, heavy frames look through a slot. The cabin turns with the torso, so it lags behind a fast look to the side.
+- **Motion:** the cabin rides part of the walk cycle and the pilot's head hangs in it on damped springs driven by acceleration, turning, footfalls, the recoil of each of the robot's guns and every hit taken (from the side it came from). Blast shake buffets the head instead of walking the aim off. Settings > Cockpit motion scales all of it; Steady switches it off.
+- **Console:** a lamp per gun (ready, cycling, locked out), an eight-step heat bar and a caution lamp that flashes on a hit and blinks when the pilot is badly hurt or the canopy is gone.
+- **Sound** (`RobotCockpitSound.cpp`, all made in code): reactor hum that rises with the load, a geared whine while the torso twists or the view tilts, a lower one while the legs turn, track rumble or lift fans, a thump through the frame for each of your shots (panned to the gun's side), hits ringing on the hull, and the overheat tone. Sounds from outside are dulled while the canopy is whole; once it is destroyed the fight and the wind come in.
+- `rd.Cockpit.Fov` changes the lens (the cabins are laid out for 90 degrees). Aim zoom works as in the chase camera.
+
+To judge the cabins without the engine run `Tools\Cockpit\preview.cmd`: it draws every frame's cabin with its guns to `Saved\Cockpit\cockpits.bmp` (add a yaw and a pitch in degrees to look around). In the game, `rd.CockpitReview [capture] [quit]` sits in every frame's cockpit in a real match, checks that the view comes from the eye and that both arm muzzles are in the picture, and with `capture` saves a resting and a firing screenshot of each to `Saved/CockpitReview`. Automation: `RobotDuel.Cockpit.*`.
+
+## Guns that feel fired
+
+`RobotGunFeel.h/.cpp`, for every robot in view and in both camera modes. Looks only: nothing is replicated and no shot changes its line.
+
+- **Slide:** each shot throws the gun back in its cradle along its own barrel line and a buffer brings it forward again. The travel comes from the round (impulse, damage, pellets): a few centimetres of chatter for a machine gun, about a hand's breadth and a third of a second for a siege gun. Beams, arcs and flame throwers do not move; a rocket pod only rocks.
+- **Muzzle blast** for the plain guns, sized to the round: a tongue of flame, side jets from a cannon's brake, a pressure ring in the air, powder smoke thrown forward that hangs and drifts, and a skirt of dust under a barrel that fires close to the ground. Rail guns crack two rings of ionised air, rockets blow smoke out of the back of the pod. The tier II and III guns keep their own effects from `RobotWeaponFx.cpp`.
+- **After the burst:** powder smoke keeps curling off the muzzle for a second or two.
+- **Heat shimmer:** hot air bends the picture in front of a muzzle that has just fired and over any barrel whose heat is above 30 percent (lasers and flame throwers included). It uses one generated material, `M_RD_HeatHazeV1` (`RobotHazeArt.cpp`), built by the editor the first time it is missing, like the other generated art. Without that asset the shimmer is simply left out.
+- `rd.GunFeel 0` switches all of it off, `rd.Haze 0..1` sets the strength of the shimmer. Automation: `RobotDuel.Weapons.GunFeel`.

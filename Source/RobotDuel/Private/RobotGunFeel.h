@@ -1,0 +1,41 @@
+// Guns that feel fired, on every robot in view (RobotGunFeel.cpp).
+//
+//   slide   Each shot throws the gun back in its cradle and a buffer brings it forward again: a siege cannon comes
+//           back a hand's breadth and takes a third of a second over it, a machine gun chatters a few centimetres.
+//   blast   The plain guns get a muzzle blast sized to the round: a tongue of flame, side jets from a cannon's
+//           brake, a pressure ring in the air, powder smoke thrown forward, dust lifted off the ground under a low
+//           barrel. Rail guns crack a ring of ionised air, rockets blow smoke out behind the tube. The tier II and
+//           III guns keep their own muzzle effects (RobotWeaponFx.cpp) and only gain the slide and the shimmer.
+//   after   Powder smoke keeps curling off a muzzle that has just fired a burst.
+//   heat    Hot air shimmers in front of a muzzle that has just fired and over any barrel that runs hot
+//           (RobotHazeArt.cpp; without that material the shimmer is left out).
+//
+// Looks only. The cradle moves along its own barrel line, so a shot leaves on the same line as before, and nothing
+// is sent over the network: the muzzle recipes call Shot() on every machine that draws the shot (the host, a
+// client's own predicted fire, and the shots a client is told about). rd.GunFeel 0 switches it all off.
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UWorld;
+struct FWeaponDef;
+
+struct FRobotGunFeel
+{
+	/** A shot has left a muzzle at O along Dir. D is the gun when the caller knows it; otherwise it is found from the
+	 *  muzzle's place, and Scale / bEnergy (as FRobotFx::Muzzle takes them) stand in when no robot gun is there. */
+	static void Shot(const UObject* W, const FVector& O, const FVector& Dir, const FWeaponDef* D, float Scale, bool bEnergy);
+	/** Once a frame, from the effect host. Dt is 0 while the game is paused. */
+	static void Tick(UWorld* World, float Dt);
+	/** Put every gun back in battery and forget it (a new match). */
+	static void Clear(UWorld* World);
+
+	/** How hard one shot of this gun kicks, 0.03..1: the same measure the cockpit uses for its recoil. */
+	static float Kick(const FWeaponDef& D);
+	/** How far that kick throws the gun back in its cradle (cm). Beams and flames do not move it. */
+	static float TravelCm(float Kick, bool bRocket);
+	/** How fast the buffer brings it forward again (1/s): light guns snap back, heavy ones settle. */
+	static float ReturnRate(float Kick) { return FMath::Lerp(24.f, 6.f, FMath::Clamp(Kick, 0.f, 1.f)); }
+	/** One frame of the slide. X is how far back the gun sits (cm); Push is above 0 while the shot still drives it. */
+	static void Slide(float& X, float& Push, float Travel, float Return, float Dt);
+};
