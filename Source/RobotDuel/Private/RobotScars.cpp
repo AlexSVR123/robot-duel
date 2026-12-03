@@ -338,6 +338,8 @@ void ARobotScars::Clear()
 {
 	for (UDecalComponent* D : Decals) if (IsValid(D)) D->DestroyComponent();
 	Decals.Reset();
+	for (UDecalComponent* D : Prints) if (IsValid(D)) D->DestroyComponent();
+	Prints.Reset();
 	if (RubbleEarth) RubbleEarth->ClearInstances();
 	if (RubbleConcrete) RubbleConcrete->ClearInstances();
 	NextRubble[0] = NextRubble[1] = 0;

@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 
 class UAudioComponent;
+class USceneComponent;
 struct FWeaponDef;
 
 /** Impact material: dense armor and barrels, brittle concrete, or soft ground. */
@@ -20,8 +21,15 @@ struct ROBOTDUEL_API FRobotSound
 	static float CabinMuffle;
 	static FVector CabinPos;
 
-	/** Play a random take of Content/Audio/<Name>[_vN].wav at Pos. RangeM: how far it carries. */
-	static UAudioComponent* Play(const UObject* WorldContext, const FString& Name, const FVector& Pos, float Vol = 1.f, float RangeM = 120.f, float PitchJitter = 0.03f, bool bImportant = false);
+	/** Play a random take of Content/Audio/<Name>[_vN].wav at Pos. RangeM: how far it carries. Pitch retunes the take
+	 *  (1 = as recorded) before the jitter. */
+	static UAudioComponent* Play(const UObject* WorldContext, const FString& Name, const FVector& Pos, float Vol = 1.f, float RangeM = 120.f, float PitchJitter = 0.03f, bool bImportant = false, float Pitch = 1.f);
+	/** Content/Audio/<Name>.wav going round and round on Parent (a reactor's hum, tracks). It starts somewhere inside the
+	 *  loop, so two of the same never run in step. The caller keeps it: SetVolumeMultiplier (LoopGain says what a
+	 *  volume comes to), SetPitchMultiplier, and Stop + DestroyComponent when it is no longer wanted. Null if it cannot play. */
+	static UAudioComponent* Loop(USceneComponent* Parent, const FString& Name, float Vol, float RangeM, float Pitch = 1.f);
+	/** One-shots playing right now: small extras stay out when the fight is already loud. */
+	static int32 Voices();
 
 	/** Sound family of a gun: mg, minigun, hmg, cannon, shotgun, rocket, mortar, grenade, rail, laser, flame, arc, plasma. */
 	static FString GunFamily(const FWeaponDef& D);
@@ -35,6 +43,4 @@ struct ROBOTDUEL_API FRobotSound
 	static void RobotDestroyed(const UObject* WorldContext, const FVector& Pos);
 	/** Flight noise of a rocket: move it with the rocket, FadeOut when it ends. */
 	static UAudioComponent* RocketLoop(const UObject* WorldContext, const FVector& Pos);
-	/** A foot landing. MassT: robot mass in tonnes. */
-	static void Step(const UObject* WorldContext, float MassT, const FVector& Pos);
 };

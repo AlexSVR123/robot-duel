@@ -27,8 +27,8 @@ contains the private migration checkpoint; its local main is not current main.
 Finish and record the input changes before compiling. Submit authoring jobs with
 D:\Dev\BuildMachine\Start-BuildJob.ps1 and the appropriate ProjectRoot.
 Release and authoring jobs share Global\BuildboxHeavyWork. The dedicated Editor
-worker uses Global\RobotDuelBranchCheck, at most two compiler actions, and waits
-for 10 GiB free RAM. This permits checks during release cooking/packaging. Keep
+worker uses Global\RobotDuelBranchCheck, at most four compiler actions, and waits
+for 12 GiB free RAM. This permits checks during release cooking/packaging. Keep
 Unreal's -WaitMutex protection. Release/authoring use at most four compiler
 actions; the host limits shader workers to four. The light worker runs source and
 launcher checks only. Use D:\BuildCache for caches and D:\Builds for results.
