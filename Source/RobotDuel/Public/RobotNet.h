@@ -263,11 +263,14 @@ struct ROBOTDUEL_API FRobotNetHealth
 	UPROPERTY() float PilotHp = 0.f;
 	UPROPERTY() float PilotMax = 1.f;
 	UPROPERTY() uint8 Heat = 0;
-	/** bit 0 dead, 1 KO, 2 overheated, 3 safe, 4 overdrive, 5 dash, 6 fortress, 7 camo, 8 jammed, 9 pounce, 10 repair, 11 shield up, 12 shield broken */
+	/** bit 0 dead, 1 KO, 2 overheated, 3 safe, 4 overdrive, 5 dash, 6 fortress, 7 camo, 8 jammed, 9 pounce, 10 repair, 11 shield up, 12 shield broken,
+	 *  13 spotted, 14 marked, 15 slowed by a ground slam */
 	UPROPERTY() uint16 Bits = 0;
 	/** superpower cooldown in tenths of a second */
 	UPROPERTY() uint16 SuperCd = 0;
 	UPROPERTY() uint16 SuperBusy = 0;
+	/** stored uses of a power with several charges */
+	UPROPERTY() uint8 SuperCharges = 0;
 	UPROPERTY() float ShieldHp = 0.f;
 	UPROPERTY() float FxTurn = 1.f;
 	UPROPERTY() int32 TallyDmg = 0;
@@ -284,7 +287,7 @@ struct ROBOTDUEL_API FRobotNetHealth
 	bool operator==(const FRobotNetHealth& O) const
 	{
 		return PartHp == O.PartHp && PartFlags == O.PartFlags && TileHp == O.TileHp && TileFlags == O.TileFlags && GunHeat == O.GunHeat && GunFlags == O.GunFlags
-			&& PilotHp == O.PilotHp && PilotMax == O.PilotMax && Heat == O.Heat && Bits == O.Bits && SuperCd == O.SuperCd && SuperBusy == O.SuperBusy
+			&& PilotHp == O.PilotHp && PilotMax == O.PilotMax && Heat == O.Heat && Bits == O.Bits && SuperCd == O.SuperCd && SuperBusy == O.SuperBusy && SuperCharges == O.SuperCharges
 			&& ShieldHp == O.ShieldHp && FxTurn == O.FxTurn && TallyDmg == O.TallyDmg && TallyShots == O.TallyShots && TallyHits == O.TallyHits
 			&& TallyParts == O.TallyParts && TallyPlates == O.TallyPlates && TallyRics == O.TallyRics && TallyDrones == O.TallyDrones && Kills == O.Kills && Deaths == O.Deaths && Captures == O.Captures;
 	}

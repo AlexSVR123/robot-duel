@@ -472,7 +472,7 @@ void ARobotProjectile::SetHoming(ARobotPawn* Target, FName Key, float TurnDeg, f
 void ARobotProjectile::Steer(float Dt)
 {
 	ARobotPawn* T = HomingTarget.Get();
-	if (!T || T->bDead || T->CloakT > 0.f) { bHoming = false; return; }
+	if (!T || T->bDead || T->IsCamoHidden()) { bHoming = false; return; }
 	const FRobotPart* P = T->Part(HomingKey);
 	const FVector Tp = (P && !P->bDetached) ? T->PartPos(HomingKey) : T->TorsoPos();
 	const FVector To = (Tp - GetActorLocation()).GetSafeNormal();

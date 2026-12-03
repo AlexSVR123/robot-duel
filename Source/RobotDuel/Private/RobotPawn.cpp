@@ -1,4 +1,5 @@
 #include "RobotPawn.h"
+#include "RobotSuperClock.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotWeaponAim.h"
 #include "RobotWeaponFx.h"
@@ -206,6 +207,7 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 	PilotHp = PilotMax = Stats.PilotHp;
 
 	SuperId = Ch.SuperId;
+	SuperCharges = 0; SuperCredit = 0.f;
 	if (const FSuperDef* S = D.Supers.Find(SuperId)) { SuperDef = *S; SuperCd = S->Cooldown * 0.4f; }
 	else SuperId.Reset();
 
@@ -761,7 +763,14 @@ bool ARobotPawn::SuperReady() const
 {
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if ((SuperId == TEXT("dash") || SuperId == TEXT("pounce")) && IsImmobile()) return false; // nothing left to push off with
-	return !SuperId.IsEmpty() && SuperCd <= 0.f && SuperBusy <= 0.f && C && C->bFighting && !IsOut() && !bSafe;
+	return !SuperId.IsEmpty() && FRobotSuperClock::Ready(SuperCd, SuperCharges, SuperMaxCharges()) && SuperBusy <= 0.f && C && C->bFighting && !IsOut() && !bSafe;
+}
+
+void ARobotPawn::CreditSuperAction(float Amount, bool bTaken)
+{
+	if (SuperId.IsEmpty() || FRobotNet::IsClient(this)) return;
+	const FSuperChargeRules& R = Rules().SuperCharge;
+	FRobotSuperClock::Earn(Amount, bTaken ? R.PerTaken : R.PerDealt, R.Bank, SuperCd, SuperCharges, SuperMaxCharges(), SuperCredit);
 }
 
 // ------------------------------------------------------------------ tick
@@ -815,7 +824,7 @@ void ARobotPawn::UpdateMovement(float Dt)
 	float Vf = FVector::DotProduct(Vel, Fwd), Vr = FVector::DotProduct(Vel, Right);
 	const FSuperDef* Od = OdT > 0.f ? D.Supers.Find(TEXT("overdrive")) : nullptr;
 	const FSuperDef* Fort = FortT > 0.f ? D.Supers.Find(TEXT("fortress")) : nullptr;
-	const float Top = Stats.Speed * MobSpeed * (Od ? Od->Speed : 1.f) * (Fort ? Fort->Speed : 1.f);
+	const float Top = Stats.Speed * MobSpeed * (Od ? Od->Speed : 1.f) * (Fort ? Fort->Speed : 1.f) * (SlowT > 0.f ? SlowMult : 1.f);
 	const float Tf = Thr * Top * (Thr < 0.f ? 0.55f : 1.f);
 	const bool bBraking = FMath::Abs(Vf) > 0.5f && FMath::Sign(Tf - Vf) != FMath::Sign(Vf);
 	const float A = Stats.Accel * FMath::Max(0.35f, MobSpeed) * (bBraking ? 1.6f : 1.f) * (IsOut() ? 0.6f : 1.f);
@@ -1035,7 +1044,7 @@ FRobotAimTarget ARobotPawn::LockTarget() const
 {
 	if (ARobotPawn* A = AimTarget.Robot.Get())
 	{
-		if (A->CloakT > 0.f) return FRobotAimTarget(); // camo: nothing to lock on to
+		if (A->IsCamoHidden()) return FRobotAimTarget(); // camo: nothing to lock on to (unless a Spotter revealed it)
 		if (!A->bDead) return AimTarget;
 	}
 	ARobotPawn* En = Enemy.Get();
@@ -1103,7 +1112,7 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 	// firing into or out of a smoke screen scatters the shots; a dug-in fortress aims tighter
 	const URobotModulesSubsystem* Screens = URobotModulesSubsystem::Get(this);
 	const bool bSmoke = Screens && (Screens->InSmoke(O) || Screens->InSmoke(Aim));
-	const float SmokeK = (bSmoke ? 3.5f : 1.f) * (Fort ? Fort->Spread : 1.f) * (AimR && AimR->CloakT > 0.f ? 1.8f : 1.f);
+	const float SmokeK = (bSmoke ? 3.5f : 1.f) * (Fort ? Fort->Spread : 1.f) * (AimR && AimR->IsCamoHidden() ? 1.8f : 1.f);
 
 	FRobotShot Shot;
 	const float SpawnPower=ARobotWar::SpawnWeaponMultiplier(this);
@@ -1159,6 +1168,10 @@ void ARobotPawn::TickSuper(float Dt)
 {
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if (JamT > 0.f) { JamT -= Dt; if (FMath::FRand() < Dt * 6.f) C->FxSparks(TorsoPos() + FMath::VRand() * 100.f, FLinearColor(0.62f, 0.85f, 1.f), 0.6f); }
+	// what other robots' powers left on this one
+	if (SpotT > 0.f) SpotT -= Dt;
+	if (MarkT > 0.f) { MarkT -= Dt; if (FMath::FRand() < Dt * 3.f) C->FxSparks(TorsoPos() + FVector(0.f, 0.f, 160.f), FLinearColor(1.f, 0.35f, 0.25f), 0.4f); }
+	if (SlowT > 0.f) { SlowT -= Dt; if (SlowT <= 0.f) SlowMult = 1.f; }
 	if (SuperId.IsEmpty()) return;
 	if (CloakT > 0.f) { CloakT -= Dt; if (CloakT <= 0.f) SetCloakLook(false); }
 	if (RepT > 0.f) { RepT -= Dt; RepairTick(Dt); }
@@ -1166,7 +1179,8 @@ void ARobotPawn::TickSuper(float Dt)
 	if (DashT > 0.f) DashT -= Dt;
 	if (PounceT > 0.f) { PounceT -= Dt; if (PounceT <= 0.f) PounceLand(); }
 	if (FortT > 0.f) FortT -= Dt;
-	if (SuperBusy > 0.f) SuperBusy -= Dt; else if (SuperCd > 0.f) SuperCd -= Dt;
+	if (SuperBusy > 0.f) SuperBusy -= Dt;
+	else FRobotSuperClock::Step(Dt, SuperDef.Cooldown, SuperMaxCharges(), Rules().SuperCharge.Boost, SuperCd, SuperCharges, SuperCredit);
 	if (Input.bSuper)
 	{
 		Input.bSuper = false;
@@ -1180,7 +1194,7 @@ void ARobotPawn::UseSuper()
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	ARobotPawn* En = Enemy.Get();
 	const FSuperDef& D = SuperDef;
-	SuperCd = D.Cooldown;
+	FRobotSuperClock::Spend(D.Cooldown, SuperMaxCharges(), SuperCd, SuperCharges);
 	C->Float(TorsoPos() + FVector(0, 0, 220.f), D.Name, FLinearColor(1.f, 0.88f, 0.54f), 1.3f);
 	C->Log(FString::Printf(TEXT("%s: %s!"), *RobotName, *D.Name), TeamColor);
 	const FVector P = GetActorLocation();
@@ -1290,6 +1304,81 @@ void ARobotPawn::UseSuper()
 			ARobotPawn* Own = It->ShotOwner.Get();
 			if (Own && Own->Team != Team) It->ClearHoming(); // guided missiles lose their lock
 		}
+	}
+	else if (SuperId == TEXT("spotter"))
+	{
+		// the sensor head sweeps: every enemy in range is shown to the whole team, the one under the aim is marked
+		SuperBusy = 0.5f;
+		const FVector Me = TorsoPos();
+		C->FxBlast(Me + FVector(0.f, 0.f, 120.f), 2.5f, FLinearColor(1.f, 0.45f, 0.3f));
+		ARobotPawn* Marked = AimTarget.Robot.Get();
+		if (!Marked || Marked->IsOut() || Marked->Team == Team) Marked = En;
+		for (ARobotPawn* O : C->AllRobots())
+		{
+			if (O == this || O->Team == Team || O->IsOut() || FVector::Dist(O->TorsoPos(), Me) > D.Range * RD_M) continue;
+			O->SpotT = FMath::Max(O->SpotT, D.Time);
+			if (O != Marked) C->Float(O->TorsoPos() + FVector(0.f, 0.f, 260.f), TEXT("Spotted"), FLinearColor(1.f, 0.55f, 0.4f), 1.1f);
+		}
+		if (Marked && !Marked->IsOut() && FVector::Dist(Marked->TorsoPos(), Me) <= D.Range * RD_M)
+		{
+			Marked->MarkT = FMath::Max(Marked->MarkT, D.Time);
+			Marked->SpotT = FMath::Max(Marked->SpotT, D.Time);
+			C->Float(Marked->TorsoPos() + FVector(0.f, 0.f, 290.f), TEXT("Marked"), FLinearColor(1.f, 0.3f, 0.22f), 1.3f);
+		}
+	}
+	else if (SuperId == TEXT("slam"))
+	{
+		// the frame rears up, then stamps: a shock ring runs along the ground
+		SuperBusy = D.Windup + 0.3f;
+		C->FxFlash(TorsoPos(), FLinearColor(1.f, 0.7f, 0.35f), 2.f, 6.f);
+		TWeakObjectPtr<ARobotPawn> Self = this;
+		C->Later(FMath::Max(0.05f, D.Windup), [Self]() { if (ARobotPawn* R = Self.Get()) R->SlamLand(); });
+	}
+}
+
+void ARobotPawn::SlamLand()
+{
+	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
+	if (!C || IsOut() || !C->bFighting) return;
+	const FSuperDef& D = SuperDef;
+	const FVector P = GetActorLocation();
+	const FVector Ground(P.X, P.Y, P.Z - HalfHeightM * RD_M + 20.f);
+	C->Shake = FMath::Max(C->Shake, 0.6f);
+	C->FxBlast(Ground, D.Radius * 0.45f, FLinearColor(0.62f, 0.52f, 0.4f));
+	for (ARobotPawn* T : C->AllRobots())
+	{
+		if (T == this || T->IsOut() || T->Team == Team || T->bSafe) continue;
+		const FVector Tp = T->GetActorLocation();
+		const float Dx = (Tp.X - P.X) / RD_M, Dy = (Tp.Y - P.Y) / RD_M, Dd = FMath::Sqrt(Dx * Dx + Dy * Dy);
+		if (Dd > D.Radius || FMath::Abs(Tp.Z - P.Z) / RD_M > 4.f) continue; // on a ledge or in the air: the ring passes under it
+		// the legs take the shock
+		for (const FName& Leg : { NLegL, NLegR })
+		{
+			const FRobotPart* LegPart = T->Part(Leg);
+			if (!LegPart || !LegPart->IsAlive()) continue;
+			const FVector Lp = T->PartPos(Leg);
+			FArmorResult Out;
+			C->DamagePart(T, Leg, D.Damage * 0.5f, D.Pen, -1.f, this, &Lp, false, Out);
+		}
+		if (T->IsOut()) continue;
+		// plates on the side facing the stamp crack
+		const FVector2D Away = FVector2D(Dx, Dy).GetSafeNormal();
+		for (int32 i = 0; i < T->Tiles.Num(); ++i)
+		{
+			if (!T->Tiles[i].bAlive || !T->Tiles[i].Mesh) continue;
+			const FVector2D Off(T->Tiles[i].Mesh->GetComponentLocation() - Tp);
+			if (FVector2D::DotProduct(Off.GetSafeNormal(), Away) > -0.2f) continue;
+			const float CrackHp = T->Tiles[i].MaxHp * D.Crack;
+			C->DamageTileRaw(T, i, CrackHp, this, 0.f, true);
+		}
+		if (T->IsOut()) continue;
+		// thrown back, aim knocked off, legs dragging for a moment
+		const float Push = D.Shove * (1.f - Dd / D.Radius * 0.5f) / FMath::Max(Dd, 0.5f);
+		T->Vel.X += Dx * Push; T->Vel.Y += Dy * Push;
+		T->TorsoYaw = WrapAng(T->TorsoYaw + FMath::FRandRange(-0.6f, 0.6f));
+		T->AimTarget = FRobotAimTarget();
+		T->SlowT = FMath::Max(T->SlowT, D.SlowTime); T->SlowMult = D.Slow;
+		C->Float(T->TorsoPos() + FVector(0.f, 0.f, 240.f), TEXT("Staggered"), FLinearColor(1.f, 0.88f, 0.54f), 1.1f);
 	}
 }
 
@@ -1406,6 +1495,7 @@ void ARobotPawn::TickBurns(float Dt)
 		const float Dealt = Tile != INDEX_NONE ? C->DamageTileRaw(this, Tile, Raw, Src)
 			: C->ApplyPartDamage(this, Key, URobotDuelDataSubsystem::ResolveArmor(R, Raw, 0.f, Part->Armor * R.BurnArmorFactor, -1.f).Dmg, Src);
 		if (Src && Src != this) Src->Tally.Dmg += Dealt;
+		URobotCombatSubsystem::CreditSupers(this, Src, Dealt);
 		if (bDead || !Burns.IsValidIndex(i)) break; // the fire finished us: burns were cleared
 		FRobotBurn& B2 = Burns[i];
 		B2.Acc += Dealt; B2.Ft -= Dt;

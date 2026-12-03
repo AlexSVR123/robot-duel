@@ -16,6 +16,11 @@ void ARobotAIController::ObserveTarget()
 	{
 		MemoryTarget=T;LastSeenPoint=Point;LastSeenVelocity=T->Vel;LastSeenAt=GetWorld()->GetTimeSeconds();
 	}
+	else if(R && T && T->SpotT>0.f && !T->IsOut())
+	{
+		// a teammate's Spotter shows where it is, through cover, while the reveal lasts
+		MemoryTarget=T;LastSeenPoint=T->TorsoPos();LastSeenVelocity=T->Vel;LastSeenAt=GetWorld()->GetTimeSeconds();
+	}
 }
 
 bool ARobotAIController::CanSuppressTarget() const

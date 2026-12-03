@@ -202,6 +202,11 @@ private:
 	bool bShopFocusSelection=false;
 	void DrawHangar(class ARobotWar* War);
 	void Circle(float Cx, float Cy, float R, const FLinearColor& Col, float Thick = 1.f, int32 Segs = 48);
+	/** Superpowers on screen: enemies a Spotter revealed to ViewTeam (through walls), and the flash and beep when Pilot's power is ready. */
+	void DrawSuperSignals(class ARobotPawn* Pilot, int32 ViewTeam);
+	TWeakObjectPtr<class ARobotPawn> SuperSignalRobot;
+	int32 SuperSignalStock = 0;
+	float SuperSignalAt = -100.f;
 
 	// drawing helpers (sizes in pixels at 1080p, scaled by S)
 	void Panel(float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Edge);

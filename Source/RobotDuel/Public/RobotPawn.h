@@ -261,6 +261,17 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Robot|Super") float SuperCd = 0.f;
 	float SuperBusy = 0.f;
 	float OdT = 0.f, DashT = 0.f, FortT = 0.f, CloakT = 0.f, JamT = 0.f, PounceT = 0.f, RepT = 0.f;
+	/** Set on the robot a power hit: seen by the enemy team (Spotter), marked for extra damage (Spotter), slowed (Ground slam). */
+	float SpotT = 0.f, MarkT = 0.f, SlowT = 0.f, SlowMult = 1.f;
+	/** Stored uses of a power with several charges (SuperDef.Charges > 1); SuperCd then times the next one. */
+	UPROPERTY(BlueprintReadOnly, Category = "Robot|Super") int32 SuperCharges = 0;
+	/** Seconds off the cooldown earned by dealing and taking damage, spent by TickSuper (RobotSuperClock.h). */
+	float SuperCredit = 0.f;
+	int32 SuperMaxCharges() const { return FMath::Max(1, SuperDef.Charges); }
+	/** Damage dealt (or taken, bTaken) banks recharge time (rules.superCharge). */
+	void CreditSuperAction(float Amount, bool bTaken);
+	/** Adaptive camo hides it, unless a Spotter has revealed it. */
+	bool IsCamoHidden() const { return CloakT > 0.f && SpotT <= 0.f; }
 	FVector DashDir = FVector::ForwardVector, PounceV = FVector::ZeroVector;
 	/** AI hints for dash / pounce direction. */
 	TOptional<FVector> DashWant;
@@ -379,6 +390,7 @@ protected:
 	void TickPassiveModules(float Dt);
 	void UseSuper();
 	void PounceLand();
+	void SlamLand();
 	void RepairTick(float Dt);
 	void Fire(FRobotWeapon& W);
 	bool CanFire(const FRobotWeapon& W, bool bSalvo) const;
