@@ -223,12 +223,12 @@ namespace
 			if (Which == 1)
 			{
 				// far enough back, on a long lens, that the whole gun fits the frame with a margin
-				const FVector Dir = (B.Fw * 0.22f + B.Rt * 0.92f + B.Up * 0.32f).GetSafeNormal();
-				const float Along = FMath::Abs(float(FVector::DotProduct(Dir, B.Fw)));
+				const FVector Look = (B.Fw * 0.22f + B.Rt * 0.92f + B.Up * 0.32f).GetSafeNormal(); // from the gun to the eye
+				const float Along = FMath::Abs(float(FVector::DotProduct(Look, B.Fw)));
 				const float Across = Sx * FMath::Sqrt(1.f - Along * Along) + Sy * Along;
 				const float HalfFov = FMath::DegreesToRadians(15.f), Tall = Sz + Sx * 0.32f;
 				const float Dist = FMath::Max(Across * 0.5f * 1.2f / FMath::Tan(HalfFov), Tall * 0.5f * 1.25f / (FMath::Tan(HalfFov) * 9.f / 16.f)) + Sy * 0.5f;
-				View(B.Centre() + Dir * Dist, B.Centre(), 30.f);
+				View(B.Centre() + Look * Dist, B.Centre(), 30.f);
 			}
 			else if (Which == 2)
 			{
