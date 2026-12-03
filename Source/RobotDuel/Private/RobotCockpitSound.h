@@ -2,6 +2,8 @@
 // (reactor hum, servos, tracks or lift fans, wind through a broken canopy, the overheat tone) that is topped up
 // a little ahead of the audio engine every frame, and a few short one-shots (recoil through the frame, a hit
 // ringing on the hull, a footfall) that are played panned to the side they came from. No sound files.
+// The clips can also be played out in the world (PlayAt): the gun code uses that for the knock of a heavy
+// gun's recoil and the clack of its barrel coming home (RobotGunFeel.cpp).
 #pragma once
 
 #include "CoreMinimal.h"
@@ -37,7 +39,7 @@ struct FRobotCabinLoop
 	void Render(const FRobotCabinMix& Mix, int32 Samples, TArray<int16>& Out);
 };
 
-enum class ERobotCabinShot : uint8 { ThumpSmall, ThumpMedium, ThumpLarge, Clang, Glass, Step, Count };
+enum class ERobotCabinShot : uint8 { ThumpSmall, ThumpMedium, ThumpLarge, Clang, Glass, Step, Breech, Count };
 
 struct FRobotCabinSound
 {
@@ -55,6 +57,9 @@ struct FRobotCabinSound
 	void Step(float Strength, float Pan);
 	/** The one-shots, made once (16-bit mono). */
 	static const TArray<int16>& Shot(ERobotCabinShot Kind);
+	/** One of the one-shots as a sound at a place in the world, heard up to some 70 m away. It is made on this
+	 *  machine only (nothing is sent to other players), and from inside a cabin a distant one is dulled. */
+	static void PlayAt(UWorld* World, ERobotCabinShot Kind, const FVector& Pos, float Volume, float Pitch);
 
 private:
 	void Play(ERobotCabinShot Kind, float Volume, float Pan, float Pitch);

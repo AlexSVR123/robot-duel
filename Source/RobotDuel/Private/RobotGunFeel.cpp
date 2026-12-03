@@ -1,12 +1,14 @@
 #include "RobotGunFeel.h"
 #include "RobotCockpitShapes.h" // RDCab::Recoil: one measure of a gun's kick, for the cabin and for the gun itself
 #include "RobotArt.h"
+#include "RobotCockpitSound.h" // the synthesised clips: the knock of recoil and the clack of the barrel coming home
 #include "RobotCombat.h"
 #include "RobotDuelData.h"
 #include "RobotDuelTypes.h"
 #include "RobotFx.h"
 #include "RobotNet.h"
 #include "RobotPawn.h"
+#include "RobotSound.h"
 #include "RobotWeaponFx.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
@@ -20,6 +22,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarGunFeel(TEXT("rd.GunFeel"), 1,
 		TEXT("Robot Duel: 1 = guns slide back when they fire, with muzzle blast, powder smoke, ground dust and heat shimmer. 0 = the plain muzzle flash only."), ECVF_Default);
 
+	TAutoConsoleVariable<int32> CVarGunFeelSound(TEXT("rd.GunFeelSound"), 1,
+		TEXT("Robot Duel: 1 = a heavy gun adds the knock of its recoil and the clack of its barrel coming home to its report. 0 = the report only."), ECVF_Default);
+
 	/** A gun that has fired lately. */
 	struct FGun
 	{
@@ -32,6 +37,8 @@ namespace
 		float Kick = 0.f;
 		/** 0..1: how much powder it has burnt in the last seconds. Smoke curls off the muzzle while this lasts. */
 		float Warm = 0.f, SmokeT = 0.f, LastShot = -9.f;
+		/** The barrel is on its way back and has not yet been heard to come home. */
+		bool bClack = false;
 	};
 	TArray<FGun> Guns;
 	float ShimmerT = 0.f;
@@ -122,6 +129,13 @@ float FRobotGunFeel::TravelCm(float Kick, bool bRocket)
 	return FMath::Lerp(1.f, 26.f, FMath::Pow(FMath::Clamp(Kick, 0.f, 1.f), 0.9f)) * (bRocket ? 0.25f : 1.f); // the rocket leaves; its pod only rocks
 }
 
+bool FRobotGunFeel::HasAction(const FString& Kind, float Kick)
+{
+	// a breech and a buffer: cannon, shotguns, mortars and rail guns. Machine guns cycle too fast to pick out, and
+	// nothing slides in a rocket pod or a plasma coil.
+	return Kick >= 0.18f && (Kind == TEXT("bullet") || Kind == TEXT("shell") || Kind == TEXT("rail"));
+}
+
 void FRobotGunFeel::Slide(float& X, float& Push, float Travel, float Return, float Dt)
 {
 	if (Dt <= 0.f) return;
@@ -180,6 +194,7 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 				G->Rest = Mount->GetRelativeLocation();
 			}
 			G->Travel = Travel; G->Return = ReturnRate(K); G->Push = 1.f; G->Kick = K;
+			G->bClack = FRobotGunFeel::HasAction(Kind, K);
 			if (bPowder) G->Warm = FMath::Min(1.f, G->Warm + 0.1f + 0.5f * K);
 			G->LastShot = float(World->GetTimeSeconds());
 		}
@@ -190,6 +205,10 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 	if (!H || !Viewer(World, Eye)) return;
 	const float Far = float(FVector::Dist(Eye, O)) / RD_M;
 	if (Far > 180.f) return;
+	// the knock of the recoil under the report. In the cabin your own guns already come through the frame (RobotCockpit.cpp).
+	if (HasAction(Kind, K) && K > 0.3f && Far < 50.f && CVarGunFeelSound.GetValueOnGameThread() > 0
+		&& !(FRobotSound::CabinMuffle > 0.f && FVector::DistSquared(O, FRobotSound::CabinPos) < FMath::Square(700.f)))
+		FRobotCabinSound::PlayAt(World, K > 0.55f ? ERobotCabinShot::ThumpLarge : ERobotCabinShot::ThumpMedium, O, 0.22f + 0.4f * K, 1.f + R(-0.05f, 0.05f));
 	const bool bClose = Far < 70.f;
 	const float Sq = FMath::Sqrt(K), Fine = H->FineDetail();
 	FVector Rt, Up;
@@ -262,6 +281,15 @@ void FRobotGunFeel::Tick(UWorld* World, float Dt)
 		// back along its own barrel line, so the muzzle still points where the shot goes
 		Mount->SetRelativeLocation(G.Rest - Mount->GetRelativeRotation().RotateVector(FVector::ForwardVector) * G.X);
 		if (bDone) { Guns.RemoveAtSwap(I); continue; }
+
+		// home again: the barrel meets its stop, a light cannon with a sharp clack, a siege gun with a slow heavy one
+		if (G.bClack && G.Push <= 0.f && G.X < G.Travel * 0.2f)
+		{
+			G.bClack = false;
+			const FVector At = Mount->GetComponentLocation();
+			if (bViewer && Dt > 0.f && CVarGunFeelSound.GetValueOnGameThread() > 0 && FVector::DistSquared(Eye, At) < FMath::Square(70.f * RD_M))
+				FRobotCabinSound::PlayAt(World, ERobotCabinShot::Breech, At, 0.2f + 0.45f * G.Kick, ActionPitch(G.Kick) + R(-0.04f, 0.04f));
+		}
 
 		// smoke still curling off the muzzle of a gun that has just fired a burst
 		const USceneComponent* Muzzle = G.Muzzle.Get();
