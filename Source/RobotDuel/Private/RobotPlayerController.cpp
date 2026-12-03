@@ -2,6 +2,7 @@
 #include "RobotMenuSession.h"
 #include "RobotBallistics.h"
 #include "RobotAimZoom.h"
+#include "RobotCockpit.h"
 #include "RobotModules.h"
 
 #include "RobotPawn.h"
@@ -328,6 +329,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	RefreshPilotInputContext();
 	ON_SCOPE_EXIT { RefreshPilotInputContext(); }; // actions can change context during this frame
 	FRobotAimZoom::Update(*this,float(FApp::GetDeltaTime()));
+	FRobotCockpit::Update(*this);
 	if (auto* Lab = ARobotWeaponRange::Find(this)) { SetUIMode(true); Lab->HandleInput(this, float(FApp::GetDeltaTime())); return; }
 	ARobotDuelGameMode* G = GM();
 	if (bSettingsOpen) { TickSettings(G); return; }
@@ -403,6 +405,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		TickWatch(G, FMath::Clamp(float(FApp::GetDeltaTime()), 0.f, 0.1f)); return;
 	}
 	if (bCursor) { if (ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn())) Pilot->Input = FRobotInput(); return; }
+	if (IsPilotKeyDown(EKeys::V) && WasInputKeyJustPressed(EKeys::V)) FRobotCockpit::Toggle(*this); // from behind the robot into its cabin and back
 
 	// mouse look: turns the camera; the torso follows the camera's aim point
 	float Mx = 0.f, My = 0.f;
@@ -416,7 +419,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	// camera shake from big hits and blasts
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 	{
-		if (C->Shake > 0.01f)
+		if (C->Shake > 0.01f && !FRobotCockpit::Active(*this)) // in the cabin a blast throws the pilot's head about and leaves the aim alone
 		{
 			R.Yaw += FMath::FRandRange(-1.f, 1.f) * C->Shake * 0.5f * ZoomLook;
 			R.Pitch += FMath::FRandRange(-1.f, 1.f) * C->Shake * 0.5f * ZoomLook;
@@ -436,7 +439,8 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	Q.AddIgnoredActor(P);
 	if (const URobotModuleComponent* MC = URobotModuleComponent::Of(P)) for (const ARobotDrone* D : MC->Drones) if (IsValid(D)) Q.AddIgnoredActor(D); // your own drones do not catch the crosshair
 	const FVector Far=CamLoc+CamDir*FRobotBallistics::SceneReachM(this,CamLoc)*RD_M;
-	AimPoint = GetWorld()->LineTraceSingleByChannel(Hit, CamLoc + CamDir * 300.f, Far, ECC_Visibility, Q) ? FVector(Hit.ImpactPoint) : Far;
+	const float AimFrom = FRobotCockpit::Active(*this) ? 60.f : 300.f; // the cabin camera already sits at the front of the robot
+	AimPoint = GetWorld()->LineTraceSingleByChannel(Hit, CamLoc + CamDir * AimFrom, Far, ECC_Visibility, Q) ? FVector(Hit.ImpactPoint) : Far;
 	bAimOnEnemy = false;
 	CrosshairRobot.Reset(); // Hold Alt keeps this target available while inspecting its panel.
 	AimLabel.Reset();
