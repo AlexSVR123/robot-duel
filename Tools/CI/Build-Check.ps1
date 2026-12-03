@@ -44,6 +44,12 @@ try{
     $buildFreeBeforeEditor=[Math]::Round((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1MB,2)
     & (Join-Path $buildCheckout 'Tools\Build.ps1') -Target RobotDuelEditor -Configuration Development -MaxParallelActions 4
     $buildCompileElapsed.Stop()
+    # Editor builds include development-only review hooks. Compile the actual
+    # Shipping target too, so a guarded field used by runtime code cannot pass
+    # the required PR check and then break the main release. No cook or publish.
+    $buildShippingElapsed=[Diagnostics.Stopwatch]::StartNew()
+    & (Join-Path $buildCheckout 'Tools\Build.ps1') -Target RobotDuel -Configuration Shipping -MaxParallelActions 4
+    $buildShippingElapsed.Stop()
     $buildOutput=Join-Path D:\Builds\RobotDuel\Checks ($BuildNumber+'-'+$Commit)
     New-Item -ItemType Directory -Path $buildOutput -Force|Out-Null
     $buildLog=Join-Path $buildOutput 'Automation.log'
@@ -57,7 +63,7 @@ try{
     $buildResults=[IO.File]::ReadAllText($buildIndex)|ConvertFrom-Json
     $buildPassed=[int]$buildResults.succeeded+[int]$buildResults.succeededWithWarnings
     if($buildResults.failed -gt 0 -or $buildResults.notRun -gt 0 -or $buildResults.inProcess -gt 0 -or $buildPassed -lt 1){throw 'Automation has failures, incomplete tests, or no successful tests.'}
-    $buildProof=[ordered]@{State='Succeeded';BuildNumber=$BuildNumber;Commit=$Commit;Branch=$Branch;Succeeded=$buildPassed;Failed=$buildResults.failed;EditorCompilerActions=4;EditorMinimumFreeGiB=12;FreeGiBBeforeEditor=$buildFreeBeforeEditor;EditorBuildSeconds=[Math]::Round($buildCompileElapsed.Elapsed.TotalSeconds,2);TotalSeconds=[Math]::Round($buildElapsed.Elapsed.TotalSeconds,2);Report=$buildIndex;PublicationEnabled=$false;FinishedUtc=[DateTime]::UtcNow.ToString('o')}
+    $buildProof=[ordered]@{State='Succeeded';BuildNumber=$BuildNumber;Commit=$Commit;Branch=$Branch;Succeeded=$buildPassed;Failed=$buildResults.failed;EditorCompilerActions=4;EditorMinimumFreeGiB=12;FreeGiBBeforeEditor=$buildFreeBeforeEditor;EditorBuildSeconds=[Math]::Round($buildCompileElapsed.Elapsed.TotalSeconds,2);ShippingBuild='Succeeded';ShippingBuildSeconds=[Math]::Round($buildShippingElapsed.Elapsed.TotalSeconds,2);TotalSeconds=[Math]::Round($buildElapsed.Elapsed.TotalSeconds,2);Report=$buildIndex;PublicationEnabled=$false;FinishedUtc=[DateTime]::UtcNow.ToString('o')}
     $buildProof|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $buildOutput 'result.json') -Encoding UTF8
     Write-Output ('ASUS_BRANCH_CHECK_PASSED '+$Branch+' '+$Commit+' tests='+$buildPassed)
 }finally{if($buildOwned){$buildMutex.ReleaseMutex()};$buildMutex.Dispose()}

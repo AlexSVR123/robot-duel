@@ -1149,7 +1149,9 @@ void ARobotDuelHUD::DrawMinimap(ARobotDuelGameMode* G, ARobotWar* War, float Cx,
 
 	// Spectating (AI matches, or out of the fight): the outline of what the screen shows, where its four corners
 	// meet the ground, with the camera as a dot and the sides of its view running out to the near corners.
+#if !UE_BUILD_SHIPPING
 	ReviewMinimapView.Reset();
+#endif
 	const APlayerCameraManager* ViewCam = PlayerOwner ? PlayerOwner->PlayerCameraManager.Get() : nullptr;
 	if ((G->IsWatchMode() || G->IsPlayerSpectating() || War->bWatch) && ViewCam && Canvas->ClipY > 0.f)
 	{
@@ -1170,18 +1172,23 @@ void ARobotDuelHUD::DrawMinimap(ARobotDuelGameMode* G, ARobotWar* War, float Cx,
 		RobotMinimapView::Footprint(Eye, Rot, ViewCam->GetFOVAngle(), Canvas->ClipX / Canvas->ClipY, Gz, Reach, Ground);
 		const FVector2D Mid(Cx, Cy);
 		const double Disc = Rpx - 3.f * S;
-		for (const FVector2D& Gp : Ground) ReviewMinimapView.Add(Px(Gp));
+		// Drawing must also work in Shipping, where the review snapshot is not compiled.
+		FVector2D ViewPoints[4];
+		for (int32 I = 0; I < 4; ++I) ViewPoints[I] = Px(Ground[I]);
+#if !UE_BUILD_SHIPPING
+		ReviewMinimapView.Append(ViewPoints, UE_ARRAY_COUNT(ViewPoints));
+#endif
 		FVector2D Cam = Px(FVector2D(Eye.X, Eye.Y));
 		const bool bCamInside = FVector2D::Distance(Cam, Mid) <= Disc;
 		const FLinearColor Edge(1.f, 0.95f, 0.72f, 0.95f), Side(1.f, 0.95f, 0.72f, 0.45f);
 		for (int32 I = 2; I <= 3; ++I)
 		{
-			FVector2D A = Cam, B = ReviewMinimapView[I];
+			FVector2D A = Cam, B = ViewPoints[I];
 			if (RobotMinimapView::ClipSegmentToDisc(A, B, Mid, Disc)) DrawLine(A.X, A.Y, B.X, B.Y, Side, 1.f * S);
 		}
 		for (int32 I = 0; I < 4; ++I)
 		{
-			FVector2D A = ReviewMinimapView[I], B = ReviewMinimapView[(I + 1) % 4];
+			FVector2D A = ViewPoints[I], B = ViewPoints[(I + 1) % 4];
 			if (RobotMinimapView::ClipSegmentToDisc(A, B, Mid, Disc)) DrawLine(A.X, A.Y, B.X, B.Y, Edge, 2.f * S);
 		}
 		// the camera; one standing off the map shows on the rim, in its direction
