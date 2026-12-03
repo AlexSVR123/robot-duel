@@ -28,6 +28,7 @@
 #include "RobotCockpit.h"
 #include "RobotCodex.h"
 #include "RobotWeaponIcons.h"
+#include "RobotHudInput.h"
 #include "RobotSound.h"
 #include "EngineUtils.h"
 #include "Components/SceneComponent.h"
@@ -213,7 +214,7 @@ float ARobotDuelHUD::DrawRobotPanel(ARobotPawn* R, float X, float Y, float W)
 	const float ModuleHeight = ModuleIconsHeight(*R, W - 2.f * Pad);
 	const float WeaponRowHeight = FMath::Max(Lh + 4.f * S, BodyPixels + 9.f * S);
 	const bool bSuperReady = R->SuperReady();
-	FString SuperState = R->SuperBusy > 0.f ? FString(TEXT("active")) : bSuperReady ? FString(R->IsPlayerControlled() ? TEXT("READY (F)") : TEXT("ready")) : FString::Printf(TEXT("%ds"), FMath::CeilToInt(R->SuperCd));
+	FString SuperState = R->SuperBusy > 0.f ? FString(TEXT("active")) : bSuperReady ? FString(RobotHudInput::ShowsKeys(*this, *R) ? TEXT("READY (F)") : TEXT("ready")) : FString::Printf(TEXT("%ds"), FMath::CeilToInt(R->SuperCd));
 	if (R->SuperMaxCharges() > 1) SuperState += FString::Printf(TEXT("  %d/%d"), R->SuperCharges, R->SuperMaxCharges()); // stored uses
 	TArray<FString> SuperLines;if(!R->SuperId.IsEmpty())SuperLines.Add(R->SuperDef.Name+TEXT(": ")+SuperState);
 	if(const auto* War=ARobotWar::Find(this))if(const float Left=War->SpawnProtectionRemaining(R);Left>0.f)
@@ -855,6 +856,8 @@ void ARobotDuelHUD::DrawInspectionControls(ARobotDuelGameMode* G)
 	const bool bPaused = G->IsSimulationPaused();
 	const bool bOnline = FRobotNet::IsOnline(this);
 	const bool bInspect = G->IsWatchMode() || G->IsPlayerSpectating() || bPaused || G->State == ERobotMatchState::Over;
+	// A pilot in the fight has no camera to choose: the camera panel is for spectators, the respawn wait, a pause and the results.
+	if (!bInspect) return;
 	const auto* PC = Cast<ARobotPlayerController>(PlayerOwner);
 	if (PC && !PC->bInspectionControlsVisible)
 	{
