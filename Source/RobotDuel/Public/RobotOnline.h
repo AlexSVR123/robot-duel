@@ -163,6 +163,8 @@ public:
 	/** The lobby is in the public list / the host's game deals the seats by rank (people cannot pick a side). */
 	UPROPERTY(Replicated) bool bPublicLobby = false;
 	UPROPERTY(Replicated) bool bBalanced = false;
+	/** The host locked every pilot into the cockpit view for this lobby's matches (FRobotCockpit::Forced). */
+	UPROPERTY(Replicated) bool bCockpitOnly = false;
 
 	static ARobotNetGameState* Get(const UObject* WorldContext);
 	/** The slot this player state sits in, or INDEX_NONE. */
