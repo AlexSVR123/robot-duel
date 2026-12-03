@@ -122,6 +122,9 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("replacement"), FRobotLocale::Tr(TEXT("REPLACES Machine gun")), FString(TEXT("ЗАМЕНЯЕТ: пулемёт")));
 	TestEqual(TEXT("assemble left"), FRobotLocale::Tr(TEXT("Assemble: Shredder (LMB)")), FString(TEXT("Собрать: Измельчитель (LMB)")));
 	TestEqual(TEXT("assemble right"), FRobotLocale::Tr(TEXT("Assemble: Shredder (RMB)")), FString(TEXT("Собрать: Измельчитель (RMB)")));
+	// A %s followed by a one-character separator that is also the last
+	// character of the line once never returned (TeamCity timed out).
+	TestEqual(TEXT("separator at the very end does not hang"), FRobotLocale::Tr(TEXT("Alpha - Beta\n")), FString(TEXT("Alpha - Beta\n")));
 	TestEqual(TEXT("codex entry keeps MK"), FRobotLocale::Tr(TEXT("New in the codex: Shredder (tier II)")), FString(TEXT("Новое в кодексе: Измельчитель (уровень II)")));
 	TestEqual(TEXT("reward"), FRobotLocale::Tr(TEXT("Reward: Reaper emblem")), FString(TEXT("Награда: эмблема «Жнец»")));
 	TestEqual(TEXT("reward earned"), FRobotLocale::Tr(TEXT("Reward earned: Sun lance emblem")), FString(TEXT("Награда получена: эмблема «Солнечное копьё»")));

@@ -343,7 +343,11 @@ namespace
 			if (Toks[Ti + 1].bArg) return false;
 			const FString Lit = Toks[Ti + 1].bSpec ? FString(TEXT("%")) : Toks[Ti + 1].Text;
 			TArray<int32> Ats;
-			for (int32 From = Pi; Ats.Num() < 256; )
+			// FString::Find clamps a start past the end back to the last
+			// character, so a one-character separator that ends the text
+			// would be found there again and again. Stop where the separator
+			// can no longer fit.
+			for (int32 From = Pi; From <= Text.Len() - Lit.Len(); )
 			{
 				const int32 At = Text.Find(Lit, ESearchCase::CaseSensitive, ESearchDir::FromStart, From);
 				if (At == INDEX_NONE) break;

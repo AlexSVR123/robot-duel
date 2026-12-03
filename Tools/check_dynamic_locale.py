@@ -142,7 +142,9 @@ def match(toks, ti, text, pi, caps, tries):
         lit = "%" if nkind == "esc" else nvalue
         ats = []
         start = pi
-        while len(ats) < 256:
+        # Same bound as MatchTokens: Unreal's FString::Find clamps a start
+        # past the end to the last character, so the C++ loop stops here.
+        while start <= len(text) - len(lit):
             at = text.find(lit, start)
             if at < 0:
                 break
