@@ -16,7 +16,9 @@
     "kept_by_decision": "Оставлено как есть по решению этапа DUEL-003.2",
     "open_needs_visual_check": "Открыто: нужна визуальная проверка в собранной игре",
     "open_not_reachable": "Открыто, не подтверждено: строка в текущем коде и данных не показывается",
-    "open_out_of_scope": "Открыто: вне 11 разделов (лаборатории, Factory Assault)"
+    "open_out_of_scope": "Открыто: вне 11 разделов (лаборатории, Factory Assault)",
+    "fixed_003_2_1": "Исправлено в DUEL-003.2.1",
+    "partly_fixed_003_2_1": "Исправлено частично в DUEL-003.2.1; остаток перенесён в DUEL-003.3"
    },
    "rows[].evidence": "доказано — подтверждено кодом и расчётом; гипотеза — предложение по стилю или риск, не проверенный в игре",
    "rows[].shown_at_audit": "что показывала игра по расчёту на базовом коммите",
@@ -25,8 +27,17 @@
    "strings[]": "все строки, которые расчёт DUEL-003.1 не считал полностью переведёнными (разделы 1–11 и раздел 12)",
    "strings[].rows": "пункты реестра, в полях source или sample которых встречается текст строки; короткий фрагмент (например «Red ») поэтому связан с несколькими пунктами",
    "strings[].status_corrected": "статус DUEL-003.1 после исправления трёх ошибок расчёта (summary.reconciliation.calculation_corrections)",
-   "changes[]": "все изменения словаря DUEL-003.2: before = null для нового ключа"
-  }
+   "changes[]": "все изменения словаря DUEL-003.2: before = null для нового ключа",
+   "rows[].update_003_2_1": "что изменилось для пункта в DUEL-003.2.1; исходные поля пункта не менялись",
+   "rows[].status_before_003_2_1": "статус пункта после DUEL-003.2, если DUEL-003.2.1 его изменил",
+   "rows[].changes_003_2_1": "ключи словаря, изменённые или добавленные для пункта в DUEL-003.2.1",
+   "rows[].related_rows": "связанные пункты (для пунктов, добавленных в DUEL-003.2.1)",
+   "rows[].commits": "коммиты ветки, которыми пункт исправлен",
+   "rows[].visual_check": "состояние визуальной проверки в собранной игре: NOT RUN — не проводилась",
+   "duel_003_2_1.changes[]": "все изменения словаря DUEL-003.2.1 относительно DUEL-003.2: before = null для нового ключа",
+   "duel_003_2_1.open_terminology[]": "26 терминологических вопросов аудита и их состояние после DUEL-003.2.1"
+  },
+  "note_003_2_1": "Проценты полноты по разделам (summary, sections, strings) посчитаны для DUEL-003.2 и в DUEL-003.2.1 не пересчитывались."
  },
  "summary": {
   "registry_rows": 281,
@@ -491,6 +502,14 @@
      "text": "%d fps",
      "status_after": "full"
     }
+   ],
+   "update_003_2_1": "Единица приведена к стандарту: «%d кадр/с».",
+   "changes_003_2_1": [
+    {
+     "key": "%d fps",
+     "before": "%d к/с",
+     "after": "%d кадр/с"
+    }
    ]
   },
   {
@@ -531,7 +550,8 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Вопрос открыт. В подсказке наблюдателя по VIS-003–005 принята запись «клавиша — действие»; здесь предлагается та же."
   },
   {
    "id": "D3-004",
@@ -726,7 +746,15 @@
      "after": "Маяк Фростпика"
     }
    ],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "«Frostpeak relay» — «Маяк Ледяного перевала» (VIS-025).",
+   "changes_003_2_1": [
+    {
+     "key": "Frostpeak relay",
+     "before": "Маяк Фростпика",
+     "after": "Маяк Ледяного перевала"
+    }
+   ]
   },
   {
    "id": "D3-011",
@@ -982,11 +1010,20 @@
    "where": "ru.json",
    "audit_note": "Режим назван двумя способами.",
    "added_in": "DUEL-003.1",
-   "status": "open_needs_decision",
-   "status_text": "Открыто: нужно решение по формулировке или термину",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Решено утверждением названий карт: Scrapyard — «Свалка». «Бой за утиль на Свалке: …»; режим по-прежнему «Бой за утиль».",
+   "status_before_003_2_1": "open_needs_decision",
+   "changes_003_2_1": [
+    {
+     "key": "A Salvage war in the yard: earn credits, shop, and be first to five kills.",
+     "before": "Бой на свалке во дворе: заработайте кредиты, закупитесь и первыми возьмите пять убийств.",
+     "after": "Бой за утиль на Свалке: заработайте кредиты, закупитесь и первыми возьмите пять убийств."
+    }
+   ]
   },
   {
    "id": "D3-021",
@@ -1632,6 +1669,14 @@
      "text": "Need %d cr",
      "status_after": "full"
     }
+   ],
+   "update_003_2_1": "Формулировка по VIS-014: «Требуется %d кр.».",
+   "changes_003_2_1": [
+    {
+     "key": "Need %d cr",
+     "before": "Нужно %d кр.",
+     "after": "Требуется %d кр."
+    }
    ]
   },
   {
@@ -1712,8 +1757,8 @@
    "where": "RobotShopHUD.cpp:60",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -1722,7 +1767,9 @@
      "text": "Bought ingredient: %s (%d credits)",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "«Куплен компонент: Роторная пушка (120 кр.)» — через ключи «Bought ingredient:» и «credits» (VIS-020).",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-044",
@@ -1753,6 +1800,14 @@
      "section": 3,
      "text": "Sockets  %d / %d",
      "status_after": "full"
+    }
+   ],
+   "update_003_2_1": "Формулировка по VIS-013: «Слоты: %d/%d».",
+   "changes_003_2_1": [
+    {
+     "key": "Sockets  %d / %d",
+     "before": "Гнёзда  %d / %d",
+     "after": "Слоты: %d/%d"
     }
    ]
   },
@@ -1843,6 +1898,14 @@
      "section": 3,
      "text": "Best %.0fm / %.1ft",
      "status_after": "full"
+    }
+   ],
+   "update_003_2_1": "Формулировка по VIS-012: «Опт. дальность: %.0f м / %.1f т».",
+   "changes_003_2_1": [
+    {
+     "key": "Best %.0fm / %.1ft",
+     "before": "Лучшая дист. %.0f м / %.1f т",
+     "after": "Опт. дальность: %.0f м / %.1f т"
     }
    ]
   },
@@ -2373,8 +2436,8 @@
    "where": "RobotWar.cpp:660, :1069",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -2388,7 +2451,9 @@
      "text": "Bought: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "Ключ «Bought:» (VIS-020, D3-285). Регистр названия предмета — в DUEL-003.3.",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-066",
@@ -2404,8 +2469,8 @@
    "where": "RobotWar.cpp:660, :1069",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -2419,7 +2484,9 @@
      "text": "Upgrade: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "Ключ «Upgrade:» → «Улучшено:» (VIS-022, D3-285). Регистр названия предмета — в DUEL-003.3.",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-067",
@@ -3259,7 +3326,8 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Вопрос открыт. Новый ключ «Biped leg» (обозначение утиля) повторяет название в ангаре и меняется вместе с ним."
   },
   {
    "id": "D3-089",
@@ -3279,7 +3347,8 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Вопрос открыт. Новый ключ «Hover pod» (обозначение утиля) повторяет название в ангаре и меняется вместе с ним (VIS-021)."
   },
   {
    "id": "D3-090",
@@ -3471,7 +3540,8 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Строки из одного числа и единицы переведены (D3-286). Составные строки остаются в DUEL-003.3."
   },
   {
    "id": "D3-099",
@@ -3497,7 +3567,15 @@
      "after": "Синдервейк: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость."
     }
    ],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Название карты: «Пепельная пустошь» (VIS-026).",
+   "changes_003_2_1": [
+    {
+     "key": "Cinderwake: salvage the core breach, drive well and rig. Wind-blown dust reduces visibility.",
+     "before": "Синдервейк: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость.",
+     "after": "Пепельная пустошь: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость."
+    }
+   ]
   },
   {
    "id": "D3-100",
@@ -3868,11 +3946,20 @@
    "where": "RobotDuelData.json: contracts",
    "audit_note": "«Право двора»: Yard здесь — Salvage Yard, в игре «Свалка».",
    "added_in": "DUEL-003.1",
-   "status": "open_needs_decision",
-   "status_text": "Открыто: нужно решение по формулировке или термину",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Решено утверждением названий карт: «Права на Свалку».",
+   "status_before_003_2_1": "open_needs_decision",
+   "changes_003_2_1": [
+    {
+     "key": "Yard rights",
+     "before": "Право двора",
+     "after": "Права на Свалку"
+    }
+   ]
   },
   {
    "id": "D3-115",
@@ -5021,6 +5108,14 @@
      "text": "Clearing  %.0f C  fresh snow",
      "status_after": "full"
     }
+   ],
+   "update_003_2_1": "Температура: «°C» (VIS-006).",
+   "changes_003_2_1": [
+    {
+     "key": "Clearing  %.0f C  fresh snow",
+     "before": "Проясняется  %.0f C  свежий снег",
+     "after": "Проясняется  %.0f °C  свежий снег"
+    }
    ]
   },
   {
@@ -5181,6 +5276,14 @@
      "text": "Dry wind / 38 C",
      "status_after": "full"
     }
+   ],
+   "update_003_2_1": "Температура: «°C» (VIS-006).",
+   "changes_003_2_1": [
+    {
+     "key": "Dry wind / 38 C",
+     "before": "Сухой ветер / 38 C",
+     "after": "Сухой ветер / 38 °C"
+    }
    ]
   },
   {
@@ -5245,6 +5348,14 @@
      "text": "Gusting regolith / -41 C",
      "status_after": "full"
     }
+   ],
+   "update_003_2_1": "Температура: «°C» (VIS-006).",
+   "changes_003_2_1": [
+    {
+     "key": "Gusting regolith / -41 C",
+     "before": "Порывы с реголитом / -41 C",
+     "after": "Порывы с реголитом / -41 °C"
+    }
    ]
   },
   {
@@ -5276,6 +5387,14 @@
      "section": 8,
      "text": "Thin wind / -38 C / 7 mbar",
      "status_after": "full"
+    }
+   ],
+   "update_003_2_1": "Температура: «°C» (VIS-006).",
+   "changes_003_2_1": [
+    {
+     "key": "Thin wind / -38 C / 7 mbar",
+     "before": "Разреженный ветер / -38 C / 7 мбар",
+     "after": "Разреженный ветер / -38 °C / 7 мбар"
     }
    ]
   },
@@ -5349,8 +5468,8 @@
    "where": "RobotHudIcons.cpp:222",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -5364,7 +5483,9 @@
      "text": ": %d credits, +%.0f/s",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "Подсказка карточки собирается построчно, первая строка идёт по шаблону «%s: %d credits, +%.0f/s» (VIS-019). Вид числа — в DUEL-003.3.",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-153",
@@ -5380,8 +5501,8 @@
    "where": "RobotHudIcons.cpp:224",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -5390,7 +5511,9 @@
      "text": "\nSpawn guard: +20% damage / 20% damage resistance",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "«Защита при возрождении: +20% к урону / 20% сопротивления урону». Название самой защиты — вопрос D3-154.",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-154",
@@ -5410,7 +5533,8 @@
    "status_text": "Открыто: нужно решение по формулировке или термину",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Вопрос открыт. В новой строке подсказки использовано «Защита при возрождении», как в действующем ключе «Guard %ds» → «Защита %d с». Баннер «SPAWN GUARD» не менялся."
   },
   {
    "id": "D3-155",
@@ -5666,11 +5790,13 @@
    "where": "RobotDuelHUD.cpp:441",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Подсказка наблюдателя выводится по одному шаблону (VIS-003, VIS-004, VIS-005).",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-164",
@@ -5686,8 +5812,8 @@
    "where": "RobotDuelHUD.cpp:839",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -5696,7 +5822,9 @@
      "text": "Camera: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "Шаблон «Camera: %s»; название камеры или имя робота подставляется уже в показанном виде.",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-165",
@@ -5944,8 +6072,8 @@
    "where": "RobotDuelGameMode.cpp:592, :594, :636",
    "audit_note": "«Rookie AI» → «Новичок AI», «Ace AI» → без перевода, «Blue Rookie» → «Blue Новичок». Имена видны на панелях, в таблице команды и в ленте.",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -5964,7 +6092,9 @@
      "text": "Blue wing %d",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "Обозначения, которые даёт игра, переведены полными ключами (VIS-002).",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-175",
@@ -6153,8 +6283,8 @@
    "where": "RobotDuelHUD.cpp:626",
    "audit_note": "Ключ « WINS» есть в словаре, но после латинской буквы или цифры не срабатывает.",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -6163,7 +6293,9 @@
      "text": " WINS",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "Шаблон «%s WINS» → «ПОБЕДИТЕЛЬ: %s». Имя остаётся в том регистре, в котором записано: ToUpper движка не меняет кириллицу.",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-181",
@@ -6853,11 +6985,13 @@
    "where": "RobotDuelHUD.cpp:1396, :1214",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Шаблон «%s  (you)» → «%s  (вы)»; имя игрока не переводится.",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-201",
@@ -7052,8 +7186,8 @@
    "where": "RobotOnlineWar.cpp:223; RobotPlayerController.cpp:258",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -7077,7 +7211,9 @@
      "text": "Bought: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "«Куплено: Роторная пушка (120 кр.)» (VIS-020).",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-208",
@@ -8322,8 +8458,8 @@
    "where": "RobotWar.cpp:1375",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -8332,7 +8468,9 @@
      "text": "%s is now MK%d",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "«Роторная пушка теперь MK2», «Подвесные подушки теперь MK2», «Рука рамы «Боец» теперь MK2» (VIS-021, VIS-023).",
+   "status_before_003_2_1": "moved_to_003_3"
   },
   {
    "id": "D3-245",
@@ -8415,7 +8553,8 @@
      "text": "Your ",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "Формулировка по VIS-017. Согласование с подлежащим во множественном числе остаётся в DUEL-003.3."
   },
   {
    "id": "D3-248",
@@ -8488,7 +8627,8 @@
      "text": "%s (%s) vs %s (%s)",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "Имена в строке теперь защищены и показываются как в остальном интерфейсе («Вы (Бастион) vs Красный 3 (Бастион)»); слово «vs» остаётся до DUEL-003.3."
   },
   {
    "id": "D3-250",
@@ -8682,6 +8822,14 @@
      "section": 11,
      "text": "Frostpeak Pass: three points behind the rock: the Avalanche Relay on the saddle, the Glacier Works, the Old Mine. The ice chimney and the adit cut through the massifs. A whiteout comes off the glacier every few minutes: use it to change flank.",
      "status_after": "full"
+    }
+   ],
+   "update_003_2_1": "Название карты: «Ледяной перевал» (VIS-025).",
+   "changes_003_2_1": [
+    {
+     "key": "Frostpeak Pass: three points behind the rock: the Avalanche Relay on the saddle, the Glacier Works, the Old Mine. The ice chimney and the adit cut through the massifs. A whiteout comes off the glacier every few minutes: use it to change flank.",
+     "before": "Перевал Фростпик: три точки за скалой — Лавинный маяк на седловине, Ледниковый цех и Старая шахта. Ледяной камин и штольня прорезают массивы. Каждые несколько минут с ледника сходит пурга: меняйте под ней фланг.",
+     "after": "Ледяной перевал: три точки за скалой — Лавинный маяк на седловине, Ледниковый цех и Старая шахта. Ледяной камин и штольня прорезают массивы. Каждые несколько минут с ледника сходит пурга: меняйте под ней фланг."
     }
    ]
   },
@@ -8954,7 +9102,8 @@
      "text": "Bought: ",
      "status_after": "none"
     }
-   ]
+   ],
+   "update_003_2_1": "Для «Bought: » и «Upgrade: » добавлены ключи с двоеточием (D3-285); «Camera: », « WINS», «  (you)» заменены шаблонами в коде. Остальные ключи этого вида — в DUEL-003.3."
   },
   {
    "id": "D3-261",
@@ -8994,7 +9143,8 @@
    "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "См. D3-287: список исключений сравнивается без учёта регистра."
   },
   {
    "id": "D3-263",
@@ -9034,7 +9184,8 @@
    "status_text": "Открыто: нужна визуальная проверка в собранной игре",
    "resolution_note": "",
    "changes": [],
-   "strings": []
+   "strings": [],
+   "update_003_2_1": "Подпись «Best use» теперь «Опт. дальность» (по расчёту около 110 при колонке 135). «Скорострельность» и «Струя топлива» не менялись."
   },
   {
    "id": "D3-265",
@@ -9602,6 +9753,1379 @@
     }
    ],
    "strings": []
+  },
+  {
+   "id": "D3-282",
+   "section": 6,
+   "section_name": "Контракты и задания",
+   "class": "Терминология",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Arena duel / Village war / Finish 5 arena matches / Win 4 arena matches / A Salvage war in the yard… / Yard rights",
+   "sample": "",
+   "shown_at_audit": "Дуэль на арене / Бой в деревне / … на арене / Бой на свалке во дворе… / Право двора",
+   "proposed": "Утверждённые названия карт с заглавной буквы и в нужном падеже",
+   "where": "ru.json; RobotDuelData.json: contracts",
+   "audit_note": "Добавлено в DUEL-003.2.1. Остальные упоминания карт, найденные при применении утверждённых названий.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Арена, Деревня и Свалка в названиях и условиях контрактов: «Дуэль на Арене», «Бой в Деревне», «…матчей на Арене», «Бой за утиль на Свалке: …», «Права на Свалку».",
+   "changes": [
+    {
+     "key": "Arena duel",
+     "before": "Дуэль на арене",
+     "after": "Дуэль на Арене"
+    },
+    {
+     "key": "Village war",
+     "before": "Бой в деревне",
+     "after": "Бой в Деревне"
+    },
+    {
+     "key": "Finish 5 arena matches",
+     "before": "Закончить 5 матчей на арене",
+     "after": "Закончить 5 матчей на Арене"
+    },
+    {
+     "key": "Win 4 arena matches",
+     "before": "Выиграть 4 матча на арене",
+     "after": "Выиграть 4 матча на Арене"
+    },
+    {
+     "key": "A Salvage war in the yard: earn credits, shop, and be first to five kills.",
+     "before": "Бой на свалке во дворе: заработайте кредиты, закупитесь и первыми возьмите пять убийств.",
+     "after": "Бой за утиль на Свалке: заработайте кредиты, закупитесь и первыми возьмите пять убийств."
+    },
+    {
+     "key": "Yard rights",
+     "before": "Право двора",
+     "after": "Права на Свалку"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-020",
+    "D3-114"
+   ],
+   "commits": [
+    "32ddf125ea0552a46a7d50722bb5f50520895069"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "D3-283",
+   "section": 0,
+   "section_name": "Сквозные замечания (механизм, риск обрезания)",
+   "class": "Механизм",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Ключи словаря, которые различаются только регистром (27 групп: Damage / damage, Best use / best use, …)",
+   "sample": "",
+   "shown_at_audit": "Показывается значение того ключа группы, который прочитан последним",
+   "proposed": "Искать ключ с учётом регистра",
+   "where": "RobotLocale.cpp",
+   "audit_note": "Добавлено в DUEL-003.2.1. Найдено при разборе VIS-007 и VIS-008.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "FString сравнивается и хешируется без учёта регистра, поэтому TMap<FString, FString> хранил группу как один ключ. Таблица и кеш переведены на сравнение с учётом регистра; чтение файла — потоковое, чтобы пары не терялись при разборе. Доказано кодом и зелёной сборкой TeamCity с новыми тестами; сборки «до исправления» с падающим тестом нет, так как локальной среды Unreal Engine нет.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "VIS-007",
+    "VIS-008"
+   ],
+   "commits": [
+    "a711737f29dcfa1a36bd6950fa2cd88a6e4f0fea",
+    "cd2f6266eee3319e96fa4322c232c64ea91bc47b"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "D3-284",
+   "section": 0,
+   "section_name": "Сквозные замечания (механизм, риск обрезания)",
+   "class": "Механизм",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Имя игрока, совпадающее со словом словаря (Major, General, Core, Commander, Recruit)",
+   "sample": "",
+   "shown_at_audit": "Имя переводится как слово словаря",
+   "proposed": "Имя игрока показывать как введено; обозначения игры переводить",
+   "where": "RobotNames.cpp; RobotLocale.cpp (Name, TrLine, LedByName); RobotDuelHUD.cpp; RobotTeamTable.cpp; RobotHudIcons.cpp; RobotObserverMarkers.cpp",
+   "audit_note": "Добавлено в DUEL-003.2.1. Пункт 2 задания.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Человек определяется по реплицируемому полю пилота. Имя человека выводится готовым текстом, обозначение игры — через словарь. В журнале боя и подсказках имя вынимается из строки до перевода и возвращается после. Тесты: имена Major, General, Core, Commander, Recruit, «Иван Петров», «Ann Lee», игрок с именем «Red 2». Ограничения: клиент, вошедший после ухода игрока, не знает его имени; имена наёмных роботов (D3-068) и «MULE-01» остаются английскими.",
+   "changes": [
+    {
+     "key": "Camera: %s",
+     "before": null,
+     "after": "Камера: %s"
+    },
+    {
+     "key": "%s WINS",
+     "before": null,
+     "after": "ПОБЕДИТЕЛЬ: %s"
+    },
+    {
+     "key": "%s  (you)",
+     "before": null,
+     "after": "%s  (вы)"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "VIS-002",
+    "VIS-016",
+    "D3-068",
+    "D3-261"
+   ],
+   "commits": [
+    "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "D3-285",
+   "section": 0,
+   "section_name": "Сквозные замечания (механизм, риск обрезания)",
+   "class": "Механизм",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Ключ словаря, оканчивающийся пробелом, внутри предложения перед латинской буквой («Bought: », «Upgrade: »)",
+   "sample": "",
+   "shown_at_audit": "Перевод есть в словаре, на экране — английский",
+   "proposed": "Ключ, оканчивающийся двоеточием",
+   "where": "RobotLocale.cpp (ApplyPhrases); ru.json",
+   "audit_note": "Добавлено в DUEL-003.2.1. Найдено при разборе VIS-020 и VIS-022.",
+   "added_in": "DUEL-003.2.1",
+   "status": "partly_fixed_003_2_1",
+   "status_text": "Исправлено частично в DUEL-003.2.1; остаток перенесён в DUEL-003.3",
+   "resolution_note": "Поиск фразы требует, чтобы после совпадения не стояла латинская буква или цифра; у ключа с пробелом на конце следующим символом оказывается первая буква названия. Для уведомлений о покупке добавлены ключи «Bought:», «Upgrade:», «Bought ingredient:». Остальные ключи этого вида (D3-260) не менялись: для них дефект на экране не подтверждён.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "VIS-020",
+    "VIS-022",
+    "D3-260"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "D3-286",
+   "section": 0,
+   "section_name": "Сквозные замечания (механизм, риск обрезания)",
+   "class": "Единицы измерения",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "m, t, cr, C, fps, /s, m/s, s; десятичный разделитель",
+   "sample": "",
+   "shown_at_audit": "Латинские единицы в строках, состоящих из числа и единицы",
+   "proposed": "м, т, кр., °C, кадр/с, выстр./с, кр./с, м/с, с; десятичная запятая",
+   "where": "ru.json; docs/localization/style-ru.md",
+   "audit_note": "Добавлено в DUEL-003.2.1. Пункт 5 задания.",
+   "added_in": "DUEL-003.2.1",
+   "status": "partly_fixed_003_2_1",
+   "status_text": "Исправлено частично в DUEL-003.2.1; остаток перенесён в DUEL-003.3",
+   "resolution_note": "Стандарт записан в docs/localization/style-ru.md и проверяется автоматически. Применено там, где строку целиком переводит словарь. В DUEL-003.3: десятичная запятая, разделитель тысяч, составные строки (D3-098), доход «кр./с» на карточке напарника.",
+   "changes": [
+    {
+     "key": "%d fps",
+     "before": "%d к/с",
+     "after": "%d кадр/с"
+    },
+    {
+     "key": "%d cr +%.0f/s",
+     "before": "%d кр. +%.0f/с",
+     "after": "%d кр. +%.0f кр./с"
+    },
+    {
+     "key": "+%.0f/s",
+     "before": null,
+     "after": "+%.0f/с"
+    },
+    {
+     "key": "-%.1f/s",
+     "before": null,
+     "after": "-%.1f/с"
+    },
+    {
+     "key": "%.0f m",
+     "before": null,
+     "after": "%.0f м"
+    },
+    {
+     "key": "%.0f t",
+     "before": null,
+     "after": "%.0f т"
+    },
+    {
+     "key": "%.1f t",
+     "before": null,
+     "after": "%.1f т"
+    },
+    {
+     "key": "%.1f / %.1f t",
+     "before": null,
+     "after": "%.1f / %.1f т"
+    },
+    {
+     "key": "%.1f /s",
+     "before": null,
+     "after": "%.1f выстр./с"
+    },
+    {
+     "key": "%.0f t   |   %.1f m/s",
+     "before": null,
+     "after": "%.0f т   |   %.1f м/с"
+    },
+    {
+     "key": "%ds",
+     "before": null,
+     "after": "%d с"
+    },
+    {
+     "key": "%.0f m  /  best use %.0f m",
+     "before": null,
+     "after": "%.0f м  /  опт. дальность %.0f м"
+    },
+    {
+     "key": "credits",
+     "before": null,
+     "after": "кр."
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-098",
+    "VIS-006",
+    "VIS-012",
+    "VIS-019",
+    "VIS-024"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "D3-287",
+   "section": 0,
+   "section_name": "Сквозные замечания (механизм, риск обрезания)",
+   "class": "Механизм",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "Список слов-исключений сравнивается без учёта регистра (BLUE, DONE, Damage, EMPTY, FIGHT, GUNS, Kills, MODE, OPEN, PILOT, QUIT, READY, SHOP, move, zoom)",
+   "sample": "",
+   "shown_at_audit": "Эти ключи не подставляются внутри предложения",
+   "proposed": "Сравнивать с учётом регистра или дать затронутым строкам полные ключи",
+   "where": "RobotLocale.cpp (IsBlocked)",
+   "audit_note": "Добавлено в DUEL-003.2.1. Найдено при переносе алгоритма Tr в проверку словаря.",
+   "added_in": "DUEL-003.2.1",
+   "status": "moved_to_003_3",
+   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "resolution_note": "Алгоритм не менялся. Для строки «GUNS  %d / %d» добавлен полный ключ. Строка подсказки орудия «Damage %.1f / hit | Penetration %.1f» остаётся частично английской.",
+   "changes": [
+    {
+     "key": "GUNS  %d / %d",
+     "before": null,
+     "after": "ОРУДИЯ  %d / %d"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-262"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-001",
+   "section": 2,
+   "section_name": "Выбор карт и режимов",
+   "class": "Стиль и регистр",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "MARS 2230",
+   "sample": "",
+   "shown_at_audit": "МАРС 2230",
+   "proposed": "Оставить без изменений",
+   "where": "ru.json",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "closed_no_change",
+   "status_text": "Закрыто без изменения словаря",
+   "resolution_note": "Утверждённое исключение из правила о регистре: название карты пишется прописными. Проверка словаря требует точного значения «МАРС 2230».",
+   "changes": [],
+   "strings": [],
+   "related_rows": [],
+   "commits": [],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-002",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Blue Veteran (имя робота, которое даёт игра)",
+   "sample": "",
+   "shown_at_audit": "Blue Ветеран",
+   "proposed": "Синий ветеран",
+   "where": "RobotDuelGameMode.cpp:592–595, :636; показ — RobotDuelHUD.cpp, RobotTeamTable.cpp, RobotHudIcons.cpp, RobotObserverMarkers.cpp",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Обозначения, которые робот получает от игры, переводятся целиком: «Синий новичок / ветеран / ас», «Красный …», «ИИ-новичок / ИИ-ветеран / ИИ-ас», «Синий ведомый %d». Имя, введённое игроком, не переводится (D3-284).",
+   "changes": [
+    {
+     "key": "Blue Rookie",
+     "before": null,
+     "after": "Синий новичок"
+    },
+    {
+     "key": "Blue Veteran",
+     "before": null,
+     "after": "Синий ветеран"
+    },
+    {
+     "key": "Blue Ace",
+     "before": null,
+     "after": "Синий ас"
+    },
+    {
+     "key": "Red Rookie",
+     "before": null,
+     "after": "Красный новичок"
+    },
+    {
+     "key": "Red Veteran",
+     "before": null,
+     "after": "Красный ветеран"
+    },
+    {
+     "key": "Red Ace",
+     "before": null,
+     "after": "Красный ас"
+    },
+    {
+     "key": "Rookie AI",
+     "before": null,
+     "after": "ИИ-новичок"
+    },
+    {
+     "key": "Veteran AI",
+     "before": null,
+     "after": "ИИ-ветеран"
+    },
+    {
+     "key": "Ace AI",
+     "before": null,
+     "after": "ИИ-ас"
+    },
+    {
+     "key": "Blue wing %d",
+     "before": null,
+     "after": "Синий ведомый %d"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-174",
+    "D3-284"
+   ],
+   "commits": [
+    "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-003",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "1 blue   2 red",
+   "sample": "",
+   "shown_at_audit": "1 blue / 2 red",
+   "proposed": "1 — синие / 2 — красные",
+   "where": "RobotDuelHUD.cpp (подсказка наблюдателя)",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Подсказка наблюдателя выводится по одному шаблону словаря. Обозначения клавиш остаются как на клавиатуре.",
+   "changes": [
+    {
+     "key": "%s   |   1 blue   2 red   3 overview   4 free   Shift zoom   N / V robot   Tab menu",
+     "before": null,
+     "after": "%s   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   Shift — приближение   N / V — выбор робота   Tab — меню"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-163"
+   ],
+   "commits": [
+    "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-004",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "3 overview   4 free",
+   "sample": "",
+   "shown_at_audit": "3 overview / 4 free",
+   "proposed": "3 — общий вид / 4 — свободная камера",
+   "where": "RobotDuelHUD.cpp (подсказка наблюдателя)",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Тот же шаблон, что в VIS-003.",
+   "changes": [
+    {
+     "key": "%s   |   1 blue   2 red   3 overview   4 free   Shift zoom   N / V robot   Tab menu",
+     "before": null,
+     "after": "%s   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   Shift — приближение   N / V — выбор робота   Tab — меню"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-163"
+   ],
+   "commits": [
+    "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-005",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Shift zoom   N / V robot",
+   "sample": "",
+   "shown_at_audit": "Shift zoom / N/V robot",
+   "proposed": "Shift — приближение / N/V — выбор робота",
+   "where": "RobotDuelHUD.cpp (подсказка наблюдателя)",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Тот же шаблон, что в VIS-003; в конце строки также «Tab — меню».",
+   "changes": [
+    {
+     "key": "%s   |   1 blue   2 red   3 overview   4 free   Shift zoom   N / V robot   Tab menu",
+     "before": null,
+     "after": "%s   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   Shift — приближение   N / V — выбор робота   Tab — меню"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-163"
+   ],
+   "commits": [
+    "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-006",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Единицы измерения",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Dry wind / 38 C",
+   "sample": "",
+   "shown_at_audit": "Сухой ветер / 38 C",
+   "proposed": "Сухой ветер / 38 °C",
+   "where": "RobotDesertWeather.cpp:32; RobotMarsWeather.cpp:64–65; RobotWeather.cpp:351",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "partly_fixed_003_2_1",
+   "status_text": "Исправлено частично в DUEL-003.2.1; остаток перенесён в DUEL-003.3",
+   "resolution_note": "Знак градуса добавлен в четыре строки погоды, которые словарь переводит целиком. Составная зимняя строка «%s  %.0f C  %s» (D3-138) собирается в коде и перенесена в DUEL-003.3. Отображение знака «°» шрифтом игры нужно подтвердить визуально.",
+   "changes": [
+    {
+     "key": "Dry wind / 38 C",
+     "before": "Сухой ветер / 38 C",
+     "after": "Сухой ветер / 38 °C"
+    },
+    {
+     "key": "Gusting regolith / -41 C",
+     "before": "Порывы с реголитом / -41 C",
+     "after": "Порывы с реголитом / -41 °C"
+    },
+    {
+     "key": "Thin wind / -38 C / 7 mbar",
+     "before": "Разреженный ветер / -38 C / 7 мбар",
+     "after": "Разреженный ветер / -38 °C / 7 мбар"
+    },
+    {
+     "key": "Clearing  %.0f C  fresh snow",
+     "before": "Проясняется  %.0f C  свежий снег",
+     "after": "Проясняется  %.0f °C  свежий снег"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-138",
+    "D3-142",
+    "D3-147",
+    "D3-149",
+    "D3-150",
+    "D3-286"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-007",
+   "section": 5,
+   "section_name": "Характеристики и описания",
+   "class": "Некорректный перевод",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Damage (подпись характеристики)",
+   "sample": "",
+   "shown_at_audit": "урона",
+   "proposed": "Урон",
+   "where": "RobotLocale.cpp (поиск ключа); RobotShopHUD.cpp:183",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Причина — в механизме: словарь искал ключ без учёта регистра, поэтому «Damage» и «damage» считались одним ключом и побеждало значение, прочитанное последним (D3-283). Значение «Урон» в словаре было и раньше.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-283"
+   ],
+   "commits": [
+    "a711737f29dcfa1a36bd6950fa2cd88a6e4f0fea"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-008",
+   "section": 5,
+   "section_name": "Характеристики и описания",
+   "class": "Некорректный перевод",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Best use (подпись характеристики)",
+   "sample": "",
+   "shown_at_audit": "оптимально",
+   "proposed": "Оптимальная дальность",
+   "where": "RobotLocale.cpp (поиск ключа); RobotShopHUD.cpp:183, :236; RobotWeaponReticles.cpp:100",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Причина та же, что в VIS-007: ключи «Best use» и «best use» считались одним. Подпись теперь «Опт. дальность», в прицеле — «опт. дальность». Отступление от формулировки: полная форма «Оптимальная дальность» по расчёту ширины шрифта (около 176 при колонке 135) обрезалась бы многоточием, поэтому взято сокращение из VIS-012.",
+   "changes": [
+    {
+     "key": "Best use",
+     "before": "Лучшая дистанция",
+     "after": "Опт. дальность"
+    },
+    {
+     "key": "Best use ",
+     "before": "Лучшая дистанция ",
+     "after": "Опт. дальность "
+    },
+    {
+     "key": "best use",
+     "before": "оптимально",
+     "after": "опт. дальность"
+    },
+    {
+     "key": "%.0f m  /  best use %.0f m",
+     "before": null,
+     "after": "%.0f м  /  опт. дальность %.0f м"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-264",
+    "D3-283"
+   ],
+   "commits": [
+    "a711737f29dcfa1a36bd6950fa2cd88a6e4f0fea",
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-009",
+   "section": 5,
+   "section_name": "Характеристики и описания",
+   "class": "Терминология",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Payload (масса орудия или модуля)",
+   "sample": "",
+   "shown_at_audit": "Загрузка",
+   "proposed": "Масса",
+   "where": "RobotShopHUD.cpp:183, :211",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Ключ «Payload» используется только как подпись массы орудия и модуля в панели магазина.",
+   "changes": [
+    {
+     "key": "Payload",
+     "before": "Загрузка",
+     "after": "Масса"
+    }
+   ],
+   "strings": [],
+   "related_rows": [],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-010",
+   "section": 5,
+   "section_name": "Характеристики и описания",
+   "class": "Некорректный перевод",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Unlimited",
+   "sample": "",
+   "shown_at_audit": "Без предела",
+   "proposed": "Не ограничена (с учётом контекста)",
+   "where": "RobotShopHUD.cpp:183; RobotVideoSettings.cpp:217; RobotHudIcons.cpp:110",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Ключ «Unlimited» стоит в двух местах: дальность орудия и предел частоты кадров. Чтобы слово согласовалось в обоих, подпись настройки изменена на «Макс. частота кадров». В подсказке орудия — «Дальность не ограничена». Риск: по расчёту ширины шрифта «Не ограничена» занимает около 113 при колонке значения 102 и может быть сокращена многоточием (полный текст тогда виден в подсказке). Нужна визуальная проверка.",
+   "changes": [
+    {
+     "key": "Unlimited",
+     "before": "Без предела",
+     "after": "Не ограничена"
+    },
+    {
+     "key": "Unlimited reach",
+     "before": "Дальность без предела",
+     "after": "Дальность не ограничена"
+    },
+    {
+     "key": "Frame rate cap",
+     "before": "Предел кадров",
+     "after": "Макс. частота кадров"
+    }
+   ],
+   "strings": [],
+   "related_rows": [],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-011",
+   "section": 3,
+   "section_name": "Ангар и магазин",
+   "class": "Терминология",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "FIT TO MOUNT",
+   "sample": "",
+   "shown_at_audit": "ПОСТАВИТЬ",
+   "proposed": "УСТАНОВИТЬ",
+   "where": "RobotShopHUD.cpp:184",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "",
+   "changes": [
+    {
+     "key": "FIT TO MOUNT",
+     "before": "ПОСТАВИТЬ",
+     "after": "УСТАНОВИТЬ"
+    }
+   ],
+   "strings": [],
+   "related_rows": [],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-012",
+   "section": 3,
+   "section_name": "Ангар и магазин",
+   "class": "Единицы измерения",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Best %.0fm / %.1ft",
+   "sample": "",
+   "shown_at_audit": "Best 28m / 3.5t",
+   "proposed": "Опт. дальность: 28 м / 3,5 т",
+   "where": "RobotShopHUD.cpp:160",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "partly_fixed_003_2_1",
+   "status_text": "Исправлено частично в DUEL-003.2.1; остаток перенесён в DUEL-003.3",
+   "resolution_note": "Строка показывается как «Опт. дальность: 28 м / 3.5 т». Десятичная запятая перенесена в DUEL-003.3: число печатает код игры, словарь подставляет его как есть. Английская строка, которую видел ревьюер, была переведена ещё в DUEL-003.2 (D3-047); сейчас изменена формулировка.",
+   "changes": [
+    {
+     "key": "Best %.0fm / %.1ft",
+     "before": "Лучшая дист. %.0f м / %.1f т",
+     "after": "Опт. дальность: %.0f м / %.1f т"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-047",
+    "D3-286"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-013",
+   "section": 3,
+   "section_name": "Ангар и магазин",
+   "class": "Терминология",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Sockets  %d / %d",
+   "sample": "",
+   "shown_at_audit": "Sockets 0 / 3",
+   "proposed": "Слоты: 0/3",
+   "where": "RobotShopHUD.cpp:101",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Слово «гнездо» заменено на «слот» во всех пяти значениях словаря (счётчик, «Нет свободного слота», три описания рам). Проверка словаря не пропускает «гнёзда».",
+   "changes": [
+    {
+     "key": "Sockets  %d / %d",
+     "before": "Гнёзда  %d / %d",
+     "after": "Слоты: %d/%d"
+    },
+    {
+     "key": "No free socket",
+     "before": "Нет свободного гнезда",
+     "after": "Нет свободного слота"
+    },
+    {
+     "key": "Light infiltrator. Heavily faceted hull that sheds bullets, three sockets, only two guns.",
+     "before": "Лёгкий лазутчик. Сильно гранёный корпус сбрасывает пули, три гнезда, всего два орудия.",
+     "after": "Лёгкий лазутчик. Сильно гранёный корпус сбрасывает пули, три слота, всего два орудия."
+    },
+    {
+     "key": "Sturdy medium-heavy support frame. Carries its own repair rig, four sockets.",
+     "before": "Крепкая средне-тяжёлая рама поддержки. Везёт свой ремонтный станок, четыре гнезда.",
+     "after": "Крепкая средне-тяжёлая рама поддержки. Везёт свой ремонтный станок, четыре слота."
+    },
+    {
+     "key": "Super-heavy walking fortress. Four gun slots, five sockets, very slow.",
+     "before": "Сверхтяжёлая шагающая крепость. Четыре точки под орудия, пять гнёзд, очень медленная.",
+     "after": "Сверхтяжёлая шагающая крепость. Четыре точки под орудия, пять слотов, очень медленная."
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-044"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-014",
+   "section": 3,
+   "section_name": "Ангар и магазин",
+   "class": "Терминология",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Need %d cr",
+   "sample": "",
+   "shown_at_audit": "Need 346 cr",
+   "proposed": "Требуется 346 кр.",
+   "where": "RobotShopHUD.cpp:230, :251; RobotFusionShop.cpp:144; RobotWar.cpp:446, :590",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "То же слово в сообщении «Need %d» → «Требуется %d».",
+   "changes": [
+    {
+     "key": "Need %d cr",
+     "before": "Нужно %d кр.",
+     "after": "Требуется %d кр."
+    },
+    {
+     "key": "Need %d",
+     "before": "Нужно %d",
+     "after": "Требуется %d"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-040"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-015",
+   "section": 3,
+   "section_name": "Ангар и магазин",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "%d items",
+   "sample": "",
+   "shown_at_audit": "2 items",
+   "proposed": "Предметов: 2",
+   "where": "RobotShopHUD.cpp:170",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed",
+   "status_text": "Исправлено в DUEL-003.2",
+   "resolution_note": "Исправлено в DUEL-003.2 (D3-051): ключ «%d items» → «Предметов: %d». Визуальное ревью проводилось на сборке, собранной до DUEL-003.2.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-051"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-016",
+   "section": 11,
+   "section_name": "Подсказки, уведомления и ошибки",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Red 2: laser drone shot down",
+   "sample": "",
+   "shown_at_audit": "Red 2: laser drone shot down",
+   "proposed": "Красный 2: лазерный дрон сбит",
+   "where": "RobotDuelHUD.cpp (журнал боя); RobotNames.cpp; RobotLocale.cpp (TrLine)",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Строка журнала переводится так: имя робота в начале строки вынимается, остаток переводится по словарю, имя возвращается на место — переведённое, если его дала игра, и как введено, если это имя игрока.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-235",
+    "D3-284"
+   ],
+   "commits": [
+    "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-017",
+   "section": 11,
+   "section_name": "Подсказки, уведомления и ошибки",
+   "class": "Некорректный перевод",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "сторона + \" rushes the centre (nobody there)\"",
+   "sample": "",
+   "shown_at_audit": "Отряд красных рвётся в центр (там никого)",
+   "proposed": "Отряд красных выдвигается в центр: противник отсутствует",
+   "where": "RobotWar.cpp:1628",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Изменены обе причины: «…: противник отсутствует» и «…: оборона слабая». Согласование сказуемого с подлежащим во множественном числе («Ваши нанятые роботы выдвигается…») остаётся в DUEL-003.3 (D3-247): фраза склеивается из двух частей в коде.",
+   "changes": [
+    {
+     "key": "rushes the centre (nobody there)",
+     "before": "рвётся в центр (там никого)",
+     "after": "выдвигается в центр: противник отсутствует"
+    },
+    {
+     "key": "rushes the centre (weak defence)",
+     "before": "рвётся в центр (слабая оборона)",
+     "after": "выдвигается в центр: оборона слабая"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-247"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-018",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Нет перевода",
+   "priority": "P1",
+   "evidence": "гипотеза",
+   "source": "Team rank: damage dealt, then kills, then fewer deaths. Exact ties keep their starting order. K/D = kills/deaths.",
+   "sample": "",
+   "shown_at_audit": "Английская подсказка о распределении мест в команде",
+   "proposed": "Русский текст подсказки",
+   "where": "RobotTeamTable.cpp:60, :82",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed",
+   "status_text": "Исправлено в DUEL-003.2",
+   "resolution_note": "Исправлено в DUEL-003.2 (D3-159, D3-162): в словаре основной ветки ключей «Team rank…» не было, в DUEL-003.2 добавлены и заголовок, и подсказка строки. Предположение: под замечанием понимается именно эта подсказка — других английских подсказок о местах в команде расчёт не находит.",
+   "changes": [],
+   "strings": [],
+   "related_rows": [
+    "D3-159",
+    "D3-162"
+   ],
+   "commits": [],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-019",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "%s: %d credits, +%.0f/s",
+   "sample": "",
+   "shown_at_audit": "Blue 2: 4141 credits, +10/s",
+   "proposed": "Синий 2: 4 141 кр., +10 кр./с",
+   "where": "RobotHudIcons.cpp:221–228",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "partly_fixed_003_2_1",
+   "status_text": "Исправлено частично в DUEL-003.2.1; остаток перенесён в DUEL-003.3",
+   "resolution_note": "Подсказка карточки напарника теперь собирается построчно: «Синий 2: 4141 кр., +10 кр./с», ниже — уведомления о покупках и строка защиты при возрождении. Разделитель тысяч («4 141») перенесён в DUEL-003.3: число печатает код игры.",
+   "changes": [
+    {
+     "key": "%s: %d credits, +%.0f/s",
+     "before": null,
+     "after": "%s: %d кр., +%.0f кр./с"
+    },
+    {
+     "key": "Spawn guard: +20% damage / 20% damage resistance",
+     "before": null,
+     "after": "Защита при возрождении: +20% к урону / 20% сопротивления урону"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-152",
+    "D3-153",
+    "D3-286"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c",
+    "90a210cd83373e4682811e40bbfc57522960d110"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-020",
+   "section": 11,
+   "section_name": "Подсказки, уведомления и ошибки",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "\"Bought: \" + предмет",
+   "sample": "",
+   "shown_at_audit": "Bought: Роторная пушка",
+   "proposed": "Куплено: роторная пушка",
+   "where": "RobotWar.cpp:660, :1069; RobotPlayerController.cpp:258; RobotOnlineWar.cpp:223; RobotShopHUD.cpp:60",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "partly_fixed_003_2_1",
+   "status_text": "Исправлено частично в DUEL-003.2.1; остаток перенесён в DUEL-003.3",
+   "resolution_note": "Причина: ключ словаря «Bought: » оканчивается пробелом, а поиск фразы внутри предложения не принимает совпадение, за которым сразу идёт латинская буква (D3-285). Добавлены ключи «Bought:», «Bought ingredient:» и «credits»; строка показывается как «Куплено: Роторная пушка», в журнале — «Куплено: Роторная пушка (120 кр.)». Строчная буква в названии предмета перенесена в DUEL-003.3: название подставляется в том виде, в каком оно записано в словаре для ангара.",
+   "changes": [
+    {
+     "key": "Bought:",
+     "before": null,
+     "after": "Куплено:"
+    },
+    {
+     "key": "Bought ingredient:",
+     "before": null,
+     "after": "Куплен компонент:"
+    },
+    {
+     "key": "credits",
+     "before": null,
+     "after": "кр."
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-043",
+    "D3-065",
+    "D3-207",
+    "D3-285"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-021",
+   "section": 11,
+   "section_name": "Подсказки, уведомления и ошибки",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "%s is now MK%d (ноги)",
+   "sample": "",
+   "shown_at_audit": "Hover pod is now MK2",
+   "proposed": "Локализовать согласно названию оборудования в ангаре",
+   "where": "RobotWar.cpp:624–634, :1375",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "«Подвесные подушки теперь MK2». Обозначение утиля для ног (название ног без конечной «s») получило значение, равное названию ног в ангаре: Двуногие, Гусеницы, Ходульные ноги, Кошачьи ноги, Подвесные подушки. Те же названия теперь видны и на вкладке утиля в магазине. Если по D3-088 или D3-089 название в ангаре изменится, эти ключи меняются вместе с ним.",
+   "changes": [
+    {
+     "key": "Biped leg",
+     "before": null,
+     "after": "Двуногие"
+    },
+    {
+     "key": "Track",
+     "before": null,
+     "after": "Гусеницы"
+    },
+    {
+     "key": "Strider leg",
+     "before": null,
+     "after": "Ходульные ноги"
+    },
+    {
+     "key": "Feline leg",
+     "before": null,
+     "after": "Кошачьи ноги"
+    },
+    {
+     "key": "Hover pod",
+     "before": null,
+     "after": "Подвесные подушки"
+    },
+    {
+     "key": "is now",
+     "before": null,
+     "after": "теперь"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-088",
+    "D3-089",
+    "D3-244"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-022",
+   "section": 11,
+   "section_name": "Подсказки, уведомления и ошибки",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "\"Upgrade: \" + предмет",
+   "sample": "",
+   "shown_at_audit": "Upgrade: Вычислитель наведения MK2",
+   "proposed": "Улучшено: вычислитель наведения MK2",
+   "where": "RobotWar.cpp:660, :1069",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "partly_fixed_003_2_1",
+   "status_text": "Исправлено частично в DUEL-003.2.1; остаток перенесён в DUEL-003.3",
+   "resolution_note": "Причина та же, что в VIS-020. Добавлен ключ «Upgrade:», прежний ключ «Upgrade: » приведён к тому же слову. Строка показывается как «Улучшено: Вычислитель наведения MK2»; строчная буква в названии перенесена в DUEL-003.3.",
+   "changes": [
+    {
+     "key": "Upgrade: ",
+     "before": "Улучшение: ",
+     "after": "Улучшено: "
+    },
+    {
+     "key": "Upgrade:",
+     "before": null,
+     "after": "Улучшено:"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-066",
+    "D3-285"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-023",
+   "section": 11,
+   "section_name": "Подсказки, уведомления и ошибки",
+   "class": "Динамическая строка",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "%s is now MK%d (рука)",
+   "sample": "",
+   "shown_at_audit": "Brawler arm is now MK2",
+   "proposed": "Локализовать согласно названию оборудования в ангаре",
+   "where": "RobotWar.cpp:624–634, :1375",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "«Рука рамы «Боец» теперь MK2». Обозначение утиля для руки строится от названия рамы в ангаре: Рама «Боец» → Рука рамы «Боец»; для всех 13 рам.",
+   "changes": [
+    {
+     "key": "Scout arm",
+     "before": null,
+     "after": "Рука рамы «Разведчик»"
+    },
+    {
+     "key": "Panther arm",
+     "before": null,
+     "after": "Рука рамы «Пантера»"
+    },
+    {
+     "key": "Brawler arm",
+     "before": null,
+     "after": "Рука рамы «Боец»"
+    },
+    {
+     "key": "Juggernaut arm",
+     "before": null,
+     "after": "Рука рамы «Джаггернаут»"
+    },
+    {
+     "key": "Raider arm",
+     "before": null,
+     "after": "Рука рамы «Рейдер»"
+    },
+    {
+     "key": "Titan arm",
+     "before": null,
+     "after": "Рука рамы «Титан»"
+    },
+    {
+     "key": "Specter arm",
+     "before": null,
+     "after": "Рука рамы «Призрак»"
+    },
+    {
+     "key": "Hornet arm",
+     "before": null,
+     "after": "Рука рамы «Шершень»"
+    },
+    {
+     "key": "Warden arm",
+     "before": null,
+     "after": "Рука рамы «Страж»"
+    },
+    {
+     "key": "Corvid arm",
+     "before": null,
+     "after": "Рука рамы «Ворон»"
+    },
+    {
+     "key": "Anvil arm",
+     "before": null,
+     "after": "Рука рамы «Наковальня»"
+    },
+    {
+     "key": "Heron arm",
+     "before": null,
+     "after": "Рука рамы «Цапля»"
+    },
+    {
+     "key": "Aegis assault arm",
+     "before": null,
+     "after": "Рука штурмовой рамы «Эгида»"
+    },
+    {
+     "key": "is now",
+     "before": null,
+     "after": "теперь"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-244"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-024",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Нет перевода",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "HP %.0f%%",
+   "sample": "",
+   "shown_at_audit": "HP 64%",
+   "proposed": "Прочность: 64%, если HP обозначает прочность робота",
+   "where": "RobotHudIcons.cpp:246",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "HP в игре — прочность робота (в словаре: «Урон и прочность +40%»). На карточке напарника — «Прочность: 64%». Риск: при увеличенном размере текста интерфейса (примерно от 108%) подпись по расчёту перестаёт помещаться в отведённую ширину и сокращается многоточием. Доход справа на той же строке оставлен кратким («+10/с»), иначе надписи наложились бы. Нужна визуальная проверка.",
+   "changes": [
+    {
+     "key": "HP %.0f%%",
+     "before": null,
+     "after": "Прочность: %.0f%%"
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-286"
+   ],
+   "commits": [
+    "2ec89afef6d60fe5269b9384fe343735b673176c"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-025",
+   "section": 2,
+   "section_name": "Выбор карт и режимов",
+   "class": "Терминология",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Frostpeak Pass",
+   "sample": "",
+   "shown_at_audit": "Перевал Фростпик",
+   "proposed": "Ледяной перевал",
+   "where": "ru.json; RobotDuelData.json: maps",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Название и все упоминания: «на Ледяном перевале», «Маяк Ледяного перевала», строка журнала о карте.",
+   "changes": [
+    {
+     "key": "Frostpeak Pass",
+     "before": "Перевал Фростпик",
+     "after": "Ледяной перевал"
+    },
+    {
+     "key": "Frostpeak Pass: three points behind the rock: the Avalanche Relay on the saddle, the Glacier Works, the Old Mine. The ice chimney and the adit cut through the massifs. A whiteout comes off the glacier every few minutes: use it to change flank.",
+     "before": "Перевал Фростпик: три точки за скалой — Лавинный маяк на седловине, Ледниковый цех и Старая шахта. Ледяной камин и штольня прорезают массивы. Каждые несколько минут с ледника сходит пурга: меняйте под ней фланг.",
+     "after": "Ледяной перевал: три точки за скалой — Лавинный маяк на седловине, Ледниковый цех и Старая шахта. Ледяной камин и штольня прорезают массивы. Каждые несколько минут с ледника сходит пурга: меняйте под ней фланг."
+    },
+    {
+     "key": "Frostpeak relay",
+     "before": "Маяк Фростпика",
+     "after": "Маяк Ледяного перевала"
+    },
+    {
+     "key": "Sector Control on Frostpeak Pass against an ace team. Hold the points through the whiteouts.",
+     "before": "Контроль секторов на перевале Фростпик против команды асов. Держите точки сквозь пургу.",
+     "after": "Контроль секторов на Ледяном перевале против команды асов. Держите точки сквозь пургу."
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-010",
+    "D3-254"
+   ],
+   "commits": [
+    "32ddf125ea0552a46a7d50722bb5f50520895069"
+   ],
+   "visual_check": "NOT RUN"
+  },
+  {
+   "id": "VIS-026",
+   "section": 2,
+   "section_name": "Выбор карт и режимов",
+   "class": "Терминология",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Cinderwake",
+   "sample": "",
+   "shown_at_audit": "Синдервейк",
+   "proposed": "Пепельная пустошь",
+   "where": "ru.json; RobotDuelData.json: maps",
+   "audit_note": "Замечание визуального ревью.",
+   "added_in": "DUEL-003.2.1",
+   "status": "fixed_003_2_1",
+   "status_text": "Исправлено в DUEL-003.2.1",
+   "resolution_note": "Название и описание карты.",
+   "changes": [
+    {
+     "key": "Cinderwake",
+     "before": "Синдервейк",
+     "after": "Пепельная пустошь"
+    },
+    {
+     "key": "Cinderwake: salvage the core breach, drive well and rig. Wind-blown dust reduces visibility.",
+     "before": "Синдервейк: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость.",
+     "after": "Пепельная пустошь: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость."
+    }
+   ],
+   "strings": [],
+   "related_rows": [
+    "D3-099"
+   ],
+   "commits": [
+    "32ddf125ea0552a46a7d50722bb5f50520895069"
+   ],
+   "visual_check": "NOT RUN"
   }
  ],
  "strings": [
@@ -16006,5 +17530,1369 @@
     "D3-160"
    ]
   }
- ]
+ ],
+ "duel_003_2_1": {
+  "title": "DUEL-003.2.1 — исправления по результатам независимого и визуального ревью",
+  "previous_commit": "67de6178680071ba4827b9f0f44b108181361ffe",
+  "commits": {
+   "maps": "32ddf125ea0552a46a7d50722bb5f50520895069",
+   "case": "a711737f29dcfa1a36bd6950fa2cd88a6e4f0fea",
+   "loader": "cd2f6266eee3319e96fa4322c232c64ea91bc47b",
+   "names": "a1877f4c33488672d25785f4f5f8d475ceb6dba3",
+   "static": "2ec89afef6d60fe5269b9384fe343735b673176c",
+   "tooltip": "90a210cd83373e4682811e40bbfc57522960d110"
+  },
+  "registry_rows": 313,
+  "rows_added": [
+   "D3-282",
+   "D3-283",
+   "D3-284",
+   "D3-285",
+   "D3-286",
+   "D3-287",
+   "VIS-001",
+   "VIS-002",
+   "VIS-003",
+   "VIS-004",
+   "VIS-005",
+   "VIS-006",
+   "VIS-007",
+   "VIS-008",
+   "VIS-009",
+   "VIS-010",
+   "VIS-011",
+   "VIS-012",
+   "VIS-013",
+   "VIS-014",
+   "VIS-015",
+   "VIS-016",
+   "VIS-017",
+   "VIS-018",
+   "VIS-019",
+   "VIS-020",
+   "VIS-021",
+   "VIS-022",
+   "VIS-023",
+   "VIS-024",
+   "VIS-025",
+   "VIS-026"
+  ],
+  "rows_updated": [
+   "D3-001",
+   "D3-003",
+   "D3-010",
+   "D3-020",
+   "D3-040",
+   "D3-043",
+   "D3-044",
+   "D3-047",
+   "D3-065",
+   "D3-066",
+   "D3-088",
+   "D3-089",
+   "D3-098",
+   "D3-099",
+   "D3-114",
+   "D3-142",
+   "D3-147",
+   "D3-149",
+   "D3-150",
+   "D3-152",
+   "D3-153",
+   "D3-154",
+   "D3-163",
+   "D3-164",
+   "D3-174",
+   "D3-180",
+   "D3-200",
+   "D3-207",
+   "D3-244",
+   "D3-247",
+   "D3-249",
+   "D3-254",
+   "D3-260",
+   "D3-262",
+   "D3-264"
+  ],
+  "rows_by_status": {
+   "closed_no_change": 4,
+   "fixed": 133,
+   "fixed_003_2_1": 35,
+   "kept_by_decision": 1,
+   "moved_to_003_3": 83,
+   "open_needs_decision": 24,
+   "open_needs_visual_check": 11,
+   "open_not_reachable": 8,
+   "open_out_of_scope": 6,
+   "partly_fixed": 1,
+   "partly_fixed_003_2_1": 7
+  },
+  "visual_rows_by_status": {
+   "closed_no_change": 1,
+   "fixed": 2,
+   "fixed_003_2_1": 18,
+   "partly_fixed_003_2_1": 5
+  },
+  "catalog_entries_before": 1377,
+  "catalog_entries_after": 1428,
+  "catalog_keys_added": 51,
+  "catalog_values_changed": 37,
+  "visual_check": "NOT RUN",
+  "style": "docs/localization/style-ru.md",
+  "changes": [
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-025"
+    ],
+    "key": "Frostpeak Pass",
+    "before": "Перевал Фростпик",
+    "after": "Ледяной перевал",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-025"
+    ],
+    "key": "Frostpeak Pass: three points behind the rock: the Avalanche Relay on the saddle, the Glacier Works, the Old Mine. The ice chimney and the adit cut through the massifs. A whiteout comes off the glacier every few minutes: use it to change flank.",
+    "before": "Перевал Фростпик: три точки за скалой — Лавинный маяк на седловине, Ледниковый цех и Старая шахта. Ледяной камин и штольня прорезают массивы. Каждые несколько минут с ледника сходит пурга: меняйте под ней фланг.",
+    "after": "Ледяной перевал: три точки за скалой — Лавинный маяк на седловине, Ледниковый цех и Старая шахта. Ледяной камин и штольня прорезают массивы. Каждые несколько минут с ледника сходит пурга: меняйте под ней фланг.",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-025"
+    ],
+    "key": "Frostpeak relay",
+    "before": "Маяк Фростпика",
+    "after": "Маяк Ледяного перевала",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-025"
+    ],
+    "key": "Sector Control on Frostpeak Pass against an ace team. Hold the points through the whiteouts.",
+    "before": "Контроль секторов на перевале Фростпик против команды асов. Держите точки сквозь пургу.",
+    "after": "Контроль секторов на Ледяном перевале против команды асов. Держите точки сквозь пургу.",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-026"
+    ],
+    "key": "Cinderwake",
+    "before": "Синдервейк",
+    "after": "Пепельная пустошь",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-026"
+    ],
+    "key": "Cinderwake: salvage the core breach, drive well and rig. Wind-blown dust reduces visibility.",
+    "before": "Синдервейк: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость.",
+    "after": "Пепельная пустошь: добывайте утиль у пролома ядра, шахты привода и вышки. Пыль на ветру ухудшает видимость.",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "D3-282"
+    ],
+    "key": "Arena duel",
+    "before": "Дуэль на арене",
+    "after": "Дуэль на Арене",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "D3-282"
+    ],
+    "key": "Village war",
+    "before": "Бой в деревне",
+    "after": "Бой в Деревне",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "D3-282"
+    ],
+    "key": "Finish 5 arena matches",
+    "before": "Закончить 5 матчей на арене",
+    "after": "Закончить 5 матчей на Арене",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "D3-282"
+    ],
+    "key": "Win 4 arena matches",
+    "before": "Выиграть 4 матча на арене",
+    "after": "Выиграть 4 матча на Арене",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "D3-282",
+     "D3-020"
+    ],
+    "key": "A Salvage war in the yard: earn credits, shop, and be first to five kills.",
+    "before": "Бой на свалке во дворе: заработайте кредиты, закупитесь и первыми возьмите пять убийств.",
+    "after": "Бой за утиль на Свалке: заработайте кредиты, закупитесь и первыми возьмите пять убийств.",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "D3-282",
+     "D3-114"
+    ],
+    "key": "Yard rights",
+    "before": "Право двора",
+    "after": "Права на Свалку",
+    "commit": "32ddf125ea0552a46a7d50722bb5f50520895069"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-002"
+    ],
+    "key": "Blue Rookie",
+    "before": null,
+    "after": "Синий новичок",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-002"
+    ],
+    "key": "Blue Veteran",
+    "before": null,
+    "after": "Синий ветеран",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-002"
+    ],
+    "key": "Blue Ace",
+    "before": null,
+    "after": "Синий ас",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-002"
+    ],
+    "key": "Red Rookie",
+    "before": null,
+    "after": "Красный новичок",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-002"
+    ],
+    "key": "Red Veteran",
+    "before": null,
+    "after": "Красный ветеран",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-002"
+    ],
+    "key": "Red Ace",
+    "before": null,
+    "after": "Красный ас",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-002"
+    ],
+    "key": "Rookie AI",
+    "before": null,
+    "after": "ИИ-новичок",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-002"
+    ],
+    "key": "Veteran AI",
+    "before": null,
+    "after": "ИИ-ветеран",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-002"
+    ],
+    "key": "Ace AI",
+    "before": null,
+    "after": "ИИ-ас",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-002"
+    ],
+    "key": "Blue wing %d",
+    "before": null,
+    "after": "Синий ведомый %d",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-003",
+     "VIS-004",
+     "VIS-005"
+    ],
+    "key": "%s   |   1 blue   2 red   3 overview   4 free   Shift zoom   N / V robot   Tab menu",
+    "before": null,
+    "after": "%s   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   Shift — приближение   N / V — выбор робота   Tab — меню",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-284"
+    ],
+    "key": "Camera: %s",
+    "before": null,
+    "after": "Камера: %s",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-284"
+    ],
+    "key": "%s WINS",
+    "before": null,
+    "after": "ПОБЕДИТЕЛЬ: %s",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-284"
+    ],
+    "key": "%s  (you)",
+    "before": null,
+    "after": "%s  (вы)",
+    "commit": "a1877f4c33488672d25785f4f5f8d475ceb6dba3"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-006"
+    ],
+    "key": "Dry wind / 38 C",
+    "before": "Сухой ветер / 38 C",
+    "after": "Сухой ветер / 38 °C",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-006"
+    ],
+    "key": "Gusting regolith / -41 C",
+    "before": "Порывы с реголитом / -41 C",
+    "after": "Порывы с реголитом / -41 °C",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-006"
+    ],
+    "key": "Thin wind / -38 C / 7 mbar",
+    "before": "Разреженный ветер / -38 C / 7 мбар",
+    "after": "Разреженный ветер / -38 °C / 7 мбар",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-006"
+    ],
+    "key": "Clearing  %.0f C  fresh snow",
+    "before": "Проясняется  %.0f C  свежий снег",
+    "after": "Проясняется  %.0f °C  свежий снег",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-008"
+    ],
+    "key": "Best use",
+    "before": "Лучшая дистанция",
+    "after": "Опт. дальность",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-008"
+    ],
+    "key": "Best use ",
+    "before": "Лучшая дистанция ",
+    "after": "Опт. дальность ",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-008"
+    ],
+    "key": "best use",
+    "before": "оптимально",
+    "after": "опт. дальность",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-009"
+    ],
+    "key": "Payload",
+    "before": "Загрузка",
+    "after": "Масса",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-010"
+    ],
+    "key": "Unlimited",
+    "before": "Без предела",
+    "after": "Не ограничена",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-010"
+    ],
+    "key": "Unlimited reach",
+    "before": "Дальность без предела",
+    "after": "Дальность не ограничена",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-010"
+    ],
+    "key": "Frame rate cap",
+    "before": "Предел кадров",
+    "after": "Макс. частота кадров",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-011"
+    ],
+    "key": "FIT TO MOUNT",
+    "before": "ПОСТАВИТЬ",
+    "after": "УСТАНОВИТЬ",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-012"
+    ],
+    "key": "Best %.0fm / %.1ft",
+    "before": "Лучшая дист. %.0f м / %.1f т",
+    "after": "Опт. дальность: %.0f м / %.1f т",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-013"
+    ],
+    "key": "Sockets  %d / %d",
+    "before": "Гнёзда  %d / %d",
+    "after": "Слоты: %d/%d",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-013"
+    ],
+    "key": "No free socket",
+    "before": "Нет свободного гнезда",
+    "after": "Нет свободного слота",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-013"
+    ],
+    "key": "Light infiltrator. Heavily faceted hull that sheds bullets, three sockets, only two guns.",
+    "before": "Лёгкий лазутчик. Сильно гранёный корпус сбрасывает пули, три гнезда, всего два орудия.",
+    "after": "Лёгкий лазутчик. Сильно гранёный корпус сбрасывает пули, три слота, всего два орудия.",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-013"
+    ],
+    "key": "Sturdy medium-heavy support frame. Carries its own repair rig, four sockets.",
+    "before": "Крепкая средне-тяжёлая рама поддержки. Везёт свой ремонтный станок, четыре гнезда.",
+    "after": "Крепкая средне-тяжёлая рама поддержки. Везёт свой ремонтный станок, четыре слота.",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-013"
+    ],
+    "key": "Super-heavy walking fortress. Four gun slots, five sockets, very slow.",
+    "before": "Сверхтяжёлая шагающая крепость. Четыре точки под орудия, пять гнёзд, очень медленная.",
+    "after": "Сверхтяжёлая шагающая крепость. Четыре точки под орудия, пять слотов, очень медленная.",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-014"
+    ],
+    "key": "Need %d cr",
+    "before": "Нужно %d кр.",
+    "after": "Требуется %d кр.",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-014"
+    ],
+    "key": "Need %d",
+    "before": "Нужно %d",
+    "after": "Требуется %d",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-017"
+    ],
+    "key": "rushes the centre (nobody there)",
+    "before": "рвётся в центр (там никого)",
+    "after": "выдвигается в центр: противник отсутствует",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-017"
+    ],
+    "key": "rushes the centre (weak defence)",
+    "before": "рвётся в центр (слабая оборона)",
+    "after": "выдвигается в центр: оборона слабая",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "VIS-022"
+    ],
+    "key": "Upgrade: ",
+    "before": "Улучшение: ",
+    "after": "Улучшено: ",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "%d fps",
+    "before": "%d к/с",
+    "after": "%d кадр/с",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "edit",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "%d cr +%.0f/s",
+    "before": "%d кр. +%.0f/с",
+    "after": "%d кр. +%.0f кр./с",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-024"
+    ],
+    "key": "HP %.0f%%",
+    "before": null,
+    "after": "Прочность: %.0f%%",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-019"
+    ],
+    "key": "%s: %d credits, +%.0f/s",
+    "before": null,
+    "after": "%s: %d кр., +%.0f кр./с",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "+%.0f/s",
+    "before": null,
+    "after": "+%.0f/с",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "-%.1f/s",
+    "before": null,
+    "after": "-%.1f/с",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "%.0f m",
+    "before": null,
+    "after": "%.0f м",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "%.0f t",
+    "before": null,
+    "after": "%.0f т",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "%.1f t",
+    "before": null,
+    "after": "%.1f т",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "%.1f / %.1f t",
+    "before": null,
+    "after": "%.1f / %.1f т",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "%.1f /s",
+    "before": null,
+    "after": "%.1f выстр./с",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "%.0f t   |   %.1f m/s",
+    "before": null,
+    "after": "%.0f т   |   %.1f м/с",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-286"
+    ],
+    "key": "%ds",
+    "before": null,
+    "after": "%d с",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-008",
+     "D3-286"
+    ],
+    "key": "%.0f m  /  best use %.0f m",
+    "before": null,
+    "after": "%.0f м  /  опт. дальность %.0f м",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "D3-287"
+    ],
+    "key": "GUNS  %d / %d",
+    "before": null,
+    "after": "ОРУДИЯ  %d / %d",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-021"
+    ],
+    "key": "Biped leg",
+    "before": null,
+    "after": "Двуногие",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-021"
+    ],
+    "key": "Track",
+    "before": null,
+    "after": "Гусеницы",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-021"
+    ],
+    "key": "Strider leg",
+    "before": null,
+    "after": "Ходульные ноги",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-021"
+    ],
+    "key": "Feline leg",
+    "before": null,
+    "after": "Кошачьи ноги",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-021"
+    ],
+    "key": "Hover pod",
+    "before": null,
+    "after": "Подвесные подушки",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Scout arm",
+    "before": null,
+    "after": "Рука рамы «Разведчик»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Panther arm",
+    "before": null,
+    "after": "Рука рамы «Пантера»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Brawler arm",
+    "before": null,
+    "after": "Рука рамы «Боец»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Juggernaut arm",
+    "before": null,
+    "after": "Рука рамы «Джаггернаут»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Raider arm",
+    "before": null,
+    "after": "Рука рамы «Рейдер»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Titan arm",
+    "before": null,
+    "after": "Рука рамы «Титан»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Specter arm",
+    "before": null,
+    "after": "Рука рамы «Призрак»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Hornet arm",
+    "before": null,
+    "after": "Рука рамы «Шершень»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Warden arm",
+    "before": null,
+    "after": "Рука рамы «Страж»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Corvid arm",
+    "before": null,
+    "after": "Рука рамы «Ворон»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Anvil arm",
+    "before": null,
+    "after": "Рука рамы «Наковальня»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Heron arm",
+    "before": null,
+    "after": "Рука рамы «Цапля»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-023"
+    ],
+    "key": "Aegis assault arm",
+    "before": null,
+    "after": "Рука штурмовой рамы «Эгида»",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-021",
+     "VIS-023"
+    ],
+    "key": "is now",
+    "before": null,
+    "after": "теперь",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-020"
+    ],
+    "key": "Bought:",
+    "before": null,
+    "after": "Куплено:",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-022"
+    ],
+    "key": "Upgrade:",
+    "before": null,
+    "after": "Улучшено:",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-020"
+    ],
+    "key": "Bought ingredient:",
+    "before": null,
+    "after": "Куплен компонент:",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-019"
+    ],
+    "key": "Spawn guard: +20% damage / 20% damage resistance",
+    "before": null,
+    "after": "Защита при возрождении: +20% к урону / 20% сопротивления урону",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   },
+   {
+    "kind": "new",
+    "rows": [
+     "VIS-020",
+     "D3-286"
+    ],
+    "key": "credits",
+    "before": null,
+    "after": "кр.",
+    "commit": "2ec89afef6d60fe5269b9384fe343735b673176c"
+   }
+  ],
+  "open_terminology": [
+   {
+    "id": "D3-002",
+    "section": 1,
+    "section_name": "Главное меню и настройки",
+    "class": "Некорректный перевод",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "PICTURE",
+    "shown_now": "КАРТИНКА",
+    "proposed": "ИЗОБРАЖЕНИЕ",
+    "question": "Сейчас «КАРТИНКА» — разговорно для заголовка раздела настроек.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-003",
+    "section": 1,
+    "section_name": "Главное меню и настройки",
+    "class": "Некорректный перевод",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "Mouse aim / Space shoulders / LMB/RMB arms / WASD move / F power / B shop / Tab menu / Esc settings",
+    "shown_now": "Мышь прицел / Пробел плечи / ЛКМ/ПКМ руки / WASD движение / F суперспособность / B магазин / Tab меню / Esc настройки",
+    "proposed": "Мышь — прицел / Пробел — плечи / ЛКМ/ПКМ — руки / WASD — движение / F — суперспособность / B — магазин / Tab — меню / Esc — настройки",
+    "question": "Клавиша и действие стоят рядом без разделителя; читается как одно словосочетание.",
+    "state": "открыт",
+    "comment": "Вопрос открыт. В подсказке наблюдателя по VIS-003–005 принята запись «клавиша — действие»; здесь предлагается та же."
+   },
+   {
+    "id": "D3-004",
+    "section": 1,
+    "section_name": "Главное меню и настройки",
+    "class": "Терминология",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "ROBOT DUEL",
+    "shown_now": "ДУЭЛЬ РОБОТОВ",
+    "proposed": "Оставить «ROBOT DUEL» как название продукта (решение владельца)",
+    "question": "Название игры переведено как «ДУЭЛЬ РОБОТОВ»; в Steam и релизах игра называется Robot Duel.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-019",
+    "section": 2,
+    "section_name": "Выбор карт и режимов",
+    "class": "Некорректный перевод",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "You and %d AI allies",
+    "shown_now": "Союзники под управлением ИИ: %d.",
+    "proposed": "Вы и союзники-ИИ: %d",
+    "question": "В переводе пропало «Вы и»; в конце лишняя точка.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-020",
+    "section": 2,
+    "section_name": "Выбор карт и режимов",
+    "class": "Терминология",
+    "priority": "P3",
+    "evidence": "доказано",
+    "source": "Salvage war / A Salvage war in the yard: …",
+    "shown_now": "Бой за утиль / Бой за утиль на Свалке: …",
+    "proposed": "Бой за утиль / Бой за утиль во дворе: …",
+    "question": "Режим назван двумя способами.",
+    "state": "решён",
+    "comment": "Решён в DUEL-003.2.1: название карты утверждено («Свалка»)."
+   },
+   {
+    "id": "D3-068",
+    "section": 3,
+    "section_name": "Ангар и магазин",
+    "class": "Нет перевода",
+    "priority": "P2",
+    "evidence": "доказано",
+    "source": "Scrapper, Runner, Raider, Lancer, Hound, Brute, Warden, Breaker, Bulwark, Reaper, Hammer; Drifter",
+    "shown_now": "Scrapper, Runner, Raider, Lancer, Hound, Brute, Warden, Breaker, Bulwark, Reaper, Hammer; Drifter",
+    "proposed": "Старьёвщик, Бегун, Рейдер, Копейщик, Гончая, Громила, Страж, Крушитель, Оплот, Жнец, Молот; Бродяга",
+    "question": "Имена наёмных роботов: 11 из 12 без перевода (переведён только Stalker).",
+    "state": "открыт",
+    "comment": "Имена наёмных роботов — это имена. Тот же ключ переводил бы совпадающий ник игрока, а внутри фраз имя всё равно остаётся английским (D3-261). Нужно решение: переводить имена или нет."
+   },
+   {
+    "id": "D3-079",
+    "section": 4,
+    "section_name": "Оружие, роботы, модули и оборудование",
+    "class": "Нет перевода",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "Drone laser / Drone rocket",
+    "shown_now": "Drone laser / Drone rocket",
+    "proposed": "Лазер дрона / Ракета дрона",
+    "question": "Не подтверждено, что эти названия выводятся на экран.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-087",
+    "section": 4,
+    "section_name": "Оружие, роботы, модули и оборудование",
+    "class": "Некорректный перевод",
+    "priority": "P2",
+    "evidence": "доказано",
+    "source": "Smoke launcher",
+    "shown_now": "Дымовой пусковой",
+    "proposed": "Дымовой гранатомёт",
+    "question": "«Дымовой пусковой» — прилагательное без существительного.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-088",
+    "section": 4,
+    "section_name": "Оружие, роботы, модули и оборудование",
+    "class": "Некорректный перевод",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "Biped legs",
+    "shown_now": "Двуногие",
+    "proposed": "Две ноги",
+    "question": "«Двуногие» — без существительного; рядом «Кошачьи ноги», «Ходульные ноги».",
+    "state": "открыт",
+    "comment": "Вопрос открыт. Новый ключ «Biped leg» (обозначение утиля) повторяет название в ангаре и меняется вместе с ним."
+   },
+   {
+    "id": "D3-089",
+    "section": 4,
+    "section_name": "Оружие, роботы, модули и оборудование",
+    "class": "Некорректный перевод",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "Hover pods",
+    "shown_now": "Подвесные подушки",
+    "proposed": "Парящие блоки",
+    "question": "«Подвесные подушки» не передаёт «hover».",
+    "state": "открыт",
+    "comment": "Вопрос открыт. Новый ключ «Hover pod» (обозначение утиля) повторяет название в ангаре и меняется вместе с ним (VIS-021)."
+   },
+   {
+    "id": "D3-090",
+    "section": 4,
+    "section_name": "Оружие, роботы, модули и оборудование",
+    "class": "Терминология",
+    "priority": "P3",
+    "evidence": "доказано",
+    "source": "MG / Heavy MG / Inc MG / Inc. MG / Inc HMG",
+    "shown_now": "ПУЛ / ТП / Заж. пулемёт / Заж. ПУЛ / Заж. ТП",
+    "proposed": "Пул. / Тяж. пул. / Заж. пул. / Заж. пул. / Заж. тяж. пул.",
+    "question": "Четыре разных способа сократить «пулемёт»; «ТП» без контекста не читается.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-097",
+    "section": 5,
+    "section_name": "Характеристики и описания",
+    "class": "Терминология",
+    "priority": "P2",
+    "evidence": "доказано",
+    "source": "Base DPS / Nominal DPS / %.0f dps",
+    "shown_now": "Базовый УВС / Номинальный УВС / %.0f урон/с",
+    "proposed": "Один вариант: «урон/с» (или «УВС» везде)",
+    "question": "Один показатель — два сокращения.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-113",
+    "section": 6,
+    "section_name": "Контракты и задания",
+    "class": "Некорректный перевод",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "Wing work",
+    "shown_now": "Работа крыла",
+    "proposed": "Работа звеном",
+    "question": "«Работа крыла»: wing здесь — звено ведомых.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-114",
+    "section": 6,
+    "section_name": "Контракты и задания",
+    "class": "Некорректный перевод",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "Yard rights",
+    "shown_now": "Права на Свалку",
+    "proposed": "Хозяин свалки",
+    "question": "«Право двора»: Yard здесь — Salvage Yard, в игре «Свалка».",
+    "state": "решён",
+    "comment": "Решён в DUEL-003.2.1: «Права на Свалку»."
+   },
+   {
+    "id": "D3-126",
+    "section": 7,
+    "section_name": "Перки и улучшения",
+    "class": "Терминология",
+    "priority": "P2",
+    "evidence": "доказано",
+    "source": "MK в шаблонах и МК в словах",
+    "shown_now": "Максимум MK%d / Текущий МК / МК из утиля / Уровни МК",
+    "proposed": "Один вариант написания: «MK» (как на иконках) во всех строках",
+    "question": "Латинское «MK» — в 3 шаблонах и во всех непереведённых строках, кириллическое «МК» — в 8 значениях.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-154",
+    "section": 8,
+    "section_name": "Боевой интерфейс",
+    "class": "Некорректный перевод",
+    "priority": "P2",
+    "evidence": "доказано",
+    "source": "SPAWN GUARD %ds",
+    "shown_now": "ОХРАНА ПОЯВЛЕНИЯ 4s",
+    "proposed": "ЗАЩИТА ПРИ ПОЯВЛЕНИИ %d с",
+    "question": "«Охрана появления» — калька; секунды остаются латинской «s».",
+    "state": "открыт",
+    "comment": "Вопрос открыт. В новой строке подсказки использовано «Защита при возрождении», как в действующем ключе «Guard %ds» → «Защита %d с». Баннер «SPAWN GUARD» не менялся."
+   },
+   {
+    "id": "D3-158",
+    "section": 8,
+    "section_name": "Боевой интерфейс",
+    "class": "Некорректный перевод",
+    "priority": "P2",
+    "evidence": "доказано",
+    "source": "OUT",
+    "shown_now": "НЕТ",
+    "proposed": "ВЫБЫЛ",
+    "question": "«НЕТ» не объясняет, что робот уничтожен.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-165",
+    "section": 8,
+    "section_name": "Боевой интерфейс",
+    "class": "Терминология",
+    "priority": "P2",
+    "evidence": "доказано",
+    "source": "L / R / LS / RS; \"L AIM LIMIT\", \"L/R ALIGNING\"",
+    "shown_now": "L/R СВЕДЕНИЕ",
+    "proposed": "Л / П / ЛП / ПП; «Л ПРЕДЕЛ НАВОДКИ», «Л/П СВЕДЕНИЕ»",
+    "question": "В магазине руки обозначены «Л»/«П», в прицеле и панели осмотра — латинскими «L»/«R».",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-176",
+    "section": 8,
+    "section_name": "Боевой интерфейс",
+    "class": "Некорректный перевод",
+    "priority": "P2",
+    "evidence": "гипотеза",
+    "source": "CONTESTED;  / contested",
+    "shown_now": "СПОР;  / спор",
+    "proposed": "ОСПАРИВАЕТСЯ;  / оспаривается",
+    "question": "Длинный вариант нужно проверить на обрезание.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-177",
+    "section": 8,
+    "section_name": "Боевой интерфейс",
+    "class": "Некорректный перевод",
+    "priority": "P2",
+    "evidence": "доказано",
+    "source": "OVERTIME",
+    "shown_now": "ДОБАВОЧНОЕ",
+    "proposed": "ДОП. ВРЕМЯ",
+    "question": "«ДОБАВОЧНОЕ» — прилагательное без существительного.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-178",
+    "section": 8,
+    "section_name": "Боевой интерфейс",
+    "class": "Терминология",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "SPAWN и QUIT",
+    "shown_now": "ВЫХОД и ВЫХОД",
+    "proposed": "SPAWN → «ПОЯВЛЕНИЕ»",
+    "question": "Два разных понятия переведены одним словом. Ключ «SPAWN» в текущем коде целиком на экран не выводится.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-192",
+    "section": 9,
+    "section_name": "Результаты боя",
+    "class": "Терминология",
+    "priority": "P2",
+    "evidence": "доказано",
+    "source": "RANK UP / Pilot rank / TITLE",
+    "shown_now": "НОВЫЙ РАНГ / Звание пилота / ЗВАНИЕ",
+    "proposed": "Звание (rank) — «звание» везде; TITLE → «ТИТУЛ»",
+    "question": "Rank переведён и как «ранг», и как «звание»; при этом «ЗВАНИЕ» — ещё и подпись косметического титула.",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-201",
+    "section": 9,
+    "section_name": "Результаты боя",
+    "class": "Терминология",
+    "priority": "P3",
+    "evidence": "доказано",
+    "source": "Kills / kills / %s kills / Career kills",
+    "shown_now": "Убийства / убийств / %s уничтожено / Уничтожено за карьеру",
+    "proposed": "Единый термин: «уничтожения» / «уничтожено»",
+    "question": "Для роботов используются и «убийства», и «уничтожено».",
+    "state": "открыт",
+    "comment": "В новых строках использовано «убийств», как в действующих правилах режима («до %d убийств»)."
+   },
+   {
+    "id": "D3-210",
+    "section": 10,
+    "section_name": "Сетевой интерфейс и лобби",
+    "class": "Нет перевода",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "Player",
+    "shown_now": "Player",
+    "proposed": "Игрок",
+    "question": "Запасное имя, если у игрока нет имени.",
+    "state": "открыт",
+    "comment": "Запасное имя игрока — имя; см. D3-068."
+   },
+   {
+    "id": "D3-211",
+    "section": 10,
+    "section_name": "Сетевой интерфейс и лобби",
+    "class": "Терминология",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "Host by IP address / Host on Steam / Stop hosting / host's pick",
+    "shown_now": "Хост по IP-адресу / Хост через Steam / Прекратить хост / выбор хоста",
+    "proposed": "Создать игру по IP-адресу / Создать игру в Steam / Закрыть игру / выбор создателя",
+    "question": "Рядом кнопка «HOST A MATCH» переведена как «СОЗДАТЬ МАТЧ».",
+    "state": "открыт",
+    "comment": ""
+   },
+   {
+    "id": "D3-212",
+    "section": 10,
+    "section_name": "Сетевой интерфейс и лобби",
+    "class": "Некорректный перевод",
+    "priority": "P3",
+    "evidence": "гипотеза",
+    "source": "JOIN A FRIEND / Join / Joining your friend...",
+    "shown_now": "ВОЙТИ К ДРУГУ / Войти / Входим к другу...",
+    "proposed": "ПРИСОЕДИНИТЬСЯ К ДРУГУ / Подключиться / Подключаемся к другу...",
+    "question": "",
+    "state": "открыт",
+    "comment": ""
+   }
+  ]
+ }
 }
