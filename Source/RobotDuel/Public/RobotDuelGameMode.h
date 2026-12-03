@@ -271,9 +271,30 @@ public:
 	/** The robot preset a slot will fly (people: their pick, AI: the side's menu choice); -1 = random. */
 	int32 SlotPreset(int32 Index) const;
 
+	// ---- public lobbies (RobotOnlineLobby.cpp) ----
+	/** Someone removed from this lobby is refused before they are let back in. */
+	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
+	/** Host: the game deals the seats by rank instead of people picking a side. On by default in a public lobby. */
+	bool bBalanceTeams = false;
+	void SetBalanceTeams(bool bOn);
+	/** Seat everyone who wants to fly so the sides have the same number of people (within one) and close rank
+	 *  totals (FRobotLobbyBalance); the AI keeps every other seat. Seats are only dealt in the lobby and, with
+	 *  bStarting, as a match starts: during a fight and on the results screen a seat still says whose robot is
+	 *  whose, so a deal asked for then waits until the lobby. Leaving = someone on their way out, who gets no seat. */
+	void BalanceSeats(const APlayerState* Leaving = nullptr, bool bStarting = false);
+	/** A deal was asked for while a match or its results were on screen. */
+	bool bSeatsDirty = false;
+	/** Host: remove a person (by player id) from the lobby or the match, and keep them out until hosting stops.
+	 *  Their robot stays in a running fight for the AI. Only the host's own game calls this: there is no RPC for it. */
+	void NetRemovePlayer(int32 PlayerId);
+	/** A person's pilot rank as this lobby knows it (their own game's word, bounded). */
+	int32 PilotRankOf(const APlayerState* PS) const;
+
 private:
 	void StartOnlineMatch();
 	void SyncNetState();
+	/** Host: what the lobby list should say right now. */
+	void SyncLobbyAdvert();
 	double NextOnlineSync = 0.;
 	ARobotAIController* MakeAIFor(ARobotPawn* R, ARobotPawn* Target, const FString& Level);
 	void PickNearestEnemies();

@@ -28,6 +28,7 @@
 #include "RobotCodex.h"
 #include "RobotWeaponIcons.h"
 #include "Components/SceneComponent.h"
+#include "GameFramework/PlayerState.h"
 #include "Engine/Canvas.h"
 #include "Misc/ScopeExit.h"
 #include "Engine/Engine.h"
@@ -1199,7 +1200,20 @@ float ARobotDuelHUD::DrawNetSlots(ARobotNetGameState* GS, ARobotDuelGameMode* G,
 	const APlayerController* PC = GetOwningPlayerController();
 	const int32 Mine = GS->SlotOf(PC ? PC->PlayerState : nullptr);
 	const bool bCanMove = GS->MatchState == ERobotMatchState::Menu || GS->MatchState == ERobotMatchState::Over;
-	const float RowH = 46.f * S;
+	// A row holds two lines of text: the name, then the robot and the rank. Text keeps its own size (TextFontScale),
+	// so the row grows with it instead of letting the lines run into each other.
+	const float TextLine = 20.f * FMath::Clamp(Canvas->ClipY / 1080.f, 0.85f, 1.4f) * FMath::Clamp(HudTextScale, 0.8f, 1.4f);
+	const float RowH = FMath::Max(48.f * S, TextLine * 2.2f + 4.f * S), RowIn = RowH - 4.f * S;
+	// the host's own lobby: every other person gets a Remove button, which asks twice
+	const ARobotPlayerController* HostPC = G && G->IsOnlineHost() ? Cast<ARobotPlayerController>(PC) : nullptr;
+	const FRewardRules& RankRules = URobotDuelDataSubsystem::D(this).Rules.Rewards;
+	bool bRankShown = false;
+	auto RemoveButton = [&](const APlayerState* Who, float Bx, float By, float Bw, float Bh)
+	{
+		const int32 Id = Who->GetPlayerId();
+		const bool bAsk = HostPC->RemoveAsk == Id && GetWorld()->GetRealTimeSeconds() - HostPC->RemoveAskAt < 4.;
+		TextButton(Bx, By, Bw, Bh, bAsk ? TEXT("Sure?") : TEXT("Remove"), TEXT("netkick"), Id, bAsk ? FLinearColor(0.45f, 0.14f, 0.1f, 0.96f) : BtnFill, Ink, 0.82f);
+	};
 	for (int32 Team = 0; Team < 2; ++Team)
 	{
 		Text(Team == 0 ? TEXT("BLUE TEAM") : TEXT("RED TEAM"), X, Y, Team == 0 ? TeamBlue : TeamRed, 0.82f);
@@ -1209,27 +1223,55 @@ float ARobotDuelHUD::DrawNetSlots(ARobotNetGameState* GS, ARobotDuelGameMode* G,
 			const FRobotNetSlot& Sl = GS->Slots[i];
 			if (Sl.Team != Team) continue;
 			const bool bMe = i == Mine;
-			Panel(X, Y, W, RowH - 6.f * S, bMe ? FLinearColor(0.1f, 0.13f, 0.16f, 0.92f) : PanelFill, bMe ? FLinearColor(Accent.R, Accent.G, Accent.B, 0.8f) : PanelEdge);
-			DrawRect(Team == 0 ? TeamBlue : TeamRed, X, Y, 4.f * S, RowH - 6.f * S);
+			Panel(X, Y, W, RowIn, bMe ? FLinearColor(0.1f, 0.13f, 0.16f, 0.92f) : PanelFill, bMe ? FLinearColor(Accent.R, Accent.G, Accent.B, 0.8f) : PanelEdge);
+			DrawRect(Team == 0 ? TeamBlue : TeamRed, X, Y, 4.f * S, RowIn);
 			const int32 Preset = G ? G->SlotPreset(i) : Sl.Preset;
 			const FString Who = Sl.IsHuman() ? (bMe ? Sl.Name + TEXT("  (you)") : Sl.Name) : FString(TEXT("AI pilot"));
-			const FString Robot = Sl.IsHuman() || G ? PresetText(this, Preset) : FString(TEXT("host's pick"));
-			Text(Who, X + 14.f * S, Y + 4.f * S, Sl.IsHuman() ? Ink : Mute, 0.9f, 0, false, W * 0.5f);
-			Text(Robot, X + 14.f * S, Y + 22.f * S, Mute, 0.72f, 0, false, W * 0.5f);
-			const float Bh = 28.f * S, By = Y + (RowH - 6.f * S - Bh) * 0.5f;
+			FString Robot = Sl.IsHuman() || G ? PresetText(this, Preset) : FString(TEXT("host's pick"));
+			if (Sl.IsHuman() && Sl.Rank >= 0)
+			{
+				// the person's pilot rank beside their robot (their own game's word: experience, not skill)
+				Robot = FRobotLocale::Tr(Robot) + TEXT("   |   ") + FRobotLocale::Tr(FRobotRewards::RankName(RankRules, Sl.Rank));
+				bRankShown = true;
+			}
+			const float NameH = Text(Who, X + 14.f * S, Y + 2.f * S, Sl.IsHuman() ? Ink : Mute, 0.9f, 0, false, W * 0.5f);
+			Text(Robot, X + 14.f * S, Y + FMath::Max(21.f * S, 2.f * S + NameH), Mute, 0.72f, 0, false, W * 0.62f);
+			const float Bh = 28.f * S, By = Y + (RowIn - Bh) * 0.5f;
 			if (bMe && bCanMove)
 			{
 				const float Aw = 34.f * S;
 				TextButton(X + W - Aw * 2.f - 14.f * S, By, Aw, Bh, TEXT("<"), TEXT("netpreset"), -1, BtnFill, Ink, 0.9f);
 				TextButton(X + W - Aw - 8.f * S, By, Aw, Bh, TEXT(">"), TEXT("netpreset"), 1, BtnFill, Ink, 0.9f);
 			}
-			else if (!Sl.IsHuman() && bCanMove)
+			else if (Sl.IsHuman() && !bMe && HostPC && Sl.Player) RemoveButton(Sl.Player, X + W - 104.f * S, By, 96.f * S, Bh);
+			// seats dealt by rank: nobody picks a side, but someone watching can still step in
+			else if (!Sl.IsHuman() && bCanMove && !(GS->bBalanced && Mine >= 0))
 				TextButton(X + W - 96.f * S, By, 88.f * S, Bh, TEXT("Take"), TEXT("netslot"), i, FLinearColor(0.16f, 0.3f, 0.4f, 0.95f), Ink, 0.85f);
 			Y += RowH;
 		}
 		Y += 8.f * S;
 	}
+	// the host also sees who is connected without a seat, and can remove them too
+	if (HostPC)
+		for (const APlayerState* Who : GS->PlayerArray)
+		{
+			if (!IsValid(Who) || Who == HostPC->PlayerState || GS->SlotOf(Who) != INDEX_NONE || !Cast<APlayerController>(Who->GetOwner())) continue;
+			const float Wh = 34.f * S;
+			Panel(X, Y, W, Wh, PanelFill, PanelEdge);
+			Text(Who->GetPlayerName(), X + 14.f * S, Y + 7.f * S, Ink, 0.82f, 0, false, W * 0.4f);
+			Text(TEXT("watching"), X + W * 0.47f, Y + 9.f * S, Mute, 0.7f, 0, false, W * 0.22f);
+			RemoveButton(Who, X + W - 104.f * S, Y + 4.f * S, 96.f * S, Wh - 8.f * S);
+			Y += Wh + 6.f * S;
+		}
 	if(bCanMove){TextButton(X,Y,W,30.f*S,Mine>=0?TEXT("Spectate / leave your slot"):TEXT("Spectating: take any AI slot to play"),TEXT("netspectate"),0,BtnFill,Mute,.8f);Y+=40.f*S;}
+	if (GS->bBalanced || bRankShown)
+	{
+		// wherever a rank is on screen, say what it is and what it is not
+		FString Note = FRobotLocale::Tr(TEXT("Rank shows experience, not skill. There is no skill rating: the host's PC runs the match."));
+		if (GS->bBalanced) Note = FRobotLocale::Tr(TEXT("The game seats people by rank so both sides are even.")) + TEXT(" ") + Note;
+		for (const FString& Line : Wrap(Note, 0.72f, W)) Y += Text(Line, X, Y, Mute, 0.72f) * 1.2f;
+		Y += 8.f * S;
+	}
 	return Y;
 }
 
@@ -1263,9 +1305,11 @@ void ARobotDuelHUD::DrawNetClient(ARobotNetGameState* GS)
 		Text(FRobotLocale::Format(TEXT("Online %s / %s"), GS->bTeamMode ? *FRobotLocale::Tr(TEXT("3 vs 3")) : *FRobotLocale::Tr(TEXT("duel")), GS->MapChoice && GS->BattleRule == ERobotBattleRule::SectorControl ? *FRobotLocale::Tr(TEXT("Sector Control")) : *FRobotLocale::Tr(TEXT("Elimination"))), X, Y, Mute, .9f);
 		Y += 26.f * S;
 		Text(FRobotLocale::Format(TEXT("AI skill %s   |   gear %s"), *FRobotLocale::Tr(GS->Skill), *FRobotLocale::Tr(GS->GearLabel)), X, Y, Mute, 0.75f, 0, false, Cw);
+		Y += 26.f * S;
+		Text(GS->bPublicLobby ? TEXT("Public lobby: anyone can join from the lobby list") : TEXT("Friends-only lobby"), X, Y, Mute, 0.75f, 0, false, Cw);
 		Y += 34.f * S;
 		Y = DrawNetSlots(GS, nullptr, X, Y, Cw);
-		Text(TEXT("Pick your robot with < >, or Take an AI slot to switch places."), X, Y, Mute, 0.75f, 0, false, Cw);
+		Text(GS->bBalanced ? TEXT("Pick your robot with < >. The host's game deals the seats.") : TEXT("Pick your robot with < >, or Take an AI slot to switch places."), X, Y, Mute, 0.75f, 0, false, Cw);
 		Y += 24.f * S;
 		Text(TEXT("Waiting for the host to start the match..."), X, Y, Warn, 0.9f, 0, false, Cw);
 		Y += 40.f * S;
