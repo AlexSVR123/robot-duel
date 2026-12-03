@@ -105,6 +105,8 @@ bool FRobotCockpitLightingTest::RunTest(const FString&)
 	{
 		const RDCab::Fit Fit = RDCab::MakeFit(FrameWithGuns(Entry.Key, Entry.Value, 0));
 		std::vector<RDCab::Piece> Diffusers;
+		std::vector<RDCab::Piece> Structure;
+		for (const RDCab::Piece& P : RDCab::MakeCabin(Fit)) if (P.Mat != RDCab::EMat::Lamp) Structure.push_back(P);
 		int32 Circuits[3] = { 0, 0, 0 };
 		for (const RDCab::Piece& P : RDCab::MakeCabin(Fit))
 		{
@@ -117,6 +119,8 @@ bool FRobotCockpitLightingTest::RunTest(const FString&)
 				&& std::isfinite(P.Pitch) && std::isfinite(P.Yaw) && P.Loc.X > 0.3
 				&& P.Size.X > 0 && P.Size.Y > 0 && P.Size.Z > 0 && std::min(P.Size.Y, P.Size.Z) <= 0.012);
 			Diffusers.push_back(P);
+			TestTrue(Entry.Key + TEXT(": the recessed diffuser has a physical supporting channel immediately behind it"),
+				RDCab::Blocked(Structure, RDCab::V3(), P.Loc * (1.0 + 0.04 / std::max(0.01, RDCab::Len(P.Loc)))));
 		}
 		for (int32 I = 0; I < 3; ++I)
 		{
