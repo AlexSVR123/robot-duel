@@ -40,3 +40,6 @@ Parent: `1b7ee48` (build 526 SUCCESS).
 
 Catalog, new locale assertions, and PR `RobotLocale.cpp` (`LocalizeGear`,
 `GearLower`, case-sensitive `StartsWith`/`Contains`). No HUD, no `RobotNames.cpp`.
+
+TeamCity build **531** ended as GitHub `error` at ~22 minutes (not the 30-minute
+`failure` of build 529). Retrying the same tree; no game-code change.
