@@ -49,6 +49,7 @@ namespace RobotPerception
 		if (!Observer || !Target) return false;
 		const float Dist = float(FVector::Dist2D(Observer->GetActorLocation(), Target->GetActorLocation())) / RD_M;
 		if (Dist < NearM || InView(Observer, SeenPoint)) return true;
+		if (Target->SpotT > 0.f) return true; // a teammate's Spotter has it marked on everyone's screen
 		// under fire from it: tracers and hits give the direction, so look wider that way
 		if (UnderFireFrom(Observer, Target))
 		{
@@ -72,6 +73,7 @@ namespace RobotPerception
 	bool OnRadar(const ARobotPawn* Observer, const ARobotPawn* Target)
 	{
 		if (!Observer || !Target || Target->IsOut()) return false;
+		if (Target->SpotT > 0.f && Target->Team != Observer->Team) return true; // revealed by a Spotter: on the team's radar on any map
 		const ARobotWar* War = ARobotWar::Find(Observer);
 		if (!War) return false; // the minimap is drawn on the war maps only
 		const float Dist = float(FVector::Dist(Observer->GetActorLocation(), Target->GetActorLocation())) / RD_M;

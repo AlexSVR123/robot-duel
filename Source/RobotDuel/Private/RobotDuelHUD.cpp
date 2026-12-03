@@ -25,8 +25,11 @@
 #include "RobotHitFeedback.h"
 #include "RobotAimZoom.h"
 #include "RobotControlHints.h"
+#include "RobotCockpit.h"
 #include "RobotCodex.h"
 #include "RobotWeaponIcons.h"
+#include "RobotSound.h"
+#include "EngineUtils.h"
 #include "Components/SceneComponent.h"
 #include "GameFramework/PlayerState.h"
 #include "Engine/Canvas.h"
@@ -48,6 +51,26 @@ namespace
 
 	FString Upper(const FString& In) { return In.ToUpper(); }
 	int32 UsedSocketsHud(const FRobotLoadout& Lo) { int32 N = 0; for (const FString& M : Lo.Modules) if (!M.IsEmpty()) ++N; return N; }
+
+	/** Free look in the cabin: while the pilot's head is turned away from the guns the middle of the screen is not
+	 *  where they aim, so a small mark is drawn on the point they do aim at. True when it stands in for the crosshair. */
+	bool DrawLookAimMark(AHUD& Hud, const ARobotPlayerController& PC, float W, float H, float S)
+	{
+		if (!FRobotCockpit::Looking(PC)) return false;
+		const FVector At = Hud.Project(PC.AimPoint);
+		if (At.Z > 0.f && At.X > 0.f && At.X < W && At.Y > 0.f && At.Y < H)
+		{
+			const FLinearColor Mark(1.f, 1.f, 1.f, 0.5f);
+			const float Arm = 10.f * S;
+			for (float Sign : { -1.f, 1.f })
+			{
+				Hud.DrawLine(At.X + Sign * Arm, At.Y, At.X + Sign * 3.f * S, At.Y, Mark, 2.f * S);
+				Hud.DrawLine(At.X, At.Y + Sign * Arm, At.X, At.Y + Sign * 3.f * S, Mark, 2.f * S);
+			}
+			Hud.DrawRect(Mark, At.X - S, At.Y - S, 2.f * S, 2.f * S);
+		}
+		return true;
+	}
 }
 
 // ------------------------------------------------------------------ helpers
@@ -190,7 +213,8 @@ float ARobotDuelHUD::DrawRobotPanel(ARobotPawn* R, float X, float Y, float W)
 	const float ModuleHeight = ModuleIconsHeight(*R, W - 2.f * Pad);
 	const float WeaponRowHeight = FMath::Max(Lh + 4.f * S, BodyPixels + 9.f * S);
 	const bool bSuperReady = R->SuperReady();
-	const FString SuperState = R->SuperBusy > 0.f ? FString(TEXT("active")) : bSuperReady ? FString(R->IsPlayerControlled() ? TEXT("READY (F)") : TEXT("ready")) : FString::Printf(TEXT("%ds"), FMath::CeilToInt(R->SuperCd));
+	FString SuperState = R->SuperBusy > 0.f ? FString(TEXT("active")) : bSuperReady ? FString(R->IsPlayerControlled() ? TEXT("READY (F)") : TEXT("ready")) : FString::Printf(TEXT("%ds"), FMath::CeilToInt(R->SuperCd));
+	if (R->SuperMaxCharges() > 1) SuperState += FString::Printf(TEXT("  %d/%d"), R->SuperCharges, R->SuperMaxCharges()); // stored uses
 	TArray<FString> SuperLines;if(!R->SuperId.IsEmpty())SuperLines.Add(R->SuperDef.Name+TEXT(": ")+SuperState);
 	if(const auto* War=ARobotWar::Find(this))if(const float Left=War->SpawnProtectionRemaining(R);Left>0.f)
 	{
@@ -405,6 +429,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 	DrawIncomingArcs(G); // where incoming fire comes from
 	const auto* Local=G->LocalRobot();
 	const int32 FeedTeam=Local?Local->Team:G->IsWatchMode() && G->ViewedRobot()?G->ViewedRobot()->Team:0;
+	DrawSuperSignals(G->LocalRobot(),FeedTeam);
 	DrawCombatFeed(G,FeedTeam);
 
 	// crosshair
@@ -413,6 +438,8 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 	const bool bPilot = PC && PC->GetPawn() && !G->IsWatchMode() && !bShop && !G->IsPlayerSpectating() && !G->IsSimulationPaused() && G->State != ERobotMatchState::Over;
 	if (bPilot)
 	{
+		if(!DrawLookAimMark(*this,*PC,W,H,S)) // crosshair and gun marks, unless the pilot's head is turned away from the guns
+		{
 		const auto HitPulse=FRobotHitFeedback::Sample(FRobotHitFeedback::Signal(Cast<ARobotPawn>(PC->GetPawn())),GetWorld()->GetRealTimeSeconds());
 		const float Cx=W*.5f,Cy=H*.5f,R=15.f*S*(1.f+.22f*HitPulse.Beat),Th=2.f*S*(1.f+.45f*HitPulse.Beat);
 		const FLinearColor HitColor=HitPulse.Shield?FLinearColor(.35f,.9f,1.f):FLinearColor(1.f,.95f,.72f);
@@ -435,6 +462,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 		if(HitPulse.Opacity>0.f){FLinearColor Mark=HitColor;Mark.A=HitPulse.Opacity;for(float XSign:{-1.f,1.f})for(float YSign:{-1.f,1.f}){const float A=(R+6.f*S)*.7071f,B=(R+(13.f+3.f*HitPulse.Beat)*S)*.7071f;DrawLine(Cx+XSign*A,Cy+YSign*A,Cx+XSign*B,Cy+YSign*B,Mark,2.5f*S);}}
 		if (!PC->AimLabel.IsEmpty()) Text(PC->AimLabel, Cx + 32.f * S, Cy + 12.f * S, FLinearColor(.92f,.95f,.97f,.9f), 0.85f);
 		if(auto* Robot=Cast<ARobotPawn>(PC->GetPawn()))RobotWeaponReticles::Draw(*this,*Canvas,*Robot,*PC,S,TextFontScale(.82f));
+		}
 
 		Text(RobotControlHints::Pilot(FRobotVideo::Get().bArcadeControls,G->War!=nullptr,false), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
 	}
@@ -905,6 +933,45 @@ void ARobotDuelHUD::Circle(float Cx, float Cy, float R, const FLinearColor& Col,
 		const float A0 = i / float(Segs) * 2.f * PI, A1 = (i + 1) / float(Segs) * 2.f * PI;
 		DrawLine(Cx + FMath::Cos(A0) * R, Cy + FMath::Sin(A0) * R, Cx + FMath::Cos(A1) * R, Cy + FMath::Sin(A1) * R, Col, Thick);
 	}
+}
+
+void ARobotDuelHUD::DrawSuperSignals(ARobotPawn* Pilot, int32 ViewTeam)
+{
+	UWorld* World = GetWorld();
+	if (!Canvas || !World) return;
+	const float Now = World->GetRealTimeSeconds();
+	// enemies a Spotter revealed to this team: a diamond over each, seen through walls; red while marked for extra damage
+	for (TActorIterator<ARobotPawn> It(World); It; ++It)
+	{
+		ARobotPawn* O = *It;
+		if (!O || O->Parts.Num() == 0 || O->IsOut() || O->SpotT <= 0.f || O->Team == ViewTeam) continue;
+		const FVector P = Project(O->TorsoPos() + FVector(0.f, 0.f, 60.f));
+		if (P.Z <= 0.f) continue;
+		const bool bMarked = O->MarkT > 0.f;
+		const float Pulse = 0.75f + 0.25f * FMath::Sin(Now * 7.f);
+		const FLinearColor Col = bMarked ? FLinearColor(1.f, 0.3f, 0.22f, Pulse) : FLinearColor(1.f, 0.62f, 0.4f, 0.8f * Pulse);
+		const float Size = (bMarked ? 26.f : 20.f) * S;
+		Circle(P.X, P.Y, Size, Col, 2.f * S, 4);
+		Text(bMarked ? TEXT("Marked") : TEXT("Spotted"), P.X, P.Y - Size - 22.f * S, Col, 0.7f, 1);
+	}
+
+	// the power of the robot being flown came ready: a ring round the crosshair and a beep
+	if (!Pilot || Pilot->SuperId.IsEmpty() || Pilot->IsOut()) { SuperSignalRobot.Reset(); return; }
+	const int32 Stock = Pilot->SuperMaxCharges() > 1 ? Pilot->SuperCharges : (Pilot->SuperCd <= 0.f ? 1 : 0);
+	if (SuperSignalRobot.Get() != Pilot) SuperSignalRobot = Pilot;
+	else if (Stock > SuperSignalStock)
+	{
+		SuperSignalAt = Now;
+		FRobotNetMute ForThisScreenOnly; // a host's HUD must not send its beep to the other players
+		FRobotSound::Play(this, TEXT("ui_beep"), Pilot->TorsoPos(), 0.8f, 60.f, 0.f, true);
+	}
+	SuperSignalStock = Stock;
+	const float Age = Now - SuperSignalAt;
+	if (Age < 0.f || Age >= 1.4f) return;
+	const float Alpha = FMath::Clamp(1.4f - Age, 0.f, 1.f);
+	const float Cx = Canvas->ClipX * 0.5f, Cy = Canvas->ClipY * 0.5f;
+	Circle(Cx, Cy, (30.f + Age * 60.f) * S, FLinearColor(1.f, 0.88f, 0.54f, Alpha * 0.8f), 2.f * S);
+	Text(Pilot->SuperDef.Name + TEXT(": READY (F)"), Cx, Cy + 58.f * S, FLinearColor(1.f, 0.88f, 0.54f, Alpha), 0.95f, 1);
 }
 
 void ARobotDuelHUD::DrawWar(ARobotDuelGameMode* G, ARobotWar* War)
@@ -1382,6 +1449,8 @@ void ARobotDuelHUD::DrawNetBattle(ARobotNetGameState* GS)
 	const bool bPilot = Mine && !Mine->IsOut() && GS->MatchState != ERobotMatchState::Over;
 	if (bPilot)
 	{
+		if(!DrawLookAimMark(*this,*PC,W,H,S)) // as in DrawBattle
+		{
 		const float Cx = W * 0.5f, Cy = H * 0.5f, R = 15.f * S, Th = 2.f * S;
 		const auto Pulse=FRobotHitFeedback::Sample(FRobotHitFeedback::Signal(Mine),GetWorld()->GetRealTimeSeconds());
 		const FLinearColor Col(1.f,1.f,.85f,Pulse.Opacity);
@@ -1397,6 +1466,7 @@ void ARobotDuelHUD::DrawNetBattle(ARobotNetGameState* GS)
 		DrawRect(FLinearColor(1,1,1,.26f),Cx-S,Cy-S,2*S,2*S);
 		if (!PC->AimLabel.IsEmpty()) Text(PC->AimLabel, Cx + 32.f * S, Cy + 12.f * S, FLinearColor(.92f,.95f,.97f,.9f), 0.85f);
 		RobotWeaponReticles::Draw(*this,*Canvas,*Mine,*PC,S,TextFontScale(.82f));
+		}
 		Text(RobotControlHints::Pilot(FRobotVideo::Get().bArcadeControls,GS->bTeamMode,true), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
 	}
 	else if (GS->MatchState != ERobotMatchState::Over)

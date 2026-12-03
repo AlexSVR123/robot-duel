@@ -29,16 +29,27 @@ namespace RDCab
 	inline double Len(const V3& A) { return std::sqrt(Dot(A, A)); }
 
 	constexpr double Pi = 3.14159265358979323846;
+
 	/** Half-width and half-height of the design view at one metre (90 degrees across, 16:9). */
 	constexpr double TanH = 1.0;
 	constexpr double TanV = 9.0 / 16.0;
 	constexpr double DesignFov = 90.0;
 
 	enum class EStyle { Canopy, Facet, Prow, Visor, Cupola, Slit, Sensor };
-	enum class EMat { Frame, Panel, Paint, Lamp };
+	enum class EMat { Frame, Panel, Paint, Lamp, Crack };
 
-	/** Lamps on the console. Gun lamps sit on the side their gun is on. */
-	enum ELamp { LampNone = -1, LampArmL = 0, LampArmR = 1, LampShoulderL = 2, LampShoulderR = 3, LampCaution = 4, LampHeat0 = 8, HeatSegments = 8 };
+	/** Lamps on the console. Gun lamps sit on the side their gun is on. The threat ring lies flat round the caution
+	 *  lamp like a compass seen from above: the lamp on the side a hit came from lights, the far one is "ahead". */
+	enum ELamp { LampNone = -1, LampArmL = 0, LampArmR = 1, LampShoulderL = 2, LampShoulderR = 3, LampCaution = 4, LampHeat0 = 8, HeatSegments = 8,
+		LampHit0 = 16, HitSegments = 8 };
+
+	/** Which lamp of the threat ring stands for a direction in cabin space (X ahead, Y right): 0 ahead, 2 right, 4 behind, 6 left. */
+	inline int HitSegment(double X, double Y)
+	{
+		if (std::fabs(X) < 1e-9 && std::fabs(Y) < 1e-9) return 0;
+		const int I = int(std::floor(std::atan2(Y, X) / (2.0 * Pi / double(HitSegments)) + 0.5));
+		return ((I % HitSegments) + HitSegments) % HitSegments;
+	}
 
 	/** What the fit needs to know about a frame. Torso space: metres, origin at the torso pivot (hip height). */
 	struct Frame
@@ -226,6 +237,13 @@ namespace RDCab
 		B.Box(V3(Far - 0.12, 0, Top + 0.008), V3(0.02, 0.02, 0.012), EMat::Lamp, LampCaution);
 		for (int I = 0; I < HeatSegments; ++I)
 			B.Box(V3(Far - 0.044, (I - (HeatSegments - 1) * 0.5) * Half * 0.18, Top + 0.022), V3(0.012, Half * 0.12, 0.010), EMat::Lamp, LampHeat0 + I);
+		// threat ring round the caution lamp, kept clear of the shoulder gun lamps on a narrow console
+		const double Ring = std::min(0.05, Half * 0.34 - 0.032);
+		for (int I = 0; I < HitSegments; ++I)
+		{
+			const double A = I * 2.0 * Pi / double(HitSegments);
+			B.Box(V3(Far - 0.12 + std::cos(A) * Ring, std::sin(A) * Ring, Top + 0.008), V3(0.014, 0.014, 0.012), EMat::Lamp, LampHit0 + I);
+		}
 
 		for (double S : { -1.0, 1.0 })
 		{
@@ -269,6 +287,71 @@ namespace RDCab
 			B.Rect(-0.14, 0.14, F.BrowV - 0.07, F.BrowV, D, 0.10, EMat::Panel);
 			break;
 		default: break;
+		}
+		return Out;
+	}
+
+	/** The pane the pilot looks through: its depth (just inside the frame) and the part of the view it fills. */
+	struct Glass
+	{
+		double Depth = 0.7, U0 = -0.9, U1 = 0.9, V0 = -0.6, V1 = 0.7;
+	};
+	inline Glass GlassOf(const Fit& F)
+	{
+		Glass G;
+		G.Depth = F.Depth - 0.07;
+		G.U1 = F.PillarU - 0.05; G.U0 = -G.U1;
+		G.V0 = F.SillV + 0.05; G.V1 = F.BrowV - 0.05;
+		return G;
+	}
+
+	/** A star of cracks in the windscreen round the point seen at (U, V): rays that kink as they run out, some joined
+	 *  by a rung, a chip in the middle. Reach is the length of the longest ray on the glass (m). Thin bars in the plane
+	 *  of the glass, nothing outside the pane. The same seed always gives the same star. */
+	inline std::vector<Piece> MakeCrack(const Fit& F, double U, double V, double Reach, unsigned Seed)
+	{
+		std::vector<Piece> Out;
+		Builder B{ Out };
+		const Glass G = GlassOf(F);
+		unsigned State = Seed * 2654435761u + 0x9E3779B9u;
+		auto Rnd = [&State]() { State = State * 1664525u + 1013904223u; return double((State >> 8) & 0xFFFFu) / 65535.0; }; // 0..1
+		const double Y0 = G.U0 * G.Depth * TanH, Y1 = G.U1 * G.Depth * TanH, Z0 = G.V0 * G.Depth * TanV, Z1 = G.V1 * G.Depth * TanV;
+		const double Cy = std::max(Y0 + 0.02, std::min(Y1 - 0.02, U * G.Depth * TanH)), Cz = std::max(Z0 + 0.02, std::min(Z1 - 0.02, V * G.Depth * TanV));
+		Reach = std::max(0.05, std::min(0.45, Reach));
+		B.Box(V3(G.Depth, Cy, Cz), V3(0.003, 0.009, 0.009), EMat::Crack);
+
+		const int Rays = 5 + int(Rnd() * 2.99);
+		const double Turn = Rnd() * 2.0 * Pi;
+		std::vector<V3> Knee; // the first kink of each ray: rungs join neighbours there
+		for (int R = 0; R < Rays; ++R)
+		{
+			double A = Turn + (R + (Rnd() - 0.5) * 0.7) * 2.0 * Pi / Rays;
+			const double Long = Reach * (0.45 + 0.55 * Rnd());
+			const int Parts = Long > Reach * 0.7 ? 3 : 2;
+			V3 P(G.Depth, Cy, Cz);
+			bool bKnee = false;
+			for (int K = 0; K < Parts; ++K)
+			{
+				// never quite upright, so every bar keeps its width in the plane of the glass
+				double Dy = std::cos(A), Dz = std::sin(A);
+				if (std::fabs(Dy) < 0.08) Dy = Dy < 0 ? -0.08 : 0.08;
+				V3 Q(G.Depth, P.Y + Dy * Long / Parts, P.Z + Dz * Long / Parts);
+				const bool bOut = Q.Y < Y0 || Q.Y > Y1 || Q.Z < Z0 || Q.Z > Z1;
+				Q.Y = std::max(Y0, std::min(Y1, Q.Y)); Q.Z = std::max(Z0, std::min(Z1, Q.Z));
+				if (Len(Q - P) > 0.012) B.Strut(P, Q, 0.0042 - 0.0011 * K, 0.002, EMat::Crack);
+				if (K == 0) { Knee.push_back(Q); bKnee = true; }
+				P = Q;
+				if (bOut) break; // the crack has run to the frame
+				A += (Rnd() - 0.5) * 0.9;
+			}
+			if (!bKnee) Knee.push_back(P);
+		}
+		for (int R = 0; R < Rays; ++R)
+		{
+			const V3& P = Knee[R];
+			const V3& Q = Knee[(R + 1) % Rays];
+			const double Gap = Len(Q - P);
+			if (Rnd() < 0.55 && Gap > 0.02 && Gap < Reach * 0.9 && std::fabs(Q.Y - P.Y) > 0.004) B.Strut(P, Q, 0.0022, 0.002, EMat::Crack);
 		}
 		return Out;
 	}

@@ -1,5 +1,6 @@
 // rd.CockpitReview [capture] [quit]: sits in every frame's cockpit in a real match, checks what the picture has to
-// show and, with "capture", saves two screenshots of each to Saved/CockpitReview: at rest and with both arms firing.
+// show and, with "capture", saves three screenshots of each to Saved/CockpitReview: at rest, with both arms firing,
+// and with the glass cracked, the threat ring lit and the pilot's head turned to the left.
 #include "RobotCockpit.h"
 #include "RobotCombat.h"
 #include "RobotDuelData.h"
@@ -29,12 +30,17 @@ namespace
 		TWeakObjectPtr<UWorld> World;
 		TArray<FRobotLoadout> Frames;
 		int32 Index = -1, Step = 0, Passed = 0, Failed = 0;
-		bool bCapture = false, bQuit = false, bWasCockpit = false, bWasCustom = false;
+		bool bCapture = false, bQuit = false, bWasCockpit = false, bWasCustom = false, bHoldLook = false;
 		double Ready = 0.0, Started = 0.0;
 		FString Dir;
 
 		ARobotPlayerController* PC() const { return Cast<ARobotPlayerController>(World->GetFirstPlayerController()); }
 		ARobotDuelGameMode* G() const { return World->GetAuthGameMode<ARobotDuelGameMode>(); }
+		URobotCockpitComponent* Seat() const
+		{
+			const APawn* P = PC()->GetPawn();
+			return P ? P->FindComponentByClass<URobotCockpitComponent>() : nullptr;
+		}
 		void Check(bool bGood, const FString& Label)
 		{
 			bGood ? ++Passed : ++Failed;
@@ -50,7 +56,7 @@ namespace
 			if (bCapture) FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("%02d-%s-%s.png"), Index + 1, *Frames[Index].Chassis, *Name), false, false);
 		}
 
-		void Seat()
+		void StartMatch()
 		{
 			const FRobotLoadout& Lo = Frames[Index];
 			ARobotDuelGameMode* Game = G();
@@ -104,13 +110,15 @@ namespace
 		{
 			if (!World.IsValid() || !G() || !PC()) return false;
 			const double Now = FPlatformTime::Seconds();
+			if (bHoldLook)
+				if (URobotCockpitComponent* C = Seat()) C->TurnHead(0.f, 0.f); // as if the look key stayed down
 			if (Now < Ready) return true;
 			if (Now - Started > 240.0) { Check(false, TEXT("the cockpit review finishes within four minutes")); return End(); }
 			switch (Step)
 			{
 			case 0: // into the next frame; the view needs a moment to settle on the new robot
 				if (++Index >= Frames.Num()) return End();
-				Seat();
+				StartMatch();
 				Step = 1; Ready = Now + 1.6;
 				return true;
 			case 1:
@@ -132,10 +140,40 @@ namespace
 				Step = 4; Ready = Now + 0.3;
 				return true;
 			}
-			default:
+			case 4: // the cabin takes a beating: two hits on the glass, fire from the left, and the pilot looks that way
 				Key(EKeys::LeftMouseButton, false); Key(EKeys::RightMouseButton, false);
-				Step = 0; Ready = Now + 0.2;
+				if (URobotCockpitComponent* C = Seat())
+				{
+					C->CrackGlass(FVector(1., -0.3, 0.12), 0.9f);
+					C->CrackGlass(FVector(1., 0.35, -0.05), 0.4f);
+					C->ShowThreat(FVector(0., -1., 0.), true);
+					C->TurnHead(-35.f, 4.f);
+					bHoldLook = true;
+				}
+				Step = 5; Ready = Now + 0.35;
 				return true;
+			case 5:
+			{
+				const FString Who = Frames[Index].Chassis;
+				const URobotCockpitComponent* C = Seat();
+				const APlayerCameraManager* Cam = PC()->PlayerCameraManager.Get();
+				Check(C && C->CrackPieces() >= 14, Who + FString::Printf(TEXT(": hits on the canopy crack the glass (%d cracks)"), C ? C->CrackPieces() : 0));
+				Check(C && C->LitThreat() == 6, Who + TEXT(": fire from the left lights the left lamp of the threat ring"));
+				Check(C && C->IsLookingAround() && C->HeadLook().X < -30.f, Who + TEXT(": the pilot's head turns while the look key is held"));
+				Check(Cam && FMath::Abs(FRotator::NormalizeAxis(Cam->GetCameraRotation().Yaw - PC()->GetControlRotation().Yaw) + 35.f) < 6.f,
+					Who + TEXT(": the picture turns with the head, the guns stay where they pointed"));
+				Shoot(TEXT("damage"));
+				bHoldLook = false;
+				Step = 6; Ready = Now + 0.7;
+				return true;
+			}
+			default:
+			{
+				const URobotCockpitComponent* C = Seat();
+				Check(C && !C->IsLookingAround(), Frames[Index].Chassis + TEXT(": the head swings back when the key is let go"));
+				Step = 0; Ready = Now + 0.1;
+				return true;
+			}
 			}
 		}
 

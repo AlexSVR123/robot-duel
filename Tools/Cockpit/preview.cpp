@@ -1,12 +1,14 @@
 // Pictures of every cockpit (Source/RobotDuel/Private/RobotCockpitShapes.h), without the engine.
 //
 //   Tools\Cockpit\preview.cmd          builds this with the Visual Studio C++ tools and writes Saved\Cockpit\cockpits.bmp
-//   preview <RobotDuelData.json> <out.bmp> [yaw] [pitch]
+//   preview <RobotDuelData.json> <out.bmp> [yaw] [pitch] [damage]
 //
 // One tile per preset robot: the cabin frame as the pilot sees it at rest, the robot's own arms and guns
 // outside it, flat ground and a robot-sized block 60 m ahead for scale. Yaw (degrees) shows the view when the
-// pilot looks that far ahead of the torso; pitch looks up or down. The picture is a plain software rasteriser:
-// it is for judging layout (what is covered, where the guns end), not for judging lighting.
+// pilot looks that far ahead of the torso; pitch looks up or down. The word "damage" as a fifth argument adds a
+// canopy that has been hit three times (crack stars) and lights the threat ring for a hit from ahead on the left.
+// The picture is a plain software rasteriser: it is for judging layout (what is covered, where the guns end), not
+// for judging lighting.
 #include "../../Source/RobotDuel/Private/RobotCockpitShapes.h"
 #include "../../Source/RobotDuel/Private/RobotCoreShapes.h"
 
@@ -221,8 +223,9 @@ namespace
 
 int main(int Argc, char** Argv)
 {
-	if (Argc < 3) { std::printf("preview <RobotDuelData.json> <out.bmp> [yaw degrees] [pitch degrees]\n"); return 2; }
+	if (Argc < 3) { std::printf("preview <RobotDuelData.json> <out.bmp> [yaw degrees] [pitch degrees] [damage]\n"); return 2; }
 	const double LookYaw = Argc > 3 ? std::atof(Argv[3]) : 0.0, LookPitch = Argc > 4 ? std::atof(Argv[4]) : 0.0;
+	const bool bDamage = Argc > 5 && std::string(Argv[5]) == "damage";
 	std::string Text;
 	if (FILE* F = std::fopen(Argv[1], "rb"))
 	{
@@ -319,8 +322,18 @@ int main(int Argc, char** Argv)
 		std::vector<FTri> World, Inside;
 		const double Frm[3] = { 0.085, 0.092, 0.105 }, Pnl[3] = { 0.19, 0.20, 0.23 }, Pnt[3] = { 0.16, 0.34, 0.60 }, Lmp[3] = { 0.50, 0.90, 1.0 };
 		const double Gun[3] = { 0.26, 0.28, 0.31 }, Arm[3] = { 0.20, 0.42, 0.72 }, Foe[3] = { 0.70, 0.26, 0.20 };
+		const double Dark[3] = { 0.05, 0.05, 0.06 }, Red[3] = { 1.0, 0.16, 0.10 }, Crk[3] = { 0.86, 0.90, 0.94 };
+		const int HitFrom = RDCab::LampHit0 + RDCab::HitSegment(1.0, -1.0); // ahead on the left
 		for (const RDCab::Piece& P : Cabin)
-			AddBox(Inside, P.Loc, P.Size, P.Pitch, P.Yaw, P.Mat == RDCab::EMat::Panel ? Pnl : P.Mat == RDCab::EMat::Paint ? Pnt : P.Mat == RDCab::EMat::Lamp ? Lmp : Frm);
+			AddBox(Inside, P.Loc, P.Size, P.Pitch, P.Yaw, P.Mat == RDCab::EMat::Panel ? Pnl : P.Mat == RDCab::EMat::Paint ? Pnt
+				: P.Mat != RDCab::EMat::Lamp ? Frm : P.Lamp < RDCab::LampHit0 ? Lmp : bDamage && P.Lamp == HitFrom ? Red : Dark);
+		if (bDamage)
+		{
+			const double Hits[3][3] = { { -0.42, 0.22, 0.12 }, { 0.30, -0.05, 0.22 }, { 0.05, 0.38, 0.34 } }; // U, V, reach
+			for (int K = 0; K < 3; ++K)
+				for (const RDCab::Piece& P : RDCab::MakeCrack(Fit, Hits[K][0], Hits[K][1], Hits[K][2], unsigned(Ri * 7 + K + 1)))
+					AddBox(Inside, P.Loc, P.Size, P.Pitch, P.Yaw, Crk);
+		}
 		for (const FGun& G : Guns)
 		{
 			AddBox(World, G.Mount + V3(G.Front * G.Scale * 0.5, 0, 0), V3(G.Front * G.Scale, 0.30 * G.Scale, 0.32 * G.Scale), 0, 0, Gun);
