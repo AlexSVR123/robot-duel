@@ -4,15 +4,29 @@ using System.IO.Compression;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading;
+using System.Threading.Tasks;
 using RobotDuelLauncher;
 
 class LauncherTests {
+    class Feed : HttpMessageHandler {
+        public Dictionary<string,string> Responses=new Dictionary<string,string>();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken ct) {
+            string body;
+            return Task.FromResult(Responses.TryGetValue(request.RequestUri.AbsoluteUri,out body) ? new HttpResponseMessage(HttpStatusCode.OK){Content=new StringContent(body)} : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
     static int checks;
     static void Check(bool ok,string label){if(!ok)throw new Exception("FAIL: "+label);checks++;Console.WriteLine("PASS: "+label);}
     static void Reject(Action action,string label){bool rejected=false;try{action();}catch(Exception){rejected=true;}Check(rejected,label);}
     static Manifest Load(string path){var m=Json.Read<Manifest>(File.ReadAllText(Path.Combine(path,"release-manifest.json")));m.SourceUrl=Updater.ReleasePrefix+m.Version+"/release-manifest.json";return m;}
     static void Cache(string root,string release,Asset asset){Directory.CreateDirectory(Path.Combine(root,"downloads"));File.Copy(Path.Combine(release,asset.Name),Path.Combine(root,"downloads",asset.Hash+".bin"),true);}
+    static Release PreviewRelease(string branch,string tag,long id) {
+        return new Release {Tag=tag,Body=Branches.Marker(branch),Prerelease=true,Id=id,PublishedAt="2026-12-02T22:00:00Z",
+            Assets=new List<ReleaseAsset>{new ReleaseAsset{Name="release-manifest.json",Url=Updater.ReleasePrefix+tag+"/release-manifest.json"}}};
+    }
     static int Main(string[] args) {
         try {
             string fixtures=Path.GetFullPath(args[0]),root=Path.Combine(fixtures,"install");
@@ -61,6 +75,53 @@ class LauncherTests {
                 Check(updater.State.CurrentDirectory==activeBefore,"verification failure leaves active installation unchanged");
             }
             using(var reopened=new Updater(root,null))Check(reopened.State.Current=="v3","installed state survives restart");
+            string branch="feature/menu-war-audio";
+            var p1=Load(Path.Combine(fixtures,"p1"));var p2=Load(Path.Combine(fixtures,"p2"));
+            Check(Branches.Id(branch)=="branch-"+Updater.HashFile(Path.Combine(fixtures,"branch-name.txt")).Substring(0,16),"publisher and launcher agree on branch identifier");
+            Check(Branches.InstallRoot(root,"main")==root,"Main keeps the legacy installation directory");
+            Check(Branches.InstallRoot(root,branch)!=Branches.InstallRoot(root,branch.ToUpperInvariant()),"case-distinct branches have distinct folders");
+            Reject(()=>Branches.Validate("feature/../../escape"),"reject branch path traversal");
+            Reject(()=>Branches.Validate("feature/x.lock"),"reject invalid Git branch suffix");
+            Branches.SaveSelected(root,branch);Check(Branches.Selected(root)==branch,"selected branch persists across restarts");
+            Branches.SaveSelected(root,"main");Check(Branches.Selected(root)=="main","switching back to Main persists atomically");
+            var published=PreviewRelease(branch,p2.Version,2);var older=PreviewRelease(branch,p1.Version,1);
+            var draft=PreviewRelease("feature/draft","preview-"+Branches.Id("feature/draft")+"-1",3);draft.Draft=true;
+            var spoof=PreviewRelease("feature/spoof","wrong-tag",4);
+            var external=PreviewRelease("feature/external","preview-"+Branches.Id("feature/external")+"-1",5);external.Assets[0].Url="https://example.com/release-manifest.json";
+            var catalog=Branches.Catalog(new [] {older,published,draft,spoof,external,new Release {Tag="stable",Body=Branches.Marker("feature/stable")}});
+            Check(catalog.Count==2 && catalog[0].Branch=="main" && catalog[1].Version==p2.Version,"catalog picks newest published preview and excludes drafts, stable and spoofed metadata");
+            using(var preview=new Updater(root,null,branch)) {
+                Check(!preview.State.AutoUpdate && preview.State.Current==null,"preview starts uninstalled with auto update off");
+                Cache(preview.Root,Path.Combine(fixtures,"p1"),p1.Full);
+                preview.Install(p1,Updater.Plan(p1,null,new Manifest[0]),CancellationToken.None).GetAwaiter().GetResult();
+                Cache(preview.Root,Path.Combine(fixtures,"p2"),p2.Patch);
+                preview.Install(p2,Updater.Plan(p2,p1.Version,new []{p1}),CancellationToken.None).GetAwaiter().GetResult();
+                Check(preview.State.Current==p2.Version && preview.State.Previous==p1.Version,"same-branch binary patch update succeeds");
+                Check(preview.PlayCommand().Arguments.Contains(Path.Combine(preview.Root,"userdata")),"preview play uses its own Unreal user directory");
+                preview.Rollback();Check(preview.State.Current==p1.Version,"preview has independent rollback history");
+                Reject(()=>preview.Install(c,new UpdatePlan(),CancellationToken.None).GetAwaiter().GetResult(),"preview refuses stable manifest");
+                Reject(()=>preview.MakePlan(c,CancellationToken.None).GetAwaiter().GetResult(),"preview refuses cross-branch planning");
+            }
+            using(var stable=new Updater(root,null)) {
+                Check(stable.State.Current=="v3","preview install, update and rollback leave Main unchanged");
+                Check(stable.PlayCommand().Arguments=="","Main preserves existing Unreal save location");
+                Reject(()=>stable.Install(p2,new UpdatePlan(),CancellationToken.None).GetAwaiter().GetResult(),"Main refuses preview manifest");
+            }
+            Check(Branches.InstalledChoices(root).Single().Branch==branch,"installed preview remains selectable without GitHub");
+            var crossed=Json.Read<Manifest>(Json.Write(b));crossed.Branch=branch;
+            Check(!Updater.Plan(c,"v1",new []{crossed,a}).UsePatches,"planner never crosses branch history");
+            var feed=new Feed();string api="https://api.github.com/repos/"+Updater.Repository+"/releases";
+            feed.Responses[api+"?per_page=100&page=1"]=Json.Write(new [] {published,older,draft,external});
+            feed.Responses[api+"/latest"]=Json.Write(published);
+            feed.Responses[p2.SourceUrl]=Json.Write(p2);
+            using(var network=new Updater(root,null,branch,feed)) {
+                Check(network.Channels(CancellationToken.None).GetAwaiter().GetResult().Count==2,"GitHub catalog retrieval filters previews");
+                Check(network.Latest(CancellationToken.None).GetAwaiter().GetResult().Commit==p2.Commit,"selected branch retrieves its own manifest");
+                feed.Responses[p2.SourceUrl]=Json.Write(c);
+                Reject(()=>network.Latest(CancellationToken.None).GetAwaiter().GetResult(),"mislabeled preview asset cannot install a different branch");
+            }
+            var stableFeed=new Feed();stableFeed.Responses[api+"/latest"]=Json.Write(published);
+            using(var network=new Updater(root,null,"main",stableFeed))Reject(()=>network.Latest(CancellationToken.None).GetAwaiter().GetResult(),"Main refuses a prerelease even if returned by latest endpoint");
             Console.WriteLine("LAUNCHER_TESTS_COMPLETE passed="+checks);return 0;
         }catch(Exception ex){Console.Error.WriteLine(ex);return 1;}
     }

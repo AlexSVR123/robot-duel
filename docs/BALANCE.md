@@ -49,7 +49,7 @@ Bot matches print one `BOT_MATCH` line each (`RobotBotMatch.cpp`). The balance f
 | `first_kill` | Side that scored the first kill credited to an enemy (compare with `result` for snowball) |
 | `hot` | Share of firing time with the core or a gun overheated, per side |
 | `tier1_s` .. `tier3_s` | Seconds until a side first carried a gun of that tier (-1: never) |
-| `kill_times` | The first 40 kills as first-hit/burst seconds, then `+N` for the rest |
+| `kill_times` | The first 25 kills as first-hit/burst seconds, then `+N` for the rest |
 
 A life follows a robot through war refits (a new pawn that keeps its damage) and ends at its death. Example (editor build):
 `rd.BotMatch map=1+2+3 size=3 rule=elim time=600 speed=4 repeat=3 seed=11 quit`
