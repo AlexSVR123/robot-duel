@@ -1,5 +1,6 @@
 #include "RobotTeamTable.h"
 #include "RobotLocale.h"
+#include "RobotNames.h"
 #include "RobotDuelHUD.h"
 #include "RobotHudLayout.h"
 #include "RobotPawn.h"
@@ -73,7 +74,7 @@ float ARobotDuelHUD::DrawTeamTable(ARobotDuelGameMode* G,float LeftTop,float Rig
 			const auto Ink=R.IsOut()?FLinearColor(.55f,.61f,.65f):FLinearColor(.92f,.94f,.95f);
 			if(&R==Highlight)DrawRect(FLinearColor(Color.R,Color.G,Color.B,.16f),X+4.f*S,Y-1.f*S,Cw-8.f*S,RowH);
 			Text(FString::FromInt(Row.Rank),X+Pad,Y,Row.Rank==1?FLinearColor(1.f,.8f,.36f):Color,.82f);
-			Text(R.RobotName,NameX,Y,Ink,.82f,0,false,NameW);
+			Text(FRobotDisplay::Ready(RobotNames::Shown(R)),NameX,Y,Ink,.82f,0,false,NameW);
 			const FString Health=R.IsOut()?TEXT("OUT"):FString::Printf(TEXT("%.0f%%"),Row.Health*100.f);
 			Text(Health,HP,Y,R.IsOut()?FLinearColor(.8f,.4f,.32f):HpColor(Row.Health),.82f,2);
 			Text(FRobotTeamTable::DamageLabel(Row.Damage),Dmg,Y,Ink,.82f,2);Text(FString::Printf(TEXT("%d/%d"),Row.Kills,Row.Deaths),KD,Y,Ink,.82f,2);

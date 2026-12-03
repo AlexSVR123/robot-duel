@@ -125,6 +125,77 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("menu item"), FRobotLocale::Tr(TEXT("Settings")), FString(TEXT("Настройки")));
 	TestEqual(TEXT("control hint"), FRobotLocale::Tr(TEXT("settings")), FString(TEXT("настройки")));
 
+	// A name a person typed is shown as typed, even when it is a catalog word:
+	// a rank, a part of the robot, a mastery grade. A label of the game is translated.
+	{
+		const TArray<FString> People = {TEXT("Major"), TEXT("General"), TEXT("Core"), TEXT("Commander"), TEXT("Recruit"), TEXT("Иван Петров"), TEXT("Ann Lee")};
+		const TArray<FString> Labels = {TEXT("You"), TEXT("Red 2"), TEXT("Blue AI 1"), TEXT("Red 3")};
+		const TArray<FString> Nobody;
+		for (const FString& Person : People)
+		{
+			const FRobotDisplay Shown = FRobotLocale::Name(Person, true);
+			TestEqual(TEXT("a person's name is not translated"), Shown.Text, Person);
+			TestTrue(TEXT("a person's name is ready to draw"), Shown.bReady);
+		}
+		TestEqual(TEXT("the local robot"), FRobotLocale::Name(TEXT("You"), false).Text, FString(TEXT("Вы")));
+		TestEqual(TEXT("a numbered bot"), FRobotLocale::Name(TEXT("Red 2"), false).Text, FString(TEXT("Красный 2")));
+		TestEqual(TEXT("an online bot"), FRobotLocale::Name(TEXT("Blue AI 1"), false).Text, FString(TEXT("Синий ИИ 1")));
+		TestTrue(TEXT("a label is ready to draw"), FRobotLocale::Name(TEXT("Red 2"), false).bReady);
+		TestEqual(TEXT("a watched AI pilot"), FRobotLocale::Name(TEXT("Blue Veteran"), false).Text, FString(TEXT("Синий ветеран")));
+		TestEqual(TEXT("the duel opponent"), FRobotLocale::Name(TEXT("Veteran AI"), false).Text, FString(TEXT("ИИ-ветеран")));
+		TestEqual(TEXT("a wingman"), FRobotLocale::Name(TEXT("Blue wing 2"), false).Text, FString(TEXT("Синий ведомый 2")));
+		TestEqual(TEXT("winner title keeps the name"), FRobotLocale::Format(TEXT("%s WINS"), TEXT("MAJOR")).Text, FString(TEXT("ПОБЕДИТЕЛЬ: MAJOR")));
+		TestEqual(TEXT("lobby row keeps the name"), FRobotLocale::Format(TEXT("%s  (you)"), TEXT("Major")).Text, FString(TEXT("Major  (вы)")));
+		TestEqual(TEXT("camera label keeps the name"), FRobotLocale::Format(TEXT("Camera: %s"), TEXT("Core")).Text, FString(TEXT("Камера: Core")));
+		TestEqual(TEXT("observer hint keeps the name"),
+			FRobotLocale::Format(TEXT("%s   |   1 blue   2 red   3 overview   4 free   Shift zoom   N / V robot   Tab menu"), TEXT("Recruit")).Text,
+			FString(TEXT("Recruit   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   Shift — приближение   N / V — выбор робота   Tab — меню")));
+		TestEqual(TEXT("the rank is still translated"), FRobotLocale::Tr(TEXT("Major")), FString(TEXT("Майор")));
+		TestEqual(TEXT("the grade is still translated"), FRobotLocale::Tr(TEXT("Recruit")), FString(TEXT("Рекрут")));
+
+		auto Line = [&](const TCHAR* Source) { return FRobotLocale::TrLine(Source, People, Labels); };
+		TestEqual(TEXT("log: Major"), Line(TEXT("Major: core destroyed")), FString(TEXT("Major: ядро уничтожено")));
+		TestEqual(TEXT("log: General"), Line(TEXT("General: Reactor breach")), FString(TEXT("General: пробой реактора")));
+		TestEqual(TEXT("log: Core"), Line(TEXT("Core: core destroyed")), FString(TEXT("Core: ядро уничтожено")));
+		TestEqual(TEXT("log: Commander"), Line(TEXT("Commander respawned")), FString(TEXT("Commander: возрождение")));
+		TestEqual(TEXT("log: Recruit"), Line(TEXT("Recruit: Pilot knocked out")), FString(TEXT("Recruit: Пилот выведен из строя")));
+		TestEqual(TEXT("log: cyrillic name with a space"), Line(TEXT("Иван Петров: core destroyed")), FString(TEXT("Иван Петров: ядро уничтожено")));
+		TestEqual(TEXT("log: latin name with a space"), Line(TEXT("Ann Lee respawned")), FString(TEXT("Ann Lee: возрождение")));
+		TestEqual(TEXT("kill feed: two people"), Line(TEXT("Ann Lee > Иван Петров")), FString(TEXT("Ann Lee > Иван Петров")));
+		TestEqual(TEXT("log: a bot's label is translated"), Line(TEXT("Red 2: laser drone shot down")), FString(TEXT("Красный 2: лазерный дрон сбит")));
+		TestEqual(TEXT("kill feed: bot and person"), Line(TEXT("Red 2 > Major")), FString(TEXT("Красный 2 > Major")));
+		TestEqual(TEXT("kill feed: person and bot"), Line(TEXT("Major > Red 2")), FString(TEXT("Major > Красный 2")));
+		TestEqual(TEXT("kill feed: two bots"), Line(TEXT("Blue AI 1 > Red 3")), FString(TEXT("Синий ИИ 1 > Красный 3")));
+		TestEqual(TEXT("duel line: labels"), Line(TEXT("You (Bastion) vs Red 3 (Bastion)")), FString(TEXT("Вы (Бастион) vs Красный 3 (Бастион)")));
+		TestEqual(TEXT("duel line: people"), Line(TEXT("Major (Bastion) vs General (Bastion)")), FString(TEXT("Major (Бастион) vs General (Бастион)")));
+		TestEqual(TEXT("result line"), Line(TEXT("Major wins: Core destroyed")), FString(TEXT("Major побеждает: ядро уничтожено")));
+		TestEqual(TEXT("item tooltip"), Line(TEXT("Core: Rotary cannon MK2")), FString(TEXT("Core: Роторная пушка MK2")));
+		TestEqual(TEXT("a bot that left the match"), Line(TEXT("Red 7 respawned")), FString(TEXT("Красный 7: возрождение")));
+		TestEqual(TEXT("a line that is only a name"), Line(TEXT("Core")), FString(TEXT("Core")));
+		TestEqual(TEXT("a sentence of the game"), Line(TEXT("Time up: 5 kills to 3")), FString(TEXT("Время вышло: счёт убийств 5:3")));
+		TestEqual(TEXT("a name is not found inside a longer word"), Line(TEXT("Majority secured")), FString(TEXT("Majority secured")));
+		TestEqual(TEXT("the same line twice"), Line(TEXT("Recruit: Pilot knocked out")), FString(TEXT("Recruit: Пилот выведен из строя")));
+
+		TestTrue(TEXT("a line led by a person"), FRobotLocale::LedByName(TEXT("Core / Left arm"), People, Labels));
+		TestTrue(TEXT("a line led by a team tag"), FRobotLocale::LedByName(TEXT("Red 9 respawned"), Nobody, Nobody));
+		TestFalse(TEXT("a line led by a longer word"), FRobotLocale::LedByName(TEXT("Majority secured"), People, Labels));
+		TestFalse(TEXT("a line led by a weapon"), FRobotLocale::LedByName(TEXT("Rotary cannon  MK2"), People, Labels));
+		TestEqual(TEXT("weapon tooltip: the robot's line"), Line(TEXT("Core / Left arm\nCore cooling for next shot")), FString(TEXT("Core / Левая рука\nЯдро остывает перед следующим выстрелом")));
+
+		const TArray<FString> Bot = {TEXT("Red 2")};
+		TestEqual(TEXT("a person may be called like a bot"), FRobotLocale::TrLine(TEXT("Red 2: core destroyed"), Bot, Nobody), FString(TEXT("Red 2: ядро уничтожено")));
+		const TArray<FString> Time = {TEXT("Time")};
+		TestEqual(TEXT("a sentence is not a line about a player"), FRobotLocale::TrLine(TEXT("Time up: 5 kills to 3"), Time, Nobody), FString(TEXT("Время вышло: счёт убийств 5:3")));
+		const TArray<FString> Ivan = {TEXT("Иван")};
+		TestEqual(TEXT("a short name inside a longer one"), FRobotLocale::TrLine(TEXT("Иванов: core destroyed"), Ivan, Nobody), FString(TEXT("Иванов: ядро уничтожено")));
+		TestEqual(TEXT("without the names of the match"), FRobotLocale::TrLine(TEXT("Recruit: Pilot knocked out"), Nobody, Nobody), FString(TEXT("Рекрут: Пилот выведен из строя")));
+
+		FRobotLocale::SetLanguage(TEXT("en"));
+		TestEqual(TEXT("english line is untouched"), Line(TEXT("Red 2 > Major")), FString(TEXT("Red 2 > Major")));
+		TestEqual(TEXT("english label is untouched"), FRobotLocale::Name(TEXT("Red 2"), false).Text, FString(TEXT("Red 2")));
+		FRobotLocale::SetLanguage(TEXT("ru"));
+	}
+
 	FString Long;
 	for (int32 i = 0; i < 801; ++i) Long.AppendChar(TEXT('x'));
 	TestEqual(TEXT("overlong line is not searched"), FRobotLocale::Tr(Long), Long);

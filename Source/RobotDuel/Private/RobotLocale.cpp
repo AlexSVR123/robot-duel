@@ -33,6 +33,8 @@ namespace
 	constexpr int32 SearchMax = 800;
 	constexpr int32 MatchTries = 64;
 	constexpr int32 SplitCap = 32;
+	// "Blue AI 99" is ten characters; longer text is never a team tag.
+	constexpr int32 TagMax = 12;
 
 	// Whole-string translations still apply to these. They are not substituted
 	// inside a longer sentence, where "On" would damage "On the large maps...".
@@ -430,12 +432,15 @@ namespace
 		PrepareTemplates();
 	}
 
-	bool ApplyTemplate(const FString& Source, FString& Out)
+	// bNotNameLed leaves out the templates that begin with %s, which is where
+	// a battle-log line carries its robot's name.
+	bool ApplyTemplate(const FString& Source, FString& Out, bool bNotNameLed = false)
 	{
 		if (Source.Len() > SearchMax) return false;
 		EnsureTemplates();
 		for (const FPrepared& Item : GTemplates)
 		{
+			if (bNotNameLed && Item.Src.Num() > 0 && Item.Src[0].bArg && Item.Src[0].Text.EndsWith(TEXT("s"))) continue;
 			if (Item.LiteralChars > Source.Len()) continue;
 			if (!Item.Anchor.IsEmpty() && !Source.Contains(Item.Anchor)) continue;
 			TArray<FString> Caps;
@@ -450,6 +455,61 @@ namespace
 	{
 		if (!GCache.Contains(Key) && GCache.Num() >= CacheMax) GCache.Reset();
 		GCache.Add(Key, Value);
+	}
+
+	// A name ends where no letter or digit follows. Every character above
+	// ASCII counts as a letter, so "Иван" is not found inside "Иванов".
+	bool NameChar(TCHAR C)
+	{
+		return WordChar(C) || C > 127;
+	}
+
+	struct FNameSpot
+	{
+		int32 At = 0;
+		int32 Len = 0;
+		FString Shown;
+	};
+
+	// The longest name that begins at From. A name a person typed wins over a
+	// label of the same length and is shown as typed; a label is translated.
+	bool NameAt(const FString& S, int32 From, const TArray<FString>& People, const TArray<FString>& Labels, FNameSpot& Spot)
+	{
+		Spot = FNameSpot();
+		Spot.At = From;
+		auto Fits = [&S, From](const FString& N)
+		{
+			const int32 End = From + N.Len();
+			if (N.IsEmpty() || End > S.Len()) return false;
+			if (FCString::Strncmp(*S + From, *N, N.Len()) != 0) return false;
+			return End == S.Len() || !NameChar(S[End]) || !NameChar(N[N.Len() - 1]);
+		};
+		for (const FString& N : People)
+			if (N.Len() > Spot.Len && Fits(N))
+			{
+				Spot.Len = N.Len();
+				Spot.Shown = N;
+			}
+		const FString* Label = nullptr;
+		for (const FString& N : Labels)
+			if (N.Len() > Spot.Len && Fits(N))
+			{
+				Spot.Len = N.Len();
+				Label = &N;
+			}
+		if (Label) Spot.Shown = FRobotLocale::Tr(*Label);
+		// "Red 2" and "Blue AI 1" are the game's labels even when that robot
+		// is no longer in the match.
+		for (int32 End = FMath::Min(S.Len(), From + TagMax); End > From + Spot.Len; --End)
+		{
+			if (End < S.Len() && NameChar(S[End])) continue;
+			FString Tag;
+			if (!TeamTag(S.Mid(From, End - From), Tag)) continue;
+			Spot.Len = End - From;
+			Spot.Shown = Tag;
+			break;
+		}
+		return Spot.Len > 0;
 	}
 }
 
@@ -497,6 +557,105 @@ FString FRobotLocale::Tr(const FString& Source)
 		Out = MatchTokens(Kill, 0, Source, 0, Caps, Tries) ? Source : ApplyPhrases(Source);
 	}
 	Remember(Source, Out);
+	return Out;
+}
+
+FRobotDisplay FRobotLocale::Name(const FString& Label, bool bPerson)
+{
+	return FRobotDisplay::Ready(bPerson ? Label : Tr(Label));
+}
+
+bool FRobotLocale::LedByName(const FString& Source, const TArray<FString>& People, const TArray<FString>& Labels)
+{
+	FNameSpot Spot;
+	return NameAt(Source, 0, People, Labels, Spot);
+}
+
+FString FRobotLocale::TrLine(const FString& Source, const TArray<FString>& People, const TArray<FString>& Labels)
+{
+	if (GLanguage != TEXT("ru") || Source.IsEmpty() || Source.Len() > SearchMax) return Tr(Source);
+	Load();
+
+	TArray<FNameSpot> Spots;
+	FNameSpot Spot;
+	if (NameAt(Source, 0, People, Labels, Spot)) Spots.Add(Spot);
+	int32 From = Spots.Num() > 0 ? Spots[0].Len : 0;
+	// "A (Bastion) vs B (Bastion)": the second name is followed by its chassis.
+	const int32 Versus = Source.Find(TEXT(" vs "), ESearchCase::CaseSensitive, ESearchDir::FromStart, From);
+	if (Versus != INDEX_NONE && NameAt(Source, Versus + 4, People, Labels, Spot))
+	{
+		const int32 End = Spot.At + Spot.Len;
+		if (End == Source.Len() || (End + 1 < Source.Len() && Source[End] == ' ' && Source[End + 1] == '('))
+		{
+			Spots.Add(Spot);
+			From = End;
+		}
+	}
+	// "Killer > Victim": the second name runs to the end of the line.
+	const int32 Arrow = Source.Find(TEXT(" > "), ESearchCase::CaseSensitive, ESearchDir::FromEnd);
+	if (Arrow != INDEX_NONE && Arrow >= From && NameAt(Source, Arrow + 3, People, Labels, Spot) && Spot.At + Spot.Len == Source.Len())
+		Spots.Add(Spot);
+	if (Spots.Num() == 0) return Tr(Source);
+	// The line is nothing but a name.
+	if (Spots[0].Len == Source.Len()) return Spots[0].Shown;
+
+	// The same line with the same names is drawn every frame.
+	FString CacheKey = Source;
+	for (const FNameSpot& S : Spots)
+	{
+		CacheKey.AppendChar(TCHAR(0x1F));
+		CacheKey += FString::Printf(TEXT("%d:%d:"), S.At, S.Len);
+		CacheKey += S.Shown;
+	}
+	if (const FString* Hit = GCache.Find(CacheKey)) return *Hit;
+
+	// "Time up: 5 kills to 3" is a whole sentence of the game. It does not
+	// start with a name even when somebody in the match is called "Time".
+	FString Whole;
+	if (GTable.Contains(Source) || ApplyTemplate(Source, Whole, true))
+	{
+		Whole = Tr(Source);
+		Remember(CacheKey, Whole);
+		return Whole;
+	}
+
+	// Each name is replaced by one private-use character the line does not
+	// contain. Tr then sees a line without the name: a template copies the
+	// character, a phrase search passes over it. Afterwards the name is put back.
+	FString Masked;
+	TArray<TCHAR> Marks;
+	TCHAR Mark = TCHAR(0xE000);
+	int32 Cursor = 0;
+	for (const FNameSpot& S : Spots)
+	{
+		int32 Unused = 0;
+		while (Mark < TCHAR(0xF8FF) && Source.FindChar(Mark, Unused)) ++Mark;
+		if (Mark >= TCHAR(0xF8FF)) return Tr(Source);
+		Masked += Source.Mid(Cursor, S.At - Cursor);
+		Masked.AppendChar(Mark);
+		Marks.Add(Mark);
+		++Mark;
+		Cursor = S.At + S.Len;
+	}
+	Masked += Source.Mid(Cursor);
+
+	const FString Translated = Tr(Masked);
+	FString Out;
+	int32 Restored = 0;
+	for (const TCHAR C : Translated)
+	{
+		const int32 Index = Marks.IndexOfByKey(C);
+		if (Index == INDEX_NONE)
+		{
+			Out.AppendChar(C);
+			continue;
+		}
+		Out += Spots[Index].Shown;
+		++Restored;
+	}
+	// A translation that dropped or repeated a name is not trusted.
+	if (Restored != Spots.Num()) Out = Tr(Source);
+	Remember(CacheKey, Out);
 	return Out;
 }
 

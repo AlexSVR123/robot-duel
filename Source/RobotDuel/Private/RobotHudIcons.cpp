@@ -1,5 +1,6 @@
 #include "RobotDuelHUD.h"
 #include "RobotLocale.h"
+#include "RobotNames.h"
 #include "RobotHudInput.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotHudLayout.h"
@@ -237,7 +238,7 @@ void ARobotDuelHUD::DrawTeamMates(ARobotDuelGameMode* G)
 		BodyPart(TEXT("cockpit"),8,0,8,5);BodyPart(TEXT("torso"),5,7,14,9);
 		BodyPart(TEXT("armL"),0,7,3,11);BodyPart(TEXT("armR"),21,7,3,11);
 		BodyPart(TEXT("legL"),5,18,5,7);BodyPart(TEXT("legR"),14,18,5,7);
-		Text(R.RobotName,X+35.f*S,Top+5.f*S,LabelColor,.82f,0,false,Cw-106.f*S);
+		Text(FRobotDisplay::Ready(RobotNames::Shown(R)),X+35.f*S,Top+5.f*S,LabelColor,.82f,0,false,Cw-106.f*S);
 		const FString Credits=!Wallet?FString(TEXT("Arena")):Wallet->Credits>=1000.f?FString::Printf(TEXT("%.1fk"),Wallet->Credits/1000.f):FString::FromInt(FMath::FloorToInt(Wallet->Credits));
 		Text(Credits,X+Cw-Pad,Top+5.f*S,FLinearColor(1.f,.84f,.36f),.82f,2,false,66.f*S);
 		Text(R.IsOut()?(Wallet?FString::Printf(TEXT("%s %ds"),*FRobotLocale::Tr(TEXT("Back")),FMath::Max(0,FMath::CeilToInt(Wallet->RespawnAt-G->War->T))):FString(TEXT("OUT"))):FString::Printf(TEXT("HP %.0f%%"),Health*100.f),X+35.f*S,Top+5.f*S+Line,R.IsOut()?FLinearColor(1.f,.5f,.35f):Tint,.82f,0,false,Cw-89.f*S);
