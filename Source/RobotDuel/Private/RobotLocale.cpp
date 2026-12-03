@@ -434,6 +434,41 @@ namespace
 
 	// bNotNameLed leaves out the templates that begin with %s, which is where
 	// a battle-log line carries its robot's name.
+	// A %s in one of these sentences is a name of the game: a gun, a mount, a
+	// reward, a reason. It is never a name a person typed. An exact catalog
+	// entry is shown in Russian. Anything else, including a tier ("II") and a
+	// reason the catalog does not hold whole, is copied.
+	bool GearCapture(const FString& Key)
+	{
+		static const TCHAR* GearTemplates[] = {
+			TEXT("%s + %s = %s (tier%s), %d dps in the right hand, one MK lower"),
+			TEXT("%s   |   %.0f dps   |   %.0f m"),
+			TEXT("Other hand kept: %s"),
+			TEXT("Tier %s: %s"),
+			TEXT("Fit in empty %s"),
+			TEXT("Fits EMPTY %s"),
+			TEXT("REPLACES %s"),
+			TEXT("Assemble: %s (LMB)"),
+			TEXT("Assemble: %s (RMB)"),
+			TEXT("Replace %s: %s"),
+			TEXT("New in the codex: %s (tier%s)"),
+			TEXT("Reward: %s"),
+			TEXT("Reward earned: %s"),
+			TEXT("Trade-in: %s / -%d cr"),
+			TEXT("Reuses: %s"),
+			TEXT("Not yours yet: %s"),
+		};
+		for (const TCHAR* Item : GearTemplates) if (Key == Item) return true;
+		return false;
+	}
+
+	void LocalizeGear(const FString& Key, TArray<FString>& Caps)
+	{
+		if (!GearCapture(Key)) return;
+		for (FString& Cap : Caps)
+			if (const FString* Hit = GTable.Find(Cap)) Cap = *Hit;
+	}
+
 	bool ApplyTemplate(const FString& Source, FString& Out, bool bNotNameLed = false)
 	{
 		if (Source.Len() > SearchMax) return false;
@@ -446,6 +481,7 @@ namespace
 			TArray<FString> Caps;
 			int32 Tries = 0;
 			if (!MatchTokens(Item.Src, 0, Source, 0, Caps, Tries)) continue;
+			LocalizeGear(Item.Key, Caps);
 			if (Fill(Item.Dst, Caps, Out)) return true;
 		}
 		return false;
@@ -718,6 +754,10 @@ FRobotDisplay FRobotLocale::Compose(const TCHAR* Pattern, const FString& English
 	FString Out;
 	// The translated sentence is never passed to Printf. Pieces were rendered
 	// from the literal specifiers, so names are copied and not parsed again.
-	if (!SameTokens(Src, Dst) || !Fill(Dst, Pieces, Out)) return FRobotDisplay::Ready(English);
+	// A gear sentence's %s is a name of the game: an exact catalog entry is
+	// shown in Russian. A person's name is never passed to one of those sentences.
+	TArray<FString> Caps = Pieces;
+	LocalizeGear(Key, Caps);
+	if (!SameTokens(Src, Dst) || !Fill(Dst, Caps, Out)) return FRobotDisplay::Ready(English);
 	return FRobotDisplay::Ready(Out);
 }

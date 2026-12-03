@@ -108,6 +108,39 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("winner line keeps the name"), FRobotLocale::Tr(TEXT("Scout wins: Core destroyed")), FString(TEXT("Scout побеждает: ядро уничтожено")));
 	TestEqual(TEXT("a name that is a catalog word is copied"), FRobotLocale::Tr(TEXT("Core: core destroyed")), FString(TEXT("Core: ядро уничтожено")));
 	TestEqual(TEXT("shop button keeps the price"), FRobotLocale::Tr(TEXT("Buy / 120 cr")), FString(TEXT("Купить / 120 кр.")));
+
+	// Shop, hangar, codex and the weapon tooltip. The number, the price and the MK stay as printed.
+	// A gear sentence translates a name that is a catalog entry. A person's name does not.
+	TestEqual(TEXT("a person's name that is also a gun"), FRobotLocale::Tr(TEXT("Machine gun joined")), FString(TEXT("Machine gun подключился")));
+	TestEqual(TEXT("fusion preview"), FRobotLocale::Tr(TEXT("Machine gun + Flamethrower = Incendiary MG (tier I), 45 dps in the right hand, one MK lower")),
+		FString(TEXT("Пулемёт + Огнемёт = Зажигательный пулемёт (уровень I), 45 урон/с в правой руке, на один MK ниже")));
+	TestEqual(TEXT("other hand"), FRobotLocale::Tr(TEXT("Other hand kept: Machine gun")), FString(TEXT("Сохраняется оружие в другой руке: Пулемёт")));
+	TestEqual(TEXT("tier keeps the roman numeral"), FRobotLocale::Format(TEXT("Tier %s: %s"), TEXT("II"), TEXT("Shredder")).Text, FString(TEXT("Уровень II: Измельчитель")));
+	TestEqual(TEXT("empty mount"), FRobotLocale::Tr(TEXT("Fit in empty Left arm")), FString(TEXT("Поставить в пустую Левая рука")));
+	TestEqual(TEXT("occupied mount"), FRobotLocale::Tr(TEXT("Fits EMPTY Right arm")), FString(TEXT("Встаёт в ПУСТУЮ Правая рука")));
+	TestEqual(TEXT("replacement"), FRobotLocale::Tr(TEXT("REPLACES Machine gun")), FString(TEXT("ЗАМЕНЯЕТ Пулемёт")));
+	TestEqual(TEXT("assemble left"), FRobotLocale::Tr(TEXT("Assemble: Shredder (LMB)")), FString(TEXT("Собрать: Измельчитель (ЛКМ)")));
+	TestEqual(TEXT("assemble right"), FRobotLocale::Tr(TEXT("Assemble: Shredder (RMB)")), FString(TEXT("Собрать: Измельчитель (ПКМ)")));
+	TestEqual(TEXT("codex entry keeps MK"), FRobotLocale::Tr(TEXT("New in the codex: Shredder (tier II)")), FString(TEXT("Новое в кодексе: Измельчитель (уровень II)")));
+	TestEqual(TEXT("reward"), FRobotLocale::Tr(TEXT("Reward: Reaper emblem")), FString(TEXT("Награда: Эмблема «Жнец»")));
+	TestEqual(TEXT("reward earned"), FRobotLocale::Tr(TEXT("Reward earned: Sun lance emblem")), FString(TEXT("Награда получена: Эмблема «Солнечное копьё»")));
+	TestEqual(TEXT("trade-in keeps the price"), FRobotLocale::Tr(TEXT("Trade-in: Machine gun / -40 cr")), FString(TEXT("Зачёт: Пулемёт / -40 кр.")));
+	TestEqual(TEXT("reused part"), FRobotLocale::Tr(TEXT("Reuses: Machine gun")), FString(TEXT("Снова используется: Пулемёт")));
+	TestEqual(TEXT("hangar refusal"), FRobotLocale::Format(TEXT("Not yours yet: %s"), *FRobotLocale::Tr(TEXT("Unknown slot"))).Text, FString(TEXT("Пока не ваше: Неизвестная точка")));
+	TestEqual(TEXT("damage line keeps both numbers"), FRobotLocale::Tr(TEXT("Damage 12.0 x6 / hit | Penetration 3.0")), FString(TEXT("Урон 12.0 x6 / попадание | Пробитие 3.0")));
+	TestEqual(TEXT("fire line keeps the rate and the dps"), FRobotLocale::Tr(TEXT("Fire 2.50/s x3 burst | Nominal DPS 90.0")), FString(TEXT("Скорострельность 2.50 выстр./с x3 в очереди | Номинальный урон/с 90.0")));
+	TestEqual(TEXT("heat line"), FRobotLocale::Tr(TEXT("Heat 45% | Ready to fire")), FString(TEXT("Нагрев 45% | Готов стрелять")));
+	TestEqual(TEXT("heat wait keeps the seconds"), FRobotLocale::Tr(TEXT("Heat 45% | Cooling for next shot: 1.25 s")), FString(TEXT("Нагрев 45% | Остывание перед следующим выстрелом: 1.25 с")));
+	TestEqual(TEXT("reach line"), FRobotLocale::Tr(TEXT("Best use 40 m | Unlimited reach | 80 m/s")), FString(TEXT("Опт. дальность 40 м | Дальность не ограничена | 80 м/с")));
+	TestEqual(TEXT("codex stats keep both numbers"), FRobotLocale::Tr(TEXT("Kinetic   |   90 dps   |   40 m")), FString(TEXT("Кинетика   |   90 урон/с   |   40 м")));
+	TestEqual(TEXT("recipe not built"), FRobotLocale::Tr(TEXT("not yet")), FString(TEXT("Не собрано")));
+	{
+		FRobotLocale::SetLanguage(TEXT("en"));
+		TestEqual(TEXT("english tier line"), FRobotLocale::Format(TEXT("Tier %s: %s"), TEXT("II"), TEXT("Shredder")).Text, FString(TEXT("Tier II: Shredder")));
+		TestEqual(TEXT("english damage line"), FRobotLocale::Tr(TEXT("Damage 12.0 / hit | Penetration 3.0")), FString(TEXT("Damage 12.0 / hit | Penetration 3.0")));
+		TestEqual(TEXT("english price"), FRobotLocale::Tr(TEXT("Trade-in: Machine gun / -40 cr")), FString(TEXT("Trade-in: Machine gun / -40 cr")));
+		FRobotLocale::SetLanguage(TEXT("ru"));
+	}
 	TestEqual(TEXT("storm line keeps both numbers"), FRobotLocale::Tr(TEXT("WHITEOUT  45 s  sight 20 m")), FString(TEXT("ПУРГА  45 с  видимость 20 м")));
 	TestEqual(TEXT("negative temperature"), FRobotLocale::Tr(TEXT("Clearing  -12 C  fresh snow")), FString(TEXT("Проясняется  -12 °C  свежий снег")));
 

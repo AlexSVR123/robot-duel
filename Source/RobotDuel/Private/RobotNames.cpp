@@ -100,13 +100,27 @@ FString Tooltip(UWorld* World, const FString& Source)
 {
 	if (!FRobotLocale::IsRussian()) return Source;
 	CollectNames(World);
+	// A weapon tooltip names the weapon first and its robot on the next line.
+	// Those lines, and each stat line after them, are translated on their own,
+	// so a stat line can be one template. "Heat" and "Fire" are not substituted
+	// inside a longer line. A line that starts with a robot's name still keeps
+	// a name a person typed. Any other tooltip is one sentence: a teammate's
+	// card is a single template of several lines.
 	int32 Break = INDEX_NONE;
-	// A weapon's tooltip names the weapon first and its robot on the second line.
-	if (Source.FindChar(TEXT('\n'), Break) && !FRobotLocale::LedByName(Source, SeenPeople, SeenLabels))
+	if (Source.FindChar(TEXT('\n'), Break) && !FRobotLocale::LedByName(Source, SeenPeople, SeenLabels)
+		&& FRobotLocale::LedByName(Source.Mid(Break + 1), SeenPeople, SeenLabels))
 	{
-		const FString Rest = Source.Mid(Break + 1);
-		if (FRobotLocale::LedByName(Rest, SeenPeople, SeenLabels))
-			return FRobotLocale::Tr(Source.Left(Break)) + TEXT("\n") + FRobotLocale::TrLine(Rest, SeenPeople, SeenLabels);
+		TArray<FString> Lines;
+		Source.ParseIntoArrayLines(Lines, false);
+		FString Out;
+		for (int32 i = 0; i < Lines.Num(); ++i)
+		{
+			if (i > 0) Out += TEXT("\n");
+			Out += FRobotLocale::LedByName(Lines[i], SeenPeople, SeenLabels)
+				? FRobotLocale::TrLine(Lines[i], SeenPeople, SeenLabels)
+				: FRobotLocale::Tr(Lines[i]);
+		}
+		return Out;
 	}
 	return FRobotLocale::TrLine(Source, SeenPeople, SeenLabels);
 }

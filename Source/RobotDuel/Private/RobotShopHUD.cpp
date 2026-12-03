@@ -165,7 +165,7 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 		DrawLoadoutIcon(Icon,Module,X+14.f*S,Y+17.f*S,38.f*S,MkColor(MK));
 		const auto Lines=Wrap(Name,.91f,CardW-78.f*S);for(int32 L=0;L<FMath::Min(2,Lines.Num());++L)Text(FRobotDisplay::Ready(Lines[L]),X+66.f*S,Y+(15.f+L*24.f)*S,ShopInk,.91f,0,false,CardW-78.f*S);
 		Text(Sub,X+14.f*S,Y+76.f*S,ShopMuted,.82f,0,false,CardW-140.f*S);Text(Price,X+CardW-12.f*S,Y+76.f*S,ShopGold,.85f,2,false,110.f*S);
-		const int32 Index=ShopCardIds.Add(Id);AddButton(X,Y,CardW,CardH,TEXT("shop_select"),Index);if(Hovered(X,Y,CardW,CardH))ItemTooltip=Name+TEXT(" | ")+Sub;
+		const int32 Index=ShopCardIds.Add(Id);AddButton(X,Y,CardW,CardH,TEXT("shop_select"),Index);if(Hovered(X,Y,CardW,CardH))ItemTooltip=FRobotDisplay::Ready(FRobotLocale::Tr(Name)+TEXT(" | ")+FRobotLocale::Tr(Sub));
 	}
 	Text(FString::Printf(TEXT("%d items"),Items.Num()),CX,Y0+728.f*S,ShopMuted,.82f);
 	TextButton(CX+CW-228.f*S,Y0+718.f*S,54.f*S,38.f*S,TEXT("<"),TEXT("shop_page"),-1,ShopCard,ShopInk,.9f);Text(FString::Printf(TEXT("%d / %d"),ShopPage+1,Pages),CX+CW-113.f*S,Y0+729.f*S,ShopMuted,.85f,1);TextButton(CX+CW-54.f*S,Y0+718.f*S,54.f*S,38.f*S,TEXT(">"),TEXT("shop_page"),1,ShopCard,ShopInk,.9f);
@@ -231,7 +231,7 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 					Hint=Replace?TEXT("Replace ")+MountName(Fit.Slot)+TEXT(": ")+GunName(D,Fit.Current):TEXT("Fit in empty ")+MountName(Fit.Slot);if(Enabled)Fill=Replace?FLinearColor(.48f,.25f,.08f):FLinearColor(.10f,.30f,.35f);
 				}
 				const float BY=DY+31.f*S;if(Enabled)TextButton(BX,BY,BW,32.f*S,Label,Action,ButtonArg,Fill,ShopInk,.82f);else {DrawRect(ShopCard,BX,BY,BW,32.f*S);Text(Label,BX+BW*.5f,BY+4.f*S,Fit.Have?FLinearColor(.37f,.94f,.62f):ShopMuted,.82f,1,false,BW-8.f*S);AddButton(BX,BY,BW,32.f*S,Action,ButtonArg,false);}
-				if(Hovered(BX,DY,BW,64.f*S))ItemTooltip=GunName(D,Fit.Id)+TEXT(" | ")+(Hint.IsEmpty()?Label:Hint)+TEXT(". Click the name to view the weapon or its recipe.");DY+=72.f*S;
+				if(Hovered(BX,DY,BW,64.f*S))ItemTooltip=FRobotDisplay::Ready(FRobotLocale::Tr(GunName(D,Fit.Id))+TEXT(" | ")+FRobotLocale::Tr(Hint.IsEmpty()?Label:Hint)+FRobotLocale::Tr(TEXT(". Click the name to view the weapon or its recipe.")));DY+=72.f*S;
 			}
 			const auto& Result=D.Weapons.FindChecked(Fusion->Result);Detail(TEXT("Base DPS"),FString::Printf(TEXT("%.0f"),Result.Damage*FMath::Max(1,Result.Pellets)*Result.FireRate));Detail(TEXT("Best use"),FString::Printf(TEXT("%.0f m"),Result.Range));
 			const int32 ResultLevel=FMath::Max(P.Wl.FindRef(Fusion->Result),URobotDuelDataSubsystem::FusedLevel(D,P.Wl.FindRef(Fusion->A),P.Wl.FindRef(Fusion->B)));Detail(TEXT("Result MK"),FString::Printf(TEXT("MK%d"),ResultLevel+1));DY+=10.f*S;
