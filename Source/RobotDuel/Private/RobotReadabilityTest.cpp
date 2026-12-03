@@ -28,13 +28,15 @@ namespace
 	{
 		int32 Shots = 0, VentsHeld = 0, VentsAfter = 0, ReadyHeld = 0, Warns = 0;
 		float FirstVent = -1.f, ReadyAfterRelease = -1.f, Throttled = 0.f;
+		/** Seconds the gun had been out of lock when the ready cue came (-1: no ready cue after letting go). */
+		float UnlockedBeforeReady = -1.f;
 	};
 	FHeldFire HoldTrigger(const FWeaponDef& Def, float HoldS, float AfterS)
 	{
 		FRobotWeapon W; W.Fit.Def = Def; W.Fit.Mult = 1.f;
 		FHeldFire Out;
 		const float Dt = 1.f / 120.f, Interval = 1.f / FMath::Max(0.01f, Def.FireRate);
-		float Cd = 0.f, LastShot = -1.f, LateSum = 0.f; int32 Late = 0;
+		float Cd = 0.f, LastShot = -1.f, LateSum = 0.f, UnlockedSince = -1.f; int32 Late = 0;
 		const int32 Steps = FMath::CeilToInt((HoldS + AfterS) / Dt);
 		for (int32 I = 0; I < Steps; ++I)
 		{
@@ -48,10 +50,16 @@ namespace
 				if (LastShot >= 0.f && T > HoldS - 10.f) { LateSum += T - LastShot; ++Late; }
 				LastShot = T;
 			}
+			if (W.bThermalLocked) UnlockedSince = -1.f;
+			else if (UnlockedSince < 0.f) UnlockedSince = T;
 			const uint8 Ev = W.HeatCue.Step(W.HeatFraction(), W.bThermalLocked, Dt, Interval);
 			if (Ev & FRobotHeatCue::Warn) ++Out.Warns;
 			if (Ev & FRobotHeatCue::Vent) { ++(bHeld ? Out.VentsHeld : Out.VentsAfter); if (Out.FirstVent < 0.f) Out.FirstVent = T; }
-			if (Ev & FRobotHeatCue::Ready) { if (bHeld) ++Out.ReadyHeld; else if (Out.ReadyAfterRelease < 0.f) Out.ReadyAfterRelease = T - HoldS; }
+			if (Ev & FRobotHeatCue::Ready)
+			{
+				if (bHeld) ++Out.ReadyHeld;
+				else if (Out.ReadyAfterRelease < 0.f) { Out.ReadyAfterRelease = T - HoldS; Out.UnlockedBeforeReady = UnlockedSince >= 0.f ? T - UnlockedSince : -1.f; }
+			}
 		}
 		Out.Throttled = Late ? LateSum / Late : 0.f;
 		return Out;
@@ -131,7 +139,11 @@ bool FRobotHeatCueGunsTest::RunTest(const FString&)
 		AddInfo(FString::Printf(TEXT("%s: first lock after %.1f s of fire, %.2f s between shots at its limit (%.2f s cold), ready %.2f s after the trigger is let go, %d shots"),
 			Id, F.FirstVent, F.Throttled, Interval, F.ReadyAfterRelease, F.Shots));
 		TestTrue(FString::Printf(TEXT("%s: 40 s on the trigger make one vent episode, no ready cue while held"), Id), F.VentsHeld == 1 && F.ReadyHeld == 0 && F.VentsAfter == 0);
-		TestTrue(FString::Printf(TEXT("%s: it reads ready within a second of letting go"), Id), F.ReadyAfterRelease > 0.f && F.ReadyAfterRelease <= FRobotHeatCue::ReadyDelay(Interval) + .1f);
+		// Let go at its limit, a gun stays locked until its last pulse has cooled off; the ready delay counts from then.
+		TestTrue(FString::Printf(TEXT("%s: it reads ready within a second of letting go (%.2f s)"), Id, F.ReadyAfterRelease), F.ReadyAfterRelease > 0.f && F.ReadyAfterRelease <= 1.f);
+		const float Delay = FRobotHeatCue::ReadyDelay(Interval);
+		TestTrue(FString::Printf(TEXT("%s: ready comes its ready delay after the lock lifts (%.3f s after, delay %.3f s)"), Id, F.UnlockedBeforeReady, Delay),
+			F.UnlockedBeforeReady >= 0.f && FMath::Abs(F.UnlockedBeforeReady - Delay) <= 2.f / 120.f + 1e-3f);
 		TestTrue(FString::Printf(TEXT("%s: at its limit it fires slower than cold (rules unchanged)"), Id), F.Throttled > Interval * 1.3f);
 	}
 	const FWeaponDef* Ballistic = Data.Weapons.Find(TEXT("autocannon"));
