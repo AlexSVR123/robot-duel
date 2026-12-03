@@ -469,7 +469,29 @@ namespace
 		int32 At = 0;
 		int32 Len = 0;
 		FString Shown;
+		// The name is one a person typed, not a label or a team tag of the game.
+		bool bPerson = false;
 	};
+
+	// Sentences the game writes only about a person: no robot of the game
+	// joins, leaves or is removed by the host. What stands before these words
+	// is that person's name, even when it reads like one of the game's own
+	// labels ("Red 2", "Blue AI 1", "You") or begins with one.
+	const TCHAR* const PersonTails[] = {
+		TEXT(" joined"),
+		TEXT(" left: the AI takes their robot"),
+		TEXT(" was removed by the host"),
+	};
+
+	bool EndsLikePersonSentence(const FString& S)
+	{
+		for (const TCHAR* Tail : PersonTails)
+		{
+			const int32 Len = FCString::Strlen(Tail);
+			if (S.Len() > Len && FCString::Strcmp(*S + (S.Len() - Len), Tail) == 0) return true;
+		}
+		return false;
+	}
 
 	// The longest name that begins at From. A name a person typed wins over a
 	// label of the same length and is shown as typed; a label is translated.
@@ -489,6 +511,7 @@ namespace
 			{
 				Spot.Len = N.Len();
 				Spot.Shown = N;
+				Spot.bPerson = true;
 			}
 		const FString* Label = nullptr;
 		for (const FString& N : Labels)
@@ -497,7 +520,11 @@ namespace
 				Spot.Len = N.Len();
 				Label = &N;
 			}
-		if (Label) Spot.Shown = FRobotLocale::Tr(*Label);
+		if (Label)
+		{
+			Spot.Shown = FRobotLocale::Tr(*Label);
+			Spot.bPerson = false;
+		}
 		// "Red 2" and "Blue AI 1" are the game's labels even when that robot
 		// is no longer in the match.
 		for (int32 End = FMath::Min(S.Len(), From + TagMax); End > From + Spot.Len; --End)
@@ -507,6 +534,7 @@ namespace
 			if (!TeamTag(S.Mid(From, End - From), Tag)) continue;
 			Spot.Len = End - From;
 			Spot.Shown = Tag;
+			Spot.bPerson = false;
 			break;
 		}
 		return Spot.Len > 0;
@@ -596,6 +624,15 @@ FString FRobotLocale::TrLine(const FString& Source, const TArray<FString>& Peopl
 	if (Arrow != INDEX_NONE && Arrow >= From && NameAt(Source, Arrow + 3, People, Labels, Spot) && Spot.At + Spot.Len == Source.Len())
 		Spots.Add(Spot);
 	if (Spots.Num() == 0) return Tr(Source);
+	// "Red 2 joined": the person is not among the names of the match yet, or
+	// not any more, and the line begins like a label of the game. The sentence
+	// itself says the name is a person's, so the template copies it as typed.
+	// A kill line whose victim is a person called "Bob joined" is not that.
+	if (Spots[0].At == 0 && !Spots[0].bPerson && EndsLikePersonSentence(Source))
+	{
+		const FNameSpot& Last = Spots.Last();
+		if (!(Last.At > 0 && Last.bPerson && Last.At + Last.Len == Source.Len())) return Tr(Source);
+	}
 	// The line is nothing but a name.
 	if (Spots[0].Len == Source.Len()) return Spots[0].Shown;
 

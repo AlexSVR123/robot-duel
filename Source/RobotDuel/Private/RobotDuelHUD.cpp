@@ -1328,7 +1328,7 @@ float ARobotDuelHUD::DrawNetSlots(ARobotNetGameState* GS, ARobotDuelGameMode* G,
 			if (!IsValid(Who) || Who == HostPC->PlayerState || GS->SlotOf(Who) != INDEX_NONE || !Cast<APlayerController>(Who->GetOwner())) continue;
 			const float Wh = 34.f * S;
 			Panel(X, Y, W, Wh, PanelFill, PanelEdge);
-			Text(Who->GetPlayerName(), X + 14.f * S, Y + 7.f * S, Ink, 0.82f, 0, false, W * 0.4f);
+			Text(FRobotDisplay::Ready(Who->GetPlayerName()), X + 14.f * S, Y + 7.f * S, Ink, 0.82f, 0, false, W * 0.4f);
 			Text(TEXT("watching"), X + W * 0.47f, Y + 9.f * S, Mute, 0.7f, 0, false, W * 0.22f);
 			RemoveButton(Who, X + W - 104.f * S, Y + 4.f * S, 96.f * S, Wh - 8.f * S);
 			Y += Wh + 6.f * S;
