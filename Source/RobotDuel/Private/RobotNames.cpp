@@ -4,13 +4,15 @@
 #include "RobotPawn.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerState.h"
 
 namespace
 {
-	// Names seen as a pilot's name in this world. When a player leaves, the AI
-	// takes the robot and the pilot field is cleared, but the robot and the
-	// battle log keep the name that player typed.
+	// Names of the people seen in this world: the pilots of its robots and, in
+	// an online match, everyone connected, with a seat or watching. When a
+	// player leaves, the AI takes the robot and the pilot field is cleared, but
+	// the robot and the battle log keep the name that player typed.
 	TArray<FString> SeenPeople;
 	// Names of the robots no person flies, as the game wrote them.
 	TArray<FString> SeenLabels;
@@ -37,11 +39,19 @@ namespace
 		}
 		if (!World || SeenFrame == GFrameCounter) return;
 		SeenFrame = GFrameCounter;
-		for (TActorIterator<ARobotPawn> It(World); It; ++It)
+		auto AddPerson = [](const FString& Typed)
 		{
-			const FString& Typed = It->NetSpawn.Pilot;
 			if (!Typed.IsEmpty() && SeenPeople.Num() < SeenPeopleMax && !HasName(SeenPeople, Typed)) SeenPeople.Add(Typed);
-		}
+		};
+		for (TActorIterator<ARobotPawn> It(World); It; ++It) AddPerson(It->NetSpawn.Pilot);
+		// The engine's own list of the players of an online match. It is the
+		// only place that names somebody who watches without a seat, and it
+		// reaches every PC with the match as it is. Offline it holds nobody but
+		// the local player, whose robot the game calls "You".
+		if (World->GetNetMode() != NM_Standalone)
+			if (const AGameStateBase* State = World->GetGameState())
+				for (const APlayerState* Player : State->PlayerArray)
+					if (IsValid(Player) && !Player->IsABot()) AddPerson(Player->GetPlayerName());
 		SeenLabels.Reset();
 		for (TActorIterator<ARobotPawn> It(World); It; ++It)
 		{

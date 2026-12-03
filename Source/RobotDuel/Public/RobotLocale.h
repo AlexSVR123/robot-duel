@@ -110,6 +110,9 @@ struct ROBOTDUEL_API FRobotLocale
 	 * Labels: names the game gave to its own robots. They are translated on
 	 * their own, apart from the rest of the line.
 	 * A line that does not start with any of these names goes through Tr.
+	 * "%s joined", "%s left: ..." and "%s was removed by the host" are only
+	 * ever written about a person: what stands before those words is kept as
+	 * typed even when it is not among People and reads like a label.
 	 */
 	static FString TrLine(const FString& Source, const TArray<FString>& People, const TArray<FString>& Labels);
 
