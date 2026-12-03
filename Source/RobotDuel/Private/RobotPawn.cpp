@@ -6,6 +6,7 @@
 #include "RobotWeaponFx.h"
 #include "RobotAIController.h"
 #include "RobotSound.h"
+#include "RobotTread.h"
 
 #include "RobotCombat.h"
 #include "RobotCoreArmor.h"
@@ -1771,6 +1772,15 @@ void ARobotPawn::UpdateGait(float Dt)
 		GaitPrevYaw = HullYaw;
 		bGaitInit = true;
 	}
+	// SyncVisual poses the robot twice a frame. The walk advances on the first pass only: advancing on both made every
+	// robot take two steps for each stride of ground it covered, feet sliding and footfalls at double time.
+	if (GaitFrame == GFrameCounter) Dt = 0.f;
+	else
+	{
+		GaitFrame = GFrameCounter;
+		const FVector Feet[2] = { (*Legs[0])->GetComponentLocation(), (*Legs[1])->GetComponentLocation() };
+		FRobotTread::Drive(*this, Dt, Feet); // reactor hum, track and pod noise, ruts
+	}
 	const float HipCm = HipM * RD_M;
 	const bool bLegged = Loadout.Legs != TEXT("tracks") && Loadout.Legs != TEXT("hover");
 	if (!bLegged)
@@ -1814,9 +1824,12 @@ void ARobotPawn::UpdateGait(float Dt)
 		const FVector2D Dir = Sp > 0.05f ? Hv[s] / Sp : FVector2D(1.f, 0.f);
 		const float A = Freq > 0.f ? FMath::Min(Sp / (4.f * Freq), HipM * 0.4f) : 0.f;
 		const float U = FMath::Frac(GaitPhase + s * 0.5f); // the legs run half a cycle apart
-		// a foot coming down out of its swing: footfall
-		if (GaitPrevU[s] >= 0.5f && U < 0.5f && GaitWeight > 0.5f)
-			FRobotSound::Step(this, Stats.Mass, (*Legs[s])->GetComponentLocation());
+		// a foot coming down out of its swing: footfall; one leaving the ground: its actuator carries it forward
+		if (GaitWeight > 0.5f && Freq > 0.f)
+		{
+			if (GaitPrevU[s] >= 0.5f && U < 0.5f) FRobotTread::Footfall(*this, (*Legs[s])->GetComponentLocation(), 2.f * Freq);
+			else if (GaitPrevU[s] < 0.5f && U >= 0.5f) FRobotTread::Swing(*this, (*Legs[s])->GetComponentLocation(), 0.5f / Freq);
+		}
 		GaitPrevU[s] = U;
 		float X, H = 0.f;
 		if (U < 0.5f) X = A * (1.f - 4.f * U); // stance: foot fixed on the ground, goes from +A to -A under the hip

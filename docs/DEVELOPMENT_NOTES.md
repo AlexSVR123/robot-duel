@@ -226,7 +226,14 @@ All game sound is synthesized by `Tools/make_sounds.py` into `Content/Audio/*.wa
 - **Rockets** carry a smooth flight whoosh that follows them and fades when they hit.
 - **Impacts** depend on what was hit. Robots and barrels ring like metal, walls and rocks crack like concrete with debris, and level ground thuds like earth. Glancing hits whine off as ricochets.
 - **Explosions** come in small, medium and large, plus plasma and fire blasts. Destroyed parts and destroyed robots get their own heavy layers.
-- **Footsteps** land when each foot plants, louder for heavier robots.
+- **Footsteps** (`RobotTread.h/.cpp`, clips from `Tools/make_step_sounds.py`) are played in layers, so every build sounds like its own weight, legs and frame:
+  - `leg_servo_<legs>`: the actuator carrying the leg through its swing, pitched by how quick the swing is;
+  - `step_mech_<legs>`: the foot landing in stages (heel or claw, sole, toe plates) and its damper compressing and letting go. Walker, strider and feline legs each have their own;
+  - `step_<ground>_<l|m|h>`: what the ground answers. Hard (asphalt, concrete, rock, ice), soil, snow and metal decks sound different, and a light (under 38 t), middle (under 60 t) or heavy machine uses its own bank.
+  Weight sets how loud, how low and how far each layer carries (20 t to 90 t); each frame also retunes all layers by up to 6 percent (`FRobotTreadMix::Voice`), so two builds of the same weight still differ. A quick patter is quieter per step than a slow tread. The mix numbers live in `FRobotTreadMix` and are mirrored by `class Mix` in the Python tool, which renders listening demos with `python3 Tools/make_step_sounds.py preview <dir>`.
+- **Reactor hum**: each robot carries a quiet looping electrical hum (`hum_light`, `hum_standard`, `hum_heavy`, by reactor), lower for heavier machines and rising a little under load. Tracks (`tracks_loop`) and hover pods (`hover_loop`) have a running loop instead of steps. Loops only run while a listener is in range, and are silent in the menu.
+- **Prints**: on soil, sand and snow feet leave prints and tracks leave ruts (`ARobotScars::AddPrint`, art painted in memory by `RobotPrints.cpp`). They fade in under a minute and have their own pool, so they never push out craters.
+- The walk advances once per frame. `SyncVisual` runs twice a frame and used to advance it twice, which doubled the number of footfalls and made planted feet slide.
 - Sounds fall off naturally with distance and lose their top end far away. A voice cap keeps big fights clean.
 
 To change a sound, edit the recipe in `Tools/make_sounds.py` and run `python3 Tools/make_sounds.py` (needs numpy).

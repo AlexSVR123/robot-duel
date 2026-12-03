@@ -4,6 +4,7 @@
 #include "Sound/SoundWaveProcedural.h"
 #include "Sound/SoundAttenuation.h"
 #include "Components/AudioComponent.h"
+#include "Components/SceneComponent.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -147,11 +148,11 @@ namespace
 	}
 }
 
-UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& Name, const FVector& Pos, float Vol, float RangeM, float PitchJitter, bool bImportant)
+UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& Name, const FVector& Pos, float Vol, float RangeM, float PitchJitter, bool bImportant, float BasePitch)
 {
-	// online: sounds the clients cannot make themselves are sent (footsteps, rocket noise and menu beeps are local)
+	// online: sounds the clients cannot make themselves are sent (footsteps, leg servos, rocket noise and menu beeps are local)
 	TOptional<FRobotNetFxScope> NetRec;
-	if (Name != TEXT("step") && Name != TEXT("rocket_loop") && !Name.StartsWith(TEXT("ui_")))
+	if (!Name.StartsWith(TEXT("step_")) && !Name.StartsWith(TEXT("leg_")) && Name != TEXT("rocket_loop") && !Name.StartsWith(TEXT("ui_")))
 		NetRec.Emplace(WorldContext, [&]{
 		FRobotNetEvent E(ERobotNetEv::SndPlay);
 		E.SetStr(Name).SetA(Pos).SetF(0, Vol).SetF(1, RangeM).SetF(2, PitchJitter).SetFlag(FRobotNetEvent::FB1, bImportant);
@@ -186,7 +187,7 @@ UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& N
 	Wave->bLooping = false;
 	Wave->QueueAudio(C.Pcm.GetData(), C.Pcm.Num());
 
-	const float Pitch = 1.f + FMath::FRandRange(-PitchJitter, PitchJitter);
+	const float Pitch = FMath::Clamp(BasePitch, 0.4f, 2.5f) * (1.f + FMath::FRandRange(-PitchJitter, PitchJitter));
 	// cockpit view: the robot's own guns and feet come through its frame, the rest of the fight through armour
 	float CabinGain = 1.f, CabinLowPass = 0.f;
 	if (CabinMuffle > 0.f && !Name.StartsWith(TEXT("ui_")))
@@ -288,9 +289,39 @@ UAudioComponent* FRobotSound::RocketLoop(const UObject* WorldContext, const FVec
 	return Play(WorldContext, TEXT("rocket_loop"), Pos, 0.75f, 110.f, 0.06f, true);
 }
 
-void FRobotSound::Step(const UObject* WorldContext, float MassT, const FVector& Pos)
+UAudioComponent* FRobotSound::Loop(USceneComponent* Parent, const FString& Name, float Vol, float RangeM, float Pitch)
 {
-	Play(WorldContext, TEXT("step"), Pos, FMath::Clamp(MassT / 45.f, 0.3f, 1.f), 75.f, 0.07f);
+	if (!GEngine || !Parent || Volume <= 0.f) return nullptr;
+	UWorld* World = Parent->GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer || !World->IsGameWorld()) return nullptr;
+	LoadBank();
+	const TArray<FClip>* Takes = Bank().Clips.Find(Name);
+	if (!Takes || Takes->Num() == 0) return nullptr;
+	// the bank is loaded once and never changed, so the audio thread may read the clip for as long as the game runs
+	const FClip& C = (*Takes)[0];
+	const uint8* Data = C.Pcm.GetData();
+	const int32 Bytes = C.Pcm.Num(), Frame = 2 * C.Channels;
+	if (Bytes < Frame * 64) return nullptr;
+	USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>(GetTransientPackage());
+	Wave->SetSampleRate(C.Rate);
+	Wave->NumChannels = C.Channels;
+	Wave->Duration = 10000.f; // the engine's value for "goes on until stopped"
+	Wave->SoundGroup = SOUNDGROUP_Effects;
+	Wave->bLooping = false;
+	const int32 Start = FMath::RandRange(0, Bytes / Frame - 1) * Frame;
+	Wave->QueueAudio(Data + Start, Bytes - Start);
+	// whenever the mixer runs dry it is handed the whole loop again
+	Wave->OnSoundWaveProceduralUnderflow.BindLambda([Data, Bytes](USoundWaveProcedural* W, int32) { W->QueueAudio(Data, Bytes); });
+	return UGameplayStatics::SpawnSoundAttached(Wave, Parent, NAME_None, FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset,
+		true, FMath::Max(0.001f, Vol * Volume), FMath::Clamp(Pitch, 0.4f, 2.5f), 0.f, Atten(RangeM), nullptr, false);
+}
+
+int32 FRobotSound::Voices()
+{
+	FBank& K = Bank();
+	const double Now = FPlatformTime::Seconds();
+	K.Ends.RemoveAll([Now](double E) { return E < Now; });
+	return K.Ends.Num();
 }
 
 #if !UE_BUILD_SHIPPING

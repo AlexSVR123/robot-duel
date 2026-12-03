@@ -453,6 +453,8 @@ protected:
 	bool bGaitInit = false;
 	FVector GaitBase[2];
 	float GaitPrevU[2] = { 0.f, 0.f };
+	/** The frame the walk last advanced in: SyncVisual runs twice a frame, the stride must not. */
+	uint64 GaitFrame = MAX_uint64;
 	/** Plants the feet so they move back at exactly ground speed while in contact, then swing forward. */
 	void UpdateGait(float Dt);
 

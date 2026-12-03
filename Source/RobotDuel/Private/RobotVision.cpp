@@ -89,7 +89,7 @@ namespace RobotPerception
 		if (Target->Input.bFireL || Target->Input.bFireR || Target->Input.bFireS) Range = GunfireM;
 		else if (Target->Vel.Size2D() > 1.5f)
 		{
-			// the step sound plays at mass / 45 t of full volume (FRobotSound::Step); a hover pod is quieter
+			// a heavier machine treads louder (the sound itself: RobotTread.cpp); a hover pod is quieter
 			const float Volume = FMath::Clamp(Target->Stats.Mass / 45.f, 0.3f, 1.f);
 			Range = (15.f + 25.f * Volume) * (Target->Loadout.Legs == TEXT("hover") ? 0.6f : 1.f);
 		}
