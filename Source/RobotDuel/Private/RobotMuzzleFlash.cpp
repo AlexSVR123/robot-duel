@@ -86,12 +86,15 @@ bool RobotMuzzleFlash::Card(ARobotFxHost* H, const FVector& Root, const FVector&
 	if (!H || !FRobotArt::FlameMaterial()) return false;
 	const FVector Axis = InAxis.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
 	// The card turns about its axis to face the camera, so a jet pointing at the viewer would otherwise be drawn at its
-	// full length in whatever direction it happens to lean on screen. Shorten it as it turns toward the eye.
+	// full length in whatever direction it happens to lean on screen. Shorten it as it turns toward the eye, and widen
+	// it: seen end on, a jet is a short torn burst about as wide as it is long, not a thin stick and not nothing.
 	if (const APlayerController* PC = H->GetWorld() ? H->GetWorld()->GetFirstPlayerController() : nullptr)
 	{
 		FVector Eye; FRotator View; PC->GetPlayerViewPoint(Eye, View);
 		const float Along = FMath::Abs(float(FVector::DotProduct(Axis, (Eye - Root).GetSafeNormal(UE_SMALL_NUMBER, -View.Vector()))));
-		Length *= FMath::Max(0.3f, FMath::Sqrt(FMath::Max(0.f, 1.f - Along * Along)));
+		const float Side = FMath::Max(0.3f, FMath::Sqrt(FMath::Max(0.f, 1.f - Along * Along)));
+		Length *= Side;
+		Width *= FMath::Lerp(1.6f, 1.f, (Side - 0.3f) / 0.7f);
 	}
 	FRobotParticle P;
 	P.Look = ERobotFxLook::Flame; P.Shape = ERobotFxShape::Plane;

@@ -396,7 +396,7 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 			// no powder: the slug leaves a crack of ionised air, one ring at the rails and one a little down the line
 			AirRing(H, O + Dir * 10.f, Dir, 0.1f, 0.9f + K, Ion, 0.1f, 0.5f);
 			AirRing(H, O + Dir * 90.f, Dir, 0.08f, 0.6f + 0.7f * K, Ion, 0.13f, 0.35f);
-			H->Flash(O, Ion, 1.5f + 2.f * K, 9.f, 0.07f);
+			H->Flash(O + Dir * 30.f, Ion, 1.f + 1.5f * K, 9.f, 0.07f); // ahead of the rails, so it does not burn the gun white
 			if (K > 0.3f && bClose) GroundBlast(W, H, O, Dir, K * 0.7f);
 		}
 		else if (Kind == TEXT("plasma"))
