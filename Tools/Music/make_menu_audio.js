@@ -153,7 +153,7 @@ function cymbalSwell(rise, r, tail = 2.5) {
 	return o;
 }
 
-// ------------------------------------------------------------------ organ, piano, clock
+// ------------------------------------------------------------------ organ and piano
 /** A pipe-organ note: a few stops, two pipes each, a hair apart so the rank beats slowly. stops: [[harmonic, gain], ...]. */
 function organ(bus, start, f, dur, vel, o, r) {
 	const stops = o.stops || [[1, 1], [2, 0.5], [3, 0.2], [4, 0.25]], att = o.att || 0.06, rel = o.rel || 0.22, pan = o.pan || 0, spread = o.spread === undefined ? 0.3 : o.spread, swell = o.swell || 0;
@@ -187,25 +187,19 @@ function piano(bus, start, f, vel, r, pan = 0, len = 4.5) {
 	biquad(o, 'lp', 1800 + 2500 * vel, 0.7);
 	mixMono(bus, fadeEnds(o, 0.001, 0.3), start, 1, pan);
 }
-function tick(vel, r) {
-	const n = 1800, o = new Float32Array(n);
-	for (let i = 0; i < n; i++) { const tt = i / SR; o[i] = (Math.sin(TAU * 2300 * tt) * Math.exp(-tt * 320) + Math.sin(TAU * 1150 * tt) * Math.exp(-tt * 200) * 0.5 + (r() * 2 - 1) * Math.exp(-tt * 900) * 0.4) * vel; }
-	return fadeEnds(o, 0.0002, 0.004);
-}
 
 // ------------------------------------------------------------------ the theme
-// "Iron Vigil": D minor, 72 BPM, 24 bars (80 s). Quiet and patient, in the manner of the organ
-// film scores of the 2010s: a pipe organ holds the harmony, a flute stop turns a broken-chord
-// figure in eighths, a clock ticks, and a soft piano plays the tune. In the second half a brighter
-// rank doubles the figure in sixteenths and swells, then it all falls back. The tune, the figure
-// and the harmony are this project's own; nothing is taken from an existing score.
-// Bars 1-4 organ and clock, 5-12 the piano, 13-20 the swell, 21-24 fall back into bar 1.
+// "Iron Vigil": D minor, 72 BPM, 24 bars (80 s). Simple and quiet, at one level from start to end:
+// soft organ chords, a broken-chord figure on a flute stop, and a soft piano playing the tune.
+// Nothing else: no percussion, no swell, no sudden sounds. The tune, the figure and the harmony
+// are this project's own; nothing is taken from an existing score.
+// Bars 1-4 organ only, 5-20 the piano, 21-24 the last phrase and back into bar 1.
 function renderTheme() {
 	const r = rng(20261204), BPM = 72, SPB = SR * 60 / BPM, BARS = 24, N = Math.round(BARS * 4 * SPB), TAIL = 11 * SR;
 	const at = (bar, beat) => ((bar - 1) * 4 + (beat - 1)) * SPB, sec = (beats) => beats * 60 / BPM;
 	const mk = () => { const b = st(N + TAIL); b.wrap = N; return b; }; // anything that starts before bar 1 belongs to the end of the loop
-	// buses: lead stem (the tune, the bright sixteenths, high strings) and bed stem (organ, figure, clock, low drum)
-	const melB = mk(), figB = mk(), hiB = mk(), padB = mk(), arpB = mk(), tickB = mk(), softDrumB = mk();
+	// buses: lead stem (the piano tune) and bed stem (organ chords and the figure)
+	const melB = mk(), padB = mk(), arpB = mk();
 	const CH = { Dm: [38, [62, 65, 69]], Bb: [34, [58, 62, 65]], F: [41, [60, 65, 69]], C: [36, [60, 64, 67]], Gm: [31, [58, 62, 67]], A: [33, [61, 64, 69]], DmA: [33, [62, 65, 69]] };
 	const prog = ['Dm', 'Dm', 'Bb', 'A', 'Dm', 'Bb', 'F', 'C', 'Dm', 'Bb', 'Gm', 'A', 'Dm', 'Bb', 'F', 'C', 'Gm', 'DmA', 'Bb', 'A', 'Dm', 'Dm', 'Bb', 'A'];
 	const sect = (bar) => bar <= 4 ? 0 : bar <= 12 ? 1 : bar <= 20 ? 2 : 3;
@@ -214,42 +208,32 @@ function renderTheme() {
 	for (let bar = 1; bar <= BARS; bar++) {
 		const [root, tri] = CH[prog[bar - 1]], s = sect(bar), tones = [tri[0], tri[1], tri[2], tri[0] + 12];
 		const held = bar < BARS && prog[bar] === prog[bar - 1] ? 1 : 0, first = bar === 1 || prog[bar - 2] !== prog[bar - 1];
-		const rise = s === 2 ? (bar - 13) / 7 : 0; // 0..1 through the swell
 		// --- bed: the pedal and a low chord on soft stops
 		if (first) {
 			const len = sec(4 * (1 + held)) + 0.2;
-			organ(padB, at(bar, 1) - 0.15 * SR, hz(root), len, [0.26, 0.3, 0.36, 0.26][s], { stops: [[1, 1], [2, 0.35], [3, 0.08]], att: 0.25, rel: 0.5, spread: 0.2 }, r);
-			for (const m of tri) organ(padB, at(bar, 1) - 0.15 * SR, hz(m - 12), len, [0.11, 0.12, 0.14, 0.11][s], { stops: [[1, 1], [2, 0.3]], att: 0.3, rel: 0.6, spread: 0.6 }, r);
+			organ(padB, at(bar, 1) - 0.15 * SR, hz(root), len, 0.26, { stops: [[1, 1], [2, 0.35], [3, 0.08]], att: 0.25, rel: 0.5, spread: 0.2 }, r);
+			for (const m of tri) organ(padB, at(bar, 1) - 0.15 * SR, hz(m - 12), len, 0.11, { stops: [[1, 1], [2, 0.3]], att: 0.3, rel: 0.6, spread: 0.6 }, r);
 		}
 		// --- bed: the figure in eighths on a flute stop
 		for (let e = 0; e < 8; e++)
-			organ(arpB, at(bar, 1 + e * 0.5), hz(tones[figure[e]]), sec(0.46), [0.1, 0.14, 0.17, 0.11][s] * (e % 4 === 0 ? 1.15 : e % 2 ? 0.8 : 0.92), { stops: [[1, 1], [2, 0.25]], att: 0.03, rel: 0.12, pan: -0.15, spread: 0.25 }, r);
-		// --- lead: a brighter rank doubles the figure in sixteenths an octave up, swelling to the end of the section
-		if (s === 2) for (let e = 0; e < 16; e++)
-			organ(figB, at(bar, 1 + e * 0.25), hz(tones[figure[e % 8]] + 12), sec(0.23), (0.045 + 0.075 * rise) * (e % 4 === 0 ? 1.15 : 0.9), { stops: [[1, 1], [2, 0.5], [4, 0.2]], att: 0.02, rel: 0.09, pan: 0.2, spread: 0.3 }, r);
-		// --- lead: one held note in the high strings through the swell
-		if (s === 2) ens(hiB, at(bar, 1) - 0.2 * SR, hz(tri[2] + 12), sec(3.95), 0.08 + 0.08 * rise, { voices: 6, det: 12, att: 0.5, rel: 0.6, fcBase: 1200, fcEnv: 1500, vib: 0.004, vibRate: 5.6, pan: -0.3, spread: 0.5 }, r);
-		// --- bed: the clock on every beat, and a low drum under the first beat of every other bar while the tune plays
-		for (let b = 1; b <= 4; b++) mixMono(tickB, tick(0.05 * (b === 1 ? 1.3 : 1), r), at(bar, b), 1, 0.35);
-		if ((s === 1 || s === 2) && bar % 2 === 1) mixMono(softDrumB, taiko(0.22 + 0.08 * rise, r, 55), at(bar, 1), 0.5, 0);
+			organ(arpB, at(bar, 1 + e * 0.5), hz(tones[figure[e]]), sec(0.46), 0.11 * (e % 4 === 0 ? 1.1 : e % 2 ? 0.85 : 0.95), { stops: [[1, 1], [2, 0.25]], att: 0.03, rel: 0.12, pan: -0.15, spread: 0.25 }, r);
 	}
-	// --- lead: the tune. Piano an octave up throughout; the organ takes it at pitch in the swell
+	// --- lead: the tune on a soft piano, an octave doubled underneath
 	const mel = [[5, 1, 2, 62], [5, 3, 1, 65], [5, 4, 1, 64], [6, 1, 3, 62], [6, 4, 1, 58], [7, 1, 2, 60], [7, 3, 1, 65], [7, 4, 1, 69], [8, 1, 3, 67], [8, 4, 1, 64],
 		[9, 1, 2, 65], [9, 3, 1, 69], [9, 4, 1, 67], [10, 1, 3, 65], [10, 4, 1, 62], [11, 1, 2, 67], [11, 3, 1, 70], [11, 4, 1, 69], [12, 1, 4, 69],
 		[13, 1, 2, 62], [13, 3, 1, 65], [13, 4, 1, 64], [14, 1, 3, 62], [14, 4, 1, 58], [15, 1, 2, 60], [15, 3, 1, 65], [15, 4, 1, 69], [16, 1, 3, 67], [16, 4, 1, 64],
 		[17, 1, 2, 70], [17, 3, 1, 74], [17, 4, 1, 72], [18, 1, 3, 69], [18, 4, 1, 65], [19, 1, 2, 67], [19, 3, 1, 65], [19, 4, 1, 62], [20, 1, 4, 64], [21, 1, 7, 62]];
 	for (const [bar, beat, len, m] of mel) {
 		const s = sect(bar), human = r() * 0.012 * SR;
-		piano(melB, at(bar, beat) + human, hz(m + 12), s === 3 ? 0.38 : 0.5, r, 0.1);
-		piano(melB, at(bar, beat) + human + 0.008 * SR, hz(m), s === 3 ? 0.26 : 0.3, r, -0.1);
-		if (s === 2 || s === 3) organ(melB, at(bar, beat), hz(m), sec(len) * 0.97, s === 3 ? 0.1 : 0.15 + 0.06 * (bar - 13) / 7, { stops: [[1, 1], [2, 0.6], [3, 0.3], [4, 0.3], [6, 0.1]], att: 0.08, rel: s === 3 ? 0.8 : 0.25, pan: -0.2, spread: 0.2 }, r);
+		piano(melB, at(bar, beat) + human, hz(m + 12), s === 3 ? 0.36 : 0.42, r, 0.1);
+		piano(melB, at(bar, beat) + human + 0.008 * SR, hz(m), s === 3 ? 0.22 : 0.26, r, -0.1);
 	}
 
 	// --- tone shaping, then both stems into the same large stone room
-	both(padB, (x) => biquad(x, 'hp', 28, 0.7)); both(arpB, (x) => biquad(x, 'hp', 120, 0.7)); both(melB, (x) => biquad(x, 'hp', 80, 0.7)); both(hiB, (x) => biquad(x, 'hp', 220, 0.7));
+	both(padB, (x) => biquad(x, 'hp', 28, 0.7)); both(arpB, (x) => biquad(x, 'hp', 120, 0.7)); both(melB, (x) => biquad(x, 'hp', 80, 0.7));
 	const lead = mk(), bed = mk(), sendL = mk(), sendB = mk();
-	for (const [b, dry, send] of [[melB, 1.5, 0.5], [figB, 0.8, 0.55], [hiB, 0.6, 0.6]]) { add(lead, b, dry); add(sendL, b, dry * send); }
-	for (const [b, dry, send] of [[padB, 0.9, 0.45], [arpB, 0.85, 0.5], [tickB, 1, 0.3], [softDrumB, 1, 0.5]]) { add(bed, b, dry); add(sendB, b, dry * send); }
+	for (const [b, dry, send] of [[melB, 1.5, 0.5]]) { add(lead, b, dry); add(sendL, b, dry * send); }
+	for (const [b, dry, send] of [[padB, 0.9, 0.45], [arpB, 0.85, 0.5]]) { add(bed, b, dry); add(sendB, b, dry * send); }
 	add(lead, reverb(sendL, { rt: 5.2, damp: 3600, pre: 0.04, size: 1.25 }), 1); add(bed, reverb(sendB, { rt: 5.2, damp: 3200, pre: 0.04, size: 1.25 }), 1);
 	// fold the tail over the start: the hall of the last bar rings into bar 1, so the loop has no seam
 	const fold = (b) => { const o = st(N); for (let i = 0; i < N; i++) { o.L[i] = b.L[i]; o.R[i] = b.R[i]; } for (let i = 0; i < TAIL; i++) { o.L[i] += b.L[N + i]; o.R[i] += b.R[N + i]; } return o; };

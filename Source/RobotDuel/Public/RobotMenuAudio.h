@@ -3,7 +3,7 @@
 // sound is replaced by dropping a file with the same name there; docs/MENU_AUDIO.md lists them.
 //
 //  - theme_lead.wav + theme_bed.wav: two stems of the same length, looped together. The bed
-//    plays on every page; the lead (the tune: piano and organ) is full on the home page and is turned
+//    plays on every page; the lead (the piano tune) is full on the home page and is turned
 //    down and muffled on the working pages. A single theme.wav is used when there are no stems.
 //  - amb_bed.wav: a looping air bed. amb_<group>_vN.wav: one-shots (artillery, gunfire, machine,
 //    metal, radio, flyby, siren) played at random times, pans and levels; how often depends on
