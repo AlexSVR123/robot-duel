@@ -120,6 +120,12 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("recipe not built"), FRobotLocale::Tr(TEXT("not yet")), FString(TEXT("Не собрано")));
 	TestEqual(TEXT("fusion preview"), FRobotLocale::Tr(TEXT("Machine gun + Flamethrower = Incendiary MG (tier I), 45 dps in the right hand, one MK lower")),
 		FString(TEXT("Пулемёт + Огнемёт = Зажигательный пулемёт (уровень I), 45 ед. урона/с в правой руке, на один MK ниже")));
+	TestEqual(TEXT("other hand"), FRobotLocale::Tr(TEXT("Other hand kept: Machine gun")), FString(TEXT("Оружие в другой руке сохранено: пулемёт")));
+	TestEqual(TEXT("empty mount"), FRobotLocale::Tr(TEXT("Fit in empty Left arm")), FString(TEXT("Установить в свободный слот: левая рука")));
+	TestEqual(TEXT("occupied mount"), FRobotLocale::Tr(TEXT("Fits EMPTY Right arm")), FString(TEXT("Свободный слот: правая рука")));
+	TestEqual(TEXT("replacement"), FRobotLocale::Tr(TEXT("REPLACES Machine gun")), FString(TEXT("ЗАМЕНЯЕТ: пулемёт")));
+	TestEqual(TEXT("assemble left"), FRobotLocale::Tr(TEXT("Assemble: Shredder (LMB)")), FString(TEXT("Собрать: Измельчитель (LMB)")));
+	TestEqual(TEXT("assemble right"), FRobotLocale::Tr(TEXT("Assemble: Shredder (RMB)")), FString(TEXT("Собрать: Измельчитель (RMB)")));
 
 	TestEqual(TEXT("storm line keeps both numbers"), FRobotLocale::Tr(TEXT("WHITEOUT  45 s  sight 20 m")), FString(TEXT("ПУРГА  45 с  видимость 20 м")));
 	TestEqual(TEXT("negative temperature"), FRobotLocale::Tr(TEXT("Clearing  -12 C  fresh snow")), FString(TEXT("Проясняется  -12 °C  свежий снег")));

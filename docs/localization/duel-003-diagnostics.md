@@ -24,3 +24,9 @@ Gear-name group `feature/duel-003-diagnostics-gear-tests` (`5964dad`) was TeamCi
 ## Fusion only (`feature/duel-003-diagnostics-fusion-test`)
 
 Parent: `b357088`. One extra assertion: the fusion preview line.
+
+TeamCity build **551** SUCCESS. Fusion is not the hang.
+
+## Mount tests (`feature/duel-003-diagnostics-mount-tests`)
+
+Parent: `f1ad740`. Other hand, Fit/Fits, REPLACES, Assemble LMB/RMB.
