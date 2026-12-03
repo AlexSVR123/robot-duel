@@ -160,7 +160,7 @@ void ARobotWar::ApplyClientState(const ARobotNetGameState* GS)
   MoveMarker(Q.M,FVector(XY.X,XY.Y,Q.bLanded?0.f:4200.f*(1.f-FMath::Min(1.f,Q.T/FMath::Max(.1f,DropDef.Fall)))));
   if(Q.M.Comps.IsValidIndex(3) && Q.M.Comps[3].IsValid())Q.M.Comps[3]->SetVisibility(!Q.bLanded);
  }
- if(bShopOpen){auto* R=Commander(LocalEconomyIndex());if(!R || (bHangar?!(R->IsOut() || AtBase(R)):(R->IsOut() || !R->bSafe)))CloseShop();}
+ if(bShopOpen){auto* R=Commander(LocalEconomyIndex());if(!R || (bHangar?!(R->IsOut() || AtBase(R)):(R->IsOut() || !R->IsShopSafe())))CloseShop();}
 }
 
 void ARobotWar::SetOnlinePilot(int32 Idx,APlayerController* PC,const FString& Name)
@@ -217,7 +217,7 @@ void ARobotPlayerController::ServerShop_Implementation(uint8 Kind,const FString&
  auto* G=GetWorld()->GetAuthGameMode<ARobotDuelGameMode>();
  auto* R=Cast<ARobotPawn>(GetPawn());ARobotWar* W=G?G->War.Get():nullptr;
  const int32 I=W?W->EconomyIndex(R):INDEX_NONE;
- if(!W || G->State!=ERobotMatchState::Fight || W->bOver || !R || R->IsOut() || !R->bSafe || I<0 || Kind>uint8(EWarItem::Fix) || Slot.Len()>48 || Id.Len()>96)
+ if(!W || G->State!=ERobotMatchState::Fight || W->bOver || !R || R->IsOut() || !R->IsShopSafe() || I<0 || Kind>uint8(EWarItem::Fix) || Slot.Len()>48 || Id.Len()>96)
  {ClientShopResult(false,TEXT("Purchase requires a living robot inside a shop dome."));return;}
  FWarItem Item;Item.T=EWarItem(Kind);Item.Slot=Slot;Item.Id=Id;
  const FString Name=W->ItemName(Item,I);const auto Q=W->Buy(I,Item);
