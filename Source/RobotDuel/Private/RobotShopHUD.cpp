@@ -38,6 +38,12 @@ namespace
 
 void ARobotDuelHUD::ShopAction(FName Action,int32 Arg)
 {
+	if(Action==TEXT("shop_hangar"))
+	{
+		if(auto* W=ARobotWar::Find(this); W && W->UsesTeamCourtyards() && !W->HasFixedTeams() && W->HangarOpen())
+			if(const auto* R=W->Commander(W->LocalEconomyIndex()); R && !R->IsOut() && W->AtBase(R) && R->IsShopSafe()) W->bHangar=true;
+		return;
+	}
 	if(Action==TEXT("shop_recipe_open"))
 	{
 		const auto& D=URobotDuelDataSubsystem::D(this);if(!D.Fusions.IsValidIndex(Arg))return;const FString Next=TEXT("f:")+FString::FromInt(Arg);
@@ -83,6 +89,8 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 	const float X0=(Canvas->ClipX-PW*S)*.5f,Y0=(Canvas->ClipY-PH*S)*.5f;
 	Panel(X0,Y0,PW*S,PH*S,FLinearColor(.025f,.038f,.05f,.98f),ShopEdge);DrawRect(ShopBlue,X0,Y0,PW*S,3.f*S);
 	Text(TEXT("SALVAGE / ARMORY"),X0+22.f*S,Y0+16.f*S,ShopInk,1.18f);
+	if(War->UsesTeamCourtyards() && !War->HasFixedTeams() && War->HangarOpen() && R && War->AtBase(R) && R->IsShopSafe())
+		TextButton(X0+510.f*S,Y0+14.f*S,190.f*S,40.f*S,TEXT("Hire robots"),TEXT("shop_hangar"),0,ShopCard,ShopInk,.9f);
 	Text(FString::Printf(TEXT("%d cr"),FMath::FloorToInt(P.Credits)),X0+920.f*S,Y0+20.f*S,ShopGold,1.05f,2);
 	TextButton(X0+1088.f*S,Y0+14.f*S,150.f*S,40.f*S,TEXT("Close  [B]"),TEXT("closeshop"),0,ShopCard,ShopInk,.9f);
 	DrawRect(ShopEdge,X0+20.f*S,Y0+68.f*S,1220.f*S,1.f);
