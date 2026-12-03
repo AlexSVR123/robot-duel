@@ -381,6 +381,7 @@ public:
 protected:
 #if !UE_BUILD_SHIPPING
 	friend struct FRobotSectorReview;
+	friend struct FRobotSuperCheck;
 #endif
 	void BuildModel();
 	void UpdateMovement(float Dt);
