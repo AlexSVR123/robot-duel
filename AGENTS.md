@@ -8,7 +8,8 @@ packaging and rendered gameplay checks on the ASUS build host instead.
 
 Record changes in a focused commit on a `feature/*` or `codex/*` branch and push
 that branch to `AlexSVR123/robot-duel`. Open a draft PR early. The ASUS branch check
-builds the exact pushed commit and runs `RobotDuel.*` automation tests. Review its
+builds Editor Development and game Shipping for the exact pushed commit, then
+runs `RobotDuel.*` automation tests. Review its
 result before merging. Include the TeamCity build link when reporting validation.
 
 TeamCity: http://LAPTOP-PJ3JQKN4:8111

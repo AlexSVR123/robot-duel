@@ -318,11 +318,13 @@ void ARobotPawn::NetClientTick(float Dt)
 	UpdateDamageJoints(Dt);
 	// correction smoothing: the body is where the simulation says, the model eases over from where it was
 	if (Visual) Visual->SetRelativeLocation(Visual->GetRelativeLocation() - NetSmoothApplied);
-	SyncVisual(Dt);
-	SyncVisual(Dt);
 	NetSmooth *= FMath::Exp(-12.f * Dt);
 	if (NetSmooth.SizeSquared() < 0.25f) NetSmooth = FVector::ZeroVector;
 	NetSmoothApplied = GetActorQuat().UnrotateVector(NetSmooth);
+	// the walk is told where the model will be drawn this frame, so a planted foot stays put while the model eases over
+	GaitShift = NetSmooth;
+	SyncVisual(Dt);
+	SyncVisual(Dt);
 	if (Visual) Visual->SetRelativeLocation(Visual->GetRelativeLocation() + NetSmoothApplied);
 	if (bMine) NetPredictFire(Dt);
 }

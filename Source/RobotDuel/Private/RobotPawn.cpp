@@ -298,6 +298,7 @@ void ARobotPawn::Place(const FVector2D& XY, float Yaw)
 	FRobotGround::IgnoreTerrain(Body);
 	SetActorLocationAndRotation(FVector(XY.X, XY.Y, FRobotGround::Z(XY.X, XY.Y) + HalfHeightM * RD_M + 2.f), FRotator(0.f, FMath::RadiansToDegrees(Yaw), 0.f));
 	if (Controller) Controller->SetControlRotation(FRotator(-12.f, FMath::RadiansToDegrees(Yaw), 0.f));
+	Gait.Reset(); // set down here: it stands square, it did not walk here
 	SyncVisual(0.f);
 }
 
@@ -473,7 +474,8 @@ void ARobotPawn::AddPlate(USceneComponent* Parent, FName Zone, const FVector& Lo
 
 void ARobotPawn::BuildModel()
 {
-	bGaitInit = false; // leg pivots are rebuilt: re-read their rest spots
+	bGaitInit = false; // the legs are rebuilt: the walk starts over, standing square
+	LegRigs.Reset();
 	Soot.Reset(); // a rebuilt robot is clean
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	const FChassisDef& Ch = D.Chassis.FindChecked(Loadout.Chassis);
@@ -510,11 +512,18 @@ void ARobotPawn::BuildModel()
 		{
 			for (int32 k = 0; k < 2; ++k)
 			{
+				// each of the four legs steps for itself: it turns about its own foot, and its pad stays on the ground
 				const float X = (k == 0 ? 1.f : -1.f) * Dp * 0.35f;
-				AddBox(G, FVector(X, 0, Hip * 0.5f), FVector(0.4f, 0.4f, Hip), Pal.Dark, Zone, INDEX_NONE, FRotator(k == 0 ? -12.f : 12.f, 0, 0));
-				AddBox(G, FVector(X + 0.15f, 0, 0.1f), FVector(0.6f, 0.45f, 0.2f), Joint, Zone);
-				AddPlate(G, Zone, FVector(X + 0.24f, 0, Hip * 0.6f), FVector(0.08f, 0.36f, Hip * 0.4f), false);
-				AddPlate(G, Zone, FVector(X, S * 0.24f, Hip * 0.6f), FVector(0.34f, 0.08f, Hip * 0.4f), false);
+				USceneComponent* L = AddPivot(G, FVector(X, 0, 0), FName(*FString::Printf(TEXT("leg_%d_%d"), Side, k)));
+				USceneComponent* Pad = AddPivot(L, FVector::ZeroVector, FName(*FString::Printf(TEXT("sole_%d_%d"), Side, k)));
+				AddBox(L, FVector(0, 0, Hip * 0.5f), FVector(0.4f, 0.4f, Hip), Pal.Dark, Zone, INDEX_NONE, FRotator(k == 0 ? -12.f : 12.f, 0, 0));
+				AddBox(Pad, FVector(0.15f, 0, 0.1f), FVector(0.6f, 0.45f, 0.2f), Joint, Zone);
+				AddPlate(L, Zone, FVector(0.24f, 0, Hip * 0.6f), FVector(0.08f, 0.36f, Hip * 0.4f), false);
+				AddPlate(L, Zone, FVector(0, S * 0.24f, Hip * 0.6f), FVector(0.34f, 0.08f, Hip * 0.4f), false);
+				// a trot: each fore foot goes with the hind foot across from it
+				FLegRig Rig; Rig.Leg = L; Rig.Sole = Pad; Rig.Group = (Side + k) % 2;
+				Rig.Rest = (G->GetRelativeLocation() + L->GetRelativeLocation());
+				LegRigs.Add(Rig);
 			}
 		}
 		else // walker, strider
@@ -526,8 +535,13 @@ void ARobotPawn::BuildModel()
 			if (!AddRobotMesh(TEXT("SM_BastionShin"), G, FVector(bStrider ? -0.1f : 0.f, 0, Hip * 0.28f), FVector(0.5f, 0.48f, Hip * 0.56f), Pal.Primary, Zone,
 				INDEX_NONE, FRotator(bStrider ? -22.f : 0.f, 0, 0)))
 				AddBox(G, FVector(bStrider ? -0.1f : 0.f, 0, Hip * 0.28f), FVector(0.5f, 0.48f, Hip * 0.56f), Pal.Dark, Zone);
-			if (!AddRobotMesh(TEXT("SM_BastionFoot"), G, FVector(0.15f, 0, 0.11f), FVector(1.0f, 0.65f, 0.22f), Joint, Zone))
-				AddBox(G, FVector(0.15f, 0, 0.11f), FVector(1.0f, 0.65f, 0.22f), Joint, Zone);
+			// the foot hangs on an ankle of its own: the leg leans and turns over it while the sole stays flat where it was put down
+			USceneComponent* Sole = AddPivot(G, FVector::ZeroVector, FName(*FString::Printf(TEXT("sole_%d"), Side)));
+			if (!AddRobotMesh(TEXT("SM_BastionFoot"), Sole, FVector(0.15f, 0, 0.11f), FVector(1.0f, 0.65f, 0.22f), Joint, Zone))
+				AddBox(Sole, FVector(0.15f, 0, 0.11f), FVector(1.0f, 0.65f, 0.22f), Joint, Zone);
+			FLegRig Rig; Rig.Leg = G; Rig.Sole = Sole; Rig.Group = Side;
+			Rig.Rest = G->GetRelativeLocation();
+			LegRigs.Add(Rig);
 			AddPlate(G, Zone, FVector(0.34f, 0, Hip * 0.7f), FVector(0.08f, 0.5f, Hip * 0.35f), false);
 			AddPlate(G, Zone, FVector(0, S * 0.31f, Hip * 0.7f), FVector(0.5f, 0.08f, Hip * 0.35f), false);
 			if (!bStrider)
@@ -1815,18 +1829,33 @@ void ARobotPawn::RefreshTint()
 	}
 }
 
+namespace
+{
+	/** The map under a robot's feet, as the walk asks about it. */
+	struct FRobotFootGround : FRobotGaitGround
+	{
+		const ARobotPawn& Robot;
+		explicit FRobotFootGround(const ARobotPawn& In) : Robot(In) {}
+		// robots stand 2 cm over the ground's height (ARobotPawn::Place), and so do their feet
+		virtual float Height(const FVector2D& At) const override { return FRobotGround::Z(At.X, At.Y) + 2.f; }
+		virtual ERobotFooting Footing(const FVector2D& At) const override { return FRobotTread::FootingAt(Robot, FVector(At.X, At.Y, Height(At))); }
+	};
+
+	/** Which way the ground faces under P (flat maps: up). */
+	FVector GroundUp(const FVector2D& P)
+	{
+		if (!FRobotGround::HasTerrain()) return FVector::UpVector;
+		const float E = 40.f;
+		return FVector(FRobotGround::Z(P.X - E, P.Y) - FRobotGround::Z(P.X + E, P.Y), FRobotGround::Z(P.X, P.Y - E) - FRobotGround::Z(P.X, P.Y + E), 2.f * E).GetSafeNormal();
+	}
+}
+
 void ARobotPawn::UpdateGait(float Dt)
 {
 	TObjectPtr<USceneComponent>* Legs[2] = { Mounts.Find(TEXT("leg_0")), Mounts.Find(TEXT("leg_1")) };
-	if (!Legs[0] || !Legs[1] || !*Legs[0] || !*Legs[1]) return;
-	if (!bGaitInit)
-	{
-		for (int32 s = 0; s < 2; ++s) GaitBase[s] = (*Legs[s])->GetRelativeLocation();
-		GaitPrevYaw = HullYaw;
-		bGaitInit = true;
-	}
-	// SyncVisual poses the robot twice a frame. The walk advances on the first pass only: advancing on both made every
-	// robot take two steps for each stride of ground it covered, feet sliding and footfalls at double time.
+	if (!Legs[0] || !Legs[1] || !*Legs[0] || !*Legs[1] || !Visual) return;
+	// SyncVisual poses the robot twice a frame. The walk advances on the first pass only; the second poses the legs
+	// again from the same feet (the hull may have been moved in between).
 	if (GaitFrame == GFrameCounter) Dt = 0.f;
 	else
 	{
@@ -1834,82 +1863,76 @@ void ARobotPawn::UpdateGait(float Dt)
 		const FVector Feet[2] = { (*Legs[0])->GetComponentLocation(), (*Legs[1])->GetComponentLocation() };
 		FRobotTread::Drive(*this, Dt, Feet); // reactor hum, track and pod noise, ruts
 	}
+	if (LegRigs.Num() == 0) return; // tracks and hover pods do not step
 	const float HipCm = HipM * RD_M;
-	const bool bLegged = Loadout.Legs != TEXT("tracks") && Loadout.Legs != TEXT("hover");
-	if (!bLegged)
+	if (!bGaitInit)
 	{
-		for (int32 s = 0; s < 2; ++s) { (*Legs[s])->SetRelativeLocation(GaitBase[s]); (*Legs[s])->SetRelativeRotation(FRotator::ZeroRotator); }
-		return;
+		// walkers and striders stand on a sole a metre long, set a little ahead of the ankle; a cat on short pads
+		const bool bPads = Loadout.Legs == TEXT("paws");
+		Gait.Setup(HipCm, bPads ? 45.f : 65.f, bPads ? 15.f : 35.f, FMath::Lerp(0.8f, 1.25f, FRobotTreadMix::MassK(Stats.Mass)) * (bPads ? 0.6f : 1.f));
+		for (const FLegRig& R : LegRigs) Gait.AddFoot(FVector2D(R.Rest.X, R.Rest.Y), R.Group);
+		bGaitInit = true;
 	}
 
-	// ground velocity of each hip in the hull's frame (m/s): body motion plus the turn
-	const float Yr = Dt > 1e-4f ? WrapAng(HullYaw - GaitPrevYaw) / Dt : 0.f;
-	GaitPrevYaw = HullYaw;
-	const FVector Fwd(FMath::Cos(HullYaw), FMath::Sin(HullYaw), 0.f), Right(-FMath::Sin(HullYaw), FMath::Cos(HullYaw), 0.f);
-	const float Vf = FVector::DotProduct(Vel, Fwd), Vr = FVector::DotProduct(Vel, Right);
-	FVector2D Hv[2];
-	float Vmax = 0.f;
-	for (int32 s = 0; s < 2; ++s)
-	{
-		const float Ym = GaitBase[s].Y / RD_M;
-		Hv[s] = FVector2D(Vf - Yr * Ym, Vr);
-		Vmax = FMath::Max(Vmax, float(Hv[s].Size()));
-	}
-
-	// in the air (leap, pounce) or standing still: ease the legs back under the hips
+	// ---- walk: over the ground the model is drawn on (online, the model is eased over to the body after a correction)
+	const FTransform Frame = Visual->GetComponentTransform();
 	const FVector La = GetActorLocation();
-	const bool bAir = La.Z > FRobotGround::Z(La.X, La.Y) + HalfHeightM * RD_M + 12.f || PounceT > 0.f;
-	const bool bWalk = !bAir && !IsOut() && Vmax > 0.25f;
-	GaitWeight = FMath::FInterpTo(GaitWeight, bWalk ? 1.f : 0.f, Dt, bWalk ? 10.f : 5.f);
+	const FRobotPart* L0 = Parts.Find(NLegL);
+	const FRobotPart* L1 = Parts.Find(NLegR);
+	FRobotGait::FInput In;
+	In.Hull = Frame.GetLocation() + GaitShift;
+	In.Yaw = FMath::DegreesToRadians(Frame.Rotator().Yaw);
+	In.Dt = Dt;
+	// in the air (leap, pounce), a wreck, or both legs shot away: the legs hang under the hips and go where the hull goes
+	In.bHang = La.Z > FRobotGround::Z(La.X, La.Y) + HalfHeightM * RD_M + 12.f || PounceT > 0.f || IsOut() || (L0 && L1 && L0->bDestroyed && L1->bDestroyed);
+	const FRobotFootGround Ground(*this);
+	Gait.Update(In, Ground);
+	GaitPhase = Gait.Phase;
+	GaitWeight = Gait.Weight;
 
-	// stride: half length A grows with speed; frequency is set so a planted foot sweeps
-	// 2A in exactly the time the body travels 2A (half a cycle), i.e. no sliding.
-	const float Aref = HipM * 0.33f * FMath::Clamp(Vmax / 7.f, 0.35f, 1.f);
-	const float Freq = bWalk ? Vmax / (4.f * Aref) : 0.f; // cycles per second
-	GaitPhase = FMath::Frac(GaitPhase + Freq * Dt);
-	const float Lift = HipM * 0.16f * FMath::Clamp(Vmax / 4.f, 0.4f, 1.f);
-
-	float Drop = 0.f;
-	FVector Foot[2];
-	for (int32 s = 0; s < 2; ++s)
+	// ---- what the feet did: a footfall, an actuator taking a leg forward, the print a foot leaves behind it
+	bool bLanded[2] = { false, false }, bLifted[2] = { false, false };
+	const bool bPads = Loadout.Legs == TEXT("paws");
+	for (int32 E = 0; E < Gait.NumEvents; ++E)
 	{
-		const float Sp = float(Hv[s].Size());
-		const FVector2D Dir = Sp > 0.05f ? Hv[s] / Sp : FVector2D(1.f, 0.f);
-		const float A = Freq > 0.f ? FMath::Min(Sp / (4.f * Freq), HipM * 0.4f) : 0.f;
-		const float U = FMath::Frac(GaitPhase + s * 0.5f); // the legs run half a cycle apart
-		// a foot coming down out of its swing: footfall; one leaving the ground: its actuator carries it forward
-		if (GaitWeight > 0.5f && Freq > 0.f)
+		const FRobotGaitEvent& Ev = Gait.Events[E];
+		const int32 G = Gait.Feet[Ev.Foot].Group;
+		const FVector At(Ev.Pos.X, Ev.Pos.Y, Ev.Z);
+		if (Ev.Kind == FRobotGaitEvent::Land)
 		{
-			if (GaitPrevU[s] >= 0.5f && U < 0.5f) FRobotTread::Footfall(*this, (*Legs[s])->GetComponentLocation(), 2.f * Freq);
-			else if (GaitPrevU[s] < 0.5f && U >= 0.5f) FRobotTread::Swing(*this, (*Legs[s])->GetComponentLocation(), 0.5f / Freq);
+			// the feet of a pair come down as one: one sound for both
+			if (Ev.bStride && !bLanded[G]) FRobotTread::Footfall(*this, At, FMath::Max(Gait.StepsPerSec, 1.f), FMath::Lerp(0.6f, 1.f, Gait.Weight));
+			bLanded[G] = true;
+			FRobotTread::Skid(*this, Ev);
 		}
-		GaitPrevU[s] = U;
-		float X, H = 0.f;
-		if (U < 0.5f) X = A * (1.f - 4.f * U); // stance: foot fixed on the ground, goes from +A to -A under the hip
 		else
 		{
-			const float Sw = (U - 0.5f) * 2.f; // swing: lift and carry forward
-			X = -A + 2.f * A * FMath::SmoothStep(0.f, 1.f, Sw);
-			H = FMath::Sin(Sw * PI) * Lift;
+			if (Ev.bStride && !bLifted[G]) FRobotTread::Swing(*this, At, Gait.SwingSec);
+			bLifted[G] = true;
+			FRobotTread::Print(*this, Ev, bPads);
 		}
-		X *= GaitWeight; H *= GaitWeight;
-		Foot[s] = FVector(Dir.X * X, Dir.Y * X, H);
-		const float Reach = FMath::Min(Foot[s].Size2D(), HipM * 0.9f);
-		if (U < 0.5f) Drop = FMath::Max(Drop, HipM - FMath::Sqrt(HipM * HipM - Reach * Reach)); // the stance leg holds the body up
 	}
 
-	// rigid legs: swing each one about its hip toward the foot; the body dips with the stance leg
-	for (int32 s = 0; s < 2; ++s)
+	// ---- pose: each leg stiff from its foot up to its hip, the sole flat on the ground; the body rides on the legs
+	for (int32 I = 0; I < LegRigs.Num() && I < Gait.NumFeet; ++I)
 	{
-		const FVector HipP = GaitBase[s] + FVector(0.f, 0.f, HipCm - Drop * RD_M);
-		const FVector F2(Foot[s].X, Foot[s].Y, 0.f);
-		const float Reach = FMath::Min(float(F2.Size()), HipM * 0.9f);
-		const FVector Down = (F2.GetSafeNormal() * Reach + FVector(0.f, 0.f, -FMath::Sqrt(HipM * HipM - Reach * Reach))).GetSafeNormal();
-		const FQuat Q = FQuat::FindBetweenNormals(FVector(0.f, 0.f, -1.f), Down);
-		(*Legs[s])->SetRelativeRotation(Q.Rotator());
-		(*Legs[s])->SetRelativeLocation(HipP + Down * HipCm + FVector(0.f, 0.f, Foot[s].Z * RD_M));
+		USceneComponent* Leg = LegRigs[I].Leg.Get();
+		USceneComponent* Sole = LegRigs[I].Sole.Get();
+		if (!Leg || !Leg->GetAttachParent()) continue;
+		const FRobotGaitFoot& F = Gait.Feet[I];
+		const FVector Foot = FVector(F.Pos.X, F.Pos.Y, F.Z) - GaitShift;
+		const FVector Hip = Frame.TransformPosition(LegRigs[I].Rest + FVector(0.f, 0.f, Gait.BodyCm));
+		const FTransform Parent = Leg->GetAttachParent()->GetComponentTransform();
+		const FVector Up = Parent.InverseTransformVectorNoScale((Hip - Foot).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
+		const FQuat Lean = FQuat::FindBetweenNormals(FVector::UpVector, Up);
+		Leg->SetRelativeLocationAndRotation(Parent.InverseTransformPosition(Foot), Lean);
+		if (!Sole) continue;
+		// the sole keeps the heading it was put down with and lies on the ground (on its slope, where there is one)
+		const FQuat Flat = FQuat(FRotator(FMath::RadiansToDegrees(F.Pitch), FMath::RadiansToDegrees(F.Yaw), 0.f));
+		const FQuat OnGround = FQuat::FindBetweenNormals(FVector::UpVector, GroundUp(F.Pos)) * Flat;
+		Sole->SetRelativeRotation(Lean.Inverse() * (Parent.GetRotation().Inverse() * OnGround));
 	}
-	if (TorsoPivot) TorsoPivot->SetRelativeLocation(FVector(0.f, 0.f, HipCm - Drop * RD_M));
+	if (TorsoPivot) TorsoPivot->SetRelativeLocation(FVector(0.f, 0.f, Gait.BodyCm));
 }
 
 void ARobotPawn::SyncVisual(float Dt)

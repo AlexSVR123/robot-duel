@@ -3,6 +3,8 @@
 #include "RobotSound.h"
 #include "RobotFx.h"
 #include "RobotScars.h"
+#include "RobotPrintArt.h"
+#include "RobotVillageScenery.h"
 #include "RobotDuelData.h"
 #include "RobotDuelGameMode.h"
 #include "RobotDuelTypes.h"
@@ -54,6 +56,17 @@ const TCHAR* FRobotTreadMix::GroundName(ERobotGround Ground)
 }
 
 bool FRobotTreadMix::TakesPrint(ERobotImpactSurface Surface) { return Surface == ERobotImpactSurface::Soil || Surface == ERobotImpactSurface::Snow; }
+
+ERobotFooting FRobotTreadMix::Footing(ERobotImpactSurface Surface, bool bSandy, float Mud01)
+{
+	switch (Surface)
+	{
+	case ERobotImpactSurface::Soil: return bSandy ? ERobotFooting::Sand : Mud01 >= 0.5f ? ERobotFooting::Mud : ERobotFooting::Turf;
+	case ERobotImpactSurface::Snow: return ERobotFooting::Snow;
+	case ERobotImpactSurface::Ice: return ERobotFooting::Ice;
+	default: return ERobotFooting::Firm; // asphalt, concrete, brick, metal, wood, glass
+	}
+}
 
 const TCHAR* FRobotTreadMix::LegsName(const FString& Legs) { return Legs == TEXT("strider") ? TEXT("strider") : Legs == TEXT("paws") ? TEXT("paws") : TEXT("walker"); }
 
@@ -204,55 +217,155 @@ namespace
 	}
 }
 
-void FRobotTread::Footfall(ARobotPawn& Robot, const FVector& Foot, float StepsPerSec)
+namespace
+{
+	/** What the ground under a foot is, as a foot cares. False over a hole in the map or on another machine. */
+	bool FootingUnder(const ARobotPawn& Robot, const FVector& Foot, FHitResult& Hit, ERobotFooting& Footing)
+	{
+		Footing = ERobotFooting::Firm;
+		if (!GroundUnder(Robot, Foot, Hit) || Cast<ARobotPawn>(Hit.GetActor())) return false;
+		const UPrimitiveComponent* C = Hit.GetComponent();
+		// the two villages paint bare, wet earth into their terrain (worn paths, verges, beds): the same mask says where it is mud
+		const float Mud = C->ComponentHasTag(TEXT("FootMud")) ? 1.f : C->ComponentHasTag(TEXT("Ground")) ? FRobotGround::Mud(float(Hit.ImpactPoint.X), float(Hit.ImpactPoint.Y)) : 0.f;
+		Footing = FRobotTreadMix::Footing(FRobotFx::SurfaceAt(Hit), C->ComponentHasTag(TEXT("FootSand")), Mud);
+		return true;
+	}
+
+	ERobotPrintGround PrintGround(ERobotFooting Footing)
+	{
+		return Footing == ERobotFooting::Snow ? ERobotPrintGround::Snow : Footing == ERobotFooting::Mud ? ERobotPrintGround::Mud : Footing == ERobotFooting::Sand ? ERobotPrintGround::Sand : ERobotPrintGround::Earth;
+	}
+
+	/**
+	 * What a sliding foot throws: clods (or lumps of snow, chips of ice) and a low puff, from At along Dir (flat, unit).
+	 * Amount 0..1 = how far it slid against the most this ground allows.
+	 */
+	void Spray(const ARobotPawn& Robot, ERobotFooting Footing, const FVector& At, const FVector& Dir, float Amount, float HalfWidthCm)
+	{
+		ARobotFxHost* Host = ARobotFxHost::Get(&Robot);
+		if (!Host || Amount <= 0.f) return;
+		const bool bSnow = Footing == ERobotFooting::Snow, bIce = Footing == ERobotFooting::Ice, bSand = Footing == ERobotFooting::Sand, bMud = Footing == ERobotFooting::Mud;
+		const FVector Side(-Dir.Y, Dir.X, 0.f);
+		const float Heavy = FMath::Lerp(0.8f, 1.3f, FRobotTreadMix::MassK(Robot.Stats.Mass));
+		// sand flies as a sheet of grains, ice gives only a few chips, mud and snow come off in lumps
+		const int32 Clods = bIce ? FMath::RoundToInt(4.f * Amount) : bSand ? FMath::RoundToInt(5.f * Amount) : FMath::RoundToInt((bMud || bSnow ? 12.f : 7.f) * Amount);
+		for (int32 I = 0; I < Clods; ++I)
+		{
+			FRobotParticle P;
+			P.Look = bSnow ? ERobotFxLook::Snow : bIce ? ERobotFxLook::Ice : ERobotFxLook::Soil;
+			P.Shape = ERobotFxShape::Shard;
+			P.Pos = At + Side * FMath::FRandRange(-HalfWidthCm, HalfWidthCm) + FVector(0.f, 0.f, FMath::FRandRange(2.f, 7.f));
+			const FVector Throw = (Dir + Side * FMath::FRandRange(-0.45f, 0.45f)).GetSafeNormal();
+			P.Vel = Throw * FMath::FRandRange(1.2f, 3.6f) * (0.6f + 0.6f * Amount) + FVector(0.f, 0.f, FMath::FRandRange(0.9f, 2.6f) * (0.6f + 0.5f * Amount));
+			P.Gravity = 9.8f; P.Drag = FMath::FRandRange(0.3f, 0.9f);
+			P.bFloor = true; P.Restitution = bIce ? 0.3f : 0.08f; P.SurfaceFriction = bIce ? 0.15f : 0.6f;
+			const float Size = FMath::FRandRange(0.035f, 0.10f) * Heavy * (bIce ? 0.6f : 1.f);
+			P.Size0 = FVector(Size * FMath::FRandRange(0.8f, 1.4f), Size * FMath::FRandRange(0.6f, 1.1f), Size * (bIce ? 0.2f : FMath::FRandRange(0.4f, 0.8f)));
+			P.Size1 = P.Size0 * 0.9f;
+			P.Life = FMath::FRandRange(0.7f, 1.3f); P.Hold = 0.7f;
+			P.Rot = FMath::VRand().ToOrientationQuat(); P.Spin = FMath::FRandRange(-14.f, 14.f);
+			Host->Spawn(P);
+		}
+		if (bIce || bMud) return; // nothing fine and dry to hang in the air
+		const FLinearColor Dust = bSnow ? FLinearColor(0.9f, 0.93f, 0.98f) : bSand ? FLinearColor(0.62f, 0.52f, 0.38f) : FLinearColor(0.43f, 0.33f, 0.21f);
+		const int32 Puffs = FMath::RoundToInt((bSand || bSnow ? 4.f : 2.f) * Amount);
+		for (int32 I = 0; I < Puffs; ++I)
+		{
+			FRobotParticle P;
+			P.Look = ERobotFxLook::Smoke;
+			P.Pos = At + Side * FMath::FRandRange(-HalfWidthCm, HalfWidthCm) + FVector(0.f, 0.f, 8.f);
+			P.Vel = Dir * FMath::FRandRange(0.6f, 1.8f) + FVector(0.f, 0.f, FMath::FRandRange(0.15f, 0.5f));
+			P.Drag = 3.f; P.Gravity = 0.3f; P.WindBorne = 0.6f;
+			const float S = Heavy * FMath::FRandRange(0.8f, 1.2f);
+			P.Size0 = FVector(0.22f, 0.18f, 0.12f) * S;
+			P.Size1 = FVector(0.75f, 0.6f, 0.35f) * S;
+			P.Color0 = Dust * FMath::FRandRange(0.8f, 0.95f); P.Color1 = Dust;
+			P.Alpha0 = (bSand || bSnow ? 0.42f : 0.28f) * FMath::Lerp(0.6f, 1.f, Amount); P.FadeIn = 0.1f; P.Hold = 0.2f;
+			P.Life = FMath::FRandRange(0.6f, 1.f);
+			Host->Spawn(P);
+		}
+	}
+
+	/** Dirt is thrown only where somebody stands near enough to see it fly. */
+	constexpr float SpraySightCm = 6000.f;
+}
+
+ERobotFooting FRobotTread::FootingAt(const ARobotPawn& Robot, const FVector& Foot)
+{
+	const UWorld* World = Robot.GetWorld();
+	// the walk is drawn on each machine for itself: where nobody is watching it is plain
+	if (!World || World->GetNetMode() == NM_DedicatedServer || !World->IsGameWorld()) return ERobotFooting::Firm;
+	FHitResult Hit;
+	ERobotFooting Footing;
+	FootingUnder(Robot, Foot, Hit, Footing);
+	return Footing;
+}
+
+void FRobotTread::Footfall(ARobotPawn& Robot, const FVector& Foot, float StepsPerSec, float Gain)
 {
 	UWorld* World = Robot.GetWorld();
 	if (!World || World->GetNetMode() == NM_DedicatedServer || !World->IsGameWorld()) return;
 	const float MassT = Robot.Stats.Mass;
 	const FString& Legs = Robot.Loadout.Legs;
 	const FRobotTreadMix::FLayer G = FRobotTreadMix::GroundLayer(MassT, Robot.Loadout.Chassis, StepsPerSec);
-	const bool bHeard = UGameplayStatics::AreAnyListenersWithinRange(World, Foot, G.RangeM * 100.f);
-	const bool bSeen = Seen(World, Foot, PrintSightCm);
-	if (!bHeard && !bSeen) return;
+	if (!UGameplayStatics::AreAnyListenersWithinRange(World, Foot, G.RangeM * 100.f)) return;
 
 	FHitResult Hit;
 	const bool bGround = GroundUnder(Robot, Foot, Hit);
-	// standing on another machine (or on nothing the map knows): steel, and no print
+	// standing on another machine (or on nothing the map knows): steel
 	const bool bOnRobot = bGround && Cast<ARobotPawn>(Hit.GetActor()) != nullptr;
 	const ERobotImpactSurface Surface = !bGround ? ERobotImpactSurface::Concrete : bOnRobot ? ERobotImpactSurface::Metal : FRobotFx::SurfaceAt(Hit);
 	const FVector At = bGround ? FVector(Hit.ImpactPoint) : Foot;
+	Gain = FMath::Clamp(Gain, 0.f, 1.f);
+	FRobotSound::Play(&Robot, FString::Printf(TEXT("step_%s_%s"), FRobotTreadMix::GroundName(FRobotTreadMix::Ground(Surface)), FRobotTreadMix::Weight(MassT)),
+		At, G.Vol * Gain, G.RangeM, 0.05f, false, G.Pitch);
+	// the foot's own mechanism is a detail: only close by, and not when the fight already fills the mix
+	const FRobotTreadMix::FLayer M = FRobotTreadMix::MechLayer(MassT, Robot.Loadout.Chassis, StepsPerSec);
+	if (FRobotSound::Voices() < 40 && UGameplayStatics::AreAnyListenersWithinRange(World, Foot, M.RangeM * 100.f))
+		FRobotSound::Play(&Robot, FString::Printf(TEXT("step_mech_%s"), FRobotTreadMix::LegsName(Legs)), At, M.Vol * Gain, M.RangeM, 0.04f, false, M.Pitch);
+}
 
-	if (bHeard)
+void FRobotTread::Skid(ARobotPawn& Robot, const FRobotGaitEvent& Land)
+{
+	const float Len = float(Land.Skid.Size());
+	if (Len < 2.5f) return;
+	UWorld* World = Robot.GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer || !World->IsGameWorld()) return;
+	const FVector Foot(Land.Pos.X, Land.Pos.Y, Land.Z);
+	if (!Seen(World, Foot, SpraySightCm)) return;
+	const FRobotFootingDef& Def = FRobotFootingDef::Of(Land.Footing);
+	const FVector Dir(Land.Skid.X / Len, Land.Skid.Y / Len, 0.f);
+	// it ploughs with its leading edge: the toes when it slides on forward
+	const FVector Fwd(FMath::Cos(Land.Yaw), FMath::Sin(Land.Yaw), 0.f);
+	const float Along = FMath::Abs(float(FVector::DotProduct(Dir, Fwd)));
+	Spray(Robot, Land.Footing, Foot + Fwd * 15.f + Dir * FMath::Lerp(32.f, 50.f, Along), Dir, FMath::Clamp(Len / FMath::Max(1.f, Def.SkidCm * 1.6f), 0.f, 1.f), FMath::Lerp(40.f, 26.f, Along));
+}
+
+void FRobotTread::Print(ARobotPawn& Robot, const FRobotGaitEvent& Lift, bool bPad)
+{
+	UWorld* World = Robot.GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer || !World->IsGameWorld()) return;
+	const FRobotFootingDef& Def = FRobotFootingDef::Of(Lift.Footing);
+	const float PushLen = float(Lift.Push.Size());
+	if (!Def.bPrint && PushLen < 2.5f) return;
+	float HalfAlong, HalfAcross, Ankle;
+	RobotPrintArt::Extent(bPad ? RobotPrintArt::KindPad : RobotPrintArt::KindSole, HalfAlong, HalfAcross, Ankle);
+	const FVector Fwd(FMath::Cos(Lift.Yaw), FMath::Sin(Lift.Yaw), 0.f);
+	// the middle of the foot where it stood at rest: the sole is set ahead of the ankle
+	const FVector Mid = FVector(Lift.Pos.X, Lift.Pos.Y, Lift.Z) + Fwd * Ankle;
+	if (PushLen >= 2.5f && Seen(World, Mid, SpraySightCm))
 	{
-		FRobotSound::Play(&Robot, FString::Printf(TEXT("step_%s_%s"), FRobotTreadMix::GroundName(FRobotTreadMix::Ground(Surface)), FRobotTreadMix::Weight(MassT)),
-			At, G.Vol, G.RangeM, 0.05f, false, G.Pitch);
-		// the foot's own mechanism is a detail: only close by, and not when the fight already fills the mix
-		const FRobotTreadMix::FLayer M = FRobotTreadMix::MechLayer(MassT, Robot.Loadout.Chassis, StepsPerSec);
-		if (FRobotSound::Voices() < 40 && UGameplayStatics::AreAnyListenersWithinRange(World, Foot, M.RangeM * 100.f))
-			FRobotSound::Play(&Robot, FString::Printf(TEXT("step_mech_%s"), FRobotTreadMix::LegsName(Legs)), At, M.Vol, M.RangeM, 0.04f, false, M.Pitch);
+		// what the foot kicked back as it drove the robot on, off its trailing edge
+		const FVector Dir(Lift.Push.X / PushLen, Lift.Push.Y / PushLen, 0.f);
+		Spray(Robot, Lift.Footing, Mid + Dir * (HalfAlong * 0.8f + PushLen), Dir, FMath::Clamp(PushLen / FMath::Max(1.f, Def.PushCm * 1.6f), 0.f, 1.f) * 0.8f, HalfAcross * 0.8f);
 	}
-
-	if (bSeen && bGround && !bOnRobot && FRobotTreadMix::TakesPrint(Surface))
-		if (ARobotScars* Scars = ARobotScars::Get(&Robot))
-		{
-			const FVector Fwd(FMath::Cos(Robot.HullYaw), FMath::Sin(Robot.HullYaw), 0.f);
-			const FVector N = FVector(Hit.ImpactNormal).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector);
-			const bool bSnow = Surface == ERobotImpactSurface::Snow;
-			if (Legs == TEXT("paws"))
-			{
-				// a front and a rear foot on this side (ARobotPawn::BuildModel): each is traced, the ground may differ
-				const FChassisDef* Ch = URobotDuelDataSubsystem::D(&Robot).Chassis.Find(Robot.Loadout.Chassis);
-				const float Dp = Ch ? Ch->Size.D : 2.f;
-				for (const float Sign : { 1.f, -1.f })
-				{
-					FHitResult H2;
-					const FVector P = Foot + Fwd * ((Sign * Dp * 0.35f + 0.15f) * RD_M);
-					if (GroundUnder(Robot, P, H2) && FRobotTreadMix::TakesPrint(FRobotFx::SurfaceAt(H2)))
-						Scars->AddPrint(ERobotPrint::Pad, H2.ImpactPoint, H2.ImpactNormal, Fwd, 33.f, 26.f, FRobotFx::SurfaceAt(H2) == ERobotImpactSurface::Snow);
-				}
-			}
-			else Scars->AddPrint(ERobotPrint::Sole, At + Fwd * 15.f, N, Fwd, 52.f, 35.f, bSnow); // the sole is 1.0 x 0.65 m, set a little ahead of the ankle
-		}
+	if (!Def.bPrint || !Seen(World, Mid, PrintSightCm)) return;
+	// the ground is asked again where the print goes: a foot may have landed across the edge of a road
+	FHitResult Hit;
+	ERobotFooting Under;
+	if (!FootingUnder(Robot, Mid, Hit, Under) || !FRobotFootingDef::Of(Under).bPrint) return;
+	if (ARobotScars* Scars = ARobotScars::Get(&Robot))
+		Scars->AddFootPrint(bPad ? ERobotPrint::Pad : ERobotPrint::Sole, Hit.ImpactPoint, Hit.ImpactNormal, Fwd, PrintGround(Under), Lift.Skid, Lift.Push, Lift.Twist);
 }
 
 void FRobotTread::Swing(ARobotPawn& Robot, const FVector& Foot, float SwingSec)
@@ -313,6 +426,6 @@ void FRobotTread::Drive(ARobotPawn& Robot, float Dt, const FVector Feet[2])
 		const ERobotImpactSurface Surface = FRobotFx::SurfaceAt(Hit);
 		if (!FRobotTreadMix::TakesPrint(Surface)) continue;
 		if (ARobotScars* Scars = ARobotScars::Get(&Robot))
-			Scars->AddPrint(ERobotPrint::Tread, Hit.ImpactPoint, Hit.ImpactNormal, Move.GetSafeNormal2D(), Len * 0.5f + 6.f, 45.f, Surface == ERobotImpactSurface::Snow);
+			Scars->AddPrint(ERobotPrint::Tread, Hit.ImpactPoint, Hit.ImpactNormal, Move.GetSafeNormal2D(), Len * 0.5f + 6.f, 45.f, Surface == ERobotImpactSurface::Snow ? ERobotPrintGround::Snow : ERobotPrintGround::Earth);
 	}
 }
