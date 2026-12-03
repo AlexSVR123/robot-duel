@@ -224,7 +224,48 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 		TestEqual(TEXT("a short name inside a longer one"), FRobotLocale::TrLine(TEXT("Иванов: core destroyed"), Ivan, Nobody), FString(TEXT("Иванов: ядро уничтожено")));
 		TestEqual(TEXT("without the names of the match"), FRobotLocale::TrLine(TEXT("Recruit: Pilot knocked out"), Nobody, Nobody), FString(TEXT("Рекрут: Пилот выведен из строя")));
 
+		// Somebody who joins, leaves or is removed by the host is a person. Some
+		// watch without a seat, so no robot carries the name. It may read like a
+		// rank, a part of the robot or a label of the game, or hold a separator.
+		const TCHAR* Visitors[] = {
+			TEXT("Major"), TEXT("General"), TEXT("Core"), TEXT("Red 2"), TEXT("Blue AI 1"), TEXT("Red M-01"), TEXT("You"),
+			TEXT("Ann Lee"), TEXT("Иван Петров"), TEXT("Ann: Bob"), TEXT("A > B"), TEXT("X vs Y"), TEXT("Neo (EU)"), TEXT("50% Off"),
+			TEXT("Red 2 > Red 3"), TEXT("Red 2: boss"), TEXT("Blue AI 1 (EU)"), TEXT("Major General")};
+		for (const TCHAR* Visitor : Visitors)
+		{
+			const FString Who(Visitor);
+			const TArray<FString> Known = {Who};
+			TArray<FString> Twin = Labels;
+			Twin.Add(Who);
+			auto Keeps = [&](const TCHAR* Case, const TArray<FString>& Typed, const TArray<FString>& Game)
+			{
+				TestEqual(*FString::Printf(TEXT("%s joins, %s"), *Who, Case), FRobotLocale::TrLine(Who + TEXT(" joined"), Typed, Game), Who + TEXT(" подключился"));
+				TestEqual(*FString::Printf(TEXT("%s leaves, %s"), *Who, Case), FRobotLocale::TrLine(Who + TEXT(" left: the AI takes their robot"), Typed, Game), Who + TEXT(" вышел: его робота забирает ИИ"));
+				TestEqual(*FString::Printf(TEXT("%s is removed, %s"), *Who, Case), FRobotLocale::TrLine(Who + TEXT(" was removed by the host"), Typed, Game), Who + TEXT(" удалён хостом"));
+			};
+			Keeps(TEXT("nobody known"), Nobody, Nobody);
+			Keeps(TEXT("only the robots known"), Nobody, Labels);
+			Keeps(TEXT("a robot of the same name"), Nobody, Twin);
+			Keeps(TEXT("the person known"), Known, Labels);
+			Keeps(TEXT("the person and a robot of the same name"), Known, Twin);
+			Keeps(TEXT("other people known"), People, Labels);
+		}
+		const TArray<FString> Sentence = {TEXT("Bob joined")};
+		TestEqual(TEXT("a kill line whose victim is called like a sentence"), FRobotLocale::TrLine(TEXT("Red 2 > Bob joined"), Sentence, Labels), FString(TEXT("Красный 2 > Bob joined")));
+		TestEqual(TEXT("a robot of the game still respawns under its label"), FRobotLocale::TrLine(TEXT("Red 2 respawned"), Nobody, Labels), FString(TEXT("Красный 2: возрождение")));
+		TestEqual(TEXT("removed: stored source"), FRobotLocale::Source(TEXT("%s was removed by the host"), TEXT("Major")), FString(TEXT("Major was removed by the host")));
+		TestEqual(TEXT("removed: drawn without the names of the match"), FRobotLocale::Tr(TEXT("Major was removed by the host")), FString(TEXT("Major удалён хостом")));
+
+		// The lobby list and the row of somebody watching hand the name over as
+		// ready text. The same word as plain text is looked up in the catalog.
+		TestEqual(TEXT("a host's name in the lobby list"), FRobotLocale::Shown(FRobotDisplay::Ready(TEXT("Major"))), FString(TEXT("Major")));
+		TestEqual(TEXT("a watcher called like a bot"), FRobotLocale::Shown(FRobotDisplay::Ready(TEXT("Red 2"))), FString(TEXT("Red 2")));
+		TestEqual(TEXT("a watcher called like the local robot"), FRobotLocale::Shown(FRobotDisplay::Ready(TEXT("You"))), FString(TEXT("You")));
+		TestEqual(TEXT("plain text is still looked up"), FRobotLocale::Shown(FRobotDisplay(TEXT("Major"))), FString(TEXT("Майор")));
+
 		FRobotLocale::SetLanguage(TEXT("en"));
+		TestEqual(TEXT("english: joined"), FRobotLocale::TrLine(TEXT("Red 2 joined"), Nobody, Labels), FString(TEXT("Red 2 joined")));
+		TestEqual(TEXT("english: removed"), FRobotLocale::TrLine(TEXT("Major was removed by the host"), Nobody, Nobody), FString(TEXT("Major was removed by the host")));
 		TestEqual(TEXT("english line is untouched"), Line(TEXT("Red 2 > Major")), FString(TEXT("Red 2 > Major")));
 		TestEqual(TEXT("english label is untouched"), FRobotLocale::Name(TEXT("Red 2"), false).Text, FString(TEXT("Red 2")));
 		FRobotLocale::SetLanguage(TEXT("ru"));

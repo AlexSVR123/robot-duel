@@ -66,6 +66,7 @@
   "%s overheated: weapons locked": "%s: перегрев, оружие заблокировано",
   "%s pops smoke": "%s ставит дым",
   "%s respawned": "%s: возрождение",
+  "%s was removed by the host": "%s удалён хостом",
   "%s wins: Core destroyed": "%s побеждает: ядро уничтожено",
   "%s wins: Enemy team eliminated": "%s побеждает: команда врага уничтожена",
   "%s wins: Pilot knocked out": "%s побеждает: пилот выведен из строя",
