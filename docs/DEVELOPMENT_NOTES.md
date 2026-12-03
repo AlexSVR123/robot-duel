@@ -273,7 +273,8 @@ All game sound is synthesized by `Tools/make_sounds.py` into `Content/Audio/*.wa
 - **Guns**: 13 families (MG, minigun, HMG, cannon, shotgun, rocket, mortar, grenade, rail, laser, flame, arc, plasma). Each has 6 MK tones: every MK is deeper, heavier and has a longer echo. From MK3 a bigger metal report is added, and from MK5 a sub-bass shove.
 - **Rockets** carry a smooth flight whoosh that follows them and fades when they hit.
 - **Impacts** depend on what was hit. Robots and barrels ring like metal, walls and rocks crack like concrete with debris, and level ground thuds like earth. Glancing hits whine off as ricochets.
-- **Explosions** come in small, medium and large, plus plasma and fire blasts. Destroyed parts and destroyed robots get their own heavy layers.
+- **Explosions** are chosen by what went off before how big it was (`FRobotSound::BlastSound`; `URobotCombatSubsystem::Explode` takes the gun family). A grenade is a hard, bright crack with fragments whirring off (`expl_grenade`); a rocket is a deep shove with a burning propellant "whoomp" and a rolling tail (`expl_rocket`); plasma has no explosive crack at all: an electric snap, a pressure "thoom", a falling ionised whine and boiling-metal hiss (`expl_plasma`, and `expl_plasmaheavy` for the heavy cannon). Mortars, barrels and drones size by radius (small, medium, large); fire blasts keep their own. Destroyed parts and destroyed robots get their own heavy layers.
+- **The Cutter** (held beams: `cwLaser`, `twinCutter`) has a continuous sound instead of a repeated report (`FRobotSound::Beam`): `cutter_start` when the emitter strikes, the `cutter_hum` loop at the muzzle, the `cutter_burn` loop (arc-welding fry, boiling melt, vapour hiss, spatter) where the beam sits, louder and higher as the spot heats through, and `cutter_stop` when it powers down. Online the server sends a `SndBeam` event with each shot and every client keeps its own loops; the firing robot's client runs its own and estimates the heat from how still the spot stays. The mix numbers are mirrored by `class Mix` in `Tools/make_beam_sounds.py`, which also renders listening demos (`python3 Tools/make_beam_sounds.py preview <dir> [old Content/Audio]`).
 - **Footsteps** (`RobotTread.h/.cpp`, clips from `Tools/make_step_sounds.py`) are played in layers, so every build sounds like its own weight, legs and frame:
   - `leg_servo_<legs>`: the actuator carrying the leg through its swing, pitched by how quick the swing is;
   - `step_mech_<legs>`: the foot landing in stages (heel or claw, sole, toe plates) and its damper compressing and letting go. Walker, strider and feline legs each have their own;
@@ -448,7 +449,7 @@ Console shortcuts:
 
 ## Outdoor blast and laser audio
 
-Explosion/destruction clips use dry shock/pressure and irregular debris tails, with no baked room response or delayed duplicate booms. Laser MK1-MK6 use heavier electrical discharges and progressively stronger low-mid body. Run `python Tools/make_sounds.py outdoor_energy` to regenerate only these 24 clips; recorded ballistic reports and armor impacts are preserved. `rd.SoundReview quit` checks the bank and quiet playback in an audio-enabled game.
+Explosion/destruction clips use dry shock/pressure and irregular debris tails, with no baked room response or delayed duplicate booms. Laser MK1-MK6 use heavier electrical discharges and progressively stronger low-mid body. Run `python Tools/make_sounds.py outdoor_energy` to regenerate only these 22 clips (the plasma, rocket and grenade hits and the cutter come from `python Tools/make_beam_sounds.py`); recorded ballistic reports and armor impacts are preserved. `rd.SoundReview quit` checks the bank and quiet playback in an audio-enabled game.
 
 
 ## AI fusion progression

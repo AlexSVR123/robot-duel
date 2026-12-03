@@ -794,7 +794,7 @@ float URobotCombatSubsystem::BlastExposure(const FVector& Origin, const FVector&
 	return FRobotBlastModel::Exposure(GetWorld(), Origin, Point, Target);
 }
 
-void URobotCombatSubsystem::Explode(const FVector& Pos, float RadiusM, float Dmg, float Pen, float Impulse, ARobotPawn* Src, const FString& Blast, const FRobotBlastHit* Hit, const FHitResult* Contact)
+void URobotCombatSubsystem::Explode(const FVector& Pos, float RadiusM, float Dmg, float Pen, float Impulse, ARobotPawn* Src, const FString& Blast, const FRobotBlastHit* Hit, const FHitResult* Contact, const FString& Sound)
 {
 	if (FRobotNet::IsClient(this)) return; // online client: the server decides
 	if (Pos.ContainsNaN() || !FMath::IsFinite(RadiusM) || !FMath::IsFinite(Dmg) || !FMath::IsFinite(Pen) || !FMath::IsFinite(Impulse)) return;
@@ -804,7 +804,7 @@ void URobotCombatSubsystem::Explode(const FVector& Pos, float RadiusM, float Dmg
 	// incendiary blasts leave bigger, longer fires; plasma burns out fast
 	const float BurnK = Blast == TEXT("fire") ? 2.2f : Blast == TEXT("plasma") ? 0.6f : Blast == TEXT("heavy") ? 1.4f : 1.f;
 	FRobotFx::BlastAt(this, Pos, FMath::Max(0.5f, RadiusM), Col, Hit, BurnK);
-	FRobotSound::Explosion(this, RadiusM, Blast, Pos);
+	FRobotSound::Explosion(this, RadiusM, Blast, Pos, Sound);
 	if (RadiusM <= 0.f) return;
 	const FRulesDef& R = Data().Rules;
 	const float RadCm = FRobotBlastModel::Reach(RadiusM) * RD_M;
