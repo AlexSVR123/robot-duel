@@ -229,8 +229,8 @@ private:
 	void Panel(float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Edge);
 	void Bar(float X, float Y, float W, float H, float Frac, const FLinearColor& Col);
 	void Outline(float X, float Y, float W, float H, const FLinearColor& Col, float T = 1.f);
-	/** Align: 0 left, 1 centre, 2 right. Normal text elides at MaxW instead of becoming tiny. */
-	float Text(const FRobotDisplay& Line, float X, float Y, const FLinearColor& Col, float Scale = 1.f, int32 Align = 0, bool bBig = false, float MaxW = 0.f);
+	/** Align: 0 left, 1 centre, 2 right. Normal text elides at MaxW. bShrink scales the line down to MaxW before that, for buttons and labels. */
+	float Text(const FRobotDisplay& Line, float X, float Y, const FLinearColor& Col, float Scale = 1.f, int32 Align = 0, bool bBig = false, float MaxW = 0.f, bool bShrink = false);
 	float TextFontScale(float RequestedScale, bool bBig = false);
 	bool Hovered(float X, float Y, float W, float H) const;
 	FHudButton& AddButton(float X, float Y, float W, float H, FName Action, int32 Arg = 0, bool bEnabled = true);

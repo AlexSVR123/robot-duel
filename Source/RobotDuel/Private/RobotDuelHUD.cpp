@@ -123,7 +123,7 @@ float ARobotDuelHUD::TextFontScale(float Scale, bool bBig)
 	return Scale*S*1.08f;
 }
 
-float ARobotDuelHUD::Text(const FRobotDisplay& Line, float X, float Y, const FLinearColor& Col, float Scale, int32 Align, bool bBig, float MaxW)
+float ARobotDuelHUD::Text(const FRobotDisplay& Line, float X, float Y, const FLinearColor& Col, float Scale, int32 Align, bool bBig, float MaxW, bool bShrink)
 {
 	const FString Full = FRobotLocale::Shown(Line);
 	// The large engine font is a bitmap and has no Cyrillic, so Russian titles use the medium font at the same scale.
@@ -135,8 +135,14 @@ float ARobotDuelHUD::Text(const FRobotDisplay& Line, float X, float Y, const FLi
 	FString Shown=Full;GetTextSize(Shown, Tw, Th, F, Sc);
 	if (MaxW > 0.f && Tw > MaxW)
 	{
-		if(bBig){Sc*=MaxW/Tw;GetTextSize(Shown,Tw,Th,F,Sc);}
-		else
+		if (bBig || bShrink)
+		{
+			// A label may shrink to fit its own control. 0.72 keeps it readable; past that, the line elides and the hover tooltip has the rest.
+			const float Floor = bBig ? 0.f : Sc * 0.72f;
+			Sc = FMath::Max(Floor, Sc * MaxW / FMath::Max(Tw, 1.f));
+			GetTextSize(Shown, Tw, Th, F, Sc);
+		}
+		if (!bBig && Tw > MaxW + 1.f)
 		{
 			int32 Lo=0,Hi=Full.Len();while(Lo<Hi){const int32 Mid=(Lo+Hi+1)/2;float TestW=0,TestH=0;GetTextSize(Full.Left(Mid)+TEXT("..."),TestW,TestH,F,Sc);if(TestW<=MaxW)Lo=Mid;else Hi=Mid-1;}Shown=Full.Left(Lo)+TEXT("...");GetTextSize(Shown,Tw,Th,F,Sc);
 		}
@@ -184,8 +190,16 @@ void ARobotDuelHUD::TextButton(float X, float Y, float W, float H, const FRobotD
 	DrawRect(F, X, Y, W, H);
 	Outline(X, Y, W, H, bHot ? FLinearColor(1.f, 1.f, 1.f, 0.6f) : FLinearColor(1.f, 1.f, 1.f, 0.12f));
 	const FString Shown = FRobotLocale::Shown(Label);
-	float Tw=0,Th=0;GetTextSize(Shown,Tw,Th,GEngine->GetMediumFont(),TextFontScale(TextScale));
-	Text(FRobotDisplay::Ready(Shown),X+W*.5f,Y+(H-Th)*.5f,TextCol,TextScale,1,false,W-8.f*S);
+	// The same inset as before: a label that already fits is drawn at the same size and place.
+	const float Limit = FMath::Max(8.f, W - 8.f * S);
+	float Sc = TextFontScale(TextScale), Tw = 0.f, Th = 0.f;
+	GetTextSize(Shown, Tw, Th, GEngine->GetMediumFont(), Sc);
+	if (Tw > Limit && Tw > 1.f)
+	{
+		const float Fitted = FMath::Max(Sc * 0.72f, Sc * Limit / Tw);
+		GetTextSize(Shown, Tw, Th, GEngine->GetMediumFont(), Fitted);
+	}
+	Text(FRobotDisplay::Ready(Shown), X + W * .5f, Y + (H - Th) * .5f, TextCol, TextScale, 1, false, Limit, true);
 	AddButton(X, Y, W, H, Action, Arg);
 }
 
@@ -710,13 +724,25 @@ void ARobotDuelHUD::DrawHUD()
 	if (!ItemTooltip.IsEmpty())
 	{
 		TGuardValue<bool> ReadableTooltip(bStatusText, true);
-		const float Width = FMath::Min(420.f, W - 32.f), Padding = 12.f;
+		const float Padding = 12.f;
 		// The tooltip is kept as the English source and translated here, where the robots' names in it are known.
+		// The box stays the original width. Its row height follows the measured glyphs, so a taller font does not clip.
 		const FRobotDisplay TooltipText = ItemTooltip.bReady ? ItemTooltip : FRobotDisplay::Ready(RobotNames::Tooltip(GetWorld(), ItemTooltip.Text));
-		const auto Lines = Wrap(TooltipText, 0.82f, Width - Padding * 2.f);
-		const float RowHeight = 18.f * FMath::Clamp(H / 1080.f, 0.85f, 1.4f) * FMath::Clamp(HudTextScale, 0.8f, 1.4f) + 7.f;
-		const float Height = Lines.Num() * RowHeight + Padding * 2.f;
-		const float X = FMath::Clamp(float(Mouse.X + 18.f), 8.f, W - Width - 8.f), Y = FMath::Clamp(float(Mouse.Y + 20.f), 8.f, FMath::Max(8.f, H - Height - 8.f));
+		const float Width = FMath::Min(420.f, W - 32.f);
+		const auto Lines = Wrap(TooltipText, 0.82f, FMath::Max(40.f, Width - Padding * 2.f));
+		UFont* TipFont = GEngine->GetMediumFont();
+		const float TipScale = TextFontScale(0.82f);
+		float LineH = 0.f;
+		for (const FString& Line : Lines)
+		{
+			float Lw = 0.f, Lh = 0.f;
+			GetTextSize(Line, Lw, Lh, TipFont, TipScale);
+			LineH = FMath::Max(LineH, Lh);
+		}
+		if (LineH < 1.f) LineH = 16.f;
+		const float RowHeight = LineH + 4.f;
+		const float Height = FMath::Max(1, Lines.Num()) * RowHeight + Padding * 2.f;
+		const float X = FMath::Clamp(float(Mouse.X + 18.f), 8.f, FMath::Max(8.f, W - Width - 8.f)), Y = FMath::Clamp(float(Mouse.Y + 20.f), 8.f, FMath::Max(8.f, H - Height - 8.f));
 		Panel(X, Y, Width, Height, FLinearColor(0.025f, 0.035f, 0.045f, 0.98f), PanelEdge);
 		float Ty = Y + Padding;
 		for (const FString& Line : Lines) { Text(FRobotDisplay::Ready(Line), X + Padding, Ty, Ink, 0.82f); Ty += RowHeight; }

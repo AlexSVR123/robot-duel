@@ -137,6 +137,16 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 	};
 
 	FString HotName; float HotX = 0.f, HotY = 0.f;
+	// Same scale as MenuText, so a measured width matches the glyphs that will be drawn.
+	auto MenuMeasure = [&](const FRobotDisplay& Line, float Px) -> float
+	{
+		UFont* F = GEngine->GetMediumFont();
+		float Bw = 0.f, Bh = 0.f, Tw = 0.f, Th = 0.f;
+		GetTextSize(TEXT("Ag"), Bw, Bh, F, 1.f);
+		const float FontPx = Px * (Px >= 32.f ? 1.f : FMath::Clamp(FRobotVideo::Get().HudTextScale, .8f, 1.4f));
+		GetTextSize(FRobotLocale::Shown(Line), Tw, Th, F, FontPx * MU / FMath::Max(Bh, 1.f));
+		return Tw / FMath::Max(MU, 0.001f);
+	};
 	if (HangarTab == TabFrames)
 	{
 		const float RowH = FMath::Clamp((Bottom - Top - 16.f) / FMath::Max(1, Frames.Num()), 40.f, 62.f);
@@ -148,8 +158,10 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 			const int32 Level = FRobotMastery::FrameLevel(Rules, Profile, Frames[I]);
 			MenuPanel(X, Y, W, H, bSel ? FLinearColor(0.1f, 0.14f, 0.18f, 0.96f) : bHot ? FLinearColor(0.09f, 0.11f, 0.14f, 0.96f) : HCard, bSel ? FLinearColor(HAccent.R, HAccent.G, HAccent.B, 0.95f) : HEdge);
 			MenuRect(LevelColor(Level), X, Y, 5.f, H);
-			MenuText(C.Name, X + 16.f, Y + 5.f, bSel ? HInk : FLinearColor(0.8f, 0.84f, 0.87f), 18.f, 0, W * 0.6f);
-			MenuText(Level > 0 ? FRobotLocale::Format(TEXT("%d  %s"), Level, *FRobotLocale::Tr(FRobotMastery::LevelName(Rules, Level))) : FRobotDisplay(TEXT("-")), X + W - 12.f, Y + 6.f, LevelColor(Level), 15.f, 2, W * 0.34f);
+			const FRobotDisplay LevelLine = Level > 0 ? FRobotLocale::Format(TEXT("%d  %s"), Level, *FRobotLocale::Tr(FRobotMastery::LevelName(Rules, Level))) : FRobotDisplay(TEXT("-"));
+			const float LevelW = FMath::Clamp(MenuMeasure(LevelLine, 15.f) + 8.f, 36.f, W * 0.48f);
+			MenuText(C.Name, X + 16.f, Y + 5.f, bSel ? HInk : FLinearColor(0.8f, 0.84f, 0.87f), 18.f, 0, FMath::Max(48.f, W - 28.f - LevelW));
+			MenuText(LevelLine, X + W - 12.f, Y + 6.f, LevelColor(Level), 15.f, 2, LevelW);
 			LevelBar(X + 16.f, Y + H - 10.f, W - 28.f, Rules.Frame, FRobotMastery::FramePoints(Rules, Profile, Frames[I]), Level);
 			MenuHit(X, Y, W, H, TEXT("menu_hangar_sel"), I);
 		}
@@ -189,7 +201,7 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 		float Y = Top + 18.f;
 		MenuText(TEXT("PILOT"), L + 20.f, Y, HMute, 15.f); Y += HangarFont(15.f) * 1.6f;
 		MenuText(FRobotRewards::RankName(Rewards, Rank), L + 20.f, Y, HInk, 30.f, 0, LW - 40.f); Y += HangarFont(30.f) * 1.3f;
-		MenuText(FRobotLocale::Format(TEXT("%s XP"), *Num(Profile.Experience)), L + 20.f, Y, HAccent, 18.f); Y += HangarFont(18.f) * 2.f;
+		MenuText(FRobotLocale::Format(TEXT("%s XP"), *Num(Profile.Experience)), L + 20.f, Y, HAccent, 18.f, 0, LW - 40.f); Y += HangarFont(18.f) * 2.f;
 		const FString Lines[] = {
 			FRobotLocale::Source(TEXT("Frame mastery levels   %d / %d"), FrameLevels, Frames.Num() * FRobotMastery::MaxLevel(Rules.Frame)),
 			FRobotLocale::Source(TEXT("Frames mastered   %d / %d"), FrameTop, Frames.Num()),
@@ -240,7 +252,7 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 	else
 	{
 		MenuRect(HAccent, MX, MY, MW, 4.f);
-		MenuText(TEXT("NAME PLATE"), MX + Pad, Y, HInk, 24.f);
+		MenuText(TEXT("NAME PLATE"), MX + Pad, Y, HInk, 24.f, 0, 200.f);
 		// how other pilots see it
 		const FCosmeticItem* Banner = FRobotCosmetics::Find(D, Profile.Cosmetics.FindRef(TEXT("banner")));
 		const FCosmeticItem* Title = FRobotCosmetics::Find(D, Profile.Cosmetics.FindRef(TEXT("title")));
@@ -300,6 +312,7 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 			const FString State = bWorn ? FString(TEXT("WORN")) : bOwned ? FString(TEXT("Click to wear")) : FRobotCosmetics::UnlockText(D, *Item);
 			MenuText(State, Sx, Y + Ch - HangarFont(13.f) * 1.25f - 5.f, bWorn ? HGreen : bOwned ? HMute : HDim, 13.f, 0, Cw - 22.f);
 			MenuHit(X, Y, Cw, Ch, TEXT("menu_hangar_equip"), Arg);
+			if (bHot && MenuMeasure(State, 13.f) > Cw - 22.f) { HotName = State; HotX = X + Cw * 0.5f; HotY = Y - 26.f; }
 			if (bHot && Item && !Item->Desc.IsEmpty()) { HotName = Item->Desc; HotX = X + Cw * 0.5f; HotY = Y - 26.f; }
 			if (++Col == 3) { Col = 0; Y += Ch + Gap; }
 		};
@@ -316,7 +329,18 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 	else { Section(TEXT("BANNER"), TEXT("banner"), FString()); Section(TEXT("TITLE"), TEXT("title"), FString()); }
 
 	if (GetWorld()->GetRealTimeSeconds() - HangarNoteAt < 4. && !HangarNote.IsEmpty())
-		MenuText(FRobotLocale::Format(TEXT("Not yours yet: %s"), *FRobotLocale::Tr(HangarNote)), MX + MW * 0.5f, Bottom - HangarFont(16.f) * 1.4f - 8.f, HAccent, 16.f, 1, Inner);
+	{
+		const FRobotDisplay Note = FRobotLocale::Format(TEXT("Not yours yet: %s"), *FRobotLocale::Tr(HangarNote));
+		if (MenuMeasure(Note, 16.f) <= Inner)
+			MenuText(Note, MX + MW * 0.5f, Bottom - HangarFont(16.f) * 1.4f - 8.f, HAccent, 16.f, 1, Inner);
+		else
+		{
+			const TArray<FString> Rows = MenuWrapLines(FRobotLocale::Shown(Note), 16.f, Inner);
+			const int32 N = FMath::Min(2, Rows.Num());
+			float Ny = Bottom - HangarFont(16.f) * 1.35f * FMath::Max(1, N) - 8.f;
+			for (int32 I = 0; I < N; ++I) { MenuText(FRobotDisplay::Ready(Rows[I]), MX + MW * 0.5f, Ny, HAccent, 16.f, 1, Inner); Ny += HangarFont(16.f) * 1.35f; }
+		}
+	}
 
 	// ---- the robot on show wears it
 	const float RX = MX + MW + 18.f, RW = MDW - 64.f - RX;
@@ -334,9 +358,20 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 	}
 	if (!HotName.IsEmpty())
 	{
-		const float Px = 15.f, Wd = FMath::Clamp(HotName.Len() * HangarFont(Px) * 0.6f + 20.f, 120.f, 520.f), X = FMath::Clamp(HotX - Wd * 0.5f, 8.f, MDW - Wd - 8.f);
-		MenuPanel(X, HotY, Wd, HangarFont(Px) * 1.5f, FLinearColor(0.02f, 0.03f, 0.04f, 0.97f), FLinearColor(1.f, 1.f, 1.f, 0.5f));
-		MenuText(HotName, X + Wd * 0.5f, HotY + HangarFont(Px) * 0.2f, HInk, Px, 1, Wd - 12.f);
+		const float Px = 15.f;
+		const FString Tip = FRobotLocale::Tr(HotName);
+		const float MaxInner = FMath::Min(480.f, MDW - 24.f);
+		TArray<FString> Rows = MenuWrapLines(Tip, Px, MaxInner);
+		if (Rows.Num() > 3) Rows.SetNum(3);
+		if (Rows.Num() == 0) Rows.Add(Tip);
+		float Widest = 48.f;
+		for (const FString& Row : Rows) Widest = FMath::Max(Widest, MenuMeasure(FRobotDisplay::Ready(Row), Px));
+		const float Wd = FMath::Clamp(Widest + 16.f, 120.f, FMath::Min(520.f, MDW - 16.f));
+		const float Hd = HangarFont(Px) * 1.35f * Rows.Num() + 8.f;
+		const float X = FMath::Clamp(HotX - Wd * 0.5f, 8.f, MDW - Wd - 8.f);
+		const float Y = FMath::Clamp(HotY - (Hd - HangarFont(Px) * 1.5f), 8.f, MDH - Hd - 8.f);
+		MenuPanel(X, Y, Wd, Hd, FLinearColor(0.02f, 0.03f, 0.04f, 0.97f), FLinearColor(1.f, 1.f, 1.f, 0.5f));
+		for (int32 I = 0; I < Rows.Num(); ++I) MenuText(FRobotDisplay::Ready(Rows[I]), X + 8.f, Y + 4.f + I * HangarFont(Px) * 1.35f, HInk, Px, 0, Wd - 12.f);
 	}
 	G->MenuShowTeam = 0;
 	G->MenuCamShift = 0.31f;
