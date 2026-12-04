@@ -99,7 +99,7 @@ bool FRobotProfileTest::RunTest(const FString&)
 	{
 		FRobotProfile P;
 		bool bMigrated = true;
-		const FString Edited = TEXT("{\"version\":1,\"experience\":-50,\"rank\":\"general\",\"tokens\":1e30,\"frames\":\"all\",")
+		const FString Edited = TEXT("{\"version\":2,\"experience\":-50,\"rank\":\"general\",\"tokens\":1e30,\"frames\":\"all\",")
 			TEXT("\"codex\":[1,\"a\",\"a\",\"\"],\"gunMastery\":{\"mg\":-3,\"laser\":7.9,\"bad\":\"q\"},\"contracts\":[1,2],\"cosmetics\":{\"paint\":5,\"decal\":\"skull\"}}");
 		TestTrue(TEXT("hand-edited file is readable"), FRobotProfile::FromJson(Edited, P, &bMigrated));
 		TestFalse(TEXT("current version is not a migration"), bMigrated);
@@ -121,7 +121,8 @@ bool FRobotProfileTest::RunTest(const FString&)
 		const FString Dir = Base / TEXT("retired");
 		Write(Dir / TEXT("profile.json"), TEXT("{\"version\":1,\"experience\":300,\"rank\":1,\"frames\":[\"scout\",\"aegis\"],\"tokens\":2,\"codex\":[\"mg\"]}"));
 		FRobotProfile P;
-		TestTrue(TEXT("a profile with frames and tokens loads"), FRobotProfileStore::Load(Dir, P) == ERobotProfileLoad::Loaded);
+		TestTrue(TEXT("a version 1 profile with frames and tokens migrates"), FRobotProfileStore::Load(Dir, P) == ERobotProfileLoad::Migrated);
+		TestEqual(TEXT("retired fields survive the garage migration"), P.Version, FRobotProfile::CurrentVersion);
 		TestEqual(TEXT("the rest of it is read"), P.Experience, 300LL);
 		TestTrue(TEXT("codex beside the retired fields"), P.Codex.Num() == 1 && P.Codex[0] == TEXT("mg"));
 		auto Kept = [this](const FRobotProfile& Q, const TCHAR* When)

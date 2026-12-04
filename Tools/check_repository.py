@@ -82,6 +82,10 @@ PROFILE_USERS = {
     'Private/RobotCampaign.cpp': 'the bot campaign run: its robot between fights, records and rewards at the end (#132)',
     'Private/RobotCampaignHUD.cpp': 'the campaign page',
     'Private/RobotCampaignTest.cpp': 'test of the bot campaign',
+    'Public/RobotGarage.h': 'named robots, looks, match records and saved purchase plans (#131)',
+    'Private/RobotGarage.cpp': 'named robots, looks, match records and saved purchase plans (#131)',
+    'Private/RobotGarageHUD.cpp': 'the garage page and its name-entry test',
+    'Private/RobotGarageTest.cpp': 'test of the garage and its saved profile fields',
     'Public/RobotCosmetics.h': 'worn and earned looks',
     'Private/RobotCosmetics.cpp': 'worn and earned looks',
     'Private/RobotCosmeticsTest.cpp': 'test of cosmetics',
@@ -102,6 +106,12 @@ PROFILE_BRIDGES = {
     'ARobotPlayerController::PilotRank': 'the rank shown beside a name and used to seat players in a lobby',
     'FRobotCodex::Observe': 'notes the guns the local robot built, for the codex; hands nothing back',
     'FRobotCosmetics::LocalWorn': 'the cosmetic slots this PC wears: looks only',
+    'FRobotGarage::Observe': 'copies the local garage name and purchase plan for display, observes purchases and '
+                             'records a finished match; changes no fighting numbers or shop transactions',
+    'FRobotGarage::LocalRobot': 'the local garage id used to choose its look; no gear or fighting numbers',
+    'FRobotGarage::LocalPlate': 'the name and cosmetic kill marks shown on the local robot',
+    'FRobotGarage::StepClient': 'steps through garage names and existing presets in the client lobby; sends only '
+                                'the chosen preset, name and cosmetic marks to the host',
     'ARobotDuelGameMode::EndCampaign': 'runs only for bot campaign fights, when the menu opens: puts the match setup back and '
                                        'settles a campaign fight left before its end as lost; hands nothing to a fight',
     'ARobotDuelGameMode::FinishCampaignFight': 'runs only for bot campaign fights against bots, once the result is decided: '

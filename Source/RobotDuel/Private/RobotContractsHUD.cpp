@@ -149,7 +149,8 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	MenuText(TEXT("YOUR ROBOT"), RX + 20.f, By - ContractFont(14.f) * 1.4f, KDim, 14.f);
 	MenuButton(RX + 20.f, By, Arrow, 50.f, TEXT("<"), TEXT("menu_contract_robot"), -1, 0, false, !bOnline, 21.f);
 	MenuPanel(RX + 20.f + Arrow + 4.f, By, RobotW - Arrow * 2.f - 8.f, 50.f, FLinearColor(0.02f, 0.03f, 0.04f, 0.7f), KEdge);
-	MenuText(G->PresetLabel(G->PlayerPreset), RX + 20.f + RobotW * 0.5f, By + (50.f - ContractFont(20.f) * 1.12f) * 0.5f, KInk, 20.f, 1, RobotW - Arrow * 2.f - 20.f);
+	const FRobotGaragePick* Garage = G->PlayerGaragePick(); // your own garage robot goes by its own name
+	MenuText(Garage ? FRobotDisplay::Ready(Garage->Name) : FRobotDisplay(G->PresetLabel(G->PlayerPreset)), RX + 20.f + RobotW * 0.5f, By + (50.f - ContractFont(20.f) * 1.12f) * 0.5f, KInk, 20.f, 1, RobotW - Arrow * 2.f - 20.f);
 	MenuButton(RX + 20.f + RobotW - Arrow, By, Arrow, 50.f, TEXT(">"), TEXT("menu_contract_robot"), 1, 0, false, !bOnline, 21.f);
 	const float Sx = RX + 20.f + RobotW + 18.f;
 	MenuButton(Sx, By, RX + RW - 20.f - Sx, 50.f, bOnline ? TEXT("OFFLINE ONLY") : !bSelOpen ? TEXT("LOCKED") : bSelCleared ? TEXT("PLAY AGAIN") : TEXT("START CONTRACT"), TEXT("menu_contract_start"), ContractSelection, 1, bSelOpen && !bOnline, bSelOpen && !bOnline, 24.f);
