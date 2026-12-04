@@ -9,6 +9,8 @@
 #include "RobotSound.h"
 #include "RobotWeaponFx.h"
 #include "RobotWeaponReticles.h"
+#include "RobotPartLockTelemetry.h"
+#include "RobotPlayerController.h"
 #include "RobotModules.h"
 #include "RobotAtmosphere.h"
 #include "RobotDuelData.h"
@@ -256,6 +258,8 @@ void ARobotPawn::ServerMoves_Implementation(const TArray<FRobotNetInput>& Moves)
 		Dt = FMath::Min(Dt, NetBudget);
 		NetBudget -= Dt;
 		NetApplyInput(M, true);
+		if (auto* PC = Cast<ARobotPlayerController>(GetController()))
+			FRobotPartLockTelemetry::Observe(*PC, Dt, Input.bPartLock ? AimTarget.Robot.Get() : nullptr, AimTarget.Key, Input.bPartLock);
 		if (Dt > 0.f) { TimeAlive += 0.f; UpdateMovement(Dt); }
 		NetLastAck = M.Seq;
 		NetViewTime = M.ViewTime;
@@ -272,12 +276,27 @@ void ARobotPawn::NetApplyInput(const FRobotNetInput& M, bool bServer)
 	Input.bFireL = (M.Buttons & 2) != 0;
 	Input.bFireR = (M.Buttons & 4) != 0;
 	Input.bFireS = (M.Buttons & 8) != 0;
+	Input.bPartLock = (M.Buttons & 64) && (M.Buttons & 32) && Input.bHasAim;
+	Input.PartLockVelocity = Input.bPartLock ? FRobotNetInput::BoundedPartLockVelocity(M.PartLockVelocity) : FVector::ZeroVector;
 	if (!bServer) return;
+	Input.bPartLock = false; Input.PartLockVelocity = FVector::ZeroVector;
 	if (M.Buttons & 16) Input.bSuper = true; // kept until TickSuper uses it
 	AimTarget = FRobotAimTarget();
 	if (M.Buttons & 32)
 		if (ARobotPawn* T = FRobotNet::RobotById(this, M.TargetId))
 			if (T != this && T->NetPartKeys.IsValidIndex(M.TargetPart)) { AimTarget.Robot = T; AimTarget.Key = T->NetPartKeys[M.TargetPart]; }
+	if ((M.Buttons & 64) && Input.bHasAim)
+		if (ARobotPawn* T = AimTarget.Robot.Get(); T && T->Team != Team && !T->IsOut())
+		{
+			const FRobotPart* Part = T->Part(AimTarget.Key);
+			const FName Key = AimTarget.Key;
+			const bool bMajor = Key == TEXT("torso") || Key == TEXT("cockpit") || Key == TEXT("armL") || Key == TEXT("armR") || Key == TEXT("legL") || Key == TEXT("legR");
+			if (bMajor && Part && !Part->bDestroyed && !Part->bDetached && Part->Hp > 0.f)
+			{
+				Input.bPartLock = true;
+				Input.PartLockVelocity = FRobotNetInput::BoundedPartLockVelocity(M.PartLockVelocity);
+			}
+		}
 }
 
 // ------------------------------------------------------------------ client
@@ -303,6 +322,11 @@ FRobotNetInput ARobotPawn::NetMakeInput(float Dt)
 		if (Pi != INDEX_NONE && FRobotNet::IdOf(T)) { B |= 32; M.TargetId = FRobotNet::IdOf(T); M.TargetPart = uint8(Pi); }
 	}
 	M.Buttons = B;
+	if (Input.bPartLock && (B & 32))
+	{
+		M.Buttons |= 64;
+		M.PartLockVelocity = FRobotNetInput::BoundedPartLockVelocity(Input.PartLockVelocity);
+	}
 	return M;
 }
 

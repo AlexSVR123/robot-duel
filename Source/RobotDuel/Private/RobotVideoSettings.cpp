@@ -78,6 +78,7 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 			GConfig->GetFloat(Section, TEXT("AmbienceVolume"), V.AmbienceVolume, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
+			GConfig->GetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("CockpitView"), V.bCockpitView, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("CockpitMotion"), V.CockpitMotion, GGameUserSettingsIni);
 			FString SavedLang;
@@ -158,6 +159,7 @@ void FRobotVideo::Save()
 		GConfig->SetFloat(Section, TEXT("AmbienceVolume"), V.AmbienceVolume, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
+		GConfig->SetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("CockpitView"), V.bCockpitView, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("CockpitMotion"), V.CockpitMotion, GGameUserSettingsIni);
 		GConfig->SetString(Section, TEXT("Language"), *V.Language, GGameUserSettingsIni);
@@ -207,6 +209,7 @@ FString FRobotVideo::RowName(ERobotVideoRow Row)
 	case ERobotVideoRow::View: return TEXT("Pilot view");
 	case ERobotVideoRow::CockpitMotion: return TEXT("Cockpit motion");
 	case ERobotVideoRow::Language: return TEXT("Language");
+	case ERobotVideoRow::PartLock: return TEXT("Part targeting (prototype)");
 	default: return FString();
 	}
 }
@@ -242,6 +245,7 @@ FString FRobotVideo::RowValue(ERobotVideoRow Row)
 	case ERobotVideoRow::View: return V.bCockpitView ? TEXT("Cockpit") : TEXT("Behind the robot");
 	case ERobotVideoRow::CockpitMotion: return V.CockpitMotion < 0.05f ? FString(TEXT("Steady")) : FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.CockpitMotion * 100.f));
 	case ERobotVideoRow::Language: return V.Language == TEXT("ru") ? TEXT("Russian") : TEXT("English");
+	case ERobotVideoRow::PartLock: return V.bPartLock ? TEXT("On") : TEXT("Off");
 	default: return FString();
 	}
 }
@@ -268,6 +272,7 @@ FString FRobotVideo::RowHint(ERobotVideoRow Row)
 	case ERobotVideoRow::View: return TEXT("Cockpit: fly from inside the cabin, with the gun barrels in view. V switches during a fight.");
 	case ERobotVideoRow::CockpitMotion: return TEXT("How much steps, recoil and hits throw the cockpit view about. Steady keeps the picture still.");
 	case ERobotVideoRow::Language: return TEXT("Menus, battle text and gear names. Key labels such as WASD stay as printed on the keyboard.");
+	case ERobotVideoRow::PartLock: return TEXT("Hold T to track an enemy part. Slow mouse gestures select parts; a sharp flick releases tracking for free look. Release and press T to acquire again. Experimental.");
 	default: return FString();
 	}
 }
@@ -313,6 +318,7 @@ void FRobotVideo::Step(UWorld* World, ERobotVideoRow Row, int32 Dir)
 	case ERobotVideoRow::AmbienceVolume: V.AmbienceVolume = StepF(V.AmbienceVolume, 0.1f, 0.f, 1.f, Dir); break;
 	case ERobotVideoRow::Controls: V.bArcadeControls = !V.bArcadeControls; break;
 	case ERobotVideoRow::MouseSens: V.MouseSens = StepF(V.MouseSens, 0.1f, 0.3f, 3.f, Dir); break;
+	case ERobotVideoRow::PartLock: V.bPartLock = !V.bPartLock; break;
 	case ERobotVideoRow::View: V.bCockpitView = !V.bCockpitView; break;
 	case ERobotVideoRow::CockpitMotion: V.CockpitMotion = StepF(V.CockpitMotion, 0.25f, 0.f, 1.5f, Dir); break;
 	case ERobotVideoRow::Language:

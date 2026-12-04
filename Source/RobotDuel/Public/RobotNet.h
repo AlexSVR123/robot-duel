@@ -122,7 +122,7 @@ struct ROBOTDUEL_API FRobotNetInput
 	float Dt = 0.f;
 	/** -127..127 */
 	int8 Throttle = 0, Turn = 0, Strafe = 0;
-	/** bit 0 has aim, 1 fire L, 2 fire R, 3 fire S, 4 super, 5 aim target set */
+	/** bit 0 has aim, 1 fire L, 2 fire R, 3 fire S, 4 super, 5 aim target set, 6 visible assisted aim */
 	uint8 Buttons = 0;
 	FVector Aim = FVector::ZeroVector;
 	/** the server time the client was looking at (for lag compensation) */
@@ -130,9 +130,12 @@ struct ROBOTDUEL_API FRobotNetInput
 	/** guided weapons: the enemy robot and part under the crosshair */
 	uint8 TargetId = 0;
 	uint8 TargetPart = 0;
+	/** Visible observed motion, m/s. Only present on the wire with bit 6; bounded to 100 m/s. */
+	FVector PartLockVelocity = FVector::ZeroVector;
+	static FVector BoundedPartLockVelocity(const FVector& Velocity);
 
 	bool NetSerialize(FArchive& Ar, class UPackageMap* Map, bool& bOutSuccess);
-	bool SameControls(const FRobotNetInput& O) const { return Throttle == O.Throttle && Turn == O.Turn && Strafe == O.Strafe && Buttons == O.Buttons && Aim.Equals(O.Aim, 1.f); }
+	bool SameControls(const FRobotNetInput& O) const { return Throttle == O.Throttle && Turn == O.Turn && Strafe == O.Strafe && Buttons == O.Buttons && Aim.Equals(O.Aim, 1.f) && TargetId == O.TargetId && TargetPart == O.TargetPart && PartLockVelocity.Equals(O.PartLockVelocity, .01f); }
 };
 template<> struct TStructOpsTypeTraits<FRobotNetInput> : public TStructOpsTypeTraitsBase2<FRobotNetInput> { enum { WithNetSerializer = true }; };
 
