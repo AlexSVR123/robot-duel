@@ -46,7 +46,7 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	MenuBackdrop(1.f);
 	MenuRect(FLinearColor(0.01f, 0.015f, 0.02f, 0.78f), 0.f, 0.f, MDW, MDH);
-	MenuHeader(TEXT("CONTRACTS"), TEXT("Set fights against bots. Your robot always starts on basic gear; contracts pay experience and looks, never strength."));
+	MenuHeader(TEXT("CONTRACTS"), TEXT("Set fights against bots. Your robot always starts on basic gear; contracts pay experience and looks, never strength."), MDW - 284.f);
 
 	static const FRobotProfile Empty;
 	const FRobotProfile* Profile = &Empty;
@@ -73,6 +73,7 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	const int32 Next = FRobotContracts::NextRung(D, *Profile), Cleared = FRobotContracts::ClearedCount(D, *Profile);
 	if (!Ladder.IsValidIndex(ContractSelection)) ContractSelection = FMath::Min(Next, Ladder.Num() - 1);
 	MenuText(FRobotLocale::Format(TEXT("CLEARED  %d / %d"), Cleared, Ladder.Num()), MDW - 64.f, 34.f, Cleared == Ladder.Num() ? KGreen : KInk, 24.f, 2);
+	FString HotName; float HotX = 0.f, HotY = 0.f;
 
 	// ---- the ladder: one row per rung, the first at the top
 	const float L = 64.f, Top = 128.f, ListW = FMath::Min(880.f, MDW * 0.46f), Gap = 6.f;
@@ -88,8 +89,15 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 		MenuPanel(L, Y, ListW, RowH, bSel ? KFillSel : bHot ? KFillHot : KFill, bSel ? FLinearColor(KAccent.R, KAccent.G, KAccent.B, 0.95f) : bHot ? FLinearColor(1.f, 1.f, 1.f, 0.6f) : KEdge);
 		MenuRect(State, L, Y, 5.f, RowH);
 		MenuText(FString::Printf(TEXT("%02d"), I + 1), L + 20.f, Y + (RowH - ContractFont(28.f) * 1.12f) * 0.5f, State, 28.f);
-		MenuText(R.Name, L + 76.f, Y + NameY, bOpen ? KInk : KMute, 20.f, 0, ListW - 76.f - 170.f);
-		if (RowH >= 52.f) MenuText(FRobotContracts::Describe(D, R), L + 76.f, Y + SubY, bOpen ? KMute : KDim, 14.f, 0, ListW - 76.f - 170.f);
+		const float CardTextW = ListW - 76.f - 170.f;
+		MenuText(R.Name, L + 76.f, Y + NameY, bOpen ? KInk : KMute, 20.f, 0, CardTextW);
+		if (MenuMeasure(R.Name, 20.f) > CardTextW / 0.85f && MenuHot(L + 76.f, Y + NameY, CardTextW, ContractFont(20.f) * 1.2f)) { HotName = R.Name; HotX = L + 76.f + CardTextW * 0.5f; HotY = Y; }
+		if (RowH >= 52.f)
+		{
+			const FString CardSub = FRobotContracts::Describe(D, R);
+			MenuText(CardSub, L + 76.f, Y + SubY, bOpen ? KMute : KDim, 14.f, 0, CardTextW);
+			if (MenuMeasure(CardSub, 14.f) > CardTextW / 0.85f && MenuHot(L + 76.f, Y + SubY, CardTextW, ContractFont(14.f) * 1.2f)) { HotName = CardSub; HotX = L + 76.f + CardTextW * 0.5f; HotY = Y + SubY - 8.f; }
+		}
 		MenuText(bCleared ? TEXT("CLEARED") : bOpen ? TEXT("OPEN") : TEXT("LOCKED"), L + ListW - 18.f, Y + NameY + 2.f, State, 16.f, 2);
 		if (RowH >= 52.f) MenuText(FRobotLocale::Format(TEXT("+%s XP"), *Number(R.Experience)), L + ListW - 18.f, Y + SubY, bCleared ? KDim : KMute, 14.f, 2);
 		MenuHit(L, Y, ListW, RowH, TEXT("menu_contract"), I);
@@ -107,13 +115,25 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	Y += ContractFont(15.f) * 1.5f;
 	MenuText(Sel.Name, RX + 20.f, Y, KInk, 30.f, 0, RW - 40.f);
 	Y += ContractFont(30.f) * 1.25f;
+	const float DescLh = ContractFont(16.f) * 1.3f;
+	const float DescTop = Y;
 	const TArray<FString> Desc = MenuWrapLines(FRobotLocale::Tr(Sel.Desc), 16.f, RW - 40.f);
-	for (int32 I = 0; I < FMath::Min(2, Desc.Num()); ++I) { MenuText(FRobotDisplay::Ready(Desc[I]), RX + 20.f, Y, KMute, 16.f, 0, RW - 40.f); Y += ContractFont(16.f) * 1.3f; }
+	// Five fact rows and the robot line stay put. The description uses the gap above them; the rest is on hover.
+	const float FactsH = 8.f + 5.f * ContractFont(16.f) * 1.45f;
+	const float RobotLabel = (RY + RH - 70.f) - ContractFont(14.f) * 1.4f;
+	const float DescBottom = RobotLabel - 8.f - FactsH;
+	const int32 DescFit = FMath::Max(Desc.Num() > 0 ? 1 : 0, FMath::FloorToInt((DescBottom - DescTop) / FMath::Max(DescLh, 1.f)));
+	const int32 DescShown = FMath::Min(Desc.Num(), DescFit);
+	for (int32 I = 0; I < DescShown; ++I) { MenuText(FRobotDisplay::Ready(Desc[I]), RX + 20.f, Y, KMute, 16.f, 0, RW - 40.f); Y += DescLh; }
+	if (DescShown < Desc.Num() && MenuHot(RX + 20.f, DescTop, RW - 40.f, FMath::Max(DescLh, DescShown * DescLh))) { HotName = Sel.Desc; HotX = RX + RW * 0.5f; HotY = DescTop - 8.f; }
 	Y += 8.f;
 	auto Fact = [&](const TCHAR* Label, const FRobotDisplay& Value, const FLinearColor& Col)
 	{
+		const float ValueW = RW - 210.f;
 		MenuText(Label, RX + 20.f, Y, KDim, 15.f);
-		MenuText(Value, RX + 190.f, Y, Col, 16.f, 0, RW - 210.f);
+		MenuText(Value, RX + 190.f, Y, Col, 16.f, 0, ValueW);
+		const FString ValueShown = FRobotLocale::Shown(Value);
+		if (MenuMeasure(FRobotDisplay::Ready(ValueShown), 16.f) > ValueW / 0.85f && MenuHot(RX + 190.f, Y, ValueW, ContractFont(16.f) * 1.3f)) { HotName = ValueShown; HotX = RX + 190.f + ValueW * 0.5f; HotY = Y - 8.f; }
 		Y += ContractFont(16.f) * 1.45f;
 	};
 	Fact(TEXT("FIGHT"), FRobotContracts::Describe(D, Sel), KInk);
@@ -140,11 +160,25 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 	MenuText(TEXT("WEEKLY CONTRACTS"), RX + 20.f, WY + 14.f, KInk, 22.f);
 	const int32 Stack = FMath::Max(1, D.Contracts.StackWeeks), DoneCount = FRobotContracts::WeeklyDone(*Profile);
 	MenuText(FRobotLocale::Format(TEXT("%s finished"), *Number(DoneCount)), RX + RW - 20.f, WY + 18.f, KMute, 16.f, 2);
-	MenuText(FRobotLocale::Format(TEXT("New ones every Monday. An unfinished contract stays open for %d weeks. They count in any offline match against bots."), Stack), RX + 20.f, WY + 16.f + ContractFont(22.f) * 1.25f, KDim, 14.f, 0, RW - 40.f);
-	float Wy = WY + 26.f + ContractFont(22.f) * 1.25f + ContractFont(14.f) * 1.4f;
+	const FRobotDisplay Intro = FRobotLocale::Format(TEXT("New ones every Monday. An unfinished contract stays open for %d weeks. They count in any offline match against bots."), Stack);
+	const TArray<FString> IntroLines = MenuWrapLines(FRobotLocale::Shown(Intro), 14.f, RW - 40.f);
+	const float IntroY = WY + 16.f + ContractFont(22.f) * 1.25f, IntroLh = ContractFont(14.f) * 1.35f;
+	const int32 IntroN = FMath::Min(2, IntroLines.Num());
+	for (int32 I = 0; I < IntroN; ++I) MenuText(FRobotDisplay::Ready(IntroLines[I]), RX + 20.f, IntroY + I * IntroLh, KDim, 14.f, 0, RW - 40.f);
+	if (IntroLines.Num() > IntroN && MenuHot(RX + 20.f, IntroY, RW - 40.f, IntroN * IntroLh)) { HotName = Intro.Text; HotX = RX + RW * 0.5f; HotY = IntroY - 8.f; }
+	float Wy = WY + 26.f + ContractFont(22.f) * 1.25f + ContractFont(14.f) * 1.4f + (IntroN > 1 ? (IntroN - 1) * IntroLh : 0.f);
 	const TArray<FRobotWeeklyState> States = FRobotContracts::Active(D, *Profile, Week);
 	const FContractMilestone* NextMilestone = D.Contracts.WeeklyMilestones.FindByPredicate([&](const FContractMilestone& M) { return M.Count > DoneCount; });
-	const float FootH = NextMilestone ? ContractFont(14.f) * 1.4f + 10.f : 6.f;
+	FString MilestoneShown;
+	TArray<FString> MilestoneLines;
+	if (NextMilestone)
+		if (const FCosmeticItem* Item = FRobotCosmetics::Find(D, NextMilestone->Reward))
+		{
+			MilestoneShown = FRobotLocale::Shown(FRobotLocale::Format(TEXT("%d weekly contracts finished unlock: %s"), NextMilestone->Count, *FRobotLocale::Tr(Item->Name)));
+			MilestoneLines = MenuWrapLines(MilestoneShown, 14.f, RW - 40.f);
+		}
+	const int32 MilestoneN = FMath::Min(2, MilestoneLines.Num());
+	const float FootH = MilestoneN > 0 ? ContractFont(14.f) * 1.4f * MilestoneN + 10.f : 6.f;
 	const float WRow = FMath::Clamp((WY + WH - FootH - Wy) / FMath::Max(1, States.Num()) - 5.f, 30.f, 52.f);
 	for (const FRobotWeeklyState& Wk : States)
 	{
@@ -161,10 +195,35 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 		MenuText(Wk.bDone ? FString(TEXT("DONE")) : FString::Printf(TEXT("%s / %s"), *Number(Wk.Have), *Number(Wk.Target)), BarX + BarW, Wy + (WRow - 9.f - ContractFont(15.f) * 1.12f) * 0.5f, Wk.bDone ? KGreen : KInk, 15.f, 2, BarW);
 		Wy += WRow + 5.f;
 	}
-	if (NextMilestone)
-		if (const FCosmeticItem* Item = FRobotCosmetics::Find(D, NextMilestone->Reward))
-			MenuText(FRobotLocale::Format(TEXT("%d weekly contracts finished unlock: %s"), NextMilestone->Count, *FRobotLocale::Tr(Item->Name)), RX + 20.f, WY + WH - FootH, KAccent, 14.f, 0, RW - 40.f);
+	if (MilestoneN > 0)
+	{
+		const float MileY = WY + WH - FootH;
+		const float MileLh = ContractFont(14.f) * 1.4f;
+		for (int32 I = 0; I < MilestoneN; ++I) MenuText(FRobotDisplay::Ready(MilestoneLines[I]), RX + 20.f, MileY + I * MileLh, KAccent, 14.f, 0, RW - 40.f);
+		if (MilestoneLines.Num() > MilestoneN && MenuHot(RX + 20.f, MileY, RW - 40.f, MilestoneN * MileLh)) { HotName = MilestoneShown; HotX = RX + RW * 0.5f; HotY = MileY - 8.f; }
+	}
 	MenuText(TEXT("Up and Down choose a contract, Left and Right your robot, Enter starts, Esc goes back."), L, MDH - 30.f, KDim, 14.f, 0, ListW);
+	if (!HotName.IsEmpty())
+	{
+		const float Px = 16.f;
+		bool bShown = false;
+		for (const TCHAR C : HotName) if (C > 127) { bShown = true; break; }
+		const FString Tip = bShown ? HotName : FRobotLocale::Tr(HotName);
+		const float MaxInner = FMath::Min(480.f, MDW - 40.f);
+		TArray<FString> Rows = MenuWrapLines(Tip, Px, MaxInner);
+		const int32 FitRows = FMath::Max(1, FMath::FloorToInt((MDH - 24.f) / FMath::Max(ContractFont(Px) * 1.3f, 1.f)));
+		if (Rows.Num() > FitRows) Rows.SetNum(FitRows);
+		if (Rows.Num() == 0) Rows.Add(Tip);
+		float Widest = 48.f;
+		for (const FString& Row : Rows) Widest = FMath::Max(Widest, MenuMeasure(FRobotDisplay::Ready(Row), Px));
+		const float Wd = FMath::Clamp(Widest + 16.f, 120.f, FMath::Min(520.f, MDW - 16.f));
+		const float LineH = ContractFont(Px) * 1.3f;
+		const float Th = Rows.Num() * LineH + 8.f;
+		const float X = FMath::Clamp(HotX - Wd * 0.5f, 8.f, MDW - Wd - 8.f);
+		const float Ty = FMath::Clamp(HotY - Th, 8.f, MDH - Th - 8.f);
+		MenuPanel(X, Ty, Wd, Th, FLinearColor(0.02f, 0.03f, 0.04f, 0.97f), FLinearColor(1.f, 1.f, 1.f, 0.5f));
+		for (int32 I = 0; I < Rows.Num(); ++I) MenuText(FRobotDisplay::Ready(Rows[I]), X + Wd * 0.5f, Ty + 4.f + I * LineH, KInk, Px, 1, Wd - 16.f);
+	}
 	G->MenuCamShift = 0.17f;
 }
 

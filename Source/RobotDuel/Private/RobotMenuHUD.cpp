@@ -164,6 +164,18 @@ float ARobotDuelHUD::MenuText(const FRobotDisplay& Line, float X, float Y, const
 	return Tw / MU;
 }
 
+float ARobotDuelHUD::MenuMeasure(const FRobotDisplay& Line, float Px) const
+{
+	UFont* F = GEngine ? GEngine->GetMediumFont() : nullptr;
+	if (!F) return 0.f;
+	float Bw = 0.f, Bh = 0.f;
+	GetTextSize(TEXT("Ag"), Bw, Bh, F, 1.f);
+	const float Sc = MenuFont(Px) * MU / FMath::Max(Bh, 1.f);
+	float Tw = 0.f, Th = 0.f;
+	GetTextSize(FRobotLocale::Shown(Line), Tw, Th, F, Sc);
+	return Tw / FMath::Max(MU, 0.001f);
+}
+
 TArray<FString> ARobotDuelHUD::MenuWrapLines(const FString& Str, float Px, float MaxW)
 {
 	UFont* F = GEngine->GetMediumFont();
@@ -256,11 +268,15 @@ void ARobotDuelHUD::MenuBackdrop(float Strength)
 	}
 }
 
-void ARobotDuelHUD::MenuHeader(const FString& Title, const FString& Sub)
+void ARobotDuelHUD::MenuHeader(const FString& Title, const FString& Sub, float SubW)
 {
 	MenuButton(64.f, 30.f, 130.f, 46.f, TEXT("<  Back"), TEXT("menu_page"), PageHome, 2, false, true, 19.f);
 	MenuText(Title, 218.f, 24.f, MInk, 52.f, 0, 0.f, true);
-	if (!Sub.IsEmpty()) MenuText(Sub, 220.f, 76.f, MWarn, 16.f);
+	if (!Sub.IsEmpty())
+	{
+		if (SubW > 0.f) MenuWrap(Sub, 220.f, 76.f, SubW, MWarn, 16.f, 20.f);
+		else MenuText(Sub, 220.f, 76.f, MWarn, 16.f);
+	}
 }
 
 void ARobotDuelHUD::MenuLoadThumbs()

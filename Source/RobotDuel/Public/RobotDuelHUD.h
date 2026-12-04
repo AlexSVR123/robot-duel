@@ -130,6 +130,8 @@ private:
 	void DrawMenuRobotTag(ARobotDuelGameMode* G,float CenterX,float Bottom);
 	/** Menu drawing works in design units (1920 x 1080 fitted inside the screen, MU pixels each) so no state can resize it. */
 	float MenuText(const FRobotDisplay& Line,float X,float Y,const FLinearColor& Col,float Px,int32 Align=0,float MaxW=0.f,bool bLarge=false);
+	/** Width of the line in menu design units, measured with the same font MenuText draws. */
+	float MenuMeasure(const FRobotDisplay& Line,float Px) const;
 	TArray<FString> MenuWrapLines(const FString& Str,float Px,float MaxW);
 	/** Word-wrapped text; returns the Y under the last line. */
 	float MenuWrap(const FRobotDisplay& Line,float X,float Y,float W,const FLinearColor& Col,float Px,float LineH=0.f);
@@ -142,7 +144,8 @@ private:
 	void MenuCard(float X,float Y,float W,float H,const FString& Title,const FRobotDisplay& Sub,bool bSelected,bool bFocus,FName Action,int32 Arg,bool bEnabled=true);
 	/** "Label  < value >" with an optional wrapped note underneath. */
 	void MenuStepper(float X,float Y,float W,float H,const FString& Label,const FLinearColor& LabelCol,const FString& Value,const FString& Note,ERobotMenuRow Row,bool bFocus,bool bEnabled=true,float LabelW=150.f);
-	void MenuHeader(const FString& Title,const FString& Sub);
+	/** SubW wraps the subtitle in that width. Zero keeps the original single line with no limit. */
+	void MenuHeader(const FString& Title,const FString& Sub,float SubW=0.f);
 	void MenuBackdrop(float Strength);
 	void MenuLoadThumbs();
 	UPROPERTY() TArray<TObjectPtr<class UTexture2D>> MenuThumbs;

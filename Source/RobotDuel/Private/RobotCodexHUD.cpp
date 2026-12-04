@@ -56,7 +56,7 @@ void ARobotDuelHUD::DrawMenuCodex(ARobotDuelGameMode* G)
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	MenuBackdrop(1.f);
 	MenuRect(FLinearColor(0.01f, 0.015f, 0.02f, 0.78f), 0.f, 0.f, MDW, MDH);
-	MenuHeader(TEXT("FUSION CODEX"), TEXT("Every recipe works from your first match. The codex only remembers what you have built."));
+	MenuHeader(TEXT("FUSION CODEX"), TEXT("Every recipe works from your first match. The codex only remembers what you have built."), MDW - 284.f);
 
 	// the pilot's own profile, read for display only
 	static const FRobotProfile Empty;
@@ -110,7 +110,25 @@ void ARobotDuelHUD::DrawMenuCodex(ARobotDuelGameMode* G)
 		MenuRect(bDone ? CGreen : Have > 0 ? CAccent : CDim, L, Y, 5.f, RowH);
 		MenuText(B.Name, L + 18.f, Y + 9.f, CInk, 21.f, 0, LabelW - 30.f);
 		MenuText(FString::Printf(TEXT("%d / %d built"), Have, Need), L + 18.f, Y + 12.f + CodexFont(21.f) * 1.15f, bDone ? CGreen : CMute, 15.f, 0, LabelW - 30.f);
-		MenuText(bDone ? TEXT("Reward earned: ") + B.RewardName : TEXT("Reward: ") + B.RewardName, L + 18.f, Y + 14.f + CodexFont(21.f) * 1.15f + CodexFont(15.f) * 1.25f, bDone ? CAccent : CDim, 14.f, 0, LabelW - 30.f);
+		{
+			// The row stays the height of its neighbours. A reward that would drop below 85% of 14px wraps once; shrinking further is only for a row too short for that second line.
+			const FString RewardSource = (bDone ? FString(TEXT("Reward earned: ")) : FString(TEXT("Reward: "))) + B.RewardName;
+			const float RewardY = Y + 14.f + CodexFont(21.f) * 1.15f + CodexFont(15.f) * 1.25f;
+			const float RewardW = LabelW - 30.f;
+			const float BarY = Y + RowH - 12.f;
+			const FString RewardShown = FRobotLocale::Tr(RewardSource);
+			const bool bFits = MenuMeasure(FRobotDisplay::Ready(RewardShown), 14.f) <= RewardW / 0.85f;
+			if (bFits) MenuText(RewardSource, L + 18.f, RewardY, bDone ? CAccent : CDim, 14.f, 0, RewardW);
+			else
+			{
+				const TArray<FString> RewardLines = MenuWrapLines(RewardShown, 14.f, RewardW);
+				const float RewardLh = CodexFont(14.f) * 1.25f;
+				const int32 RewardN = RewardLines.Num() > 1 && RewardY + RewardLh + CodexFont(14.f) < BarY - 2.f ? FMath::Min(2, RewardLines.Num()) : 1;
+				for (int32 I = 0; I < RewardN && I < RewardLines.Num(); ++I)
+					MenuText(FRobotDisplay::Ready(RewardLines[I]), L + 18.f, RewardY + I * RewardLh, bDone ? CAccent : CDim, 14.f, 0, RewardW);
+				if (RewardN < RewardLines.Num() && MenuHot(L + 18.f, RewardY, RewardW, RewardN * RewardLh)) { HotName = RewardSource; HotX = L + 18.f + RewardW * 0.5f; HotY = RewardY - 8.f; }
+			}
+		}
 		MenuRect(FLinearColor(1.f, 1.f, 1.f, 0.09f), L + 18.f, Y + RowH - 12.f, LabelW - 40.f, 5.f);
 		if (Need > 0) MenuRect(bDone ? CGreen : CAccent, L + 18.f, Y + RowH - 12.f, (LabelW - 40.f) * Have / Need, 5.f);
 
@@ -147,19 +165,19 @@ void ARobotDuelHUD::DrawMenuCodex(ARobotDuelGameMode* G)
 		MenuPanel(RX + 18.f, RY + 20.f, Big, Big, FLinearColor(0.045f, 0.06f, 0.075f, 0.94f), bHave ? FLinearColor(TierColors[T].R, TierColors[T].G, TierColors[T].B, 0.6f) : CEdge);
 		FRobotWeaponIcons::Draw(Canvas, CodexSelection, (RX + 18.f + 8.f) * MU, (RY + 20.f + 8.f) * MU, (Big - 16.f) * MU, bHave ? FLinearColor::White : COutline, bHave ? ERobotIconStyle::Color : ERobotIconStyle::Line);
 		float Y = RY + 20.f;
-		for (const FString& Line : MenuWrapLines(FRobotLocale::Tr(W->Name), 28.f, Tw)) { MenuText(FRobotDisplay::Ready(Line), Tx, Y, CInk, 28.f, 0, Tw); Y += CodexFont(28.f) * 1.15f; }
+		const TArray<FString> NameLines = MenuWrapLines(FRobotLocale::Tr(W->Name), 28.f, Tw);
+		const float NameLh = CodexFont(28.f) * 1.15f;
+		const float MetaH = 4.f + CodexFont(16.f) * 1.5f + CodexFont(18.f) * 1.5f + CodexFont(15.f) * 1.35f;
+		const int32 NameFit = FMath::Max(1, FMath::FloorToInt((Big - MetaH) / FMath::Max(NameLh, 1.f)));
+		const int32 NameShown = FMath::Min(NameLines.Num(), NameFit);
+		for (int32 I = 0; I < NameShown; ++I) { MenuText(FRobotDisplay::Ready(NameLines[I]), Tx, Y, CInk, 28.f, 0, Tw); Y += NameLh; }
+		if (NameShown < NameLines.Num() && MenuHot(Tx, RY + 20.f, Tw, NameShown * NameLh)) { HotName = W->Name; HotX = Tx + Tw * 0.5f; HotY = RY + 8.f; }
 		Y += 4.f;
 		MenuText(FString::Printf(TEXT("TIER%s"), *URobotDuelDataSubsystem::TierLabel(W->FuseTier)) + (Branch ? TEXT("   |   ") + Branch->Name : FString()), Tx, Y, TierColors[T], 16.f, 0, Tw);
 		Y += CodexFont(16.f) * 1.5f;
 		MenuText(bHave ? TEXT("BUILT") : TEXT("NOT BUILT YET"), Tx, Y, bHave ? CGreen : CDim, 18.f, 0, Tw);
 		Y += CodexFont(18.f) * 1.5f;
 		MenuText(FString::Printf(TEXT("%s   |   %.0f dps   |   %.0f m"), *KindName(*W), W->Damage * FMath::Max(1, W->Pellets) * FMath::Max(1, W->Salvo) * W->FireRate, W->Range), Tx, Y, CMute, 15.f, 0, Tw);
-
-		Y = RY + 20.f + Big + 14.f;
-		const float Lh = CodexFont(16.f) * 1.3f;
-		const TArray<FString> Desc = MenuWrapLines(FRobotLocale::Tr(W->Desc), 16.f, RW - 36.f);
-		for (int32 I = 0; I < FMath::Min(3, Desc.Num()); ++I) { MenuText(FRobotDisplay::Ready(Desc[I]), RX + 18.f, Y, CMute, 16.f, 0, RW - 36.f); Y += Lh; }
-		Y += 10.f;
 
 		// every recipe that makes it, with the ones this pilot has used marked
 		TArray<int32> Recipes, UsedIn;
@@ -170,9 +188,20 @@ void ARobotDuelHUD::DrawMenuCodex(ARobotDuelGameMode* G)
 		}
 		TArray<FString> Next;
 		for (int32 I : UsedIn) Next.AddUnique(D.Fusions[I].Result);
+		const float NextH = Next.IsEmpty() ? 0.f : 56.f + CodexFont(17.f) * 1.5f + 14.f;
+		const float Lh = CodexFont(16.f) * 1.3f;
+		const float DescTop = RY + 20.f + Big + 14.f;
+		const TArray<FString> Desc = MenuWrapLines(FRobotLocale::Tr(W->Desc), 16.f, RW - 36.f);
+		// Recipes keep a readable row. The description takes the room above that, and a hover shows anything that still does not fit.
+		const float DescBottom = RY + RH - 14.f - NextH - CodexFont(17.f) * 1.5f - Recipes.Num() * 50.f - 10.f;
+		const int32 DescFit = FMath::Max(Desc.Num() > 0 ? 1 : 0, FMath::FloorToInt((DescBottom - DescTop) / FMath::Max(Lh, 1.f)));
+		const int32 DescShown = FMath::Min(Desc.Num(), DescFit);
+		Y = DescTop;
+		for (int32 I = 0; I < DescShown; ++I) { MenuText(FRobotDisplay::Ready(Desc[I]), RX + 18.f, Y, CMute, 16.f, 0, RW - 36.f); Y += Lh; }
+		if (DescShown < Desc.Num() && MenuHot(RX + 18.f, DescTop, RW - 36.f, FMath::Max(Lh, DescShown * Lh))) { HotName = W->Desc; HotX = RX + RW * 0.5f; HotY = DescTop - 8.f; }
+		Y += 10.f;
 		MenuText(FString::Printf(TEXT("RECIPES  (%d)"), Recipes.Num()), RX + 18.f, Y, CInk, 17.f);
 		Y += CodexFont(17.f) * 1.5f;
-		const float NextH = Next.IsEmpty() ? 0.f : 56.f + CodexFont(17.f) * 1.5f + 14.f;
 		const float Room = RY + RH - 14.f - NextH - Y, RowH2 = FMath::Clamp(Room / FMath::Max(1, Recipes.Num()) - 6.f, 44.f, 68.f), Ic = RowH2 - 10.f;
 		auto Part = [&](const FString& Id, float X, float Py)
 		{
@@ -219,9 +248,24 @@ void ARobotDuelHUD::DrawMenuCodex(ARobotDuelGameMode* G)
 
 	if (!HotName.IsEmpty())
 	{
-		const float Px = 16.f, Wd = FMath::Max(120.f, HotName.Len() * CodexFont(Px) * 0.62f + 20.f), X = FMath::Clamp(HotX - Wd * 0.5f, 8.f, MDW - Wd - 8.f);
-		MenuPanel(X, HotY, Wd, CodexFont(Px) * 1.5f, FLinearColor(0.02f, 0.03f, 0.04f, 0.97f), FLinearColor(1.f, 1.f, 1.f, 0.5f));
-		MenuText(HotName, X + Wd * 0.5f, HotY + CodexFont(Px) * 0.2f, CInk, Px, 1, Wd - 12.f);
+		const float Px = 16.f;
+		bool bShown = false;
+		for (const TCHAR C : HotName) if (C > 127) { bShown = true; break; }
+		const FString Tip = bShown ? HotName : FRobotLocale::Tr(HotName);
+		const float MaxInner = FMath::Min(480.f, MDW - 40.f);
+		TArray<FString> Rows = MenuWrapLines(Tip, Px, MaxInner);
+		const int32 FitRows = FMath::Max(1, FMath::FloorToInt((MDH - 24.f) / FMath::Max(CodexFont(Px) * 1.3f, 1.f)));
+		if (Rows.Num() > FitRows) Rows.SetNum(FitRows);
+		if (Rows.Num() == 0) Rows.Add(Tip);
+		float Widest = 48.f;
+		for (const FString& Row : Rows) Widest = FMath::Max(Widest, MenuMeasure(FRobotDisplay::Ready(Row), Px));
+		const float Wd = FMath::Clamp(Widest + 16.f, 120.f, FMath::Min(520.f, MDW - 16.f));
+		const float LineH = CodexFont(Px) * 1.3f;
+		const float Th = Rows.Num() * LineH + 8.f;
+		const float X = FMath::Clamp(HotX - Wd * 0.5f, 8.f, MDW - Wd - 8.f);
+		const float Ty = FMath::Clamp(HotY - Th, 8.f, MDH - Th - 8.f);
+		MenuPanel(X, Ty, Wd, Th, FLinearColor(0.02f, 0.03f, 0.04f, 0.97f), FLinearColor(1.f, 1.f, 1.f, 0.5f));
+		for (int32 I = 0; I < Rows.Num(); ++I) MenuText(FRobotDisplay::Ready(Rows[I]), X + Wd * 0.5f, Ty + 4.f + I * LineH, CInk, Px, 1, Wd - 16.f);
 	}
 	G->MenuCamShift = 0.17f;
 }
