@@ -3,6 +3,7 @@
 //    places do what the scenarios say (the cover hides the subject from the enemy's start, the peek point sees it, every
 //    start is clear of the AI's wall nudge);
 //  - Verdict: the bootstrap and the PASS / FAIL / INCONCLUSIVE rule on made-up blocks;
+//  - Ladder: a level ladder's rate and ceiling verdict on made-up blocks, the shipped TL01, and what a ladder may not be;
 //  - FairInformation: what a policy is told depends only on what a person could see or hear, and the policy files reach
 //    nothing else (the same rule as Tools/check_repository.py);
 //  - Policies: each policy does what its scenario needs from the view alone, and two copies fed the same views agree;
@@ -198,6 +199,76 @@ bool FRobotTacticalVerdictTest::RunTest(const FString&)
 	const FRobotTacticalJudgement J = FRobotTacticalLab::Judge(FRobotTacticalLab::Compare(Even, Rule, 81), FRobotTacticalLab::Compare(Even, Rule, 81), Rule);
 	TestTrue(TEXT("a verdict gives its cause with the numbers"), J.Cause.Contains(TEXT("not 20 points ahead")) && J.Cause.Contains(TEXT("own: A 50%")));
 	TestEqual(TEXT("verdict names"), FString(FRobotTacticalLab::VerdictName(ERobotTacticalVerdict::NotImplemented)) + FRobotTacticalLab::VerdictName(ERobotTacticalVerdict::Pass), FString(TEXT("NOT_IMPLEMENTEDPASS")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotTacticalLadderTest, "RobotDuel.Tactics.Ladder", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotTacticalLadderTest::RunTest(const FString&)
+{
+	using namespace RobotTacticalLabTest;
+	FTacticalStandVerdict Rule; // 95%, 4000 resamples, 10 blocks
+	// a ladder block: every episode is the lower level's own play; Block(seed, wins of the A arm, wins of the B arm, 2 each)
+	auto Many = [](int32 N, int32 WinsA, int32 WinsB) { TArray<FRobotTacticalBlock> Out; for (int32 I = 0; I < N; ++I) Out.Add(Block(I, WinsA, WinsB)); return Out; };
+
+	const FRobotTacticalCompare None = FRobotTacticalLab::Rate(Many(16, 0, 0), Rule, 81);
+	TestTrue(TEXT("rate: every episode of a block counts, whatever its arm"), None.Blocks == 16 && None.RunsA == 64 && None.RunsB == 0 && None.RateA == 0.f && None.Hi == 0.f);
+	const FRobotTacticalCompare Half = FRobotTacticalLab::Rate(Many(16, 1, 1), Rule, 81);
+	TestTrue(TEXT("rate: the pooled rate and the mean block rate"), FMath::IsNearlyEqual(Half.RateA, 0.5f) && FMath::IsNearlyEqual(Half.Diff, 0.5f));
+	TArray<FRobotTacticalBlock> Rare;
+	for (int32 I = 0; I < 16; ++I) Rare.Add(Block(I, I % 4 == 0 ? 1 : 0, 0)); // one win in 16 episodes
+	const FRobotTacticalCompare R1 = FRobotTacticalLab::Rate(Rare, Rule, 81), R2 = FRobotTacticalLab::Rate(Rare, Rule, 81);
+	TestTrue(*FString::Printf(TEXT("rate: the interval holds the mean and repeats for the same seed [%.3f, %.3f]"), R1.Lo, R1.Hi), R1.Lo <= R1.Diff && R1.Diff <= R1.Hi && R1.Lo == R2.Lo && R1.Hi == R2.Hi && R1.Hi > R1.Lo);
+	TArray<FRobotTacticalBlock> Holed = Many(12, 0, 0);
+	Holed.Add(Block(99, 0, 0, 0));
+	TestEqual(TEXT("rate: a block without episodes is left out"), FRobotTacticalLab::Rate(Holed, Rule, 81).Blocks, 12);
+
+	auto Verdict = [&](const TArray<FRobotTacticalBlock>& Blocks, float Ceiling) { return FRobotTacticalLab::JudgeCeiling(FRobotTacticalLab::Rate(Blocks, Rule, 81), Ceiling, Rule).Verdict; };
+	TestTrue(TEXT("PASS: the lower level never wins"), Verdict(Many(16, 0, 0), 0.15f) == ERobotTacticalVerdict::Pass);
+	TestTrue(TEXT("PASS: one win in sixteen stays under a 15% ceiling"), Verdict(Rare, 0.15f) == ERobotTacticalVerdict::Pass);
+	TestTrue(TEXT("FAIL: the lower level wins half its duels"), Verdict(Many(16, 1, 1), 0.15f) == ERobotTacticalVerdict::Fail);
+	TestTrue(TEXT("INCONCLUSIVE: a rate whose interval holds the ceiling"), Verdict(Rare, 0.0625f) == ERobotTacticalVerdict::Inconclusive);
+	TestTrue(TEXT("INCONCLUSIVE: too few blocks, whatever the numbers"), Verdict(Many(5, 0, 0), 0.15f) == ERobotTacticalVerdict::Inconclusive);
+	const FRobotTacticalJudgement J = FRobotTacticalLab::JudgeCeiling(FRobotTacticalLab::Rate(Many(16, 1, 1), Rule, 81), 0.15f, Rule);
+	TestTrue(*FString::Printf(TEXT("a ladder verdict gives its cause with the numbers: %s"), *J.Cause), J.Cause.Contains(TEXT("wins too often")) && J.Cause.Contains(TEXT("50% of 64")));
+	TestTrue(TEXT("ladder ranks"), FRobotTacticalLab::LadderRank(TEXT("rookie")) == 0 && FRobotTacticalLab::LadderRank(TEXT("Veteran")) == 1 && FRobotTacticalLab::LadderRank(TEXT("ace")) == 2 && FRobotTacticalLab::LadderRank(TEXT("easy")) == INDEX_NONE);
+
+	// ---- the shipped ladder: Rookie against the next level up, the same robot on both sides
+	FRobotDuelData D;
+	FTacticalStandDef S;
+	if (!LoadGame(*this, D) || !LoadStand(*this, S)) return false;
+	const FTacticalStandScenario* Tl01 = FRobotTacticalLab::FindScenario(S, TEXT("TL01"));
+	if (!TestNotNull(TEXT("TL01 is in the stand's data"), Tl01)) return false;
+	FString Missing;
+	TestTrue(TEXT("TL01 is a ladder of Rookie against Veteran"), FRobotTacticalLab::IsLadder(*Tl01) && Tl01->Level == TEXT("rookie") && Tl01->EnemyLevel == TEXT("veteran")
+		&& S.Levels.FindRef(TEXT("rookie")) == TEXT("easy") && S.Levels.FindRef(TEXT("veteran")) == TEXT("normal"));
+	TestTrue(TEXT("TL01: the lower level wins at most about one duel in ten (ceiling at most 20%) and a win means the enemy out"), Tl01->Ceiling > 0.f && Tl01->Ceiling <= 0.2f && Tl01->Metric == TEXT("won_alive"));
+	TestTrue(TEXT("TL01: the plain AI on both sides, every policy in the code"), Tl01->A.Policy == TEXT("ai") && Tl01->B.Policy.IsEmpty() && FRobotTacticalLab::Implemented(*Tl01, Missing));
+	TestTrue(TEXT("TL01: at least three duels"), Tl01->Situations.Num() >= 3);
+	TSet<FString> Kits;
+	for (const FTacticalStandSituation& X : Tl01->Situations)
+	{
+		TestTrue(*FString::Printf(TEXT("TL01 %s: a mirror match flown by the plain AI"), *X.Name), X.Role == TEXT("duel") && X.SubjectKit == X.EnemyKit && X.EnemyPolicy.Policy == TEXT("ai") && X.EnemyCore == 1.f && X.SubjectCore == 1.f);
+		Kits.Add(X.SubjectKit);
+	}
+	TestEqual(TEXT("TL01: each duel has its own kit robot"), Kits.Num(), Tl01->Situations.Num());
+
+	// ---- what a ladder may not be
+	auto Refused = [&](TFunctionRef<void(FTacticalStandScenario&)> Break, const TCHAR* What)
+	{
+		FTacticalStandDef Bad = S;
+		Break(*Bad.Scenarios.FindByPredicate([](const FTacticalStandScenario& X) { return X.Id == TEXT("TL01"); }));
+		TestFalse(What, FRobotTacticalLab::Validate(Bad, D).IsEmpty());
+	};
+	Refused([](FTacticalStandScenario& X) { X.EnemyLevel = TEXT("rookie"); }, TEXT("a ladder against its own level is refused"));
+	Refused([](FTacticalStandScenario& X) { X.Level = TEXT("ace"); }, TEXT("a ladder against a lower level is refused"));
+	Refused([](FTacticalStandScenario& X) { X.Level = TEXT("easy"); }, TEXT("a ladder level that is not a stand level is refused"));
+	Refused([](FTacticalStandScenario& X) { X.Ceiling = 0.f; }, TEXT("a ceiling of 0 is refused"));
+	Refused([](FTacticalStandScenario& X) { X.B.Policy = TEXT("ai"); }, TEXT("a ladder with a B play is refused"));
+	Refused([](FTacticalStandScenario& X) { X.Situations[0].Role = TEXT("own"); }, TEXT("a ladder situation that is not a duel is refused"));
+	Refused([](FTacticalStandScenario& X) { X.Kind = TEXT("ladders"); }, TEXT("an unknown kind is refused"));
+	FTacticalStandDef AbWithLevel = S;
+	AbWithLevel.Scenarios[0].Level = TEXT("rookie");
+	TestFalse(TEXT("an A/B scenario with a ladder's level is refused"), FRobotTacticalLab::Validate(AbWithLevel, D).IsEmpty());
 	return true;
 }
 

@@ -603,6 +603,12 @@ struct FAIDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SettleTime = 0.7f;
 	/** Moving at full speed makes the aim error 1+moveBloom times larger (in proportion to speed). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MoveBloom = 0.f;
+	/** Seconds between a war pilot's decisions about the map (ARobotWarAI::Think): which beacon, salvage, supply drop,
+	 *  shop trip, repair or retreat. A slower pilot notices a lost beacon or a new crate later. 0.5 s to 4 s. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GoalThink = 0.5f;
+	/** The throttle while walking to a map goal (a war goal or the team's order) with no enemy in sight: 1 = full speed,
+	 *  down to 0.6. Fighting, fleeing and a stand script's own moves are never slowed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GoalPace = 1.f;
 };
 
 // ---------------------------------------------------------------- loadouts

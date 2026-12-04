@@ -103,6 +103,30 @@ namespace
 		Error = FString::Printf(TEXT("%s: a group, not a number"), *Path);
 		return false;
 	}
+
+	/** The mean of Values and its percentile bootstrap interval: a value (one block) is the unit that is resampled. */
+	void Bootstrap(const TArray<float>& Values, const FTacticalStandVerdict& Rule, uint32 Seed, float& Mean, float& Lo, float& Hi)
+	{
+		Mean = Lo = Hi = 0.f;
+		if (Values.IsEmpty()) return;
+		double Sum = 0.;
+		for (const float V : Values) Sum += V;
+		Mean = float(Sum / Values.Num());
+		const int32 R = FMath::Max(200, Rule.Resamples), N = Values.Num();
+		FRandomStream Stream(static_cast<int32>(Seed));
+		TArray<float> Means;
+		Means.SetNumUninitialized(R);
+		for (int32 K = 0; K < R; ++K)
+		{
+			double S = 0.;
+			for (int32 J = 0; J < N; ++J) S += Values[Stream.RandRange(0, N - 1)];
+			Means[K] = float(S / N);
+		}
+		Means.Sort();
+		const float Tail = (1.f - FMath::Clamp(Rule.Interval, 0.5f, 0.999f)) * 0.5f;
+		Lo = Means[FMath::Clamp(FMath::FloorToInt(Tail * R), 0, R - 1)];
+		Hi = Means[FMath::Clamp(FMath::CeilToInt((1.f - Tail) * R) - 1, 0, R - 1)];
+	}
 }
 
 float FRobotTacticalBlock::Diff() const
@@ -148,7 +172,8 @@ const FTacticalStandSituation* FRobotTacticalLab::FindSituation(const FTacticalS
 
 bool FRobotTacticalLab::Implemented(const FTacticalStandScenario& S, FString& Missing)
 {
-	TArray<FString> Ids = { S.A.Policy, S.B.Policy };
+	TArray<FString> Ids = { S.A.Policy };
+	if (!IsLadder(S)) Ids.Add(S.B.Policy); // a ladder plays A in every episode
 	for (const FTacticalStandSituation& X : S.Situations) Ids.Add(X.EnemyPolicy.Policy);
 	for (const FString& Id : Ids)
 		if (!RobotTacticalPolicies::Exists(Id)) { Missing = Id.IsEmpty() ? FString(TEXT("(none)")) : Id; return false; }
@@ -205,9 +230,27 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 		for (const FString& O : S.Observe) { ERobotObserve Mode; if (!RobotTacticalSight::ParseObserve(O, Mode)) E.Add(FString::Printf(TEXT("%s: observe %s is not panel or cues"), *W, *O)); }
 		CheckPolicy(S.A, W + TEXT(".a"), E);
 		CheckPolicy(S.B, W + TEXT(".b"), E);
-		for (const TCHAR* Role : { TEXT("own"), TEXT("opposing") })
-			if (S.Situations.FilterByPredicate([&](const FTacticalStandSituation& X) { return X.Role.Equals(Role, ESearchCase::IgnoreCase); }).Num() != 1)
-				E.Add(FString::Printf(TEXT("%s: needs exactly one %s situation"), *W, Role));
+		if (!S.Kind.IsEmpty() && S.Kind != TEXT("ab") && S.Kind != TEXT("ladder")) E.Add(FString::Printf(TEXT("%s: kind must be ab or ladder"), *W));
+		if (IsLadder(S))
+		{
+			// a level against a higher one: the subject is the lower level, and every situation is one of its duels
+			const int32 Low = LadderRank(S.Level), High = LadderRank(S.EnemyLevel);
+			if (Low == INDEX_NONE || !Def.Levels.Contains(S.Level)) E.Add(FString::Printf(TEXT("%s: level %s is not a level (rookie, veteran, ace)"), *W, *S.Level));
+			if (High == INDEX_NONE || !Def.Levels.Contains(S.EnemyLevel)) E.Add(FString::Printf(TEXT("%s: enemyLevel %s is not a level (rookie, veteran, ace)"), *W, *S.EnemyLevel));
+			if (Low != INDEX_NONE && High != INDEX_NONE && High <= Low) E.Add(FString::Printf(TEXT("%s: a ladder's enemyLevel must be above its level"), *W));
+			if (!(S.Ceiling > 0.f && S.Ceiling < 1.f)) E.Add(FString::Printf(TEXT("%s: ceiling must be in (0, 1)"), *W));
+			if (!S.B.Policy.IsEmpty()) E.Add(FString::Printf(TEXT("%s: a ladder plays a in every episode; leave b out"), *W));
+			if (S.Situations.IsEmpty()) E.Add(FString::Printf(TEXT("%s: a ladder needs at least one duel situation"), *W));
+			for (const FTacticalStandSituation& X : S.Situations)
+				if (!X.Role.Equals(TEXT("duel"), ESearchCase::IgnoreCase)) E.Add(FString::Printf(TEXT("%s: a ladder's situations are all duel, not %s"), *W, *X.Role));
+		}
+		else
+		{
+			if (!S.Level.IsEmpty() || !S.EnemyLevel.IsEmpty()) E.Add(FString::Printf(TEXT("%s: level and enemyLevel are for a ladder; an A/B scenario runs at level="), *W));
+			for (const TCHAR* Role : { TEXT("own"), TEXT("opposing") })
+				if (S.Situations.FilterByPredicate([&](const FTacticalStandSituation& X) { return X.Role.Equals(Role, ESearchCase::IgnoreCase); }).Num() != 1)
+					E.Add(FString::Printf(TEXT("%s: needs exactly one %s situation"), *W, Role));
+		}
 		for (const FTacticalStandSituation& X : S.Situations)
 		{
 			const FString Sw = W + TEXT(".") + X.Role;
@@ -264,26 +307,66 @@ FRobotTacticalCompare FRobotTacticalLab::Compare(const TArray<FRobotTacticalBloc
 	C.Blocks = Diffs.Num();
 	C.RateA = C.RunsA ? float(WinsA) / C.RunsA : 0.f;
 	C.RateB = C.RunsB ? float(WinsB) / C.RunsB : 0.f;
-	if (Diffs.IsEmpty()) return C;
-	double Sum = 0.;
-	for (const float D : Diffs) Sum += D;
-	C.Diff = float(Sum / Diffs.Num());
 	// percentile bootstrap over blocks: a block (one seed, A and B from both sides) is the unit that is resampled
-	const int32 R = FMath::Max(200, Rule.Resamples), N = Diffs.Num();
-	FRandomStream Stream(static_cast<int32>(Seed));
-	TArray<float> Means;
-	Means.SetNumUninitialized(R);
-	for (int32 K = 0; K < R; ++K)
-	{
-		double S = 0.;
-		for (int32 J = 0; J < N; ++J) S += Diffs[Stream.RandRange(0, N - 1)];
-		Means[K] = float(S / N);
-	}
-	Means.Sort();
-	const float Tail = (1.f - FMath::Clamp(Rule.Interval, 0.5f, 0.999f)) * 0.5f;
-	C.Lo = Means[FMath::Clamp(FMath::FloorToInt(Tail * R), 0, R - 1)];
-	C.Hi = Means[FMath::Clamp(FMath::CeilToInt((1.f - Tail) * R) - 1, 0, R - 1)];
+	Bootstrap(Diffs, Rule, Seed, C.Diff, C.Lo, C.Hi);
 	return C;
+}
+
+bool FRobotTacticalLab::IsLadder(const FTacticalStandScenario& S)
+{
+	return S.Kind.Equals(TEXT("ladder"), ESearchCase::IgnoreCase);
+}
+
+int32 FRobotTacticalLab::LadderRank(const FString& Level)
+{
+	const TCHAR* Order[] = { TEXT("rookie"), TEXT("veteran"), TEXT("ace") };
+	for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Order)); ++I) if (Level.Equals(Order[I], ESearchCase::IgnoreCase)) return I;
+	return INDEX_NONE;
+}
+
+FRobotTacticalCompare FRobotTacticalLab::Rate(const TArray<FRobotTacticalBlock>& Blocks, const FTacticalStandVerdict& Rule, uint32 Seed)
+{
+	FRobotTacticalCompare C;
+	int32 Wins = 0;
+	TArray<float> Rates;
+	for (const FRobotTacticalBlock& B : Blocks)
+	{
+		const int32 Runs = B.RunsA + B.RunsB;
+		if (Runs <= 0) continue;
+		Wins += B.WinsA + B.WinsB; C.RunsA += Runs;
+		Rates.Add(float(B.WinsA + B.WinsB) / Runs);
+	}
+	C.Blocks = Rates.Num();
+	C.RateA = C.RunsA ? float(Wins) / C.RunsA : 0.f;
+	Bootstrap(Rates, Rule, Seed, C.Diff, C.Lo, C.Hi);
+	return C;
+}
+
+FRobotTacticalJudgement FRobotTacticalLab::JudgeCeiling(const FRobotTacticalCompare& R, float Ceiling, const FTacticalStandVerdict& Rule)
+{
+	FRobotTacticalJudgement J;
+	const FString Nums = FString::Printf(TEXT("the lower level won %.0f%% of %d episodes, block mean %.2f [%.2f, %.2f]; ceiling %.2f"), R.RateA * 100.f, R.RunsA, R.Diff, R.Lo, R.Hi, Ceiling);
+	if (R.Blocks < Rule.MinBlocks)
+	{
+		J.Verdict = ERobotTacticalVerdict::Inconclusive;
+		J.Cause = FString::Printf(TEXT("only %d blocks, %d needed (%s)"), R.Blocks, Rule.MinBlocks, *Nums);
+	}
+	else if (R.Hi <= Ceiling)
+	{
+		J.Verdict = ERobotTacticalVerdict::Pass;
+		J.Cause = FString::Printf(TEXT("the higher level wins: even the top of the interval is at or under the ceiling (%s)"), *Nums);
+	}
+	else if (R.Lo > Ceiling)
+	{
+		J.Verdict = ERobotTacticalVerdict::Fail;
+		J.Cause = FString::Printf(TEXT("the lower level wins too often: even the bottom of the interval is above the ceiling (%s)"), *Nums);
+	}
+	else
+	{
+		J.Verdict = ERobotTacticalVerdict::Inconclusive;
+		J.Cause = FString::Printf(TEXT("the interval holds the ceiling: more blocks would settle it (%s)"), *Nums);
+	}
+	return J;
 }
 
 FRobotTacticalJudgement FRobotTacticalLab::Judge(const FRobotTacticalCompare& Own, const FRobotTacticalCompare& Opp, const FTacticalStandVerdict& Rule)

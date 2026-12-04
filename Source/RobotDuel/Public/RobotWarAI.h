@@ -37,6 +37,8 @@ private:
 	void Think(ARobotWar* W);
 	void ThinkMerc(ARobotWar* W);
 	float ThinkT = 0.f, DestT = 0.f, HoldT = 0.f;
+	/** Seconds between two decisions: GoalThinkOf(L), so the countdowns below run in game time at every level. */
+	float ThinkDt = 0.5f;
 	/** Sector Control: standing on its beacon and fighting for it inside the ring. */
 	bool bHolding = false;
 	/** Sector Control: war time when this pilot last chose a different beacon. It keeps to one while on the way there. */
