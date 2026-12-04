@@ -265,6 +265,10 @@ public:
 	bool StartTestDuel(ERobotMatchMode InMode, const FString& Layout, int32 BlueKit, int32 RedKit, const FString& Skill);
 	/** The menu's test duel: TestLayout, TestBlueKit, TestRedKit, TestSkill, you against the bot. */
 	bool StartMenuTestDuel() { return StartTestDuel(ERobotMatchMode::VsAI, TestLayout, TestBlueKit, TestRedKit, TestSkill); }
+	/** The next round of a test duel in play, without going back to the menu (unattended runs: RobotTacticalLab.cpp):
+	 *  the same mode and layout with these kit robots and bot levels. The arena is not rebuilt, only reset. False, with
+	 *  nothing changed, outside a test duel or for an unknown kit robot or level. */
+	bool RestartTestDuel(int32 BlueKit, int32 RedKit, const FString& BlueSkill, const FString& RedSkill);
 	/** Put the menu's own setup back (EnterMenu calls this). */
 	void EndTestDuel();
 	/** The kit robot's name, "?" when there is none. */

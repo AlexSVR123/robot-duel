@@ -99,6 +99,22 @@ bool ARobotDuelGameMode::StartTestDuel(ERobotMatchMode InMode, const FString& La
 	return true;
 }
 
+bool ARobotDuelGameMode::RestartTestDuel(int32 BlueKit, int32 RedKit, const FString& BlueSkill, const FString& RedSkill)
+{
+	if (bClientPresentation || IsOnlineHost() || !bTestDuel || State == ERobotMatchState::Menu) return false;
+	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
+	if (!D.KitPresets.IsValidIndex(BlueKit) || !D.KitPresets.IsValidIndex(RedKit) || !D.Ai.Contains(BlueSkill) || !D.Ai.Contains(RedSkill)) return false;
+	PlayerLoadout = D.KitPresets[BlueKit].Loadout;
+	EnemyLoadout = D.KitPresets[RedKit].Loadout;
+	TestKitInPlay[0] = BlueKit; TestKitInPlay[1] = RedKit;
+	BlueDifficulty = BlueSkill;
+	Difficulty = RedSkill;
+	StartMatch(); // same layout: EnsureArena only resets the props
+	if (State == ERobotMatchState::Menu || !bTestDuel) return false;
+	UE_LOG(LogTemp, Verbose, TEXT("TEST_DUEL restart blue_kit=%s red_kit=%s skill=%s/%s"), *D.KitPresets[BlueKit].Id, *D.KitPresets[RedKit].Id, *BlueSkill, *RedSkill);
+	return true;
+}
+
 void ARobotDuelGameMode::EndTestDuel()
 {
 	using namespace RobotTestDuel;
