@@ -180,6 +180,7 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 	if (V.MinBlocks < 2) E.Add(TEXT("verdict.minBlocks must be 2 or more"));
 	if (V.EqualTolerance < 0.f || V.EqualTolerance >= V.Margin) E.Add(TEXT("verdict.equalTolerance must be in [0, margin)"));
 	if (Def.Speed < 1.f || Def.Speed > 16.f) E.Add(TEXT("speed must be in [1, 16]"));
+	if (Def.TickRate != 0 && (Def.TickRate < 20 || Def.TickRate > 240)) E.Add(TEXT("tickRate must be 0 or in [20, 240]"));
 	for (const TPair<FString, float>& O : Def.Overrides)
 	{
 		FProperty* Leaf = nullptr; void* Ptr = nullptr; FString Why;
