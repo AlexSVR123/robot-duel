@@ -7,6 +7,7 @@
 #include "RobotProjectile.h"
 #include "RobotDuelData.h"
 #include "RobotFx.h"
+#include "RobotMuzzleFlash.h"
 #include "RobotArt.h"
 #include "RobotSound.h"
 #include "RobotAtmosphere.h"
@@ -464,7 +465,7 @@ void ARobotDrone::FireAt(const FVector& Dir, float SpreadDeg)
 		Shot.Def.Name = TEXT("Drone laser"); Shot.Def.Kind = TEXT("beam"); Shot.Def.Damage = M.Damage; Shot.Def.Pellets = 1;
 		Shot.Def.Range = M.Range; Shot.Def.Pen = M.Pen; Shot.Def.Col = TEXT("#ff4ab0"); Shot.Def.BeamW = 0.05f;
 		C->Hitscan(O, Shot, Mz, FMath::VRandCone(Dir, Rad * 0.5f));
-		FRobotFx::Flash(this, Mz, KindColor(Kind), 0.6f, 2.f);
+		FRobotFx::Muzzle(this, Mz, Dir, KindColor(Kind), 0.65f, true); // a few rays, not a glowing ball (RobotMuzzleFlash.h)
 		FRobotSound::Fire(this, Shot.Def, 0, Mz, this);
 	}
 	else if (Kind == ERobotDroneKind::Rocket)
@@ -492,7 +493,7 @@ void ARobotDrone::FireAt(const FVector& Dir, float SpreadDeg)
 		Shot.Def.Damage = M.Damage;
 		Shot.Def.Pen = M.Pen;
 		C->SpawnProjectile(O, Shot, Mz, FMath::VRandCone(Dir, Rad));
-		FRobotFx::Flash(this, Mz, FLinearColor(1.f, 0.81f, 0.48f), 0.5f, 2.f);
+		FRobotFx::Muzzle(this, Mz, Dir, FLinearColor(1.f, 0.81f, 0.48f), 0.65f, false); // a small torn flame, not a glowing ball
 		FRobotSound::Fire(this, Shot.Def, 0, Mz, this);
 	}
 	O->Tally.Shots++;
@@ -889,7 +890,8 @@ void URobotModuleComponent::PointDefence(float Dt)
 	const FVector Tp = BestP ? BestP->GetActorLocation() : BestD->GetActorLocation();
 	const FVector Mz = Head + (Tp - Head).GetSafeNormal() * 50.f;
 	FRobotFx::Beam(this, Mz, Tp, ColPd * 3.f, 0.035f, 0.06f, 1.f, false);
-	FRobotFx::Flash(this, Mz, ColPd, 0.4f, 2.f);
+	FRobotFx::Flash(this, Mz, ColPd, 0.4f, 2.f, false); // light only, and a few rays instead of a glowing ball
+	RobotMuzzleFlash::Corona(this, Mz, (Tp - Head).GetSafeNormal(), ColPd, 0.15f, 4, 0.04f, 6.f);
 	FRobotSound::Play(this, TEXT("pd_shot"), Head, 0.6f, 70.f);
 	if (BestP)
 	{
