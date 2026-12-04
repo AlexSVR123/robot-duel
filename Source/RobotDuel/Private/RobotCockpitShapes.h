@@ -38,10 +38,21 @@ namespace RDCab
 	enum class EStyle { Canopy, Facet, Prow, Visor, Cupola, Slit, Sensor };
 	enum class EMat { Frame, Panel, Paint, Lamp, Crack };
 
-	/** Lamps on the console. Gun lamps sit on the side their gun is on. The threat ring lies flat round the caution
-	 *  lamp like a compass seen from above: the lamp on the side a hit came from lights, the far one is "ahead". */
+	/** Lamps on the console. Gun lamps sit on the side their gun is on. The threat compass is an upright panel
+	 *  round the caution lamp: the lamp on the side a hit came from lights, the top one is "ahead". */
 	enum ELamp { LampNone = -1, LampArmL = 0, LampArmR = 1, LampShoulderL = 2, LampShoulderR = 3, LampCaution = 4, LampHeat0 = 8, HeatSegments = 8,
-		LampHit0 = 16, HitSegments = 8 };
+		LampHit0 = 16, HitSegments = 8, LampGuide = 32, LampThermal = 33, LampService = 34 };
+
+	inline V3 GuideColour(const std::string& Hull)
+	{
+		if (Hull == "panther" || Hull == "juggernaut" || Hull == "anvil") return V3(0.72, 0.30, 0.075);
+		if (Hull == "raider" || Hull == "corvid") return V3(0.40, 0.48, 0.16);
+		if (Hull == "hornet") return V3(0.25, 0.62, 0.33);
+		if (Hull == "warden") return V3(0.38, 0.60, 0.57);
+		if (Hull == "specter") return V3(0.34, 0.37, 0.58);
+		if (Hull == "titan") return V3(0.34, 0.48, 0.64);
+		return V3(0.13, 0.49, 0.60);
+	}
 
 	/** Which lamp of the threat ring stands for a direction in cabin space (X ahead, Y right): 0 ahead, 2 right, 4 behind, 6 left. */
 	inline int HitSegment(double X, double Y)
@@ -63,6 +74,8 @@ namespace RDCab
 
 	struct Fit
 	{
+		/** Keep the actual hull, not only the window family: a Hornet is not a shortened Brawler cabin. */
+		std::string Chassis;
 		EStyle Style = EStyle::Canopy;
 		/** The pilot's eye in torso space. */
 		V3 Eye;
@@ -80,6 +93,8 @@ namespace RDCab
 		double SideSill = -0.24, SideBrow = 0.34;
 		/** Where the arm muzzles are put on screen (U outwards, V). */
 		double GunU = 0.68, GunV = -0.42;
+		/** Optional vertical windscreen separator: screen U and physical width in metres. Zero width = one pane. */
+		double DividerU = 0.0, DividerWidth = 0.0;
 	};
 
 	struct Piece
@@ -130,6 +145,7 @@ namespace RDCab
 	inline Fit MakeFit(const Frame& F)
 	{
 		Fit O;
+		O.Chassis = F.Chassis;
 		O.Style = StyleOf(F);
 		switch (O.Style)
 		{
@@ -145,6 +161,23 @@ namespace RDCab
 		case EStyle::Sensor: O.Depth = 0.90; O.BrowV = 0.64; O.SillV = -0.62; O.ConsoleU = 0.40; O.PillarU = 0.90; O.PillarLean = 0.02; O.Pillar = 0.10;
 			O.RailV = -0.90; O.SideSill = -0.06; O.SideBrow = 0.20; O.GunU = 0.63; O.GunV = -0.40; break;
 		}
+
+		// These are the cockpit's structural proportions, not a random skin. The families above describe the
+		// exterior canopy; the frame below describes the room built into that particular hull. Gun placement is
+		// still solved from the real arm mounts below, so a heavier brow never steals a weapon's sightline.
+		if (F.Chassis == "scout") { O.Depth = 0.73; O.BrowV = 0.88; O.ConsoleU = 0.29; O.Pillar = 0.042; O.SideBrow = 0.38; }
+		else if (F.Chassis == "panther") { O.Depth = 0.76; O.BrowV = 0.55; O.SillV = -0.67; O.ConsoleU = 0.36; O.PillarLean = 0.20; }
+		else if (F.Chassis == "brawler") { O.Depth = 0.84; O.BrowV = 0.70; O.ConsoleU = 0.43; O.Pillar = 0.085; O.PillarLean = 0.08; }
+		else if (F.Chassis == "juggernaut") { O.Depth = 1.02; O.BrowV = 0.56; O.SillV = -0.61; O.ConsoleU = 0.45; O.Pillar = 0.14; }
+		else if (F.Chassis == "raider") { O.Depth = 0.82; O.BrowV = 0.74; O.SillV = -0.75; O.ConsoleU = 0.31; O.PillarLean = 0.15; }
+		else if (F.Chassis == "titan") { O.Depth = 1.16; O.BrowV = 0.68; O.SillV = -0.72; O.ConsoleU = 0.48; O.PillarU = 0.92; O.Pillar = 0.12; O.SideBrow = 0.27; O.DividerU = 0.39; O.DividerWidth = 0.034; }
+		else if (F.Chassis == "specter") { O.Depth = 0.77; O.BrowV = 0.82; O.ConsoleU = 0.28; O.PillarLean = 0.12; O.SideBrow = 0.25; }
+		else if (F.Chassis == "hornet") { O.Depth = 0.74; O.BrowV = 0.81; O.SillV = -0.76; O.ConsoleU = 0.32; O.Pillar = 0.054; O.SideBrow = 0.34; }
+		else if (F.Chassis == "warden") { O.Depth = 0.98; O.BrowV = 0.72; O.SillV = -0.69; O.ConsoleU = 0.39; O.Pillar = 0.10; O.SideBrow = 0.26; }
+		else if (F.Chassis == "corvid") { O.Depth = 0.79; O.BrowV = 0.78; O.SillV = -0.78; O.ConsoleU = 0.27; O.PillarLean = 0.17; }
+		else if (F.Chassis == "anvil") { O.Depth = 1.04; O.BrowV = 0.66; O.SillV = -0.65; O.ConsoleU = 0.46; O.PillarLean = 0.09; O.SideBrow = 0.22; }
+		else if (F.Chassis == "heron") { O.Depth = 0.88; O.BrowV = 0.91; O.SillV = -0.79; O.ConsoleU = 0.26; O.Pillar = 0.05; O.SideBrow = 0.40; }
+		else if (F.Chassis == "aegis") { O.Depth = 0.96; O.BrowV = 0.65; O.SillV = -0.68; O.ConsoleU = 0.41; O.PillarLean = 0.08; }
 
 		// the guns, mirrored onto one side. The shorter gun decides: a longer one then ends nearer the middle, never behind a pillar
 		double Mx = 1e9, My = 0, Mz = 0;
@@ -222,29 +255,89 @@ namespace RDCab
 		B.Box(V3((D + Back) * 0.5, 0, Floor - 0.03), V3(D - Back, Wall * 2, 0.06));
 		B.Box(V3(Back - 0.03, 0, (Roof + Floor) * 0.5), V3(0.06, Wall * 2, Roof - Floor));
 
-		// console in the middle: a deck the pilot looks down onto, an instrument ridge along its far edge
-		const double Far = 0.88 * D, Near = 0.40 * D;
-		const double Top = F.SillV * TanV * Far, Half = F.ConsoleU * Far;
-		B.Box(V3((Far + Near) * 0.5, 0, Top - 0.3), V3(Far - Near, Half * 2, 0.6));
-		B.Box(V3(Far - 0.02, 0, Top + 0.016), V3(0.04, Half * 1.8, 0.032), EMat::Panel);
-		for (double S : { -1.0, 1.0 })
-			B.Box(V3((Far + Near) * 0.5, S * (Half - 0.012), Top + 0.004), V3(Far - Near, 0.024, 0.008), EMat::Paint);
-		// gun lamps on the deck, heat strip on the ridge, a caution lamp between them
-		B.Box(V3(Far - 0.12, -Half * 0.66, Top + 0.008), V3(0.022, 0.044, 0.012), EMat::Lamp, LampArmL);
-		B.Box(V3(Far - 0.12, Half * 0.66, Top + 0.008), V3(0.022, 0.044, 0.012), EMat::Lamp, LampArmR);
-		B.Box(V3(Far - 0.12, -Half * 0.34, Top + 0.008), V3(0.022, 0.030, 0.012), EMat::Lamp, LampShoulderL);
-		B.Box(V3(Far - 0.12, Half * 0.34, Top + 0.008), V3(0.022, 0.030, 0.012), EMat::Lamp, LampShoulderR);
-		B.Box(V3(Far - 0.12, 0, Top + 0.008), V3(0.02, 0.02, 0.012), EMat::Lamp, LampCaution);
-		for (int I = 0; I < HeatSegments; ++I)
-			B.Box(V3(Far - 0.044, (I - (HeatSegments - 1) * 0.5) * Half * 0.18, Top + 0.022), V3(0.012, Half * 0.12, 0.010), EMat::Lamp, LampHeat0 + I);
-		// threat ring round the caution lamp, kept clear of the shoulder gun lamps on a narrow console
-		const double Ring = std::min(0.05, Half * 0.34 - 0.032);
+		// Instrument architecture follows the hull's job. A command bridge has split stations; a marksman
+		// has an offset optical binnacle; the EW/support frames use their side racks. Lamp IDs still mean
+		// the same weapon/heat/threat on every robot, but they are fitted into real housings, not one reused bar.
+		const bool Scout = F.Chassis == "scout", Titan = F.Chassis == "titan", Heron = F.Chassis == "heron";
+		const bool Hornet = F.Chassis == "hornet", Warden = F.Chassis == "warden";
+		const bool Panther = F.Chassis == "panther", Aegis = F.Chassis == "aegis", Corvid = F.Chassis == "corvid";
+		const bool Specter = F.Chassis == "specter", Anvil = F.Chassis == "anvil", Juggernaut = F.Chassis == "juggernaut";
+		const bool Raider = F.Chassis == "raider";
+		const double FaceD = D * (Heron ? 0.86 : Scout ? 0.90 : Titan ? 0.82 : 0.88);
+		double LeftU = -0.29, RightU = 0.29, RingU = 0, RingV = -0.90, WeaponV = -0.81;
+		double RingRU = 0.065, RingRV = 0.080;
+		if (Scout) { LeftU = -0.33; RightU = 0.12; RingU = -0.10; RingV = -0.88; RingRU = 0.052; RingRV = 0.068; }
+		else if (Titan) { LeftU = -0.43; RightU = 0.43; RingV = -0.90; RingRU = 0.090; RingRV = 0.105; }
+		else if (Heron) { LeftU = -0.47; RightU = 0.16; RingU = -0.25; RingV = -0.89; RingRU = 0.058; }
+		else if (Hornet) { LeftU = -0.46; RightU = 0.05; RingU = -0.20; RingV = -0.90; }
+		else if (Warden) { LeftU = -0.13; RightU = 0.45; RingU = 0.16; RingV = -0.89; }
+		else if (Panther) { LeftU = -0.38; RightU = 0.38; RingV = -0.99; WeaponV = -0.87; }
+		else if (Aegis) { LeftU = -0.34; RightU = 0.34; RingV = -1.03; WeaponV = -0.78; }
+		else if (Corvid) { LeftU = -0.34; RightU = 0.34; RingV = -0.97; WeaponV = -0.86; }
+		else if (Specter) { LeftU = -0.27; RightU = 0.27; RingV = -1.02; WeaponV = -0.80; }
+		else if (Anvil) { LeftU = -0.33; RightU = 0.33; RingV = -0.84; WeaponV = -0.92; }
+		else if (Juggernaut) { LeftU = -0.30; RightU = 0.30; RingV = -0.99; }
+		else if (Raider) { LeftU = -0.33; RightU = 0.33; RingV = -0.94; WeaponV = -0.86; }
+
+		auto Instrument = [&B, FaceD](double U0, double U1, double V0, double V1, bool bRecessed = false)
+		{
+			B.Rect(U0 - 0.022, U1 + 0.022, V0 - 0.026, V1 + 0.026, FaceD + 0.015, bRecessed ? 0.11 : 0.065, EMat::Frame);
+			B.Rect(U0, U1, V0, V1, FaceD - 0.024, 0.012, EMat::Panel);
+			B.Rect(U0, U1, V1 - 0.012, V1 + 0.004, FaceD - 0.035, 0.012, EMat::Paint);
+		};
+		auto Lamp = [&B](int Id, double U, double V, double AtD, double W = 0.034, double H = 0.028)
+		{
+			B.Box(Builder::At(U, V, AtD), V3(0.012, W * AtD * TanH, H * AtD * TanV), EMat::Lamp, Id);
+		};
+		// Two weapon stations carry their own arm and shoulder indicators. A broad low plinth supports the
+		// heavy stations; light hulls leave open space between separately mounted binnacles.
+		if (Titan || Anvil || Juggernaut || Warden)
+		{
+			const double HalfU = Titan ? 0.68 : Warden ? 0.57 : 0.48;
+			B.Rect(-HalfU, HalfU, -1.55, -1.09, FaceD + 0.07, 0.25, EMat::Frame);
+			B.Rect(-HalfU, HalfU, -1.12, -1.09, FaceD - 0.063, 0.016, EMat::Paint);
+		}
+		for (double U : { LeftU, RightU }) Instrument(U - 0.083, U + 0.083, WeaponV - 0.18, WeaponV + 0.075, Titan || Aegis || Juggernaut);
+		Lamp(LampArmL, LeftU, WeaponV, FaceD - 0.038, 0.070, 0.045);
+		Lamp(LampArmR, RightU, WeaponV, FaceD - 0.038, 0.070, 0.045);
+		Lamp(LampShoulderL, LeftU, WeaponV - 0.105, FaceD - 0.038, 0.048, 0.038);
+		Lamp(LampShoulderR, RightU, WeaponV - 0.105, FaceD - 0.038, 0.048, 0.038);
+		Instrument(RingU - RingRU - 0.027, RingU + RingRU + 0.027, RingV - RingRV - 0.035, RingV + RingRV + 0.035, Anvil || Heron);
+		Lamp(LampCaution, RingU, RingV, FaceD - 0.038, 0.022, 0.028);
+		// A vertical compass display: fire ahead lights the top, fire from behind the bottom. It has the same
+		// left/right mapping as the old flat compass, with a separate physical bezel around every segment.
 		for (int I = 0; I < HitSegments; ++I)
 		{
 			const double A = I * 2.0 * Pi / double(HitSegments);
-			B.Box(V3(Far - 0.12 + std::cos(A) * Ring, std::sin(A) * Ring, Top + 0.008), V3(0.014, 0.014, 0.012), EMat::Lamp, LampHit0 + I);
+			Lamp(LampHit0 + I, RingU + std::sin(A) * RingRU, RingV + std::cos(A) * RingRV, FaceD - 0.038, 0.018, 0.024);
 		}
-
+		if (Hornet || Warden)
+		{
+			const double U = Hornet ? 0.947 : -0.925;
+			for (int I = 0; I < HeatSegments; ++I) Lamp(LampHeat0 + I, U, -0.51 + I * 0.085, D - 0.087, 0.075, 0.040);
+		}
+		else if (Scout || Heron || Juggernaut)
+		{
+			const double U = Scout ? 0.32 : Heron ? -0.05 : -0.49;
+			Instrument(U - 0.046, U + 0.046, -1.06, -0.64, Juggernaut);
+			for (int I = 0; I < HeatSegments; ++I) Lamp(LampHeat0 + I, U, -1.02 + I * 0.046, FaceD - 0.038, 0.046, 0.022);
+		}
+		else if (Titan || Panther || Aegis || Corvid)
+		{
+			const double V = Aegis ? -0.64 : Titan ? -0.65 : -0.70;
+			for (double U : { LeftU, RightU }) Instrument(U - 0.13, U + 0.13, V - 0.035, V + 0.035);
+			for (int I = 0; I < HeatSegments; ++I)
+			{
+				const double U = (I < 4 ? LeftU : RightU) + ((I % 4) - 1.5) * 0.055;
+				Lamp(LampHeat0 + I, U, V, FaceD - 0.038, 0.027, 0.028);
+			}
+		}
+		else
+		{
+			const double V = Anvil ? -0.63 : Specter ? -0.64 : -0.66;
+			Instrument(-0.20, 0.20, V - 0.035, V + 0.035, Anvil);
+			for (int I = 0; I < HeatSegments; ++I) Lamp(LampHeat0 + I, (I - 3.5) * 0.048, V, FaceD - 0.038, 0.025, 0.028);
+		}
 		for (double S : { -1.0, 1.0 })
 		{
 			// corner pillar, the rail under the corner window, and the side wall with its window
@@ -288,6 +381,217 @@ namespace RDCab
 			break;
 		default: break;
 		}
+
+		// Recognisable structure in the normal forward view. All instruments stay outside the central target
+		// aperture and the two gun windows; fittings on these pieces are finished by MakeShell.
+		auto Brace = [&B, D](double U0, double V0, double U1, double V1, double T, EMat M = EMat::Frame)
+		{
+			B.Strut(Builder::At(U0, V0, D - 0.025), Builder::At(U1, V1, D - 0.025), T, T * 1.15, M);
+		};
+		if (F.Chassis == "scout")
+		{
+			// An open reconnaissance roll cage, with a tiny pair of navigation binnacles at its feet.
+			for (double S : { -1.0, 1.0 })
+			{
+				Brace(S * 0.62, 0.88, S * 0.94, 0.42, 0.024, EMat::Panel);
+				B.Rect(S * 0.32, S * 0.48, -0.91, -0.73, D - 0.10, 0.04, EMat::Panel);
+			}
+		}
+		else if (F.Chassis == "panther")
+		{
+			// A swept predator brow, its two optical receivers tucked above the wide, low visor.
+			for (double S : { -1.0, 1.0 })
+			{
+				Brace(S * 0.28, 0.56, S * 0.84, 0.49, 0.034, EMat::Paint);
+				B.Rect(S * 0.55, S * 0.75, 0.56, 0.67, D - 0.055, 0.045, EMat::Panel);
+			}
+		}
+		else if (F.Chassis == "brawler")
+		{
+			// A welded fighting cupola: squared corner knees and a rugged two-part instrument coaming.
+			for (double S : { -1.0, 1.0 })
+			{
+				B.Rect(S * 0.74, S * 0.91, 0.44, 0.72, D - 0.04, 0.10, EMat::Paint);
+				Brace(S * 0.44, -0.75, S * 0.25, -0.65, 0.035, EMat::Panel);
+			}
+		}
+		else if (F.Chassis == "juggernaut")
+		{
+			// The external armoured collar continues inward as three blast-shutter cassettes.
+			for (double U : { -0.53, 0.0, 0.53 })
+			{
+				B.Rect(U - 0.18, U + 0.18, 0.51, 0.64, D - 0.07, 0.12, EMat::Panel);
+				B.Rect(U - 0.16, U + 0.16, 0.515, 0.54, D - 0.137, 0.012, EMat::Paint);
+			}
+			// Replaceable blast screen outside the glazing: the central firing lane remains open, while
+			// outboard angled slats visibly protect the two corner windows instead of darkening all glass.
+			const double GuardD = D + 0.18;
+			for (double S : { -1.0, 1.0 })
+			{
+				B.Strut(Builder::At(S * 0.88, -0.84, GuardD), Builder::At(S * 0.94, 0.50, GuardD), 0.045, 0.055, EMat::Paint);
+				const double Levels[] = { -0.12, 0.18, 0.46 }, Starts[] = { 0.84, 0.68, 0.54 };
+				for (int I = 0; I < 3; ++I)
+					B.Strut(Builder::At(S * Starts[I], Levels[I], GuardD), Builder::At(S * 0.98, Levels[I] + 0.045, GuardD), 0.024, 0.045, EMat::Panel);
+			}
+		}
+		else if (F.Chassis == "raider")
+		{
+			// Forward-raked canopy rails and a tactical instrument hood, unlike the Scout's open hoop.
+			for (double S : { -1.0, 1.0 })
+			{
+				Brace(S * 0.54, 0.75, S * 0.94, 0.28, 0.043, EMat::Paint);
+				B.Rect(S * 0.30, S * 0.52, -0.96, -0.77, D - 0.06, 0.06, EMat::Panel);
+			}
+		}
+		else if (F.Chassis == "titan")
+		{
+			// A command bridge under a double transverse roof beam, with two separate observation blocks.
+			B.Rect(-0.90, 0.90, 0.63, 0.70, D - 0.05, 0.09, EMat::Paint);
+			for (double S : { -1.0, 1.0 })
+			{
+				B.Rect(S * 0.24, S * 0.42, 0.55, 0.65, D - 0.11, 0.09, EMat::Panel);
+				B.Rect(S * 0.30, S * 0.47, -0.86, -0.73, D - 0.13, 0.08, EMat::Panel);
+			}
+			// Two physically separate panes. The pilot occupies the larger left pane: the mullion is well
+			// right of the aiming aperture, and each arm gun remains in its own lower corner window.
+			B.Strut(Builder::At(F.DividerU, F.RailV - 0.08, D), Builder::At(F.DividerU, F.BrowV + 0.04, D), 0.075, F.DividerWidth, EMat::Frame);
+			B.Rect(F.DividerU - 0.010, F.DividerU + 0.010, F.RailV, F.BrowV, D - 0.041, 0.012, EMat::Paint);
+		}
+		else if (F.Chassis == "specter")
+		{
+			// Stealth hull facets carry through the glazing and split the low instrument deck into diamonds.
+			for (double S : { -1.0, 1.0 })
+			{
+				Brace(S * 0.35, 0.84, S * 0.77, 0.57, 0.025, EMat::Paint);
+				Brace(S * 0.28, -0.73, S * 0.51, -0.94, 0.042, EMat::Panel);
+			}
+		}
+		else if (F.Chassis == "hornet")
+		{
+			// Electronic warfare: an asymmetric receiver rack and its guarded aerial-feed trunk.
+			B.Rect(0.86, 1.04, -0.65, 0.30, D - 0.025, 0.08, EMat::Panel);
+			for (double V : { -0.50, -0.28, -0.06, 0.16 }) B.Rect(0.87, 1.02, V, V + 0.025, D - 0.07, 0.012, EMat::Paint);
+			Brace(-0.72, 0.82, -0.93, 0.48, 0.027, EMat::Panel);
+		}
+		else if (F.Chassis == "warden")
+		{
+			// The support frame exposes a shielded service rack on the left and a broad repair-status coaming.
+			B.Rect(-1.02, -0.83, -0.56, 0.28, D - 0.03, 0.09, EMat::Panel);
+			for (double V : { -0.42, -0.18, 0.06 }) B.Rect(-1.0, -0.85, V, V + 0.035, D - 0.08, 0.018, EMat::Paint);
+			B.Rect(-0.35, 0.35, -0.82, -0.70, D - 0.08, 0.045, EMat::Panel);
+			// A stand-off armoured rim protects a broad single rescue/support window, with a distinct
+			// squared inner edge and a rain gutter rather than the heavy frames' tiny firing slit.
+			B.Rect(-0.86, 0.86, F.BrowV - 0.06, F.BrowV + 0.05, D + 0.10, 0.10, EMat::Paint);
+			for (double S : { -1.0, 1.0 }) B.Rect(S * 0.84, S * 0.92, -0.58, F.BrowV, D + 0.10, 0.10, EMat::Paint);
+		}
+		else if (F.Chassis == "corvid")
+		{
+			// Raked prow cheeks form a V below the view, with a narrow overhead canopy spine.
+			for (double S : { -1.0, 1.0 }) Brace(S * 0.46, -0.94, S * 0.24, -0.79, 0.045, EMat::Paint);
+			B.Rect(-0.045, 0.045, 0.68, 0.88, D - 0.06, 0.07, EMat::Panel);
+		}
+		else if (F.Chassis == "anvil")
+		{
+			// The rounded carapace is supported by a segmented inner arch, not a flat tank slit.
+			const double Us[] = { -0.91, -0.64, -0.30, 0.30, 0.64, 0.91 };
+			const double Vs[] = { 0.40, 0.61, 0.67, 0.67, 0.61, 0.40 };
+			for (int I = 0; I < 5; ++I) Brace(Us[I], Vs[I], Us[I + 1], Vs[I + 1], 0.055, EMat::Paint);
+		}
+		else if (F.Chassis == "heron")
+		{
+			// A tall precision-optics bay, with a narrow overhead sight and long diagonal canopy stays.
+			B.Rect(-0.11, 0.11, 0.73, 0.94, D - 0.07, 0.11, EMat::Panel);
+			for (double S : { -1.0, 1.0 }) Brace(S * 0.62, 0.92, S * 0.95, 0.31, 0.022, EMat::Panel);
+		}
+		else if (F.Chassis == "aegis")
+		{
+			// Split sensor head: layered upper cheek guards and isolated left/right optical housings.
+			for (double S : { -1.0, 1.0 })
+			{
+				Brace(S * 0.50, 0.66, S * 0.88, 0.37, 0.060, EMat::Paint);
+				B.Rect(S * 0.18, S * 0.37, 0.57, 0.68, D - 0.08, 0.07, EMat::Panel);
+			}
+			// Three overlapping, offset armour lips in front of the sensor glazing make the protected
+			// head read as layered armour from the seat as well as from outside.
+			for (int I = 0; I < 3; ++I)
+				B.Rect(-0.79 + I * 0.035, 0.79 - I * 0.035, 0.53 + I * 0.055, 0.61 + I * 0.055, D + 0.09 + I * 0.085, 0.065, EMat::Paint);
+		}
+
+		// Shielded light channels are built into each cabin's structure. The metal channel and end caps
+		// stand proud of the diffuser; the light faces the pilot, with no luminous sheet over the glazing.
+		auto Strip = [&B](double U0, double V0, double U1, double V1, double AtD, int Role, int Segments)
+		{
+			const V3 A = Builder::At(U0, V0, AtD), Z = Builder::At(U1, V1, AtD);
+			B.Strut(A, Z, 0.023, 0.028, EMat::Frame);
+			for (int I = 0; I < Segments; ++I)
+			{
+				const double T0 = (I + 0.10) / Segments, T1 = (I + 0.90) / Segments;
+				const V3 P0 = A + (Z - A) * T0 + V3(-0.021, 0, 0), P1 = A + (Z - A) * T1 + V3(-0.021, 0, 0);
+				const size_t Before = B.Out.size();
+				B.Strut(P0, P1, 0.006, 0.011, EMat::Lamp);
+				if (B.Out.size() > Before) B.Out.back().Lamp = Role;
+			}
+		};
+		if (Scout)
+		{
+			Strip(-0.78, 0.92, -0.42, 0.92, D - 0.055, LampGuide, 2);
+			Strip(0.42, 0.92, 0.78, 0.92, D - 0.055, LampGuide, 2);
+		}
+		else if (Panther)
+			for (double S : { -1.0, 1.0 }) Strip(S * 0.29, 0.58, S * 0.79, 0.51, D - 0.060, LampGuide, 4);
+		else if (F.Chassis == "brawler")
+		{
+			for (double S : { -1.0, 1.0 }) Strip(S * 0.77, 0.49, S * 0.77, 0.68, D - 0.105, LampGuide, 2);
+			Strip(-0.43, -1.13, 0.43, -1.13, FaceD - 0.065, LampGuide, 3);
+		}
+		else if (Juggernaut)
+			for (double U : { -0.53, 0.0, 0.53 }) Strip(U - 0.13, 0.55, U + 0.13, 0.55, D - 0.145, LampGuide, 2);
+		else if (Raider)
+			for (double S : { -1.0, 1.0 }) Strip(S * 0.57, 0.75, S * 0.88, 0.39, D - 0.065, LampGuide, 3);
+		else if (Titan)
+		{
+			Strip(-0.82, 0.69, 0.24, 0.69, D - 0.105, LampGuide, 4);
+			Strip(0.49, 0.69, 0.83, 0.69, D - 0.105, LampGuide, 2);
+			Strip(F.DividerU, -0.65, F.DividerU, 0.22, D - 0.062, LampGuide, 3);
+		}
+		else if (Specter)
+			for (double S : { -1.0, 1.0 }) Strip(S * 0.39, 0.84, S * 0.73, 0.62, D - 0.062, LampGuide, 3);
+		else if (Hornet)
+		{
+			Strip(1.015, -0.56, 1.015, 0.25, D - 0.090, LampGuide, 5);
+			Strip(-0.88, 0.67, -0.75, 0.84, D - 0.055, LampGuide, 2);
+		}
+		else if (Warden)
+		{
+			Strip(-0.97, -0.51, -0.97, 0.19, D - 0.095, LampGuide, 4);
+			Strip(-0.69, 0.76, 0.69, 0.76, D - 0.045, LampGuide, 3);
+		}
+		else if (Corvid)
+			for (double S : { -1.0, 1.0 }) Strip(S * 0.25, -0.83, S * 0.45, -0.97, D - 0.065, LampGuide, 3);
+		else if (Anvil)
+		{
+			Strip(-0.85, 0.47, -0.61, 0.64, D - 0.070, LampGuide, 2);
+			Strip(-0.56, 0.67, 0.56, 0.67, D - 0.070, LampGuide, 4);
+			Strip(0.61, 0.64, 0.85, 0.47, D - 0.070, LampGuide, 2);
+		}
+		else if (Heron)
+		{
+			Strip(-0.105, 0.77, -0.105, 0.91, D - 0.135, LampGuide, 2);
+			Strip(-0.77, 0.94, -0.37, 0.94, D - 0.060, LampGuide, 3);
+			Strip(0.43, 0.94, 0.68, 0.94, D - 0.060, LampGuide, 1);
+		}
+		else if (Aegis)
+			for (double S : { -1.0, 1.0 })
+			{
+				Strip(S * 0.51, 0.66, S * 0.80, 0.44, D - 0.075, LampGuide, 3);
+				Strip(S * 0.20, 0.61, S * 0.34, 0.61, D - 0.125, LampGuide, 1);
+			}
+		else Strip(-0.65, F.BrowV + 0.04, 0.65, F.BrowV + 0.04, D - 0.055, LampGuide, 4);
+		// Low service channels light the console and controls. Heat is a continuous amber warning, separate
+		// from the precise segmented heat instrument; damage lights only the two protected egress markers.
+		const double HeatU = Hornet ? -0.70 : Warden ? 0.73 : Heron ? -0.62 : Titan ? 0.60 : -0.58;
+		Strip(HeatU, -1.16, HeatU, -0.98, FaceD - 0.040, LampThermal, 2);
+		for (double S : { -1.0, 1.0 }) Strip(S * 0.82, -1.18, S * 0.94, -1.18, D - 0.055, LampService, 1);
 		return Out;
 	}
 
@@ -315,7 +619,14 @@ namespace RDCab
 		const Glass G = GlassOf(F);
 		unsigned State = Seed * 2654435761u + 0x9E3779B9u;
 		auto Rnd = [&State]() { State = State * 1664525u + 1013904223u; return double((State >> 8) & 0xFFFFu) / 65535.0; }; // 0..1
-		const double Y0 = G.U0 * G.Depth * TanH, Y1 = G.U1 * G.Depth * TanH, Z0 = G.V0 * G.Depth * TanV, Z1 = G.V1 * G.Depth * TanV;
+		double Y0 = G.U0 * G.Depth * TanH, Y1 = G.U1 * G.Depth * TanH;
+		const double Z0 = G.V0 * G.Depth * TanV, Z1 = G.V1 * G.Depth * TanV;
+		if (F.DividerWidth > 0)
+		{
+			const double Split = F.DividerU * G.Depth * TanH, Half = F.DividerWidth * G.Depth / F.Depth * 0.5;
+			if (U < F.DividerU) Y1 = std::min(Y1, Split - Half);
+			else Y0 = std::max(Y0, Split + Half);
+		}
 		const double Cy = std::max(Y0 + 0.02, std::min(Y1 - 0.02, U * G.Depth * TanH)), Cz = std::max(Z0 + 0.02, std::min(Z1 - 0.02, V * G.Depth * TanV));
 		Reach = std::max(0.05, std::min(0.45, Reach));
 		B.Box(V3(G.Depth, Cy, Cz), V3(0.003, 0.009, 0.009), EMat::Crack);
