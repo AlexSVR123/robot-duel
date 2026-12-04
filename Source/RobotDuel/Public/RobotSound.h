@@ -31,6 +31,9 @@ struct ROBOTDUEL_API FRobotSound
 	/** One-shots playing right now: small extras stay out when the fight is already loud. */
 	static int32 Voices();
 
+	/** Read a 16-bit PCM .wav file: raw little-endian samples, its rate and its channel count. False for anything else. */
+	static bool LoadWav(const FString& File, TArray<uint8>& Pcm, int32& Rate, int32& Channels);
+
 	/** Sound family of a gun: mg, minigun, hmg, cannon, shotgun, rocket, mortar, grenade, rail, laser, flame, arc, plasma. */
 	static FString GunFamily(const FWeaponDef& D);
 	/** A gun going off. Level is the gun's MK level (0 = MK1): higher MKs sound heavier and deeper.
