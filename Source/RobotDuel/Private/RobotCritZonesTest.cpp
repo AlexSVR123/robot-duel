@@ -127,17 +127,17 @@ bool FRobotCritZonesTest::RunTest(const FString&)
 	TestFalse(TEXT("behind: no direction"), FRobotCritZones::IsBehind(FVector::ZeroVector, 0.f));
 
 	// ---- random mode, as before: the same answer as the old expression, and the roll only below the line
-	int32 Rolls = 0, Expected = 0, Mismatch = 0;
+	int32 Rolls = 0, BelowLine = 0, Mismatch = 0;
 	for (float Hp : { -5.f, 0.f, 1.f, 30.f, 59.f, 59.9f, 60.f, 75.f, 100.f })
 		for (float Value : { 0.f, 0.05f, 0.0799f, 0.08f, 0.5f, 0.99f })
 		{
 			const bool bOld = Hp > 0.f && Hp / 100.f < R.CritBelowCore && Value < R.CritChance;
-			Expected += Hp > 0.f && Hp / 100.f < R.CritBelowCore ? 1 : 0;
+			BelowLine += Hp > 0.f && Hp / 100.f < R.CritBelowCore ? 1 : 0;
 			const bool bNew = FRobotCritZones::RandomRoll(Hp, 100.f, R, [&] { ++Rolls; return Value; });
 			Mismatch += bOld != bNew ? 1 : 0;
 		}
 	TestEqual(TEXT("random: every case gives the old answer"), Mismatch, 0);
-	TestEqual(TEXT("random: the roll is drawn only when the core is below the line, as before"), Rolls, Expected);
+	TestEqual(TEXT("random: the roll is drawn only when the core is below the line, as before"), Rolls, BelowLine);
 	return true;
 }
 

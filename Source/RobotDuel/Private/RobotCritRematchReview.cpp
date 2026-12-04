@@ -21,6 +21,7 @@
 #include "RobotPawn.h"
 #include "RobotPlayerController.h"
 #include "RobotRewards.h"
+#include "Components/StaticMeshComponent.h"
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -41,7 +42,7 @@ namespace
 
 	struct FCritRematchReview : TSharedFromThis<FCritRematchReview>
 	{
-		struct FStep { float Seconds = 0.f; TFunction<void()> Enter; FString Shot; };
+		struct FStep { float Seconds = 0.f; TFunction<void()> Enter; FString Picture; };
 
 		TWeakObjectPtr<UWorld> World;
 		TArray<FStep> Steps;
@@ -74,9 +75,9 @@ namespace
 
 		static int32 GetInt(const TCHAR* Name) { IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name); return V ? V->GetInt() : 0; }
 		static void SetInt(const TCHAR* Name, int32 Value) { if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name)) V->Set(Value, ECVF_SetByConsole); }
-		void Add(float Seconds, TFunction<void()> Enter, const FString& Shot = FString())
+		void Add(float Seconds, TFunction<void()> Enter, const FString& Picture = FString())
 		{
-			FStep S; S.Seconds = Seconds; S.Enter = MoveTemp(Enter); S.Shot = Shot;
+			FStep S; S.Seconds = Seconds; S.Enter = MoveTemp(Enter); S.Picture = Picture;
 			Steps.Add(MoveTemp(S));
 		}
 
@@ -154,15 +155,15 @@ namespace
 		void Shoot(ARobotPawn* From, ARobotPawn* To, UPrimitiveComponent* Comp, const FVector& Travel, float Dmg, float Pen)
 		{
 			if (!Comp || !To) return;
-			const FVector Dir = Travel.GetSafeNormal();
+			const FVector TravelDir = Travel.GetSafeNormal();
 			FRobotShot Shot;
 			Shot.Def.Name = TEXT("Review round"); Shot.Def.Kind = TEXT("bullet");
 			Shot.Def.Ric = 0.f; Shot.Def.Impulse = 0.f; Shot.Def.bHasBurn = false; Shot.Def.bHasIncend = false;
 			Shot.Damage = Dmg; Shot.Pen = Pen; Shot.bNoMods = true; Shot.bPastShield = true;
 			const FVector Pt = Comp->Bounds.Origin;
-			FHitResult Hit(To, Comp, Pt, -Dir);
-			Hit.ImpactPoint = Pt; Hit.ImpactNormal = -Dir; Hit.bBlockingHit = true;
-			C()->Impact(From, Shot, Hit, Dir, Dmg, false);
+			FHitResult Hit(To, Comp, Pt, -TravelDir);
+			Hit.ImpactPoint = Pt; Hit.ImpactNormal = -TravelDir; Hit.bBlockingHit = true;
+			C()->Impact(From, Shot, Hit, TravelDir, Dmg, false);
 		}
 		FVector Forward(const ARobotPawn* R) const { return FVector(FMath::Cos(R->TorsoYaw), FMath::Sin(R->TorsoYaw), 0.f); }
 		void SetHp(ARobotPawn* R, FName Key, float Share) { if (FRobotPart* P = R->Part(Key)) P->Hp = P->MaxHp * Share; }
@@ -478,7 +479,7 @@ namespace
 
 		// ------------------------------------------------------------------ running it
 
-		void Shot(const FString& Name)
+		void Capture(const FString& Name)
 		{
 			if (!bCapture || Name.IsEmpty()) return;
 			FScreenshotRequest::RequestScreenshot(Dir / (Name + TEXT(".png")), true, false);
@@ -497,7 +498,7 @@ namespace
 				if (Steps[At].Enter) Steps[At].Enter();
 				return true;
 			}
-			if (!bShot && Age >= Steps[At].Seconds * .5f) { bShot = true; Shot(Steps[At].Shot); }
+			if (!bShot && Age >= Steps[At].Seconds * .5f) { bShot = true; Capture(Steps[At].Picture); }
 			Age += Dt;
 			return true;
 		}
