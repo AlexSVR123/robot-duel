@@ -92,12 +92,15 @@ bool FRobotMovementDeveloperTest::RunTest(const FString&)
 #include "RobotPawn.h"
 #include "RobotMule.h"
 #include "RobotCombat.h"
+#include "RobotPlayerController.h"
 #include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/ScopeExit.h"
+#include "Containers/Ticker.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -179,8 +182,16 @@ void RunMovementPaceTest(const TArray<FString>& Args,UWorld* World)
 	else Check(false,TEXT("armed clock fixtures spawn"));
 	Check(World->GetWorldSettings()->TimeDilation==DilationBefore,TEXT("movement change never changes global simulation time"));
 	UE_LOG(LogTemp,Display,TEXT("MOVEMENT_PACE_TEST_COMPLETE passed=%d failed=%d"),Passed,Failed);
+	if(Args.Contains(TEXT("page"))) if(auto* PC=Cast<ARobotPlayerController>(World->GetFirstPlayerController()))
+	{
+		PC->OpenSettings();PC->bHitsDevOpen=true;PC->HitsDevRow=FRobotDevSettings::MovementRow();
+		const FString Picture=Profile/TEXT("MovementDeveloperPage.png");
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Picture](float){FScreenshotRequest::RequestScreenshot(Picture,false,false);return false;}),3.f);
+		if(Args.Contains(TEXT("quit")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){FPlatformMisc::RequestExit(false);return false;}),5.f);
+		return;
+	}
 	if(Args.Contains(TEXT("quit")))FPlatformMisc::RequestExit(false);
 }
-FAutoConsoleCommandWithWorldAndArgs MovementPaceCommand(TEXT("rd.MovementPaceTest"),TEXT("Disposable offline actual movement and weapon-clock regression. [quit]"),FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RunMovementPaceTest));
+FAutoConsoleCommandWithWorldAndArgs MovementPaceCommand(TEXT("rd.MovementPaceTest"),TEXT("Disposable offline movement/weapon-clock regression. [page] [quit]"),FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RunMovementPaceTest));
 }
 #endif

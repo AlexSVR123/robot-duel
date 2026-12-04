@@ -393,7 +393,9 @@ void ARobotDuelHUD::DrawHitsDev(ARobotPlayerController* PC)
 	Text(TEXT("DEVELOPER SETTINGS"), Px + 20.f * S, Py + 14.f * S, HitInk, 1.1f, 0, true, Pw - 40.f * S);
 	Text(TEXT("Hidden page. Changes apply at once and are saved. Each row is also a console variable, named after its hint."), Px + 20.f * S, Py + 50.f * S, HitMute, .72f, 0, false, Pw - 40.f * S);
 	const int32 N = FRobotDevSettings::RowCount();
-	const float RowH = 29.f * S, Top = Py + 80.f * S, CellX = Px + 12.f * S, CellW = Pw - 24.f * S;
+	// Reserve the preview grid and footer too: the extra motion row must fit at 1280x720.
+	const float RowH = FMath::Min(29.f * S, (Ph - 432.f * S) / float(N));
+	const float Top = Py + 80.f * S, CellX = Px + 12.f * S, CellW = Pw - 24.f * S;
 	const float ValueX = Px + Pw * .56f, ValueW = Pw - (ValueX - Px) - 20.f * S, Ab = 28.f * S;
 	FString Hint;
 	for (int32 R = 0; R < N; ++R)
