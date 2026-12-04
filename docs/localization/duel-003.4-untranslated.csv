@@ -1,0 +1,113 @@
+﻿section,section_name,kind,status,text,shown_ru,where
+0,Прочее,maybe,none,%s at %s,,Source/RobotDuel/Public/RobotLossCause.h:94
+0,Прочее,maybe,none,%s team %s,,Source/RobotDuel/Private/RobotTeamBrain.cpp:461
+0,Прочее,maybe,none,Grain,,Source/RobotDuel/Private/RobotFx.cpp:151; Source/RobotDuel/Private/RobotHullDetail.cpp:204; Source/RobotDuel/Private/RobotLook.cpp:132; Source/RobotDuel/Private/RobotScars.cpp:101; Source/RobotDuel/Private/RobotScars.cpp:101; Source/RobotDuel/Private/RobotScars.cpp:102; Source/RobotDuel/Private/RobotScars.cpp:102
+0,Прочее,ui,none,%s at %s (%s hit),,Source/RobotDuel/Public/RobotLossCause.h:95
+0,Прочее,ui,none,ammo feed,,Source/RobotDuel/Public/RobotCritZones.h:103
+0,Прочее,ui,none,moves up,,Source/RobotDuel/Private/RobotTeamBrain.cpp:460
+0,Прочее,ui,none,rear hull,,Source/RobotDuel/Public/RobotCritZones.h:101
+2,Выбор карт и режимов,maybe,none,%s wins: %s,,Source/RobotDuel/Private/RobotDuelGameMode.cpp:1024
+2,Выбор карт и режимов,maybe,none,Auto: %s,,Source/RobotDuel/Private/RobotDuelGameMode.cpp:423
+2,Выбор карт и режимов,ui,none,"%.0f m yard, shops, first to %d","%.0f м yard, shops, first to %d",Source/RobotDuel/Private/RobotDuelGameMode.cpp:111
+2,Выбор карт и режимов,ui,none,%d vs %d elimination,,Source/RobotDuel/Private/RobotDuelGameMode.cpp:106
+2,Выбор карт и режимов,ui,none,"%d vs %d: mountain pass, three points, whiteouts",,Source/RobotDuel/Private/RobotDuelGameMode.cpp:105
+2,Выбор карт и режимов,ui,none,"Small ring, %.0f m","Small ring, %.0f м",Source/RobotDuel/Private/RobotDuelGameMode.cpp:111
+2,Выбор карт и режимов,ui,partial,"%d vs %d: credits, shops, respawns","%d vs %d: кр., shops, respawns",Source/RobotDuel/Private/RobotDuelGameMode.cpp:106
+3,Ангар и магазин,maybe,none,Assemble,,Source/RobotDuel/Private/RobotFusionShop.cpp:147
+3,Ангар и магазин,ui,none,Level 6,,sample: RobotMastery.cpp:61 hangar mastery
+3,Ангар и магазин,ui,none,Unranked,,sample: RobotMastery.cpp:60 hangar mastery
+4,"Оружие, роботы, модули и оборудование",maybe,none, drone,,Source/RobotDuel/Private/RobotModules.cpp:1176
+4,"Оружие, роботы, модули и оборудование",maybe,none,Kamikaze %d,,Source/RobotDuel/Private/RobotModules.cpp:1179
+4,"Оружие, роботы, модули и оборудование",maybe,none,Smoke %ds,,Source/RobotDuel/Private/RobotModules.cpp:1180
+4,"Оружие, роботы, модули и оборудование",ui,none,%s: %s shot down,,Source/RobotDuel/Private/RobotModules.cpp:695
+4,"Оружие, роботы, модули и оборудование",ui,none,35 extra core damage,,Content/Data/RobotDuelData.json:rules.crits.text
+4,"Оружие, роботы, модули и оборудование",ui,none,Ammo cook-off,,Content/Data/RobotDuelData.json:rules.crits.name
+4,"Оружие, роботы, модули и оборудование",ui,none,Drone laser,,Source/RobotDuel/Private/RobotModules.cpp:465
+4,"Оружие, роботы, модули и оборудование",ui,none,Drone rebuild %.0f%% / %ds (%d queued),,Source/RobotDuel/Private/RobotModules.cpp:1182
+4,"Оружие, роботы, модули и оборудование",ui,none,Drone rocket,,Source/RobotDuel/Private/RobotModules.cpp:474
+4,"Оружие, роботы, модули и оборудование",ui,none,Gyro damaged,,Content/Data/RobotDuelData.json:rules.crits.name
+4,"Оружие, роботы, модули и оборудование",ui,none,Laser x2  PD on,,sample: RobotModules.cpp:1176 module status
+4,"Оружие, роботы, модули и оборудование",ui,none,PD on,,Source/RobotDuel/Private/RobotModules.cpp:1181
+4,"Оружие, роботы, модули и оборудование",ui,none,Reactor breach,,Content/Data/RobotDuelData.json:rules.crits.name
+4,"Оружие, роботы, модули и оборудование",ui,none,Smoke ready,,Source/RobotDuel/Private/RobotModules.cpp:1180
+4,"Оружие, роботы, модули и оборудование",ui,none,cooling down 30%,,Content/Data/RobotDuelData.json:rules.crits.text
+4,"Оружие, роботы, модули и оборудование",ui,none,pilot takes 5,,Content/Data/RobotDuelData.json:rules.crits.text
+4,"Оружие, роботы, модули и оборудование",ui,none,turning down 30%,,Content/Data/RobotDuelData.json:rules.crits.text
+4,"Оружие, роботы, модули и оборудование",ui,partial,Cockpit jolt,Кабина jolt,Content/Data/RobotDuelData.json:rules.crits.name
+5,Характеристики и описания,maybe,none,"
+Heat %.0f%% | %s",,Source/RobotDuel/Private/RobotHudIcons.cpp:115
+5,Характеристики и описания,maybe,none, (disabled),,Source/RobotDuel/Private/RobotHudIcons.cpp:263
+5,Характеристики и описания,maybe,none, x%d burst,,Source/RobotDuel/Private/RobotHudIcons.cpp:109
+5,Характеристики и описания,maybe,none,%s complete%s,,Source/RobotDuel/Private/RobotCodex.cpp:98
+5,Характеристики и описания,maybe,partial,"
+Damage %.1f%s / hit | Penetration %.1f","
+Damage %.1f%s / hit | Пробитие %.1f",Source/RobotDuel/Private/RobotHudIcons.cpp:108
+5,Характеристики и описания,maybe,partial,"
+Fire %.2f/s%s | Nominal DPS %.1f","
+Fire %.2f/s%s | Номинальный урон/с %.1f",Source/RobotDuel/Private/RobotHudIcons.cpp:109
+6,Контракты и задания,maybe,none,   |   enemy gear ,,Source/RobotDuel/Private/RobotContracts.cpp:124
+6,Контракты и задания,maybe,none,%s mastery %d: %s,,Source/RobotDuel/Private/RobotMastery.cpp:137
+6,Контракты и задания,maybe,none,Level %d,,Source/RobotDuel/Private/RobotMastery.cpp:61
+6,Контракты и задания,maybe,none,Unranked,,Source/RobotDuel/Private/RobotMastery.cpp:60
+6,Контракты и задания,ui,none,%s   |   %d vs %d %s   |   %s bots,,Source/RobotDuel/Private/RobotContracts.cpp:123
+6,Контракты и задания,ui,none,"%s mastery +%s   (level %d, %s / %s)",,Source/RobotDuel/Private/RobotMastery.cpp:148
+6,Контракты и задания,ui,none,"%s mastery +%s   (level %d, top)",,Source/RobotDuel/Private/RobotMastery.cpp:149
+6,Контракты и задания,ui,none,Contract %d cleared: %s,,Source/RobotDuel/Private/RobotContracts.cpp:192
+6,Контракты и задания,ui,none,Contract %d not cleared: %s. It stays open.,,Source/RobotDuel/Private/RobotContracts.cpp:345
+6,Контракты и задания,ui,none,Next contract: %s,,Source/RobotDuel/Private/RobotContracts.cpp:199
+6,Контракты и задания,ui,none,Unlocked for %s: %s,,Source/RobotDuel/Private/RobotMastery.cpp:142
+6,Контракты и задания,ui,partial,Arena   |   1 vs 1 Duel   |   Veteran bots   |   enemy gear MK2,Арена   |   1 на 1 Дуэль   |   Ветеран bots   |   enemy gear MK2,sample: RobotContracts.cpp:123 rung line
+6,Контракты и задания,ui,partial,Contract %d: %s. Your robot is on basic gear.,Contract %d: %s. Ваш робот is on basic gear.,Source/RobotDuel/Private/RobotContracts.cpp:423
+7,Перки и улучшения,ui,none,TIER%s,,Source/RobotDuel/Private/RobotCodexHUD.cpp:176
+8,Боевой интерфейс,maybe,none,  |  whiteout %d:%02d,,Source/RobotDuel/Private/RobotWeather.cpp:354
+8,Боевой интерфейс,maybe,none,Clear,,Source/RobotDuel/Private/RobotWeather.cpp:214
+8,Боевой интерфейс,maybe,none,Daylight,,Source/RobotDuel/Private/RobotTropicalWeather.cpp:99
+8,Боевой интерфейс,maybe,none,Dusk,,Source/RobotDuel/Private/RobotTropicalWeather.cpp:99
+8,Боевой интерфейс,maybe,none,Grain,,Source/RobotDuel/Private/RobotCityGround.cpp:247; Source/RobotDuel/Private/RobotCockpit.cpp:285; Source/RobotDuel/Private/RobotCockpit.cpp:287; Source/RobotDuel/Private/RobotDesert.cpp:76; Source/RobotDuel/Private/RobotDesert.cpp:77; Source/RobotDuel/Private/RobotDesert.cpp:78; Source/RobotDuel/Private/RobotDesert.cpp:79; Source/RobotDuel/Private/RobotMars.cpp:108; Source/RobotDuel/Private/RobotMars.cpp:111; Source/RobotDuel/Private/RobotMars.cpp:113; Source/RobotDuel/Private/RobotMars.cpp:115; Source/RobotDuel/Private/RobotTropical.cpp:77; Source/RobotDuel/Private/RobotTropical.cpp:84; Source/RobotDuel/Private/RobotTropical.cpp:85; Source/RobotDuel/Private/RobotTropicalGround.cpp:209; Source/RobotDuel/Private/RobotVillageCourtyards.cpp:21; Source/RobotDuel/Private/RobotVillageGround.cpp:330; Source/RobotDuel/Private/RobotVillageGround.cpp:330; Source/RobotDuel/Private/RobotVillageScenery.cpp:352; Source/RobotDuel/Private/RobotVillageScenery.cpp:353; Source/RobotDuel/Private/RobotVillageScenery.cpp:357; Source/RobotDuel/Private/RobotVillageScenery.cpp:362; Source/RobotDuel/Private/RobotVillageScenery.cpp:363; Source/RobotDuel/Private/RobotVillageScenery.cpp:367; Source/RobotDuel/Private/RobotVillageScenery.cpp:1145; Source/RobotDuel/Private/RobotVillageTower.cpp:78; Source/RobotDuel/Private/RobotWinter.cpp:220; Source/RobotDuel/Private/RobotWinter.cpp:220; Source/RobotDuel/Private/RobotWinter.cpp:273; Source/RobotDuel/Private/RobotWinterGround.cpp:230; Source/RobotDuel/Private/RobotWinterGround.cpp:230; Source/RobotDuel/Private/RobotWinterGround.cpp:231; Source/RobotDuel/Private/RobotWinterGround.cpp:232; Source/RobotDuel/Private/RobotWinterGround.cpp:292; Source/RobotDuel/Private/RobotWinterGround.cpp:292
+8,Боевой интерфейс,maybe,none,Morning,,Source/RobotDuel/Private/RobotTropicalWeather.cpp:99
+8,Боевой интерфейс,maybe,none,Night,,Source/RobotDuel/Private/RobotTropicalWeather.cpp:99; Source/RobotDuel/Private/RobotTropicalWeather.cpp:141
+8,Боевой интерфейс,maybe,none,Overcast,,Source/RobotDuel/Private/RobotWeather.cpp:210
+8,Боевой интерфейс,maybe,none,Ribs,,Source/RobotDuel/Private/RobotDesert.cpp:78; Source/RobotDuel/Private/RobotMars.cpp:109; Source/RobotDuel/Private/RobotMars.cpp:110; Source/RobotDuel/Private/RobotMars.cpp:112; Source/RobotDuel/Private/RobotMars.cpp:114; Source/RobotDuel/Private/RobotTropical.cpp:78; Source/RobotDuel/Private/RobotTropical.cpp:79; Source/RobotDuel/Private/RobotTropical.cpp:80; Source/RobotDuel/Private/RobotTropical.cpp:81; Source/RobotDuel/Private/RobotTropical.cpp:83
+8,Боевой интерфейс,maybe,none,Snowfall,,Source/RobotDuel/Private/RobotWeather.cpp:211
+8,Боевой интерфейс,maybe,none,Sunset,,Source/RobotDuel/Private/RobotTropicalWeather.cpp:99
+8,Боевой интерфейс,maybe,none,Weather: %s,,Source/RobotDuel/Private/RobotWeather.cpp:325
+8,Боевой интерфейс,maybe,none,Whiteout,,Source/RobotDuel/Private/RobotWeather.cpp:212
+8,Боевой интерфейс,ui,none,%s (%s hit),,Source/RobotDuel/Private/RobotHeatCues.cpp:326
+8,Боевой интерфейс,ui,none,Clear  -3 C  calm,,sample: RobotWeather.cpp:353 ARobotWeather::Label
+8,Боевой интерфейс,ui,none,DMG,,Source/RobotDuel/Private/RobotTeamTable.cpp:107; Source/RobotDuel/Private/RobotTeamTable.cpp:113; sample: RobotTeamTable.cpp:113 header
+8,Боевой интерфейс,ui,none,Daylight 12:05 / sea gusts,,sample: RobotTropicalWeather.cpp:99 Label
+8,Боевой интерфейс,ui,none,Dusk 19:15 / sea breeze,,sample: RobotTropicalWeather.cpp:99 Label
+8,Боевой интерфейс,ui,none,Morning 07:30 / sea breeze,,sample: RobotTropicalWeather.cpp:99 Label
+8,Боевой интерфейс,ui,none,Night 23:00 / sea breeze,,sample: RobotTropicalWeather.cpp:99 Label
+8,Боевой интерфейс,ui,none,Overcast  -12 C  breeze,,sample: RobotWeather.cpp:353 ARobotWeather::Label
+8,Боевой интерфейс,ui,none,Snowfall  -9 C  gale,,sample: RobotWeather.cpp:353 ARobotWeather::Label
+8,Боевой интерфейс,ui,none,Sunset 18:40 / squall,,sample: RobotTropicalWeather.cpp:99 Label
+8,Боевой интерфейс,ui,none,Valley fog,,Source/RobotDuel/Private/RobotWeather.cpp:213
+8,Боевой интерфейс,ui,none,Valley fog  -5 C  calm,,sample: RobotWeather.cpp:353 ARobotWeather::Label
+8,Боевой интерфейс,ui,none,sea breeze,,Source/RobotDuel/Private/RobotTropicalWeather.cpp:100
+8,Боевой интерфейс,ui,none,sea gusts,,Source/RobotDuel/Private/RobotTropicalWeather.cpp:100
+8,Боевой интерфейс,ui,partial,Rematch robot  (Left/Right),Робот для боя «Ещё раз»  (Left/Right),Source/RobotDuel/Private/RobotDuelHUD.cpp:707
+8,Боевой интерфейс,ui,partial,Robot Duel: game data not loaded (see Output Log),Дуэль роботов: данные игры не загружены (смотрите Output Log),Source/RobotDuel/Private/RobotDuelHUD.cpp:752
+9,Результаты боя,maybe,none,Rank %d,,Source/RobotDuel/Private/RobotRewards.cpp:57
+9,Результаты боя,ui,none,attacks together (%d robots),,Source/RobotDuel/Private/RobotWar.cpp:1713
+10,Сетевой интерфейс и лобби,maybe,none,Player,,Source/RobotDuel/Private/RobotLobby.cpp:42; Source/RobotDuel/Private/RobotOnlineMatch.cpp:22
+10,Сетевой интерфейс и лобби,ui,partial,"Online %s / %s: %d humans, %d AI","Сеть %s / %s: %d humans, %d AI",Source/RobotDuel/Private/RobotOnlineMatch.cpp:343
+11,"Подсказки, уведомления и ошибки",maybe,none, rebuilt,,Source/RobotDuel/Private/RobotDroneRestore.cpp:24
+11,"Подсказки, уведомления и ошибки",maybe,none,%s plate,,Source/RobotDuel/Private/RobotPlayerController.cpp:774
+11,"Подсказки, уведомления и ошибки",maybe,none,%s: %s (%s hit),,Source/RobotDuel/Private/RobotCombat.cpp:745
+11,"Подсказки, уведомления и ошибки",ui,none,Binding cancelled.,,Source/RobotDuel/Private/RobotPlayerController.cpp:106; Source/RobotDuel/Private/RobotPlayerController.cpp:214; sample: RobotPlayerController.cpp:106 part-lock rebinding
+11,"Подсказки, уведомления и ошибки",ui,none,Key saved.,,Source/RobotDuel/Private/RobotPlayerController.cpp:110
+11,"Подсказки, уведомления и ошибки",ui,none,"That key is reserved or already assigned. Choose another key, or Escape to cancel.",,Source/RobotDuel/Private/RobotPlayerController.cpp:113
+11,"Подсказки, уведомления и ошибки",ui,none,new profile,,Source/RobotDuel/Private/RobotProfile.cpp:355
+12,Лаборатории и Factory Assault,maybe,none,   case %d / %d,,Source/RobotDuel/Private/RobotWeaponRange.cpp:532
+12,Лаборатории и Factory Assault,maybe,none, | next trigger queued,,Source/RobotDuel/Private/RobotWeaponRange.cpp:255
+12,Лаборатории и Factory Assault,ui,none,ADVANCING,,Source/RobotDuel/Private/RobotMule.cpp:62
+12,Лаборатории и Factory Assault,ui,none,ENGAGING,,Source/RobotDuel/Private/RobotMule.cpp:62
+12,Лаборатории и Factory Assault,ui,none,First wave in 10 seconds. Escort route / destroy the enemy HQ.,,Source/RobotDuel/Public/RobotFactoryLane.h:47
+12,Лаборатории и Factory Assault,ui,none,HQ ASSAULT,,Source/RobotDuel/Private/RobotMule.cpp:62
+12,Лаборатории и Factory Assault,ui,none,Infantry core,,Source/RobotDuel/Private/RobotMule.cpp:41
+12,Лаборатории и Factory Assault,ui,none,Mule light machine gun,,Source/RobotDuel/Private/RobotMule.cpp:51
+12,Лаборатории и Factory Assault,ui,none,REPOSITION,,Source/RobotDuel/Private/RobotMule.cpp:62
+12,Лаборатории и Factory Assault,ui,none,STOPPED,,Source/RobotDuel/Private/RobotMule.cpp:62
+12,Лаборатории и Factory Assault,ui,none,Stage 1 / model and weapons laboratory,,Source/RobotDuel/Public/RobotMuleLab.h:27
+12,Лаборатории и Factory Assault,ui,partial,Core %.0f / %.0f   |   Shots %d   |   Hits %d   |   Target %.0f HP,Ядро %.0f / %.0f   |   Shots %d   |   Попадания %d   |   Target %.0f HP,Source/RobotDuel/Private/RobotMuleLab.cpp:163
