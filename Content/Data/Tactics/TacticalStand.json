@@ -1,5 +1,5 @@
 {
-	"version": 2,
+	"version": 3,
 	"about": "The tactical stand (docs/TACTICS.md, 'The tactical stand'). Places are prototype metres in the situation's frame: x across, z toward red, as if the subject played blue; the stand mirrors z for the episodes where the subject plays red. A run changes nothing in the game's data: sweeps and overrides are put back when it ends.",
 	"layout": "proving",
 	"levels": { "rookie": "easy", "veteran": "normal", "ace": "hard" },
@@ -11,6 +11,7 @@
 	},
 	"verdict": { "margin": 0.2, "interval": 0.95, "resamples": 4000, "bootstrapSeed": 81, "equalTolerance": 0.05, "minBlocks": 10 },
 	"speed": 4,
+	"tickRate": 60,
 	"overrides": { "rules.critChance": 0 },
 	"scenarios": [
 		{
