@@ -33,7 +33,9 @@
     "open_wording": "Открыто: формулировка предложена визуальным тестированием, в словарь не внесена",
     "moved_to_labs": "Перенесено в этап перевода лабораторий",
     "fixed_003_3_3": "Исправлено в DUEL-003.3.3",
-    "fixed_008": "Исправлено в коде в DUEL-008; в игре не проверялось"
+    "fixed_008": "Исправлено в коде в DUEL-008; в игре не проверялось",
+    "fixed_003_4_1": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
+    "closed_003_4_1": "Закрыто в DUEL-003.4.1: перевод уже был в словаре, срабатывание аудита ложное"
    },
    "rows[].evidence": "доказано — подтверждено кодом и расчётом; гипотеза — предложение по стилю или риск, не проверенный в игре",
    "rows[].shown_at_audit": "что показывала игра по расчёту на базовом коммите",
@@ -4092,15 +4094,17 @@
    "where": "RobotContracts.cpp:123",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "Строка ступени: «Арена   |   1 на 1, Дуэль   |   Боты: Новичок». Карта, правило и навык ботов переводятся по словарю (GearTemplates)."
   },
   {
    "id": "D3-101",
@@ -4116,15 +4120,17 @@
    "where": "RobotContracts.cpp:124",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "Хвост «   |   enemy gear X» входит в шаблон строки ступени: «Снаряжение врага: Редкий +5»; добавлены ступени «Обычный +5» … «Легендарный +5»."
   },
   {
    "id": "D3-102",
@@ -4164,8 +4170,8 @@
    "where": "RobotContracts.cpp:192",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -4175,10 +4181,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Контракт %d выполнен: %s», название контракта по словарю."
   },
   {
    "id": "D3-104",
@@ -4194,8 +4202,8 @@
    "where": "RobotContracts.cpp:196; RobotMastery.cpp:157",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -4215,10 +4223,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "Шаблон «Unlocked: %s» → «Открыто: %s»; название награды по словарю, имя не из словаря копируется."
   },
   {
    "id": "D3-105",
@@ -4234,8 +4244,8 @@
    "where": "RobotContracts.cpp:199",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -4245,10 +4255,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Следующий контракт: %s»."
   },
   {
    "id": "D3-106",
@@ -4264,16 +4276,18 @@
    "where": "RobotContracts.cpp:298",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [],
    "update_003_3_2": "Наблюдалось в main-13 (VIS-038). Ревью предлагает «Недельный контракт: завершить 6 матчей» вместо «Неделя: …».",
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Неделя: %s   %s / %s», название недельного контракта по словарю."
   },
   {
    "id": "D3-107",
@@ -4289,8 +4303,8 @@
    "where": "RobotContracts.cpp:302",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -4300,10 +4314,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "Шаблон «Weekly contract done: %s» → «Недельный контракт выполнен: %s»."
   },
   {
    "id": "D3-108",
@@ -4319,8 +4335,8 @@
    "where": "RobotContracts.cpp:308",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -4330,10 +4346,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Открыто за недельные контракты (%d): %s»."
   },
   {
    "id": "D3-109",
@@ -4385,8 +4403,8 @@
    "where": "RobotContracts.cpp:345",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -4396,10 +4414,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Контракт %d не выполнен: %s. Он остаётся открытым.»"
   },
   {
    "id": "D3-111",
@@ -4415,8 +4435,8 @@
    "where": "RobotContracts.cpp:423",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -4431,10 +4451,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Контракт %d: %s. Ваш робот на базовом снаряжении.»"
   },
   {
    "id": "D3-112",
@@ -4450,8 +4472,8 @@
    "where": "RobotContractsHUD.cpp:121",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -4461,10 +4483,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "Шаблон «%s (bots only)» → «%s (только у ботов)», ступень снаряжения по словарю."
   },
   {
    "id": "D3-113",
@@ -5589,8 +5613,8 @@
    "where": "RobotWeather.cpp:210–214",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "Названия погоды используются только как аргумент %s в составной строке (D3-138).",
    "changes": [],
    "strings": [
@@ -5620,10 +5644,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "Названия погоды в словаре; в Block, чтобы не подставлялись внутрь других фраз."
   },
   {
    "id": "D3-138",
@@ -5639,8 +5665,8 @@
    "where": "RobotWeather.cpp:352–353",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -5650,10 +5676,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "Шаблоны «%s  %.0f C  calm/breeze/gale» → «… °C  штиль / ветер / сильный ветер»."
   },
   {
    "id": "D3-139",
@@ -5669,8 +5697,8 @@
    "where": "RobotWeather.cpp:354",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -5680,10 +5708,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "Варианты с «  |  whiteout %d:%02d» → «  |  пурга через %d:%02d»."
   },
   {
    "id": "D3-140",
@@ -6137,8 +6167,8 @@
    "where": "RobotTropicalWeather.cpp:99–100",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -6178,10 +6208,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "Шаблоны «%s %02d:%02d / sea breeze / sea gusts / squall»; время суток по словарю (Утро, День, Закат, Сумерки, Ночь)."
   },
   {
    "id": "D3-152",
@@ -6492,8 +6524,8 @@
    "where": "RobotTeamTable.cpp:62, :68",
    "audit_note": "Ширина колонки считается по английскому «DMG» (:62) — после перевода её нужно считать по переведённому тексту.",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "Ширина столбца считается по английскому «DMG», а подпись выводится без ограничения ширины: «УРОН» шире и может налезть на имя. Нужна правка кода.",
    "changes": [],
    "strings": [
@@ -6503,10 +6535,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«УРОН»; ширина колонки считается по показанному заголовку (RobotTeamTable.cpp)."
   },
   {
    "id": "D3-162",
@@ -6715,15 +6749,17 @@
    "where": "RobotModules.cpp:1049–1050",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "Строка состояния модулей собирается из частей через пробелы; перенесена целиком (D3-168–173).",
    "changes": [],
    "strings": [],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "Строка модулей переводится по частям (RobotModules.cpp StatusLine): «Лазерные x2», «Стрелковые x1» и т. д."
   },
   {
    "id": "D3-169",
@@ -6739,8 +6775,8 @@
    "where": "RobotModules.cpp:1053",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -6750,10 +6786,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Камикадзе: %d»."
   },
   {
    "id": "D3-170",
@@ -6769,8 +6807,8 @@
    "where": "RobotModules.cpp:1054",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -6780,10 +6818,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Дым готов»."
   },
   {
    "id": "D3-171",
@@ -6799,8 +6839,8 @@
    "where": "RobotModules.cpp:1054",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -6810,10 +6850,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Дым через %d с»."
   },
   {
    "id": "D3-172",
@@ -6829,8 +6871,8 @@
    "where": "RobotModules.cpp:1055",
    "audit_note": "PD = Point defence, в словаре «Точечная оборона».",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -6840,10 +6882,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Точечная оборона вкл.»"
   },
   {
    "id": "D3-173",
@@ -6859,8 +6903,8 @@
    "where": "RobotModules.cpp:1056",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -6870,10 +6914,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Сборка дрона %.0f%% / %d с (в очереди: %d)»."
   },
   {
    "id": "D3-174",
@@ -7638,8 +7684,8 @@
    "where": "RobotRewards.cpp:57",
    "audit_note": "Запасное название, если в данных нет имени звания.",
    "added_in": "DUEL-003.1",
-   "status": "open_not_reachable",
-   "status_text": "Открыто, не подтверждено: строка в текущем коде и данных не показывается",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "Запасная ветка: званий 21 и названий 21, строка не показывается.",
    "changes": [],
    "strings": [
@@ -7649,10 +7695,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "open_not_reachable",
+   "update_003_4_1": "Запасная ветка; перевод «Звание %d» добавлен на случай, если названий станет меньше."
   },
   {
    "id": "D3-192",
@@ -7693,8 +7741,8 @@
    "where": "RobotMastery.cpp:60",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "open_not_reachable",
-   "status_text": "Открыто, не подтверждено: строка в текущем коде и данных не показывается",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "LevelName вызывается только для уровня больше 0; строка не показывается.",
    "changes": [],
    "strings": [
@@ -7704,10 +7752,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "open_not_reachable",
+   "update_003_4_1": "«Без уровня»."
   },
   {
    "id": "D3-194",
@@ -7723,8 +7773,8 @@
    "where": "RobotMastery.cpp:61",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "open_not_reachable",
-   "status_text": "Открыто, не подтверждено: строка в текущем коде и данных не показывается",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "Запасная ветка: уровней мастерства 5 и названий 5, строка не показывается.",
    "changes": [],
    "strings": [
@@ -7734,10 +7784,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "open_not_reachable",
+   "update_003_4_1": "«Уровень %d» (запасная ветка)."
   },
   {
    "id": "D3-195",
@@ -7753,8 +7805,8 @@
    "where": "RobotMastery.cpp:137",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -7764,10 +7816,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«%s: мастерство %d — %s», оружие или рама и уровень по словарю."
   },
   {
    "id": "D3-196",
@@ -7783,8 +7837,8 @@
    "where": "RobotMastery.cpp:142",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -7794,10 +7848,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Открыто за мастерство (%s): %s»."
   },
   {
    "id": "D3-197",
@@ -7813,8 +7869,8 @@
    "where": "RobotMastery.cpp:148",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -7824,10 +7880,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«%s: мастерство +%s   (уровень %d, %s / %s)»."
   },
   {
    "id": "D3-198",
@@ -7843,8 +7901,8 @@
    "where": "RobotMastery.cpp:149",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -7854,10 +7912,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«%s: мастерство +%s   (уровень %d, максимум)»."
   },
   {
    "id": "D3-199",
@@ -8068,8 +8128,8 @@
    "where": "RobotOnlineMatch.cpp:276",
    "audit_note": "Строку перехватывает более короткий шаблон «Online %s / %s»; режим и карта копируются без перевода.",
    "added_in": "DUEL-003.1",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -8084,10 +8144,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "«Сеть %s / %s: людей %d, ИИ %d»; режим и карта по словарю."
   },
   {
    "id": "D3-206",
@@ -10659,8 +10721,8 @@
    "where": "RobotMule.cpp:41–62",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "open_out_of_scope",
-   "status_text": "Открыто: вне 11 разделов (лаборатории, Factory Assault)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -10700,10 +10762,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "open_out_of_scope",
+   "update_003_4_1": "Состояния MULE, «Ядро пехотинца», «Лёгкий пулемёт MULE»."
   },
   {
    "id": "D3-275",
@@ -10719,8 +10783,8 @@
    "where": "RobotMuleLab.cpp",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "open_out_of_scope",
-   "status_text": "Открыто: вне 11 разделов (лаборатории, Factory Assault)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -10735,10 +10799,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "open_out_of_scope",
+   "update_003_4_1": "«Полноразмерная рама / эталон масштаба», «Этап 1 / лаборатория моделей и оружия»."
   },
   {
    "id": "D3-276",
@@ -10754,8 +10820,8 @@
    "where": "RobotFactoryLane.cpp",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "open_out_of_scope",
-   "status_text": "Открыто: вне 11 разделов (лаборатории, Factory Assault)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -10765,10 +10831,12 @@
      "status_after": "none"
     }
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_003_4_1": "open_out_of_scope",
+   "update_003_4_1": "«Первая волна через 10 секунд. Сопровождайте по маршруту / уничтожьте штаб врага.»"
   },
   {
    "id": "D3-277",
@@ -13295,8 +13363,8 @@
    "where": "RobotContracts.cpp:298; RobotDuelHUD.cpp:578",
    "audit_note": "Замечание визуального тестирования сборки main-13. Сопоставлено с кодом и словарём коммита 98e6708 чтением кода и расчётом; в игре после этого не проверялось.",
    "added_in": "DUEL-003.3.2",
-   "status": "moved_to_003_3",
-   "status_text": "Перенесено в DUEL-003.3 (нужен механизм подстановки или правка кода)",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
    "resolution_note": "Тот же дефект, что D3-106; отдельный дефект не заводится. Строка склеивается в коде; ключ «Weekly: » оканчивается пробелом и перед латинской буквой не подставляется (D3-285). Шаблон словаря не помогает: название контракта в %s осталось бы английским. Нужна правка кода. «Закончить» → «завершить» — значения ключей «Finish 6 matches» и «Finish 5 arena matches»; строчная буква после двоеточия возможна только после правки кода.",
    "changes": [],
    "strings": [],
@@ -13311,10 +13379,12 @@
    "tracked_in": [
     "D3-106"
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "seen",
-   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось"
+   "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось",
+   "status_before_003_4_1": "moved_to_003_3",
+   "update_003_4_1": "См. D3-106."
   },
   {
    "id": "VIS-039",
@@ -14001,6 +14071,206 @@
    "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
    "visual_state_text": "Визуальная проверка не проводилась"
+  },
+  {
+   "id": "AUD-001",
+   "section": 4,
+   "section_name": "Оружие, роботы, модули и оборудование",
+   "class": "Нет перевода",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Названия критов: Reactor breach, Gyro damaged, Ammo cook-off, Cockpit jolt",
+   "sample": "",
+   "shown_at_audit": "",
+   "proposed": "",
+   "where": "RobotDuelData.json: rules.crits[].name",
+   "audit_note": "Найдено итоговым аудитом DUEL-003.4 (docs/localization/duel-003.4-audit.md).",
+   "added_in": "DUEL-003.4",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
+   "resolution_note": "",
+   "changes": [],
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "update_003_4_1": "Названия в словаре: «Пробой реактора», «Повреждён гироскоп», «Детонация боекомплекта», «Удар по кабине»."
+  },
+  {
+   "id": "AUD-002",
+   "section": 4,
+   "section_name": "Оружие, роботы, модули и оборудование",
+   "class": "Нет перевода",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "Эффекты критов: cooling down 30%, turning down 30%, 35 extra core damage, pilot takes 5",
+   "sample": "",
+   "shown_at_audit": "",
+   "proposed": "",
+   "where": "RobotDuelData.json: rules.crits[].text",
+   "audit_note": "Найдено итоговым аудитом DUEL-003.4 (docs/localization/duel-003.4-audit.md).",
+   "added_in": "DUEL-003.4",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
+   "resolution_note": "",
+   "changes": [],
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "update_003_4_1": "«охлаждение хуже на 30%», «поворот медленнее на 30%», «ещё 35 урона ядру», «пилот теряет 5»."
+  },
+  {
+   "id": "AUD-003",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Динамическая строка",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "%s (%s hit), зоны rear hull / ammo feed",
+   "sample": "",
+   "shown_at_audit": "",
+   "proposed": "",
+   "where": "RobotHeatCues.cpp:326, RobotCritZones.h:101",
+   "audit_note": "Найдено итоговым аудитом DUEL-003.4 (docs/localization/duel-003.4-audit.md).",
+   "added_in": "DUEL-003.4",
+   "status": "closed_003_4_1",
+   "status_text": "Закрыто в DUEL-003.4.1: перевод уже был в словаре, срабатывание аудита ложное",
+   "resolution_note": "Крит и зона связаны данными; все четыре пары «крит (зона hit)» уже есть в словаре целиком.",
+   "changes": [],
+   "strings": [],
+   "code_state": "no_change",
+   "code_state_text": "Без изменений",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "update_003_4_1": "Крит и зона связаны данными; все четыре пары «крит (зона hit)» уже есть в словаре целиком."
+  },
+  {
+   "id": "AUD-004",
+   "section": 9,
+   "section_name": "Результаты боя",
+   "class": "Динамическая строка",
+   "priority": "P2",
+   "evidence": "доказано",
+   "source": "%s at %s (%s hit), %s at %s",
+   "sample": "",
+   "shown_at_audit": "",
+   "proposed": "",
+   "where": "RobotLossCause.h:94",
+   "audit_note": "Найдено итоговым аудитом DUEL-003.4 (docs/localization/duel-003.4-audit.md).",
+   "added_in": "DUEL-003.4",
+   "status": "closed_003_4_1",
+   "status_text": "Закрыто в DUEL-003.4.1: перевод уже был в словаре, срабатывание аудита ложное",
+   "resolution_note": "Варианты «Крит at %s (зона hit)» уже были в словаре; без зоны («Reactor breach at %s» и др.) тоже.",
+   "changes": [],
+   "strings": [],
+   "code_state": "no_change",
+   "code_state_text": "Без изменений",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "update_003_4_1": "Варианты «Крит at %s (зона hit)» уже были в словаре; без зоны («Reactor breach at %s» и др.) тоже."
+  },
+  {
+   "id": "AUD-005",
+   "section": 11,
+   "section_name": "Подсказки, уведомления и ошибки",
+   "class": "Нет перевода",
+   "priority": "P1",
+   "evidence": "доказано",
+   "source": "Binding cancelled. / Key saved. / That key is reserved or already assigned…",
+   "sample": "",
+   "shown_at_audit": "",
+   "proposed": "",
+   "where": "RobotPlayerController.cpp:106-113",
+   "audit_note": "Найдено итоговым аудитом DUEL-003.4 (docs/localization/duel-003.4-audit.md).",
+   "added_in": "DUEL-003.4",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
+   "resolution_note": "",
+   "changes": [],
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "update_003_4_1": "«Назначение отменено.», «Клавиша сохранена.», «Эта клавиша зарезервирована или уже назначена…»."
+  },
+  {
+   "id": "AUD-006",
+   "section": 11,
+   "section_name": "Подсказки, уведомления и ошибки",
+   "class": "Нет перевода",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "new profile",
+   "sample": "",
+   "shown_at_audit": "",
+   "proposed": "",
+   "where": "RobotProfile.cpp:355",
+   "audit_note": "Найдено итоговым аудитом DUEL-003.4 (docs/localization/duel-003.4-audit.md).",
+   "added_in": "DUEL-003.4",
+   "status": "closed_003_4_1",
+   "status_text": "Закрыто в DUEL-003.4.1: перевод уже был в словаре, срабатывание аудита ложное",
+   "resolution_note": "Строка уходит только в журнал и диагностику (UE_LOG, FRobotDiagnostics), на экран не выводится.",
+   "changes": [],
+   "strings": [],
+   "code_state": "no_change",
+   "code_state_text": "Без изменений",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "update_003_4_1": "Строка уходит только в журнал и диагностику (UE_LOG, FRobotDiagnostics), на экран не выводится."
+  },
+  {
+   "id": "AUD-007",
+   "section": 8,
+   "section_name": "Боевой интерфейс",
+   "class": "Некорректный перевод",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "Rematch robot  (Left/Right)",
+   "sample": "",
+   "shown_at_audit": "",
+   "proposed": "",
+   "where": "RobotDuelHUD.cpp:707",
+   "audit_note": "Найдено итоговым аудитом DUEL-003.4 (docs/localization/duel-003.4-audit.md).",
+   "added_in": "DUEL-003.4",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
+   "resolution_note": "",
+   "changes": [],
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "update_003_4_1": "«Робот для боя «Ещё раз»  (влево/вправо)»."
+  },
+  {
+   "id": "AUD-008",
+   "section": 12,
+   "section_name": "Лаборатории и Factory Assault",
+   "class": "Нет перевода",
+   "priority": "P3",
+   "evidence": "доказано",
+   "source": "Core … | Shots %d | Hits %d | Target %.0f HP",
+   "sample": "",
+   "shown_at_audit": "",
+   "proposed": "",
+   "where": "RobotMuleLab.cpp:163",
+   "audit_note": "Найдено итоговым аудитом DUEL-003.4 (docs/localization/duel-003.4-audit.md).",
+   "added_in": "DUEL-003.4",
+   "status": "fixed_003_4_1",
+   "status_text": "Исправлено в коде в DUEL-003.4.1; в игре не проверялось",
+   "resolution_note": "",
+   "changes": [],
+   "strings": [],
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
+   "visual_state": "not_checked",
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "update_003_4_1": "«Ядро … | Выстрелы … | Попадания … | Цель: прочность …»."
   }
  ],
  "strings": [
@@ -22357,9 +22627,7 @@
     "after": "Неизвестный слот"
    }
   ]
- }
-,
-
+ },
  "duel_003_3_4": {
   "branch": "claude/project-thread-trd8q5",
   "base": "7f30542b0781df5b9a0347508a6a99cd52c781df",
@@ -23149,6 +23417,508 @@
    "английские строки на экране",
    "имена файлов снимков (After, Impact)",
    "журнал и CSV результатов"
+  ]
+ },
+ "duel_003_4_1": {
+  "branch": "feature/duel-003-4-1-remaining-strings",
+  "pr": 144,
+  "base": "96483c25da69d386ae8bc89eff12ea0e4e4725d6",
+  "scope": "Остаток строк из итогового аудита DUEL-003.4: контракты и мастерство после боя, строка ступени контракта, погода зимней и тропической карт, заголовок «УРОН», строка модулей и дронов, криты, переназначение клавиш, онлайн-строка, кодекс, Factory Assault и MULE. Английский исходный текст, данные, сеть и механика не менялись.",
+  "mechanism": "RobotLocale.cpp: GearTemplates дополнен шаблонами контрактов, мастерства, погоды, онлайна, кодекса и «(bots only)»; слова погоды добавлены в Block. RobotModules.cpp: StatusLine переводит каждую часть через Tr. RobotTeamTable.cpp: ширина колонки урона по показанному заголовку. Тест RobotDuel.Locale.Progress.",
+  "catalog_keys_added": 96,
+  "catalog_values_changed": 1,
+  "not_applied": [
+   "D3-011…D3-015: описания режимов в MapInfo по-прежнему не показываются.",
+   "Формат чисел (4,200 / 10,000) задаёт движок, вне словаря."
+  ],
+  "compile_check": "C++ здесь не компилировался (нет Unreal). Проверка — TeamCity ASUS Editor / RobotDuel tests на точном коммите PR #144.",
+  "visual_check": "NOT RUN. Исправление в коде не считалось подтверждённым в игре.",
+  "changes": [
+   {
+    "key": "Rematch robot  (Left/Right)",
+    "before": "Робот для боя «Ещё раз»  (Left/Right)",
+    "after": "Робот для боя «Ещё раз»  (влево/вправо)"
+   },
+   {
+    "key": "Contract %d cleared: %s",
+    "before": null,
+    "after": "Контракт %d выполнен: %s"
+   },
+   {
+    "key": "Contract %d not cleared: %s. It stays open.",
+    "before": null,
+    "after": "Контракт %d не выполнен: %s. Он остаётся открытым."
+   },
+   {
+    "key": "Contract %d: %s. Your robot is on basic gear.",
+    "before": null,
+    "after": "Контракт %d: %s. Ваш робот на базовом снаряжении."
+   },
+   {
+    "key": "Next contract: %s",
+    "before": null,
+    "after": "Следующий контракт: %s"
+   },
+   {
+    "key": "Weekly: %s   %s / %s",
+    "before": null,
+    "after": "Неделя: %s   %s / %s"
+   },
+   {
+    "key": "Weekly contract done: %s",
+    "before": null,
+    "after": "Недельный контракт выполнен: %s"
+   },
+   {
+    "key": "Unlocked for %d weekly contracts: %s",
+    "before": null,
+    "after": "Открыто за недельные контракты (%d): %s"
+   },
+   {
+    "key": "Unlocked: %s",
+    "before": null,
+    "after": "Открыто: %s"
+   },
+   {
+    "key": "%s   |   %d vs %d %s   |   %s bots",
+    "before": null,
+    "after": "%s   |   %d на %d, %s   |   Боты: %s"
+   },
+   {
+    "key": "%s   |   %d vs %d %s   |   %s bots   |   enemy gear %s",
+    "before": null,
+    "after": "%s   |   %d на %d, %s   |   Боты: %s   |   Снаряжение врага: %s"
+   },
+   {
+    "key": "Common +5",
+    "before": null,
+    "after": "Обычный +5"
+   },
+   {
+    "key": "Uncommon +5",
+    "before": null,
+    "after": "Необычный +5"
+   },
+   {
+    "key": "Rare +5",
+    "before": null,
+    "after": "Редкий +5"
+   },
+   {
+    "key": "Epic +5",
+    "before": null,
+    "after": "Эпик +5"
+   },
+   {
+    "key": "Legendary +5",
+    "before": null,
+    "after": "Легендарный +5"
+   },
+   {
+    "key": "%s mastery %d: %s",
+    "before": null,
+    "after": "%s: мастерство %d — %s"
+   },
+   {
+    "key": "%s mastery +%s   (level %d, %s / %s)",
+    "before": null,
+    "after": "%s: мастерство +%s   (уровень %d, %s / %s)"
+   },
+   {
+    "key": "%s mastery +%s   (level %d, top)",
+    "before": null,
+    "after": "%s: мастерство +%s   (уровень %d, максимум)"
+   },
+   {
+    "key": "Unlocked for %s: %s",
+    "before": null,
+    "after": "Открыто за мастерство (%s): %s"
+   },
+   {
+    "key": "Unranked",
+    "before": null,
+    "after": "Без уровня"
+   },
+   {
+    "key": "Level %d",
+    "before": null,
+    "after": "Уровень %d"
+   },
+   {
+    "key": "Rank %d",
+    "before": null,
+    "after": "Звание %d"
+   },
+   {
+    "key": "Overcast",
+    "before": null,
+    "after": "Пасмурно"
+   },
+   {
+    "key": "Snowfall",
+    "before": null,
+    "after": "Снегопад"
+   },
+   {
+    "key": "Whiteout",
+    "before": null,
+    "after": "Пурга"
+   },
+   {
+    "key": "Valley fog",
+    "before": null,
+    "after": "Туман в долине"
+   },
+   {
+    "key": "Clear",
+    "before": null,
+    "after": "Ясно"
+   },
+   {
+    "key": "%s  %.0f C  calm",
+    "before": null,
+    "after": "%s  %.0f °C  штиль"
+   },
+   {
+    "key": "%s  %.0f C  breeze",
+    "before": null,
+    "after": "%s  %.0f °C  ветер"
+   },
+   {
+    "key": "%s  %.0f C  gale",
+    "before": null,
+    "after": "%s  %.0f °C  сильный ветер"
+   },
+   {
+    "key": "%s  %.0f C  calm  |  whiteout %d:%02d",
+    "before": null,
+    "after": "%s  %.0f °C  штиль  |  пурга через %d:%02d"
+   },
+   {
+    "key": "%s  %.0f C  breeze  |  whiteout %d:%02d",
+    "before": null,
+    "after": "%s  %.0f °C  ветер  |  пурга через %d:%02d"
+   },
+   {
+    "key": "%s  %.0f C  gale  |  whiteout %d:%02d",
+    "before": null,
+    "after": "%s  %.0f °C  сильный ветер  |  пурга через %d:%02d"
+   },
+   {
+    "key": "Morning",
+    "before": null,
+    "after": "Утро"
+   },
+   {
+    "key": "Daylight",
+    "before": null,
+    "after": "День"
+   },
+   {
+    "key": "Sunset",
+    "before": null,
+    "after": "Закат"
+   },
+   {
+    "key": "Dusk",
+    "before": null,
+    "after": "Сумерки"
+   },
+   {
+    "key": "Night",
+    "before": null,
+    "after": "Ночь"
+   },
+   {
+    "key": "%s %02d:%02d / sea breeze",
+    "before": null,
+    "after": "%s %02d:%02d / морской бриз"
+   },
+   {
+    "key": "%s %02d:%02d / sea gusts",
+    "before": null,
+    "after": "%s %02d:%02d / порывы с моря"
+   },
+   {
+    "key": "%s %02d:%02d / squall",
+    "before": null,
+    "after": "%s %02d:%02d / шквал"
+   },
+   {
+    "key": "DMG",
+    "before": null,
+    "after": "УРОН"
+   },
+   {
+    "key": "Repair x%d",
+    "before": null,
+    "after": "Ремонтные x%d"
+   },
+   {
+    "key": "Patch x%d",
+    "before": null,
+    "after": "Заплатки x%d"
+   },
+   {
+    "key": "Gun x%d",
+    "before": null,
+    "after": "Стрелковые x%d"
+   },
+   {
+    "key": "Laser x%d",
+    "before": null,
+    "after": "Лазерные x%d"
+   },
+   {
+    "key": "Rocket x%d",
+    "before": null,
+    "after": "Ракетные x%d"
+   },
+   {
+    "key": "Kamikaze %d",
+    "before": null,
+    "after": "Камикадзе: %d"
+   },
+   {
+    "key": "Smoke ready",
+    "before": null,
+    "after": "Дым готов"
+   },
+   {
+    "key": "Smoke %ds",
+    "before": null,
+    "after": "Дым через %d с"
+   },
+   {
+    "key": "PD on",
+    "before": null,
+    "after": "Точечная оборона вкл."
+   },
+   {
+    "key": "Drone rebuild %.0f%% / %ds (%d queued)",
+    "before": null,
+    "after": "Сборка дрона %.0f%% / %d с (в очереди: %d)"
+   },
+   {
+    "key": "Drone laser",
+    "before": null,
+    "after": "Лазер дрона"
+   },
+   {
+    "key": "Drone rocket",
+    "before": null,
+    "after": "Ракета дрона"
+   },
+   {
+    "key": "Reactor breach",
+    "before": null,
+    "after": "Пробой реактора"
+   },
+   {
+    "key": "Gyro damaged",
+    "before": null,
+    "after": "Повреждён гироскоп"
+   },
+   {
+    "key": "Ammo cook-off",
+    "before": null,
+    "after": "Детонация боекомплекта"
+   },
+   {
+    "key": "Cockpit jolt",
+    "before": null,
+    "after": "Удар по кабине"
+   },
+   {
+    "key": "cooling down 30%",
+    "before": null,
+    "after": "охлаждение хуже на 30%"
+   },
+   {
+    "key": "turning down 30%",
+    "before": null,
+    "after": "поворот медленнее на 30%"
+   },
+   {
+    "key": "35 extra core damage",
+    "before": null,
+    "after": "ещё 35 урона ядру"
+   },
+   {
+    "key": "pilot takes 5",
+    "before": null,
+    "after": "пилот теряет 5"
+   },
+   {
+    "key": "Binding cancelled.",
+    "before": null,
+    "after": "Назначение отменено."
+   },
+   {
+    "key": "Key saved.",
+    "before": null,
+    "after": "Клавиша сохранена."
+   },
+   {
+    "key": "That key is reserved or already assigned. Choose another key, or Escape to cancel.",
+    "before": null,
+    "after": "Эта клавиша зарезервирована или уже назначена. Выберите другую клавишу или нажмите Esc для отмены."
+   },
+   {
+    "key": "Online %s / %s: %d humans, %d AI",
+    "before": null,
+    "after": "Сеть %s / %s: людей %d, ИИ %d"
+   },
+   {
+    "key": "Auto: %s",
+    "before": null,
+    "after": "Авто: %s"
+   },
+   {
+    "key": "TIER%s   |   %s",
+    "before": null,
+    "after": "УРОВЕНЬ%s   |   %s"
+   },
+   {
+    "key": "%s (bots only)",
+    "before": null,
+    "after": "%s (только у ботов)"
+   },
+   {
+    "key": "Full-size frame / scale reference",
+    "before": null,
+    "after": "Полноразмерная рама / эталон масштаба"
+   },
+   {
+    "key": "Rotary line complete",
+    "before": null,
+    "after": "Роторная ветвь завершена"
+   },
+   {
+    "key": "Rotary line complete: Reaper emblem",
+    "before": null,
+    "after": "Роторная ветвь завершена: Эмблема «Жнец»"
+   },
+   {
+    "key": "Fire line complete",
+    "before": null,
+    "after": "Огненная ветвь завершена"
+   },
+   {
+    "key": "Fire line complete: Phoenix emblem",
+    "before": null,
+    "after": "Огненная ветвь завершена: Эмблема «Феникс»"
+   },
+   {
+    "key": "Cannon line complete",
+    "before": null,
+    "after": "Пушечная ветвь завершена"
+   },
+   {
+    "key": "Cannon line complete: Warhammer emblem",
+    "before": null,
+    "after": "Пушечная ветвь завершена: Эмблема «Боевой молот»"
+   },
+   {
+    "key": "Rail line complete",
+    "before": null,
+    "after": "Рельсовая ветвь завершена"
+   },
+   {
+    "key": "Rail line complete: Starfall emblem",
+    "before": null,
+    "after": "Рельсовая ветвь завершена: Эмблема «Звездопад»"
+   },
+   {
+    "key": "Beam and plasma line complete",
+    "before": null,
+    "after": "Лучевая и плазменная ветвь завершена"
+   },
+   {
+    "key": "Beam and plasma line complete: Sun lance emblem",
+    "before": null,
+    "after": "Лучевая и плазменная ветвь завершена: Эмблема «Солнечное копьё»"
+   },
+   {
+    "key": "Arc line complete",
+    "before": null,
+    "after": "Дуговая ветвь завершена"
+   },
+   {
+    "key": "Arc line complete: Tempest emblem",
+    "before": null,
+    "after": "Дуговая ветвь завершена: Эмблема «Буря»"
+   },
+   {
+    "key": "Missile line complete",
+    "before": null,
+    "after": "Ракетная ветвь завершена"
+   },
+   {
+    "key": "Missile line complete: Doomsday emblem",
+    "before": null,
+    "after": "Ракетная ветвь завершена: Эмблема «Судный день»"
+   },
+   {
+    "key": "Artillery line complete",
+    "before": null,
+    "after": "Артиллерийская ветвь завершена"
+   },
+   {
+    "key": "Artillery line complete: Earthshaker emblem",
+    "before": null,
+    "after": "Артиллерийская ветвь завершена: Эмблема «Землетряс»"
+   },
+   {
+    "key": "ADVANCING",
+    "before": null,
+    "after": "НАСТУПАЕТ"
+   },
+   {
+    "key": "ENGAGING",
+    "before": null,
+    "after": "ВЕДЁТ БОЙ"
+   },
+   {
+    "key": "HQ ASSAULT",
+    "before": null,
+    "after": "ШТУРМ ШТАБА"
+   },
+   {
+    "key": "REPOSITION",
+    "before": null,
+    "after": "СМЕНА ПОЗИЦИИ"
+   },
+   {
+    "key": "STOPPED",
+    "before": null,
+    "after": "ОСТАНОВЛЕН"
+   },
+   {
+    "key": "Infantry core",
+    "before": null,
+    "after": "Ядро пехотинца"
+   },
+   {
+    "key": "Mule light machine gun",
+    "before": null,
+    "after": "Лёгкий пулемёт MULE"
+   },
+   {
+    "key": "First wave in 10 seconds. Escort route / destroy the enemy HQ.",
+    "before": null,
+    "after": "Первая волна через 10 секунд. Сопровождайте по маршруту / уничтожьте штаб врага."
+   },
+   {
+    "key": "Stage 1 / model and weapons laboratory",
+    "before": null,
+    "after": "Этап 1 / лаборатория моделей и оружия"
+   },
+   {
+    "key": "Core %.0f / %.0f   |   Shots %d   |   Hits %d   |   Target %.0f HP",
+    "before": null,
+    "after": "Ядро %.0f / %.0f   |   Выстрелы %d   |   Попадания %d   |   Цель: прочность %.0f"
+   }
   ]
  }
 }
