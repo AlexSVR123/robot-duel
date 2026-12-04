@@ -137,7 +137,7 @@ struct FAutoAimControlsReview
 		Add(TEXT("06-persistence-and-input-barrier"),[this]
 		{
 			CheckBounds(false);if(GConfig)GConfig->Flush(false,ScratchIni);FConfigFile Saved;Saved.Read(ScratchIni);
-			const FConfigSection* Section=Saved.Find(VideoSection);auto Value=[&](const TCHAR* Name){const FConfigValue* Found=Section?Section->Find(FName(Name)):nullptr;return Found?Found->GetValue():FString();};
+			const FConfigSection* Section=Saved.FindSection(VideoSection);auto Value=[&](const TCHAR* Name){const FConfigValue* Found=Section?Section->Find(FName(Name)):nullptr;return Found?Found->GetValue():FString();};
 			Check(IFileManager::Get().FileExists(*ScratchIni) && Value(TEXT("PartLockKey"))==TEXT("U"),TEXT("the actual saved ini contains the accepted key in the disposable location"));
 			Check(Value(TEXT("PartLock")).ToBool() && Value(TEXT("PartLockAlways")).ToBool() && FMath::IsNearlyEqual(FCString::Atof(*Value(TEXT("PartLockSensitivity"))),1.5f),TEXT("enabled/Always mode and independent part sensitivity persist to disk"));
 			PC()->CloseSettings();Frame();Check(!PC()->IsPilotKeyDown(EKeys::U),TEXT("closing the controls page does not turn the captured key into a held gameplay command"));
