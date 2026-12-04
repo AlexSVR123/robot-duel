@@ -14,7 +14,11 @@ At a legal armory location, a living War pilot can open a category directly:
 | 8 | Starter recommendations |
 | 9 | All weapons |
 
-B and the automatic preparation opening show the category menu. Inside a
+The configured **Open / close shop** key (default **B**) and the automatic
+preparation opening show the category menu. Change that pilot binding in
+**Settings → Auto aim → Configure...** (the **Auto aim and controls** page). Shop/hangar close buttons,
+preparation prompts and service-yard hints display the configured key.
+Inside a
 category, 1–8 refer to the numbered cards visible on that page. A new gun in
 an empty mount or a new module is bought immediately using its ordinary quote.
 An occupied weapon mount requires Enter to confirm the displayed replacement.
@@ -22,13 +26,15 @@ Starter numbers navigate to details; Fusion/MK views retain their normal rules.
 No price, damage or starting-budget changes are made by this feature.
 
 0 or Backspace returns to categories; Escape backs out and closes at the root.
-B or Tab closes the shop. Brackets change pages while shopping. Mouse controls
+The configured shop key or Tab closes the shop. Brackets change pages while shopping. Mouse controls
 remain usable. Number-pad keys work too. An opening key is consumed separately
 from an item key; held keys and OS repeats cannot buy repeatedly.
 
 Closed-shop perk choices retain priority over the numeric armory shortcuts.
 Spectator cameras, settings and the console keep their own controls. While the
 armory is open, a hidden War perk card cannot also consume its item numbers.
+The numeric category/item keys, Enter, Escape, Backspace and page brackets are
+fixed shop controls; they are not pilot-binding choices.
 
 ## Online purchase precondition
 

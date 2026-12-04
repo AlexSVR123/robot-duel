@@ -6,6 +6,7 @@
 #include "RobotModules.h"
 #include "RobotCombat.h"
 #include "RobotLocale.h"
+#include "RobotVideoSettings.h"
 #include "RobotShopKeyboard.h"
 #include "Containers/Ticker.h"
 #include "Engine/World.h"
@@ -43,6 +44,8 @@ struct FShopKeysReview
 	int32 OldMap = 0;
 	float OldSpeed = 1.f;
 	FRobotLoadout OldPlayer, OldEnemy;
+	FWarSide TypeaheadBefore;
+	FRobotVideo VideoBefore;
 
 	UWorld* W() const { return World.Get(); }
 	ARobotPlayerController* PC() const { return Controller.Get(); }
@@ -105,7 +108,7 @@ struct FShopKeysReview
 		WasTest = Game->bTestDuel; WasCustom = Game->bUseCustomLoadouts; WasHud = H->bShowHUD;
 		OldMode = Game->Mode; OldMap = Game->MapChoice(); OldRule = Game->BattleRule; OldSpeed = Game->SimulationSpeed;
 		OldPlayer = Game->PlayerLoadout; OldEnemy = Game->EnemyLoadout; LanguageBefore = FRobotLocale::Language();
-		HaveFixture = true;
+		VideoBefore=FRobotVideo::Get();HaveFixture = true;
 		Game->EnterMenu(); Game->bTestDuel = true; Game->SetMode(ERobotMatchMode::Team3v3); Game->SetMapChoice(1);
 		Game->bUseCustomLoadouts = true;
 		FRobotLoadout FrameLo; FrameLo.Chassis = TEXT("brawler"); FrameLo.Legs = TEXT("walker");
@@ -127,6 +130,7 @@ struct FShopKeysReview
 		Pilot()->Place(War()->Shops[0], 0.f); Pilot()->bSafe = true;
 		War()->T = 10.f; War()->Sides[0].Credits = 5000.f; War()->CloseShop();
 		Player->MousePos = FVector2D(-1., -1.); Player->FlushPressedKeys(); Frame();
+		FRobotVideo::Get().ShopKeyName=EKeys::B.GetFName();
 		H->bShowHUD = true; FRobotLocale::SetLanguage(TEXT("en"));
 		Check(Game->State == ERobotMatchState::Fight && War()->CanUseArmory(Pilot()), TEXT("a living local War pilot is in a legal armory, with a disposable test wallet"));
 		return true;
@@ -149,6 +153,23 @@ struct FShopKeysReview
 			Check(War()->Economy(0).Credits == Charged && War()->Economy(0).Lo.Weapons.FindRef(TEXT("armR")) == TEXT("mg"),
 				TEXT("a second request with the stale empty-mount stamp cannot replace or spend again"));
 			War()->Economy(0) = Saved; War()->SwapRobot(0, false); Quiet(); Frame();
+		});
+		Add(TEXT("fast-category-item-prefix"), [this]
+		{
+			TypeaheadBefore=War()->Economy(0);War()->CloseShop();PC()->FlushPressedKeys();Frame();
+			Key(EKeys::Three,IE_Pressed);Key(EKeys::Three,IE_Released);
+			Key(EKeys::One,IE_Pressed);Key(EKeys::One,IE_Released);Frame();
+			Check(War()->bShopOpen && HUD()->ReviewShopCategory()==3 && War()->Economy(0).Credits==TypeaheadBefore.Credits,
+				TEXT("fast category and item taps before one tick open only the requested category first"));
+		});
+		Add(TEXT("fast-category-item-transaction"), [this]
+		{
+			const auto Ids=HUD()->ReviewShopNumberedIds();const FString Mount=HUD()->ReviewShopNumberedMount(0);
+			const auto Quote=!Ids.IsEmpty()?War()->Quote(0,FWarItem::Gun(Mount,Ids[0])):FWarQuote();Frame();
+			Check(!Ids.IsEmpty() && Quote.bOk && War()->Economy(0).Lo.Weapons.FindRef(Mount)==Ids[0]
+				&& War()->Economy(0).Credits==TypeaheadBefore.Credits-Quote.Cost,
+				TEXT("the queued fresh item tap buys from the newly rendered category exactly once"));
+			War()->Economy(0)=TypeaheadBefore;War()->SwapRobot(0,false);Quiet();War()->CloseShop();PC()->FlushPressedKeys();Frame();
 		});
 		Add(TEXT("01-numbered-guns"), [this]
 		{
@@ -312,6 +333,7 @@ struct FShopKeysReview
 	void Restore()
 	{
 		if (!HaveFixture) return; HaveFixture = false;
+		FRobotVideo::Get()=VideoBefore;
 		FRobotLocale::SetLanguage(LanguageBefore);
 		if (!W() || W()->bIsTearingDown) return;
 		if (PC()) { PC()->FlushPressedKeys(); PC()->SetActorTickEnabled(WasControllerTick); }

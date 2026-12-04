@@ -1,6 +1,7 @@
 # Player part targeting prototype
 
-Issue: [#114](https://github.com/AlexSVR123/robot-duel/issues/114).
+Issues: [#114](https://github.com/AlexSVR123/robot-duel/issues/114),
+[#119](https://github.com/AlexSVR123/robot-duel/issues/119).
 
 This is an experimental player control, disabled by default. It does not change
 weapon damage, spread, heat, prices or AI accuracy. A selected part is an aiming
@@ -9,11 +10,15 @@ decide where a shot goes. There is no weapon-range cutoff on selection.
 
 ## Try it
 
-1. Open Settings and enable **Part targeting (prototype)**, or enter
-   `rd.PartLock 1` in the console. `rd.PartLock 0` forces it off;
-   `rd.PartLock -1` follows the saved setting.
+1. Open **Settings → Auto aim → Configure...** (the **Auto aim and controls**
+   page) and choose **Hold key**
+   or **Always**. The default is **Off**. `rd.PartLock 1` forces the enabled flag
+   on; `rd.PartLock 0` forces it off and `rd.PartLock -1` follows the saved flag.
+   The saved Hold/Always choice still determines acquisition behavior.
 2. Start an offline test duel on the proving ground or classic arena.
-3. Aim near a visible enemy and hold **T**. The visible major part nearest the
+3. In Hold mode, aim near a visible enemy and hold the configured **Auto aim key**
+   (default **Y**). In Always mode no activation key is needed: acquisition scans
+   near the crosshair when a visible enemy is available. The visible major part nearest the
    crosshair is selected. The selectable parts are core, cabin, arms and legs;
    separate guns and armour plates are not additional gesture stops.
 4. Move the mouse slowly or moderately in a part's direction on the screen to
@@ -21,13 +26,20 @@ decide where a shot goes. There is no weapon-range cutoff on selection.
    from the core selects a visible arm. Small movements are ignored. One
    deliberate movement causes one transition, rather than running through the
    whole robot.
-5. The thin red outline shows the selected part. The existing two-hand diamond
+5. Use **Q/E** by default to select the next visible enemy on the left/right.
+   Use **R/T/F/G/C/V** to request head/core/left arm/right arm/left leg/right leg
+   directly on the tracked robot. Hidden or destroyed parts cannot be selected.
+   These are configurable pilot actions, not extra damage or teleporting weapons.
+   The thin red outline shows the selected part. The existing two-hand diamond
    shows the real guns' aim/readiness. Left/right mouse still fire the two hands.
 6. A fast, forceful mouse flick breaks the lock and applies that same movement
-   to normal camera look immediately, even while **T** remains held. The part
-   outline disappears and the diamond returns to free aim. Release T and press
-   it again when looking at the next enemy to acquire that enemy deliberately.
-7. Release **T** at any time for normal mouse aiming. The enemy does not get a new indicator
+   to normal camera look immediately, even while the activation key remains held.
+   The part outline disappears and the diamond returns to free aim. In Hold mode,
+   release and press the activation key again when looking at the next enemy.
+   In Always mode, a short delay and quiet mouse interval are required before
+   automatic acquisition resumes; it does not grab the view back during the turn.
+7. In Hold mode, release the activation key for normal mouse aiming. Select Off
+   to disable automatic acquisition. The enemy does not get a new indicator
    saying which part is selected.
 
 The prototype outline is a contour of the projected mesh bounds, with individual
@@ -37,7 +49,34 @@ silhouette of the visible metal surface.
 The selection keeps the same part when its robot turns. Obstruction immediately
 stops visible tracking and the outline; a brief grace period retains the choice,
 not the hidden position. A long loss, destroyed part or invalid target releases
-the lock. Release and press the key again to acquire after a forced release.
+the lock. Hold mode requires a fresh activation press after a forced release;
+Always mode waits for its rearming conditions.
+
+## Pilot bindings
+
+All thirteen pilot actions below can be rebound in **Auto aim and controls**. Click a row
+or focus it and press Enter, then press an unused keyboard key or mouse side
+button. Escape cancels. Reserved gameplay/menu controls and duplicate bindings
+are rejected; move the conflicting action first when reusing its old key.
+The HUD displays the current binding instead of assuming these defaults.
+
+| Default | Pilot action |
+| --- | --- |
+| Y | Hold auto aim |
+| Q / E | Previous / next visible enemy |
+| R | Head / cabin |
+| T | Core |
+| F / G | Left / right arm |
+| C / V | Left / right leg |
+| J | Robot ability |
+| K | Pilot view switch |
+| N | Hold free look; middle mouse is a fixed alternative |
+| B | Open / close shop or hangar |
+
+Classic steering uses fixed **Z/X** for sidestepping. Spectator, menu and lab
+contexts keep their own controls. **Part switch sensitivity** changes the mouse
+travel required for a part-selection gesture independently of camera sensitivity;
+it does not increase muzzle traverse speed or weapon accuracy.
 
 ## Tuning
 
@@ -53,6 +92,11 @@ These are prototype settings, not validated balance targets:
 | `rd.PartLock.FollowSpeed` | Camera follow ceiling in degrees/second, also bounded by the robot's existing traverse rate |
 | `rd.PartLock.Grace` | Seconds of lost visibility before release |
 | `rd.PartLock.AcquireRadius` | Acquisition radius relative to the smaller screen dimension |
+| `rd.PartLock.AutoAcquireRadius` | Smaller acquisition cone for Always mode |
+| `rd.PartLock.AutoAcquireHz` | Limit on automatic empty-space searches per real second |
+| `rd.PartLock.AutoRearmDelay` | Minimum real-time delay after a release or control handover |
+| `rd.PartLock.AutoQuietTime` | Quiet mouse interval required before automatic rearming |
+| `rd.PartLock.AutoQuietSpeed` | Raw input speed threshold considered quiet |
 
 The default gamepad binding is **Right Shoulder** for holding the lock;
 the **right stick** supplies
@@ -102,7 +146,7 @@ functions as the pilot, and writes a unique run under `Saved/PartLockReview/`.
 the completion line; requested PNGs must also exist before the review reports
 success. The review restores the CVar values it changed on completion or abort.
 
-Scenarios include disabled baseline, a scripted T press through the engine's
+Scenarios include disabled baseline, a scripted activation-key press through the engine's
 real key state, initial leg selection, deliberate up and
 diagonal gestures, jitter, retained identity through movement and turns, close
 approach, a real obstruction, grace recovery and expiry, destroyed part, release,
@@ -120,6 +164,14 @@ MG projectile impacts, checks pending/settled bookkeeping and launch-selection
 attribution, then destroys the arm through the normal damage path. These are
 hook/correlation checks, not a measurement of player accuracy or disarming power.
 
+`rd.AutoAimControlsReview capture quit` uses a small offline arena fixture and
+actual engine key events to exercise capture, reserved/duplicate-key rejection,
+repeat handling, Escape/focus cancellation and the fresh-press barrier after
+Settings closes. It saves to a temporary GameUserSettings ini under its unique
+`Saved/AutoAimControlsReview/` run, restores settings globals and verifies that
+the original ini was not changed. English/Russian settings and listening captures
+are evidence of the rendered layout, not physical keyboard or mouse acceptance.
+
 ## Checks requiring the owner
 
 The following are not established by a successful compile, a native test or
@@ -128,14 +180,15 @@ scripted screenshots. Record the exact build and outcome when trying them:
 - **Physical mouse:** acquire while moving and firing; select a leg, core,
   cabin and either arm; make tiny corrections; reverse a gesture quickly; check
   that the view is comfortable and the game does not switch parts by accident.
-  Make a rapid turn while holding T: the lock should break immediately, leaving
+  Make a rapid turn while holding the configured activation key: the lock should break immediately, leaving
   you free to look at another enemy; a release and fresh press must acquire it.
   Check that moderate selection motion does not cause an unwanted release.
 - **Field of view and zoom:** repeat in cockpit and chase views, unzoomed and
   at the supported zoom levels. Check small distant robots, 1280x720 and
   1920x1080, and non-default Windows scaling.
-- **Input lifecycle:** release T while firing; open/close shop or settings with
-  T held; Alt-Tab; die and respawn; change maps or robot. A swallowed release must
+- **Input lifecycle:** release the configured activation key while firing;
+  open/close shop or settings with that key held; Alt-Tab; die and respawn;
+  change maps or robot. A swallowed release must
   not leave the next robot aiming or firing on its own.
 - **Gamepad:** hold the target button and make deliberate right-stick gestures;
   return the stick to neutral and repeat. Check stick drift and ordinary free look.

@@ -60,14 +60,28 @@ The result is written under the ignored `Releases/Windows` folder. [Detailed set
 | LMB / RMB | Left / right arm weapons |
 | Space | Shoulder weapons |
 | Shift | Zoom |
-| V | Cockpit view / chase camera |
-| C or mouse wheel button (hold) | Look around from the cockpit; the guns stay on target |
-| F | Superpower |
+| Y (hold) | Auto aim in Hold mode; Always mode acquires without holding a key |
+| Q / E | Previous / next visible enemy while auto aim is enabled |
+| R / T | Select the tracked enemy's head/cabin / core |
+| F / G | Select the tracked enemy's left / right arm |
+| C / V | Select the tracked enemy's left / right leg |
+| J | Superpower |
+| K | Cockpit view / chase camera, unless the host locked cockpit view |
+| N or mouse wheel button (hold) | Look around; the guns stay on target |
 | B | Shop or hangar when available |
+| Z / X | Sidestep in Classic steering, if the legs support it |
 | Esc | Settings |
 | Tab / M | Main menu |
 
-Camera and speed controls depend on player/spectator mode; see the in-game hints. Online matches run at normal speed.
+The thirteen pilot bindings from Y through B above are defaults. Change them in
+**Settings → Auto aim → Configure...** (the **Auto aim and controls** page); the game displays your configured
+keys in pilot/shop hints. Auto aim defaults to Off. That page also offers Hold /
+Always mode and independent part-selection sensitivity. Conflicting keys are
+rejected. The fixed middle-mouse free-look alternative remains available.
+
+Camera and speed controls depend on player/spectator mode; spectator, menu and
+lab keys keep their own meanings. Online matches run at normal speed. See
+[part targeting](docs/PART_LOCK.md) and the [numbered shop](docs/SHOP_KEYS.md).
 
 ## Contribute
 

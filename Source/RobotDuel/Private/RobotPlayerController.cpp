@@ -30,6 +30,7 @@
 #include "RobotOnline.h"
 #include "GameFramework/PlayerState.h"
 #include "HAL/PlatformApplicationMisc.h"
+#include "UnrealClient.h"
 
 namespace
 {
@@ -39,16 +40,11 @@ namespace
 	{
 		return PC.IsPilotKeyDown(Key) && PC.WasInputKeyJustPressed(Key);
 	}
-	int32 FreshShopDigit(const ARobotPlayerController& PC)
-	{
-		for(int32 I=0;I<10;++I)if(FreshShopKey(PC,ShopDigits[I]) || FreshShopKey(PC,ShopPadDigits[I]))return I;
-		return INDEX_NONE;
-	}
 	bool ShopKey(const FKey& Key)
 	{
 		for(int32 I=0;I<10;++I)if(Key==ShopDigits[I] || Key==ShopPadDigits[I])return true;
 		return Key==EKeys::Enter || Key==EKeys::BackSpace || Key==EKeys::LeftBracket || Key==EKeys::RightBracket
-			|| Key==EKeys::Escape || Key==EKeys::Tab || Key==EKeys::B;
+			|| Key==EKeys::Escape || Key==EKeys::Tab || Key==FRobotVideo::BindingKey(ERobotAimBinding::Shop);
 	}
 }
 
@@ -96,6 +92,41 @@ bool ARobotPlayerController::IsPilotKeyDown(const FKey& Key) const
 
 bool ARobotPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
+	if(bSettingsOpen && bRebindingPartLock)
+	{
+		// The click/Enter that began capture was forwarded before listening began.
+		// Its release must still clear the engine's cached down state.
+		if(Params.Event==IE_Released){PilotKeysNeedPress.Remove(Params.Key);return Super::InputKey(Params);}
+		if(Params.Event==IE_Pressed || Params.Event==IE_DoubleClick)
+		{
+			if(Params.Key==EKeys::Escape)
+			{
+				bRebindingPartLock=false;PartLockBindMessage=TEXT("Binding cancelled.");
+			}
+			else if(FRobotVideo::SetAimKey(Params.Key,ERobotAimBinding(PartLockRebindAction)))
+			{
+				bRebindingPartLock=false;PartLockBindMessage=TEXT("Key saved.");
+				ResetPilotInput();PilotKeysNeedPress.Add(Params.Key);
+			}
+			else PartLockBindMessage=TEXT("That key is reserved or already assigned. Choose another key, or Escape to cancel.");
+		}
+		return true; // never forward a capture key or its repeats to gameplay/UI navigation
+	}
+	if(Params.Event==IE_Pressed && !IsInputKeyDown(Params.Key) && !bSettingsOpen)
+	{
+		const auto* G=GM();const auto* War=G?G->War.Get():nullptr;const auto* Pilot=Cast<ARobotPawn>(GetPawn());
+		const auto* Viewport=GetWorld()?GetWorld()->GetGameViewport():nullptr;
+		const bool Console=Viewport && Viewport->ViewportConsole && Viewport->ViewportConsole->ConsoleActive();
+		if(War && Pilot && !War->bWatch && !War->bOver && !War->bHangar && !G->IsWatchMode() && !G->IsPlayerSpectating()
+			&& !G->IsSimulationPaused() && !IsInputKeyDown(EKeys::LeftAlt) && !Console && !ARobotWeaponRange::Find(this)
+			&& (War->bShopOpen || !G->Perk.bOpen) && (G->State==ERobotMatchState::Fight || War->OpeningPurchasePhase())
+			&& War->CanUseArmory(Pilot))
+			for(int32 I=0;I<10;++I)if(Params.Key==ShopDigits[I] || Params.Key==ShopPadDigits[I])
+			{
+				if(ShopDigitQueue.Num()<4)ShopDigitQueue.Emplace(I,FPlatformTime::Seconds());
+				break;
+			}
+	}
 	if(Params.Event==IE_Repeat && ShopKey(Params.Key))
 		if(const auto* G=GM();G && G->War && G->War->bShopOpen)return true;
 	if(Params.Event==IE_Pressed || Params.Event==IE_DoubleClick || Params.Event==IE_Released)
@@ -105,12 +136,22 @@ bool ARobotPlayerController::InputKey(const FInputKeyEventArgs& Params)
 	return Super::InputKey(Params);
 }
 
+int32 ARobotPlayerController::TakeShopDigit(bool bPageReady)
+{
+	const double Now=FPlatformTime::Seconds();
+	while(!ShopDigitQueue.IsEmpty() && Now-ShopDigitQueue[0].Value>2.)ShopDigitQueue.RemoveAt(0);
+	if(ShopDigitQueue.IsEmpty() || (!bPageReady && ShopDigitQueue[0].Key!=0))return INDEX_NONE;
+	const int32 Digit=ShopDigitQueue[0].Key;ShopDigitQueue.RemoveAt(0);return Digit;
+}
+
 void ARobotPlayerController::ResetPilotInput(bool bResetViewControls)
 {
 	if(!IsLocalController())return;
 	const FKey Controls[]={EKeys::W,EKeys::S,EKeys::A,EKeys::D,EKeys::Q,EKeys::E,
-		EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::SpaceBar,EKeys::F,EKeys::T,EKeys::Gamepad_RightShoulder};
+		EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::SpaceBar,EKeys::Gamepad_RightShoulder};
 	for(const FKey& Key:Controls)PilotKeysNeedPress.Add(Key);
+	for(int32 I=0;I<int32(ERobotAimBinding::Count);++I)PilotKeysNeedPress.Add(FRobotVideo::BindingKey(ERobotAimBinding(I)));
+	PilotKeysNeedPress.Add(EKeys::Z);PilotKeysNeedPress.Add(EKeys::X);
 	for(int32 I=0;I<10;++I){PilotKeysNeedPress.Add(ShopDigits[I]);PilotKeysNeedPress.Add(ShopPadDigits[I]);}
 	for(const FKey& Key:{EKeys::Enter,EKeys::BackSpace,EKeys::LeftBracket,EKeys::RightBracket,EKeys::Escape,EKeys::Tab,EKeys::B})PilotKeysNeedPress.Add(Key);
 	if(bResetViewControls)
@@ -148,11 +189,18 @@ void ARobotPlayerController::RefreshPilotInputContext()
 	// replace the actor too, but must preserve genuine held movement/zoom.
 	if(!bPilotInputContextSet){bPilotInputContextSet=true;PilotInputContext=Context;if(Context)ResetPilotInput();return;}
 	const uint16 Changed=PilotInputContext^Context;
-	if(Changed){PilotInputContext=Context;ResetPilotInput((Changed & ~Paused)!=0);}
+	if(Changed)
+	{
+		// Opening a shop retains the following quick item tap; all other handovers cancel typeahead.
+		if((Changed & ~uint16(4)) || !(Context & 4))ShopDigitQueue.Reset();
+		PilotInputContext=Context;ResetPilotInput((Changed & ~Paused)!=0);
+	}
 }
 
 void ARobotPlayerController::FlushPressedKeys()
 {
+	ShopDigitQueue.Reset();
+	if(bRebindingPartLock){bRebindingPartLock=false;PartLockBindMessage=TEXT("Binding cancelled.");}
 	Super::FlushPressedKeys();
 	// Unreal calls this when the viewport loses focus. Ignore repeats until a
 	// real key-down, even if a release was swallowed outside the game.
@@ -169,6 +217,7 @@ void ARobotPlayerController::OpenSettings()
 {
 	if (bSettingsOpen) return;
 	bSettingsOpen = true;
+	bAimSettingsOpen=false;bRebindingPartLock=false;PartLockBindMessage.Reset();
 	FRobotAimZoom::Reset(*this);
 	ARobotDuelGameMode* G = GM();
 	// freeze your own fight while you change things (AI vs AI keeps running so you can see the effect)
@@ -186,21 +235,52 @@ void ARobotPlayerController::CloseSettings()
 {
 	if (!bSettingsOpen) return;
 	bSettingsOpen = false;
+	bAimSettingsOpen=false;bRebindingPartLock=false;
 	if (ARobotDuelGameMode* G = GM()) if (bPausedForSettings && G->IsSimulationPaused()) G->ToggleSimulationPause();
 	bPausedForSettings = false;
 	RefreshPilotInputContext(); // every fire channel must be re-pressed after closing the screen
+}
+
+void ARobotPlayerController::BeginAimKeyBinding(int32 Binding)
+{
+	if(!bSettingsOpen || Binding<0 || Binding>=int32(ERobotAimBinding::Count))return;
+	bAimSettingsOpen=true;PartLockRebindAction=Binding;AimSettingsRow=Binding+1;
+	bRebindingPartLock=true;PartLockBindMessage=TEXT("Press a key... Esc cancels");
+	ResetPilotInput();
 }
 
 void ARobotPlayerController::TickSettings(ARobotDuelGameMode* G)
 {
 	SetUIMode(true);
 	if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn())) P->Input = FRobotInput();
+	if(bRebindingPartLock)return;
 	if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(G, Copy); return; }
-	const int32 N = int32(ERobotVideoRow::Count);
+	if(bAimSettingsOpen)
+	{
+		const int32 N=FRobotVideo::AimRowCount();
+		AimSettingsRow=FMath::Clamp(AimSettingsRow,0,N-1);
+		const int32 PreviousRow=AimSettingsRow;
+		if(WasInputKeyJustPressed(EKeys::Up) || WasInputKeyJustPressed(EKeys::W))AimSettingsRow=(AimSettingsRow+N-1)%N;
+		if(WasInputKeyJustPressed(EKeys::Down) || WasInputKeyJustPressed(EKeys::S))AimSettingsRow=(AimSettingsRow+1)%N;
+		if(AimSettingsRow!=PreviousRow)PartLockBindMessage.Reset();
+		const int32 Dir=(WasInputKeyJustPressed(EKeys::Right)?1:0)-(WasInputKeyJustPressed(EKeys::Left)?1:0);
+		if(Dir && (AimSettingsRow==0 || AimSettingsRow==N-1))FRobotVideo::Step(GetWorld(),AimSettingsRow==0?ERobotVideoRow::PartLock:ERobotVideoRow::PartLockSensitivity,Dir);
+		if(WasInputKeyJustPressed(EKeys::Enter))
+		{
+			if(AimSettingsRow>0 && AimSettingsRow<N-1)BeginAimKeyBinding(AimSettingsRow-1);
+			else FRobotVideo::Step(GetWorld(),AimSettingsRow==0?ERobotVideoRow::PartLock:ERobotVideoRow::PartLockSensitivity,1);
+		}
+		if(WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::BackSpace)){bAimSettingsOpen=false;PartLockBindMessage.Reset();}
+		else if(WasInputKeyJustPressed(EKeys::O))CloseSettings();
+		return;
+	}
+	const int32 N = FRobotVideo::MainRowCount();
+	SettingsRow=FMath::Clamp(SettingsRow,0,N-1);
 	if (WasInputKeyJustPressed(EKeys::Up) || WasInputKeyJustPressed(EKeys::W)) SettingsRow = (SettingsRow + N - 1) % N;
 	if (WasInputKeyJustPressed(EKeys::Down) || WasInputKeyJustPressed(EKeys::S)) SettingsRow = (SettingsRow + 1) % N;
 	const int32 Dir = (WasInputKeyJustPressed(EKeys::Right) || WasInputKeyJustPressed(EKeys::D) ? 1 : 0) - (WasInputKeyJustPressed(EKeys::Left) || WasInputKeyJustPressed(EKeys::A) ? 1 : 0);
 	if (Dir != 0) FRobotVideo::Step(GetWorld(), ERobotVideoRow(SettingsRow), Dir);
+	if(WasInputKeyJustPressed(EKeys::Enter) && SettingsRow==int32(ERobotVideoRow::PartLock)){bAimSettingsOpen=true;AimSettingsRow=0;PartLockBindMessage.Reset();return;}
 	if (WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::O) || WasInputKeyJustPressed(EKeys::Enter)) CloseSettings();
 }
 
@@ -268,7 +348,15 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 		return;
 	}
 	if (B.Action == TEXT("settings")) { OpenSettings(); return; }
-	if (B.Action == TEXT("vset")) { SettingsRow = B.Arg / 2; FRobotVideo::Step(GetWorld(), ERobotVideoRow(B.Arg / 2), (B.Arg % 2) ? 1 : -1); return; }
+	if(B.Action==TEXT("vaim_open")){bAimSettingsOpen=true;AimSettingsRow=0;PartLockBindMessage.Reset();return;}
+	if(B.Action==TEXT("vaim_close")){bAimSettingsOpen=false;bRebindingPartLock=false;PartLockBindMessage.Reset();return;}
+	if(B.Action==TEXT("vbind_partlock")){BeginAimKeyBinding(B.Arg);return;}
+	if (B.Action == TEXT("vset"))
+	{
+		SettingsRow=B.Arg/2;
+		if(bAimSettingsOpen){AimSettingsRow=SettingsRow==int32(ERobotVideoRow::PartLock)?0:FRobotVideo::AimRowCount()-1;PartLockBindMessage.Reset();}
+		FRobotVideo::Step(GetWorld(),ERobotVideoRow(SettingsRow),(B.Arg%2)?1:-1);return;
+	}
 	if (B.Action == TEXT("vclose")) { CloseSettings(); return; }
 	if (B.Action == TEXT("vdefaults")) { FRobotVideo::ResetDefaults(GetWorld()); return; }
 	if (B.Action == TEXT("vmenu")) { CloseSettings(); if (G) G->EnterMenu(); return; }
@@ -429,15 +517,14 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	bOpeningShopWasActive=Opening;
 	if(OpeningEnded)
 	{
-		War->CloseShop();ResetPilotInput();SetUIMode(false);return;
+		ShopDigitQueue.Reset();War->CloseShop();ResetPilotInput();SetUIMode(false);return;
 	}
 	auto HandleOpenShop=[&]()
 	{
 		if(!War || !War->bShopOpen)return false;
-		const int32 Digit=FreshShopDigit(*this);
 		SetUIMode(true);
 		if(auto* Pilot=Cast<ARobotPawn>(GetPawn()))Pilot->Input=FRobotInput();
-		if(FreshShopKey(*this,EKeys::B) || FreshShopKey(*this,EKeys::Tab)){War->CloseShop();return true;}
+		if(FreshShopKey(*this,FRobotVideo::BindingKey(ERobotAimBinding::Shop)) || FreshShopKey(*this,EKeys::Tab)){War->CloseShop();return true;}
 		if(FreshShopKey(*this,EKeys::Escape))
 		{
 			if(War->bHangar || !ShopHud || !ShopHud->ShopBack())War->CloseShop();
@@ -445,6 +532,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		}
 		if(!War->bHangar && ShopHud)
 		{
+			const int32 Digit=TakeShopDigit(ShopHud->ShopKeyboardReady());
 			if(Digit!=INDEX_NONE){ShopHud->ShopNumber(Digit);return true;}
 			if(FreshShopKey(*this,EKeys::BackSpace)){ShopHud->ShopBack();return true;}
 			if(FreshShopKey(*this,EKeys::Enter)){ShopHud->ShopConfirm();return true;}
@@ -483,7 +571,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		if (!War->bShopOpen) War->ToggleShop();
 		if(ShopHud)ShopHud->ShopBack();
 	}
-	if (War && !War->bWatch && FreshShopKey(*this,EKeys::B))
+	if (War && !War->bWatch && FreshShopKey(*this,FRobotVideo::BindingKey(ERobotAimBinding::Shop)))
 	{
 		const FString Hint = War->ToggleShop();
 		if(War->bShopOpen && !War->bHangar && ShopHud)ShopHud->ShopBack();
@@ -498,7 +586,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 				if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Float(P->TorsoPos() + FVector(0, 0, 260.f), Hint, FLinearColor(0.75f, 0.94f, 1.f), 1.f);
 	}
 	if(HandleOpenShop())return;
-	const int32 Category=FreshShopDigit(*this);
+	const int32 Category=TakeShopDigit();
 	if(War && ShopHud && Category>=1 && Category<=9 && !War->bWatch && !War->bOver
 		&& !G->IsWatchMode() && !G->IsPlayerSpectating() && !G->IsSimulationPaused() && !G->Perk.bOpen
 		&& (G->State==ERobotMatchState::Fight || War->OpeningPurchasePhase())
@@ -528,32 +616,53 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		TickWatch(G, FMath::Clamp(float(FApp::GetDeltaTime()), 0.f, 0.1f)); return;
 	}
 	if (bCursor) { if (ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn())) Pilot->Input = FRobotInput(); return; }
-	if (IsPilotKeyDown(EKeys::V) && WasInputKeyJustPressed(EKeys::V)) FRobotCockpit::Toggle(*this); // from behind the robot into its cabin and back
+	const auto FreshBinding=[&](ERobotAimBinding Binding){return FreshShopKey(*this,FRobotVideo::BindingKey(Binding));};
+	if (FreshBinding(ERobotAimBinding::CockpitView)) FRobotCockpit::Toggle(*this);
 
 	// mouse look: turns the camera; the torso follows the camera's aim point
 	float Mx = 0.f, My = 0.f;
 	GetInputMouseDelta(Mx, My);
 	const float ZoomLook=FRobotAimZoom::MouseScale(*this);
-	const bool LookingAround=IsPilotKeyDown(EKeys::C) || IsPilotKeyDown(EKeys::MiddleMouseButton);
+	const bool LookingAround=IsPilotKeyDown(FRobotVideo::BindingKey(ERobotAimBinding::FreeLook)) || IsPilotKeyDown(EKeys::MiddleMouseButton);
 	// Relative mouse counts are independent of window size and optical zoom.
 	// The stick supplies the same directional gesture; a dead zone avoids drift.
 	FVector2D Gesture(Mx,-My);
-	Gesture*=FRobotVideo::Get().MouseSens;
+	const float RealInputDt=float(FApp::GetDeltaTime());
 	const FVector2D Stick(GetInputAnalogKeyState(EKeys::Gamepad_RightX),-GetInputAnalogKeyState(EKeys::Gamepad_RightY));
-	if(Stick.SizeSquared()>.25f*.25f)Gesture+=Stick.GetSafeNormal()*((Stick.Size()-.25f)/.75f)*240.f*FMath::Clamp(Dt,0.f,.1f);
-	const bool LockHeld=IsPilotKeyDown(EKeys::T) || IsPilotKeyDown(EKeys::Gamepad_RightShoulder);
+	if(Stick.SizeSquared()>.25f*.25f)Gesture+=Stick.GetSafeNormal()*((Stick.Size()-.25f)/.75f)*240.f*FMath::Clamp(RealInputDt,0.f,.25f);
+	const bool LockHeld=IsPilotKeyDown(FRobotVideo::PartLockKey()) || IsPilotKeyDown(EKeys::Gamepad_RightShoulder);
+	const auto* AimViewport=GetWorld()->GetGameViewport();
+	bool AimFocused=AimViewport && AimViewport->Viewport && AimViewport->Viewport->HasFocus() && AimViewport->Viewport->IsForegroundWindow();
+#if !UE_BUILD_SHIPPING
+	AimFocused|=bPartLockReviewInput;
+#endif
 	bool Locked=false;
-	if(LookingAround)
+	if(LookingAround || !AimFocused)
 	{
-		PilotKeysNeedPress.Add(EKeys::T);
+		PilotKeysNeedPress.Add(FRobotVideo::PartLockKey());
 		PilotKeysNeedPress.Add(EKeys::Gamepad_RightShoulder);
-		FRobotPartLock::Reset(*this,TEXT("free_look"));
+		FRobotPartLock::Reset(*this,LookingAround?TEXT("free_look"):TEXT("viewport_inactive"));
 	}
-	else Locked=FRobotPartLock::Update(*this,Dt,Gesture,LockHeld,float(FApp::GetDeltaTime()));
+	else
+	{
+		Locked=FRobotPartLock::Update(*this,Dt,Gesture,LockHeld,RealInputDt);
+		if(!PartLock.bFlickReleasedThisUpdate && FRobotPartLock::Enabled() && (LockHeld || FRobotPartLock::AlwaysMode()))
+		{
+			if(FreshBinding(ERobotAimBinding::LeftTarget))Locked=FRobotPartLock::CycleTarget(*this,-1) || Locked;
+			else if(FreshBinding(ERobotAimBinding::RightTarget))Locked=FRobotPartLock::CycleTarget(*this,1) || Locked;
+			else
+			{
+				const FName Parts[]={TEXT("cockpit"),TEXT("torso"),TEXT("armL"),TEXT("armR"),TEXT("legL"),TEXT("legR")};
+				for(int32 Part=0;Part<UE_ARRAY_COUNT(Parts);++Part)
+					if(FreshBinding(ERobotAimBinding(int32(ERobotAimBinding::Cockpit)+Part)))
+					{Locked=FRobotPartLock::SelectPart(*this,Parts[Part]) || Locked;break;}
+			}
+		}
+	}
 	bPartLockUpdated=true;
 	FRotator R = GetControlRotation();
 	const float Look = MouseSensitivity * 10.f * FRobotVideo::Get().MouseSens * ZoomLook;
-	// in the cabin, C or the mouse wheel button turns the pilot's head and leaves the guns where they point
+	// Free look turns the pilot's head and leaves the guns where they point.
 	if (!FRobotCockpit::LookAround(*this, LookingAround, Mx * Look, My * Look) && !Locked)
 	{
 		R.Yaw += Mx * Look;
@@ -615,14 +724,14 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	{
 		I.Throttle = K(EKeys::W) - K(EKeys::S);
 		I.Turn = K(EKeys::D) - K(EKeys::A);
-		I.Strafe = K(EKeys::E) - K(EKeys::Q);
+		I.Strafe = K(EKeys::X) - K(EKeys::Z);
 	}
 	I.bHasAim = true;
 	I.Aim = AimPoint;
 	I.bFireL = IsPilotKeyDown(EKeys::LeftMouseButton);
 	I.bFireR = IsPilotKeyDown(EKeys::RightMouseButton);
 	I.bFireS = IsPilotKeyDown(EKeys::SpaceBar);
-	if (IsPilotKeyDown(EKeys::F) && WasInputKeyJustPressed(EKeys::F)) I.bSuper = true;
+	if (FreshBinding(ERobotAimBinding::Power)) I.bSuper = true;
 }
 
 void ARobotPlayerController::ArcadeSteer(ARobotPawn* P, float Fwd, float Side, float CamYawDeg)

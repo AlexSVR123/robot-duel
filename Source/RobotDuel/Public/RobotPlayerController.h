@@ -1,12 +1,13 @@
-// Player controls (same keys as the prototype):
-//   W/S throttle, A/D turn the legs, Q/E sidestep, mouse aims the torso,
-//   left mouse = left arm, right mouse = right arm, Space = shoulder guns, F = superpower,
+// Player controls (custom pilot bindings are saved in RobotVideoSettings):
+//   Arcade WASD movement; Classic W/S throttle, A/D turn, Z/X sidestep; mouse aims the torso.
+//   Left mouse = left arm, right mouse = right arm, Space = shoulder guns, J = ability by default.
+//   Auto aim: Y hold, Q/E targets, R/T/F/G/C/V major parts by default.
 //   Tab or M = back to the main menu.
 // Main menu: mouse, or arrow keys / W S to pick a row, A D / left right to change it, Enter to start.
 // Watching AI vs AI: 1 follow blue, 2 follow red, 3 overview (C cycles), mouse turns the overview, wheel zooms.
 // Salvage war: B opens the shop inside a blue dome, or the hangar at your base / while you wait to respawn (B, Esc or Tab closes).
 // Results: Enter = rematch, Tab / M = menu.
-// Keys are read directly (no input assets needed). Move them to Enhanced Input actions when you add a settings menu.
+// Discrete pilot bindings are read from the settings; no input assets are needed.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -49,6 +50,10 @@ public:
 	TWeakObjectPtr<ARobotPawn> CrosshairRobot;
 	/** Local experimental fire-control selection. Only normal aim intent reaches the host. */
 	FRobotPartLockState PartLock;
+#if !UE_BUILD_SHIPPING
+	/** Scoped by the explicit disposable-profile input review, never by ordinary offscreen launch. */
+	bool bPartLockReviewInput = false;
+#endif
 	ARobotPawn* TargetedEnemy() const;
 	/** Inspect the wreck after a match without the results card covering it. */
 	bool bInspectResults = false;
@@ -59,6 +64,12 @@ public:
 	/** Settings screen (Esc or O in a match, O or the Settings button in the menu). */
 	bool bSettingsOpen = false;
 	int32 SettingsRow = 0;
+	bool bAimSettingsOpen = false;
+	int32 AimSettingsRow = 0;
+	bool bRebindingPartLock = false;
+	int32 PartLockRebindAction = 0;
+	FString PartLockBindMessage;
+	void BeginAimKeyBinding(int32 Binding);
 	void OpenSettings();
 	void CloseSettings();
 	/** Mouse position in HUD canvas pixels, excluding camera bars and safe zones. */
@@ -173,6 +184,9 @@ private:
 	void ResetPilotInput(bool bResetViewControls = true);
 	void RefreshPilotInputContext();
 	TSet<FKey> PilotKeysNeedPress;
+	/** Fresh numeric events in arrival order; retain category -> item taps across one rendered page. */
+	TArray<TPair<int32,double>> ShopDigitQueue;
+	int32 TakeShopDigit(bool bPageReady = true);
 	uint16 PilotInputContext = 0;
 	bool bPilotInputContextSet = false;
 	bool bPartLockMatchActive = false;

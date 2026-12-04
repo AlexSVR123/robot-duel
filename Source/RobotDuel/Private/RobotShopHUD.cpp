@@ -5,6 +5,7 @@
 #include "RobotBallistics.h"
 #include "RobotCombat.h"
 #include "RobotHudInput.h"
+#include "RobotControlHints.h"
 #include "RobotShopKeyboard.h"
 #include "RobotPlayerController.h"
 #include "RobotNet.h"
@@ -99,6 +100,12 @@ bool ARobotDuelHUD::ShopBuyExact(const FWarItem& Item,bool bConfirmed,int32 Expe
 	K.Note=Result.bOk?FRobotLocale::Source(TEXT("Bought: %s (%d credits)"),*Name,Result.Cost):Result.Why;
 	if(Result.bOk)if(auto* Combat=URobotCombatSubsystem::Get(this))Combat->Log(K.Note,ShopGold);
 	return true;
+}
+
+bool ARobotDuelHUD::ShopKeyboardReady() const
+{
+	return !ShopKeys || ShopKeys->bCategories || ShopKeys->bPending
+		|| (ShopKeys->Frame!=MAX_uint64 && GFrameCounter>=ShopKeys->Frame && GFrameCounter-ShopKeys->Frame<=1);
 }
 
 bool ARobotDuelHUD::ShopNumber(int32 Digit)
@@ -218,7 +225,7 @@ void ARobotDuelHUD::DrawShopCategories(ARobotWar* War,float Y0,float X,float Wid
 		Text(FString::FromInt(I+1),CX+16.f*S,CY+15.f*S,ShopGold,1.1f);DrawLoadoutIcon(Icons[I],I==3 || I==5 || I==6,CX+CardW-64.f*S,CY+18.f*S,45.f*S,ShopInk);
 		Text(CategoryName(I+1),CX+16.f*S,CY+82.f*S,ShopInk,.93f,0,false,CardW-32.f*S);AddButton(CX,CY,CardW,CardH,TEXT("shop_category"),I+1);
 	}
-	Text(TEXT("B closes the shop. Unspent credits are kept."),X,Y0+744.f*S,ShopMuted,.88f,0,false,Width);
+	Text(FRobotLocale::Format(TEXT("%s closes the shop. Unspent credits are kept."),*RobotControlHints::Key(ERobotAimBinding::Shop)),X,Y0+744.f*S,ShopMuted,.88f,0,false,Width);
 }
 
 void ARobotDuelHUD::DrawShopKeys(ARobotWar* War,float X0,float Y0)
@@ -337,7 +344,7 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 	if(War->UsesTeamCourtyards() && !War->HasFixedTeams() && War->HangarOpen() && R && War->AtBase(R) && R->IsShopSafe())
 		TextButton(X0+510.f*S,Y0+14.f*S,190.f*S,40.f*S,TEXT("Hire robots"),TEXT("shop_hangar"),0,ShopCard,ShopInk,.9f);
 	Text(FString::Printf(TEXT("%d cr"),FMath::FloorToInt(P.Credits)),X0+920.f*S,Y0+20.f*S,ShopGold,1.05f,2);
-	TextButton(X0+1088.f*S,Y0+14.f*S,150.f*S,40.f*S,TEXT("Close  [B]"),TEXT("closeshop"),0,ShopCard,ShopInk,.9f);
+	TextButton(X0+1088.f*S,Y0+14.f*S,150.f*S,40.f*S,FRobotLocale::Format(TEXT("Close  [%s]"),*RobotControlHints::Key(ERobotAimBinding::Shop)),TEXT("closeshop"),0,ShopCard,ShopInk,.9f);
 	DrawRect(ShopEdge,X0+20.f*S,Y0+68.f*S,1220.f*S,1.f);
 	// Fixed-size window: categories and pages replace the former dense all-items list.
 	const TCHAR* Tabs[]={TEXT("Start here"),TEXT("Weapons"),TEXT("Modules"),TEXT("Fusion"),TEXT("Service"),TEXT("MK levels")};const int32 TabIds[]={5,0,1,4,2,3};

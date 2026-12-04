@@ -71,6 +71,7 @@ public:
 	/** Numbered category -> item navigation. A true return consumes the key. */
 	bool OpenShopCategory(int32 Category);
 	bool ShopNumber(int32 Digit);
+	bool ShopKeyboardReady() const;
 	bool ShopBack();
 	bool ShopConfirm();
 	bool ShopKeyboardPage(int32 Direction);
@@ -177,6 +178,7 @@ private:
 	float ExperienceHeight(const ARobotDuelGameMode* G) const;
 	/** Video / sound settings screen over everything else (main menu button, Esc or O in a match). */
 	void DrawSettings(ARobotDuelGameMode* G, class ARobotPlayerController* PC);
+	void DrawAimSettings(ARobotDuelGameMode* G, class ARobotPlayerController* PC);
 	float DrawRobotPanel(ARobotPawn* R, float X, float Y, float W);
 	/** While a panel is drawn for an enemy with rules.targetPanel / rd.TargetPanel "cues" (RobotTargetPanel.h): its
 	 *  exact heat and part numbers are left out. */
