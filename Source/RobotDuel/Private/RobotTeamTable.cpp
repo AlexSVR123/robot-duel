@@ -104,7 +104,7 @@ float ARobotDuelHUD::DrawTeamTable(ARobotDuelGameMode* G,float LeftTop,float Rig
 		if(Hovered(X,Top,Cw,TitleH))ItemTooltip=TEXT("Team rank: damage dealt, then kills, then fewer deaths. Exact ties keep their starting order. K/D = kills/deaths.");
 		auto WidthOf=[&](const FString& Value){float Tw=0,Th=0;GetTextSize(Value,Tw,Th,GEngine->GetMediumFont(),TextFontScale(.82f));return Tw;};
 		const float Pad=7.f*S,Gap=5.f*S,RankW=FMath::Max(WidthOf(TEXT("#")),WidthOf(TEXT("5")));
-		float DmgW=WidthOf(TEXT("DMG")),KDW=WidthOf(TEXT("K/D")),HPW=WidthOf(TEXT("100%"));
+		float DmgW=WidthOf(FRobotLocale::Tr(TEXT("DMG"))),KDW=WidthOf(TEXT("K/D")),HPW=WidthOf(TEXT("100%"));
 		for(const auto& Row:Rows){DmgW=FMath::Max(DmgW,WidthOf(FRobotTeamTable::DamageLabel(Row.Damage)));KDW=FMath::Max(KDW,WidthOf(FString::Printf(TEXT("%d/%d"),Row.Kills,Row.Deaths)));}
 		const float NameW=FMath::Max(1.f,Cw-2.f*Pad-4.f*Gap-RankW-DmgW-KDW-HPW);
 		const float NameX=X+Pad+RankW+Gap,Dmg=NameX+NameW+Gap+DmgW,KD=Dmg+Gap+KDW,HP=X+Cw-Pad;
