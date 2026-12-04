@@ -697,6 +697,7 @@ void ARobotDuelGameMode::StartMatch()
 		if (bWar && bMarsMap) C->Log(TEXT("MARS 2230: hold the loading pad, the pump station and the research module. Dust fronts cut sight."),FLinearColor(1.f,.68f,.42f));
 		if (bWar && !IsSectorControl() && !bWinterMap && !bDesertMap && !bTropicalMap && !bMarsMap) C->Log(FString::Printf(TEXT("Salvage war: earn credits near the centre, shop under the blue domes (B). First to %d kills wins."), WarKillTarget()), FLinearColor(1.f, 0.88f, 0.54f));
 	}
+	bWatchCockpit = false; // a new match starts outside, whatever camera the last one ended on
 	if (bWatch) { WatchCam = ERobotWatchCam::Overview; UpdateSpectator(0.f, true); }
 	ApplyViewTarget();
 	if (bTestDuel)
@@ -727,8 +728,35 @@ void ARobotDuelGameMode::SetWatchCam(ERobotWatchCam Cam)
 	if (Cam == ERobotWatchCam::Free && WatchCam != Cam && FreeCam)
 		if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
 			if (PC->PlayerCameraManager) FreeCam->SetActorLocationAndRotation(PC->PlayerCameraManager->GetCameraLocation(), PC->PlayerCameraManager->GetCameraRotation());
+	if (Cam == ERobotWatchCam::Overview || Cam == ERobotWatchCam::Free) bWatchCockpit = false; // the outside cameras leave the cabin
 	WatchCam = Cam;
 	ApplyViewTarget();
+}
+
+void ARobotDuelGameMode::ToggleWatchCockpit()
+{
+	if (bWatchCockpit) { bWatchCockpit = false; ApplyViewTarget(); return; }
+	if (State != ERobotMatchState::Countdown && State != ERobotMatchState::Fight) return;
+	if (!ViewedRobot())
+	{
+		// from the overview or the free camera: sit in a robot of your own side, the one the camera follows first
+		const ARobotPawn* Mine = LocalRobot();
+		ARobotPawn* Seat = TeamRobot(Mine ? Mine->Team : 0);
+		if (!Seat) return;
+		InspectionRobot = Seat;
+		WatchCam = ERobotWatchCam::FollowRobot;
+	}
+	bWatchCockpit = true;
+	ApplyViewTarget();
+}
+
+ARobotPawn* ARobotDuelGameMode::WatchedCabin() const
+{
+	if (!bWatchCockpit || (State != ERobotMatchState::Countdown && State != ERobotMatchState::Fight)) return nullptr;
+	if (!IsWatchMode() && !IsPlayerSpectating()) return nullptr; // a pilot in the fight sees from their own robot
+	if (WatchCam == ERobotWatchCam::Overview || WatchCam == ERobotWatchCam::Free) return nullptr;
+	ARobotPawn* R = ViewedRobot();
+	return IsValid(R) && !R->IsActorBeingDestroyed() && R->Parts.Num() > 0 && R->TorsoPivot ? R : nullptr;
 }
 
 ARobotPawn* ARobotDuelGameMode::ViewedRobot() const
@@ -764,10 +792,13 @@ void ARobotDuelGameMode::ApplyViewTarget()
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (!PC) return;
 	AActor* Target = nullptr;
+	ARobotPawn* Cabin = State == ERobotMatchState::Menu ? nullptr : WatchedCabin();
 	if (State == ERobotMatchState::Menu) Target = SpecCam;
+	else if (Cabin) Target = Cabin; // its cabin draws the picture from the pilot's seat (URobotCockpitComponent)
 	else if (IsWatchMode() || IsPlayerSpectating() || IsSimulationPaused() || State == ERobotMatchState::Over) Target = WatchCam == ERobotWatchCam::Free ? FreeCam : SpecCam;
 	else Target = PC->GetPawn();
-	if (Target && (LastView != Target || PC->GetViewTarget() == PC))
+	// the cabin is cut to at once, so it can be asked for again whenever something else took the view
+	if (Target && (LastView != Target || PC->GetViewTarget() == PC || (Cabin && PC->GetViewTarget() != Cabin)))
 	{
 		// A world-time camera blend cannot advance while the simulation is paused.
 		// Robot orbiting already interpolates in real time; the free camera starts at the current pose.

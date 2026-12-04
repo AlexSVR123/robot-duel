@@ -229,9 +229,10 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 		TestEqual(TEXT("winner title keeps the name"), FRobotLocale::Format(TEXT("%s WINS"), TEXT("MAJOR")).Text, FString(TEXT("ПОБЕДИТЕЛЬ: MAJOR")));
 		TestEqual(TEXT("lobby row keeps the name"), FRobotLocale::Format(TEXT("%s  (you)"), TEXT("Major")).Text, FString(TEXT("Major  (вы)")));
 		TestEqual(TEXT("camera label keeps the name"), FRobotLocale::Format(TEXT("Camera: %s"), TEXT("Core")).Text, FString(TEXT("Камера: Core")));
+		TestEqual(TEXT("cabin label keeps the name"), FRobotLocale::Format(TEXT("Cabin: %s"), TEXT("Core")).Text, FString(TEXT("Кабина: Core")));
 		TestEqual(TEXT("observer hint keeps the name"),
-			FRobotLocale::Format(TEXT("%s   |   1 blue   2 red   3 overview   4 free   Shift zoom   N / V robot   Tab menu"), TEXT("Recruit")).Text,
-			FString(TEXT("Recruit   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   Shift — приближение   N / V — выбор робота   Tab — меню")));
+			FRobotLocale::Format(TEXT("%s   |   1 blue   2 red   3 overview   4 free   5 cabin   Shift zoom   N / V robot   Tab menu"), TEXT("Recruit")).Text,
+			FString(TEXT("Recruit   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   5 — кабина   Shift — приближение   N / V — выбор робота   Tab — меню")));
 		TestEqual(TEXT("the rank is still translated"), FRobotLocale::Tr(TEXT("Major")), FString(TEXT("Майор")));
 		TestEqual(TEXT("the grade is still translated"), FRobotLocale::Tr(TEXT("Recruit")), FString(TEXT("Рекрут")));
 
