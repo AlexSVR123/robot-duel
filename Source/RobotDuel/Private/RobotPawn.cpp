@@ -920,6 +920,7 @@ void ARobotPawn::RefreshMovementPace()
 	Stats.Speed *= Ratio; Stats.Accel *= Ratio;
 	Vel.X *= Ratio; Vel.Y *= Ratio;
 	PounceV *= Ratio;
+	if (PounceWant.IsSet()) PounceWant.GetValue().Value *= Ratio;
 	if (SuperId == TEXT("dash")) { if (const auto* Def = Data.Supers.Find(SuperId)) SuperDef.Speed = Def->Speed; }
 	if (SuperId == TEXT("pounce")) { if (const auto* Def = Data.Supers.Find(SuperId)) SuperDef.Range = Def->Range; }
 	AppliedMovementPacePercent = Data.MovementPacePercent;

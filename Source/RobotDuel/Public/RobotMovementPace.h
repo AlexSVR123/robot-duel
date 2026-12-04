@@ -17,7 +17,9 @@ struct ROBOTDUEL_API FRobotMovementBaseline
 struct ROBOTDUEL_API FRobotMovementPace
 {
 	static constexpr float DefaultPercent = 85.f;
-	static constexpr float MinPercent = 50.f, MaxPercent = 100.f, StepPercent = 5.f;
+	static constexpr float MinPercent = 50.f;
+	static constexpr float MaxPercent = 100.f;
+	static constexpr float StepPercent = 5.f;
 	static float Sanitize(float Percent);
 	static float Resolve(bool bClient, float Preference, float HostPercent);
 	static float PreferredPercent();
