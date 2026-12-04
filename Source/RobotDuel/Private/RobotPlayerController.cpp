@@ -915,7 +915,7 @@ void ARobotPlayerController::ServerPickRobot_Implementation(int32 Preset, const 
 	NetGarageName = Robot.Len() <= 256 ? FRobotGarage::CleanName(Robot, FRobotGarage::NameLength(D)) : FString();
 	NetGarageMarks = NetGarageName.IsEmpty() ? 0 : FMath::Clamp(int32(Marks), 0, FMath::Max(0, D.Garage.MaxMarks));
 	G->NetPickPreset(PlayerState, Preset);
-	if (ARobotPawn* Pawn = Cast<ARobotPawn>(GetPawn())) Pawn->RefreshPilotLook();
+	if (ARobotPawn* RobotPawn = Cast<ARobotPawn>(GetPawn())) RobotPawn->RefreshPilotLook();
 }
 
 FString ARobotPlayerController::PilotRobot() const

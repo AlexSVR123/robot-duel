@@ -18,11 +18,20 @@
 #include "RobotProfile.h"
 #include "RobotRewards.h"
 #include "RobotVideoSettings.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "Framework/Application/IInputProcessor.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GenericPlatform/ICursor.h"
 #include "HAL/PlatformApplicationMisc.h"
+#include "Widgets/DeclarativeSyntaxSupport.h"
+#include "Widgets/SLeafWidget.h"
+#include "Widgets/SViewport.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "Widgets/SWindow.h"
+#endif
 
 namespace
 {
@@ -41,6 +50,24 @@ namespace
 	FString Num(int64 N) { return FText::AsNumber(N).ToString(); }
 	int32 WrapIndex(int32 V, int32 N) { return N > 0 ? ((V % N) + N) % N : 0; }
 
+	class FGarageTyping;
+
+	/** Character events go to the focused widget, not to input preprocessors. Canvas still draws the box. */
+	class SGarageCharacterInput : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SGarageCharacterInput) {}
+			SLATE_ARGUMENT(TWeakPtr<FGarageTyping>, Typing)
+		SLATE_END_ARGS()
+		void Construct(const FArguments& Args) { Typing = Args._Typing; SetVisibility(EVisibility::HitTestInvisible); }
+		virtual bool SupportsKeyboardFocus() const override { return true; }
+		virtual FReply OnKeyChar(const FGeometry& Geometry, const FCharacterEvent& Event) override;
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+		virtual int32 OnPaint(const FPaintArgs&, const FGeometry&, const FSlateRect&, FSlateWindowElementList&, int32 LayerId, const FWidgetStyle&, bool) const override { return LayerId; }
+	private:
+		TWeakPtr<FGarageTyping> Typing;
+	};
+
 	/** The name box. Its letters come from Slate's character events, so every keyboard layout types its own
 	 *  alphabet. While it is open and drawn, every key belongs to it; it lets go by itself two frames after the
 	 *  garage tab stops drawing it, so it can never keep the keyboard from a match. */
@@ -52,10 +79,31 @@ namespace
 		int32 MaxLength = 20;
 		uint64 DrawnFrame = 0;
 		bool bActive = false, bCommit = false, bCancel = false;
+		TSharedPtr<SGarageCharacterInput> InputWidget;
+		TWeakObjectPtr<UGameViewportClient> Viewport;
 
 		bool Live() const { return bActive && Owner.IsValid() && GFrameCounter - DrawnFrame <= 2; }
-		virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override {}
-		virtual bool HandleKeyCharEvent(FSlateApplication& SlateApp, const FCharacterEvent& Event) override
+		void End()
+		{
+			bActive = false;
+			if (InputWidget.IsValid())
+			{
+				if (FSlateApplication::IsInitialized() && InputWidget->HasKeyboardFocus())
+					FSlateApplication::Get().SetUserFocusToGameViewport(0);
+				if (Viewport.IsValid()) Viewport->RemoveViewportWidgetContent(InputWidget.ToSharedRef());
+				InputWidget.Reset();
+			}
+			Viewport.Reset();
+		}
+		virtual void Tick(const float DeltaTime, FSlateApplication& SlateApp, TSharedRef<ICursor> Cursor) override
+		{
+			if (!Live()) { End(); return; }
+			// A Canvas button runs inside the viewport's mouse handler, which can take focus back after BeginTyping.
+			// Recover that focus on the next tick, without taking it from a console or another Slate control.
+			if (InputWidget.IsValid() && Viewport.IsValid() && SlateApp.GetKeyboardFocusedWidget() == Viewport->GetGameViewportWidget())
+				SlateApp.SetKeyboardFocus(InputWidget);
+		}
+		bool Character(const FCharacterEvent& Event)
 		{
 			if (!Live()) return false;
 			const TCHAR C = Event.GetCharacter();
@@ -64,7 +112,7 @@ namespace
 		}
 		virtual bool HandleKeyDownEvent(FSlateApplication& SlateApp, const FKeyEvent& Event) override
 		{
-			if (!Live()) return false;
+			if (!Live() || !InputWidget.IsValid() || !InputWidget->HasKeyboardFocus()) return false;
 			const FKey Key = Event.GetKey();
 			if (Key == EKeys::BackSpace) { if (Text.Len()) Text.LeftChopInline(1); }
 			else if (Key == EKeys::Enter) bCommit = true;
@@ -78,6 +126,11 @@ namespace
 			return true;
 		}
 	};
+	FReply SGarageCharacterInput::OnKeyChar(const FGeometry& Geometry, const FCharacterEvent& Event)
+	{
+		const TSharedPtr<FGarageTyping> State = Typing.Pin();
+		return State.IsValid() && State->Character(Event) ? FReply::Handled() : FReply::Unhandled();
+	}
 	TSharedPtr<FGarageTyping> GTyping;
 
 	FGarageTyping* Typing()
@@ -96,12 +149,19 @@ namespace
 	{
 		FGarageTyping* T = Typing();
 		if (!T) return;
+		T->End();
+		UGameViewportClient* Viewport = H && H->GetWorld() ? H->GetWorld()->GetGameViewport() : nullptr;
+		if (!Viewport) return;
 		T->Owner = H;
 		T->Text = Text.Left(MaxLength);
 		T->MaxLength = MaxLength;
 		T->DrawnFrame = GFrameCounter;
 		T->bActive = true;
 		T->bCommit = T->bCancel = false;
+		T->Viewport = Viewport;
+		T->InputWidget = SNew(SGarageCharacterInput).Typing(GTyping);
+		Viewport->AddViewportWidgetContent(T->InputWidget.ToSharedRef());
+		FSlateApplication::Get().SetKeyboardFocus(T->InputWidget);
 	}
 
 	/** One of a robot's own look slots, as the garage tab lists them. */
@@ -140,9 +200,52 @@ namespace
 	}
 }
 
+#if WITH_DEV_AUTOMATION_TESTS
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotGarageTypingTest, "RobotDuel.Profile.GarageTyping", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotGarageTypingTest::RunTest(const FString&)
+{
+	if (!TestTrue(TEXT("Slate is available for name entry"), FSlateApplication::IsInitialized())) return false;
+	FSlateApplication& Slate = FSlateApplication::Get();
+	const TSharedPtr<SWidget> PreviousFocus = Slate.GetKeyboardFocusedWidget();
+	const TSharedRef<FGarageTyping> State = MakeShared<FGarageTyping>();
+	State->Owner = GetDefault<ARobotDuelHUD>();
+	State->DrawnFrame = GFrameCounter;
+	State->MaxLength = 4;
+	State->bActive = true;
+	State->InputWidget = SNew(SGarageCharacterInput).Typing(State);
+	const TSharedRef<SWindow> Window = SNew(SWindow).ClientSize(FVector2D(32., 32.))[State->InputWidget.ToSharedRef()];
+	Slate.AddWindow(Window, false);
+	Slate.RegisterInputPreProcessor(State, 0);
+	TestTrue(TEXT("the Canvas name receiver can take keyboard focus"), Slate.SetKeyboardFocus(State->InputWidget));
+	auto Type = [&](TCHAR Character) { return Slate.ProcessKeyCharEvent(FCharacterEvent(Character, FModifierKeysState(), 0, false)); };
+	auto Key = [&](const FKey& Pressed) { return Slate.ProcessKeyDownEvent(FKeyEvent(Pressed, FModifierKeysState(), 0, false, 0, 0)); };
+	for (TCHAR Character : FString(TEXT("\x0413\x0440\x043E\x043C"))) TestTrue(TEXT("Slate routes Cyrillic to the name box"), Type(Character));
+	TestEqual(TEXT("characters arrive without keyboard-layout translation"), State->Text, FString(TEXT("\x0413\x0440\x043E\x043C")));
+	Type(TEXT('x'));
+	TestEqual(TEXT("typing stops at the configured name length"), State->Text.Len(), 4);
+	TestTrue(TEXT("Backspace belongs to name editing"), Key(EKeys::BackSpace));
+	Type(TEXT('A'));
+	Type(TEXT('\r'));
+	TestEqual(TEXT("Backspace edits once; control characters do not enter the name"), State->Text, FString(TEXT("\x0413\x0440\x043E" "A")));
+	TestTrue(TEXT("Enter belongs to name editing"), Key(EKeys::Enter));
+	TestTrue(TEXT("Enter requests saving"), State->bCommit);
+	TestTrue(TEXT("Escape belongs to name editing"), Key(EKeys::Escape));
+	TestTrue(TEXT("Escape requests cancelling"), State->bCancel);
+	State->DrawnFrame = GFrameCounter - 3;
+	TestFalse(TEXT("an undrawn garage no longer consumes characters"), Type(TEXT('z')));
+	TestFalse(TEXT("an undrawn garage no longer consumes shortcuts"), State->HandleKeyDownEvent(Slate, FKeyEvent(EKeys::Enter, FModifierKeysState(), 0, false, 0, 0)));
+	State->End();
+	TestFalse(TEXT("closing releases the character widget"), State->InputWidget.IsValid());
+	Slate.UnregisterInputPreProcessor(State);
+	Slate.DestroyWindowImmediately(Window);
+	Slate.SetKeyboardFocus(PreviousFocus);
+	return true;
+}
+#endif
+
 void ARobotDuelHUD::GarageTypingEnd()
 {
-	if (TypingFor(this)) GTyping->bActive = false;
+	if (TypingFor(this)) GTyping->End();
 }
 
 void ARobotDuelHUD::GarageShow(ARobotDuelGameMode* G)
