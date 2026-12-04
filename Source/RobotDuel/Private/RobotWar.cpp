@@ -7,6 +7,7 @@
 #include "RobotNet.h"
 #include "RobotFusionAssembly.h"
 #include "RobotOpeningLoadout.h"
+#include "RobotControlHints.h"
 
 #include "RobotWarAI.h"
 #include "RobotPawn.h"
@@ -1167,12 +1168,12 @@ FString ARobotWar::PlayerHint() const
 	if (A->IsOut())
 	{
 		const int32 Sec = FMath::Max(0, FMath::CeilToInt(Economy(LocalEconomyIndex()).RespawnAt - T));
-		return HangarOpen() ? FRobotLocale::Source(TEXT("Respawning at your base in %d s   B: hire robots"), Sec) : FRobotLocale::Source(TEXT("Respawning at your base in %d s"), Sec);
+		return HangarOpen() ? FRobotLocale::Source(TEXT("Respawning at your base in %d s   %s: hire robots"), Sec,*RobotControlHints::Key(ERobotAimBinding::Shop)) : FRobotLocale::Source(TEXT("Respawning at your base in %d s"), Sec);
 	}
 	if (bShopOpen) return FString();
-	if (UsesTeamCourtyards() && A->IsShopSafe()) return TEXT("Service yard: weapons locked, protection active   B: shop");
-	if (AtBase(A)) return HangarOpen() ? FString(TEXT("Base: free repairs here   B: hire robots")) : FRobotLocale::Source(TEXT("Base: free repairs here. The hangar opens at first blood or %s"), *MmSs(H.OpensAt));
-	if (A->IsShopSafe()) return UsesTeamCourtyards() ? TEXT("Service yard: weapons locked, protection active   B: shop") : TEXT("Inside the shop dome nobody can shoot or be hurt   B: shop");
+	if (UsesTeamCourtyards() && A->IsShopSafe()) return FRobotLocale::Source(TEXT("Service yard: weapons locked, protection active   %s: shop"),*RobotControlHints::Key(ERobotAimBinding::Shop));
+	if (AtBase(A)) return HangarOpen() ? FRobotLocale::Source(TEXT("Base: free repairs here   %s: hire robots"),*RobotControlHints::Key(ERobotAimBinding::Shop)) : FRobotLocale::Source(TEXT("Base: free repairs here. The hangar opens at first blood or %s"), *MmSs(H.OpensAt));
+	if (A->IsShopSafe()) return UsesTeamCourtyards() ? FRobotLocale::Source(TEXT("Service yard: weapons locked, protection active   %s: shop"),*RobotControlHints::Key(ERobotAimBinding::Shop)) : FRobotLocale::Source(TEXT("Inside the shop dome nobody can shoot or be hurt   %s: shop"),*RobotControlHints::Key(ERobotAimBinding::Shop));
 	float D = 0.f; NearestShop(A, D);
 	return D < 30.f ? FRobotLocale::Source(TEXT("Shop %d m"), FMath::RoundToInt(D)) : FString();
 }
