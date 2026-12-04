@@ -5,7 +5,7 @@
 //              robot being edited on show between them. Nothing here changes size when a choice changes.
 //   Online     the public lobbies on Steam, host on Steam (public or friends-only) / by IP, or join by address.
 //              A hosted lobby lives in the Play page's Lobby tab.
-//   Workshop   the weapon lab and the experimental switches.
+//   Workshop   the weapon lab, the experimental switches and the test duel (RobotTestDuel.cpp, docs/TACTICS.md).
 //   Codex      the fusion tree and what this pilot has built (RobotCodexHUD.cpp).
 //   Hangar     mastery of every frame and gun, and the cosmetics worn on each (RobotHangarHUD.cpp).
 //   Contracts  the ladder of bot fights and the weekly contracts (RobotContractsHUD.cpp).
@@ -15,6 +15,7 @@
 // only shrinks as a last resort. Buttons reuse the existing actions (mode, map, step, start, net*...) so the player
 // controller and the review commands keep working; page changes use "menu_*" actions handled in MenuAction.
 #include "RobotDuelHUD.h"
+#include "RobotArenaLayout.h"
 #include "RobotLocale.h"
 #include "RobotDuelGameMode.h"
 #include "RobotDuelData.h"
@@ -792,6 +793,34 @@ void ARobotDuelHUD::DrawMenuWorkshop(ARobotDuelGameMode* G)
 	MenuButton(L + 24.f + 314.f, Y + 250.f - 68.f, 220.f, 50.f, TEXT("Run the Core demo"), TEXT("corearmordemo"), 0, 0, false, bLocal, 20.f);
 
 	if(!bLocal)MenuWrap(TEXT("Training fixtures are available offline. Leave the online session to open them."),L+4.f,Y+266.f,W-8.f,MWarn,17.f,22.f);
+	Y += 250.f + 18.f + (bLocal ? 0.f : 44.f);
+
+	// test duel: a fixed core kit robot per side on an arena layout, nothing paid (RobotTestDuel.cpp); offline only
+	{
+		const FRobotDuelData& D = URobotDuelDataSubsystem::D(G);
+		const bool bCan = bLocal && !G->IsOnlineHost() && D.KitPresets.Num() > 0;
+		const float H = 384.f, StepX = L + 230.f, StepW = W - 230.f - 24.f;
+		MenuPanel(L, Y, W, H, MFill, MEdge);
+		MenuRect(MAccent, L, Y, 5.f, H);
+		MenuText(TEXT("TEST DUEL"), L + 24.f, Y + 16.f, MInk, 24.f);
+		MenuText(TEXT("PLAYTEST"), L + W - 24.f, Y + 22.f, MWarn, 15.f, 2);
+		MenuWrap(TEXT("A fixed kit robot on each side, on a small mirrored layout. No perks, fusion or gear; nothing is paid and the profile is left alone."), L + 24.f, Y + 54.f, W - 48.f, MMute, 17.f, 22.f);
+		float Ry = Y + 120.f;
+		auto Row = [&](const TCHAR* Label, const FString& Value, FName Action)
+		{
+			MenuText(Label, L + 24.f, Ry + 8.f, MMute, 17.f);
+			MenuButton(StepX, Ry, 44.f, 38.f, TEXT("<"), Action, -1, 0, false, bCan, 18.f);
+			MenuText(FRobotDisplay(Value), StepX + StepW * 0.5f, Ry + 8.f, MInk, 17.f, 1, StepW - 100.f);
+			MenuButton(StepX + StepW - 44.f, Ry, 44.f, 38.f, TEXT(">"), Action, 1, 0, false, bCan, 18.f);
+			Ry += 46.f;
+		};
+		Row(TEXT("Layout"), FRobotArenaLayout::Name(D, G->TestLayout), TEXT("menu_test_layout"));
+		Row(TEXT("Your robot"), G->KitName(G->TestBlueKit), TEXT("menu_test_blue"));
+		Row(TEXT("Enemy robot"), G->KitName(G->TestRedKit), TEXT("menu_test_red"));
+		Row(TEXT("Bot level"), G->SkillName(G->TestSkill), TEXT("menu_test_skill"));
+		MenuButton(L + 24.f, Y + H - 68.f, 300.f, 50.f, TEXT("Start the test duel"), TEXT("menu_test_start"), 0, 1, false, bCan, 20.f);
+		if (!bCan) MenuText(TEXT("Test duels are offline only."), L + 24.f + 314.f, Y + H - 54.f, MWarn, 17.f, 0, W - 24.f - 314.f - 24.f);
+	}
 	G->MenuCamShift = 0.17f;
 	DrawMenuRobotTag(G, MDW * 0.67f, MDH - 56.f);
 }
@@ -805,6 +834,29 @@ void ARobotDuelHUD::MenuAction(FName Action, int32 Arg)
 	else if (Action == TEXT("menu_contract")) ContractSelection = Arg;
 	else if (Action == TEXT("menu_contract_robot")) { if (G && !G->IsOnlineHost()) G->MenuStep(ERobotMenuRow::BlueRobot, Arg); }
 	else if (Action == TEXT("menu_contract_start")) { if (G) { ContractSelection = Arg; G->StartContract(Arg); } }
+	else if (Action.ToString().StartsWith(TEXT("menu_test_")))
+	{
+		// the Workshop's test duel: step a choice by Arg, or start it
+		if (!G || G->IsOnlineHost()) return;
+		const FRobotDuelData& D = URobotDuelDataSubsystem::D(G);
+		const int32 Kits = D.KitPresets.Num();
+		auto Step = [Arg](int32 I, int32 N) { return N > 0 ? (FMath::Clamp(I, 0, N - 1) + Arg % N + N) % N : 0; };
+		if (Action == TEXT("menu_test_layout"))
+		{
+			const TArray<FString> Ids = FRobotArenaLayout::Ids(D);
+			G->TestLayout = Ids[Step(Ids.IndexOfByKey(G->TestLayout), Ids.Num())];
+		}
+		else if (Action == TEXT("menu_test_blue")) G->TestBlueKit = Step(G->TestBlueKit, Kits);
+		else if (Action == TEXT("menu_test_red")) G->TestRedKit = Step(G->TestRedKit, Kits);
+		else if (Action == TEXT("menu_test_skill"))
+		{
+			const TCHAR* Levels[] = { TEXT("easy"), TEXT("normal"), TEXT("hard") };
+			int32 I = 1;
+			for (int32 K = 0; K < 3; ++K) if (G->TestSkill == Levels[K]) I = K;
+			G->TestSkill = Levels[Step(I, 3)];
+		}
+		else if (Action == TEXT("menu_test_start")) G->StartMenuTestDuel();
+	}
 	else if (Action == TEXT("menu_page")) { MenuPage = FMath::Clamp(Arg, 0, 6); MenuQuitAsk = -100.; if (MenuPage == PagePlay) MenuFocusItem = FStart; }
 	else if (Action == TEXT("menu_online3")) { if(G)G->SetMode(G->IsWatchMode()?ERobotMatchMode::Team3v3Watch:ERobotMatchMode::Team3v3); }
 	else if (Action == TEXT("menu_tab")) MenuTab = FMath::Clamp(Arg, 0, 2);

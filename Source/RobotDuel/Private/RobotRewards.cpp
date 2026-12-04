@@ -86,7 +86,7 @@ FRobotMatchRewardHook ARobotDuelGameMode::OnLocalReward;
 
 void ARobotDuelGameMode::AwardLocalPlayer()
 {
-	if (Summary.bValid || State != ERobotMatchState::Over || IsWatchMode() || RobotMenuSession::Active(this)) return;
+	if (Summary.bValid || State != ERobotMatchState::Over || IsWatchMode() || RobotMenuSession::Active(this) || bTestDuel) return; // a test duel pays nothing
 	const ARobotPawn* Me = LocalRobot();
 	URobotDuelDataSubsystem* DataSystem = URobotDuelDataSubsystem::Get(this);
 	URobotProfileSubsystem* ProfileSystem = URobotProfileSubsystem::Get(this);
