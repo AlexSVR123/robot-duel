@@ -86,11 +86,13 @@ namespace
 				for (int k = 0; k < 2; ++k)
 				{
 					const double X = (k == 0 ? 1.0 : -1.0) * Dp * 0.35;
-					const Frame F = Frame::At(X, Y, Hip * 0.5) * Frame::Pitch(k == 0 ? -12.0 : 12.0);
+					// the hock half way up (RobotLegFit::Knee), the paw plate on the upper leg above it (RobotLegFit::Shells)
+					const Frame F = Frame::At(X, Y, Hip * 0.5);
 					S.Box(P, ELayer::Paint, F, V3(0, 0, Hip * 0.22), V3(0.44, 0.44, Hip * 0.56), 0.07);
 					S.Box(P, ELayer::Dark, F, V3(0, 0, -Hip * 0.22), V3(0.34, 0.34, Hip * 0.52), 0.06);
 					S.Tube(P, ELayer::Steel, F, V3(0, -0.27, 0), V3(0, 0.27, 0), 0.19, 0.19);
-					S.Box(P, ELayer::Plate, F, V3(0.24, 0, Hip * 0.12), V3(0.08, 0.36, Hip * 0.4), 0.03);
+					const double Lo = std::max(Hip * 0.4, Hip * 0.5 + 0.02), Hi = Hip * 0.8;
+					S.Box(P, ELayer::Plate, F, V3(0.24, 0, (Lo + Hi) * 0.5 - Hip * 0.5), V3(0.08, 0.36, Hi - Lo), 0.03);
 					S.Add(P, ELayer::Dark).Block(V3(X + 0.15, Y, 0.1), V3(0.3, 0.225, 0.1), 0.04, 0.7, 0.6, -0.03);
 				}
 			}
@@ -106,19 +108,20 @@ namespace
 				S.Tube(P, ELayer::Steel, Frame(), V3(0, Y - 0.3, Hip * 0.97), V3(0, Y + 0.3, Hip * 0.97), 0.17, 0.17);
 				S.Add(P, ELayer::Dark).Block(V3(0.15, Y, 0.11), V3(0.5, 0.325, 0.11), 0.04, 0.78, 0.55, -0.04);
 				S.Box(P, ELayer::Plate, Thigh, V3(0.34, 0, -Hip * 0.02), V3(0.08, 0.5, Hip * 0.35), 0.03);
-				S.Box(P, ELayer::Plate, Thigh, V3(0, Sg * 0.31, -Hip * 0.02), V3(0.5, 0.08, Hip * 0.35), 0.03);
-				// below the knee nothing comes lower than 0.72 m, clear of the foot: the numbers of RobotLegFit::Shells
-				const double ShinFloor = 0.72;
+				S.Box(P, ELayer::Plate, Thigh, V3(0, Sg * 0.365, -Hip * 0.02), V3(0.5, 0.08, Hip * 0.35), 0.03);
+				// below the knee nothing comes lower than 0.75 m, clear of the foot, nor up to the knee (half way up the leg):
+				// the numbers of RobotLegFit::Shells
+				const double ShinFloor = 0.75, KneeCeil = Hip * 0.5 - 0.02;
 				if (!bStrider)
 				{
-					const double Lo = std::max(Hip * 0.125, ShinFloor), Hi = std::max(Hip * 0.475, Lo + 0.16);
+					const double Lo = std::max(Hip * 0.125, ShinFloor), Hi = std::min(std::max(Hip * 0.475, Lo + 0.16), KneeCeil);
 					S.Box(P, ELayer::Plate, Shin, V3(0.3, 0, (Lo + Hi) * 0.5 - Hip * 0.28), V3(0.08, 0.45, Hi - Lo), 0.03);
 					S.Box(P, ELayer::Plate, Shin, V3(0, Sg * 0.27, (Lo + Hi) * 0.5 - Hip * 0.28), V3(0.45, 0.08, Hi - Lo), 0.03);
 				}
 				else S.Tube(P, ELayer::Steel, Frame(), V3(-0.3, Y, Hip * 0.78), V3(-0.22, Y, Hip * 0.3), 0.05, 0.05, 8); // the piston behind the reversed knee
 				if (Is(Q.Chassis, "aegis"))
 				{
-					S.Box(P, ELayer::Paint, Frame::At(0.17, Y, Hip * 0.48) * Frame::Pitch(-12.0), V3(), V3(0.48, 0.75, 0.40), 0.08);
+					S.Box(P, ELayer::Paint, Frame::At(0.17, Y, KneeCeil - 0.246) * Frame::Pitch(-12.0), V3(), V3(0.48, 0.62, 0.40), 0.08);
 					const double Lo = std::max(Hip * 0.08, ShinFloor), Hi = std::max(Hip * 0.32, Lo + 0.16);
 					S.Box(P, ELayer::Paint, Frame(), V3(0.32, Y, (Lo + Hi) * 0.5), V3(0.18, 0.56, Hi - Lo), 0.04);
 				}

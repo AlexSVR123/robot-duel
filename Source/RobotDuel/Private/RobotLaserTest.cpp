@@ -132,7 +132,8 @@ namespace
 			}
 			if (Phase == 2)
 			{
-				if (Now - Start < 5.f) return true;
+				// With the overheat latch (rules.overheatResume) a gun locked at its limit cools to the resume heat first.
+				if (Now - Start < 5.f || ((Gun.bThermalLocked || !Gun.HasShotHeatRoom()) && Now - Start < 12.f)) return true;
 				Check(!Gun.bThermalLocked && Gun.HasShotHeatRoom(), TEXT("the live gun cools enough for its next pulse"));
 				LastShotTime = Gun.LastShot; R->Input.bFireL = true; Start = Now; Phase = 3; return true;
 			}

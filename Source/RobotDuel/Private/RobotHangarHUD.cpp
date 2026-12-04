@@ -360,9 +360,9 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 		const float Wd = FMath::Clamp(Widest + 16.f, 120.f, FMath::Min(520.f, MDW - 16.f));
 		const float Hd = HangarFont(Px) * 1.35f * Rows.Num() + 8.f;
 		const float X = FMath::Clamp(HotX - Wd * 0.5f, 8.f, MDW - Wd - 8.f);
-		const float Y = FMath::Clamp(HotY - (Hd - HangarFont(Px) * 1.5f), 8.f, MDH - Hd - 8.f);
-		MenuPanel(X, Y, Wd, Hd, FLinearColor(0.02f, 0.03f, 0.04f, 0.97f), FLinearColor(1.f, 1.f, 1.f, 0.5f));
-		for (int32 I = 0; I < Rows.Num(); ++I) MenuText(FRobotDisplay::Ready(Rows[I]), X + 8.f, Y + 4.f + I * HangarFont(Px) * 1.35f, HInk, Px, 0, Wd - 12.f);
+		const float TipY = FMath::Clamp(HotY - (Hd - HangarFont(Px) * 1.5f), 8.f, MDH - Hd - 8.f);
+		MenuPanel(X, TipY, Wd, Hd, FLinearColor(0.02f, 0.03f, 0.04f, 0.97f), FLinearColor(1.f, 1.f, 1.f, 0.5f));
+		for (int32 I = 0; I < Rows.Num(); ++I) MenuText(FRobotDisplay::Ready(Rows[I]), X + 8.f, TipY + 4.f + I * HangarFont(Px) * 1.35f, HInk, Px, 0, Wd - 12.f);
 	}
 	G->MenuShowTeam = 0;
 	G->MenuCamShift = 0.31f;

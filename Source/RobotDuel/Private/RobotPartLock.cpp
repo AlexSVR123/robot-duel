@@ -17,17 +17,27 @@
 namespace
 {
 	TAutoConsoleVariable<int32> CVarPartLock(TEXT("rd.PartLock"), -1,
-		TEXT("Experimental player part lock: -1 saved setting (default off), 0 force off, 1 force on. Hold T."));
-	TAutoConsoleVariable<float> CVarGesture(TEXT("rd.PartLock.GesturePixels"), 28.f,
-		TEXT("Sensitivity-scaled relative mouse travel per part change, independent of resolution and zoom; positive Y down."));
+		TEXT("Experimental player part lock: -1 saved setting (default off), 0 force off, 1 force on. Uses the saved activation mode/key."));
+	TAutoConsoleVariable<float> CVarGesture(TEXT("rd.PartLock.GesturePixels"), -1.f,
+		TEXT("Raw relative mouse travel per part change: -1 uses saved part-switch sensitivity, positive values override it. Independent of look sensitivity, resolution and zoom."));
 	TAutoConsoleVariable<float> CVarFollow(TEXT("rd.PartLock.FollowSpeed"), 90.f,
 		TEXT("Maximum camera following degrees/s, also bounded by the pilot's existing torso turn rate."));
 	TAutoConsoleVariable<float> CVarGrace(TEXT("rd.PartLock.Grace"), .25f,
 		TEXT("Seconds of hidden selected part before release. Hidden movement is never followed during grace."));
 	TAutoConsoleVariable<float> CVarAcquire(TEXT("rd.PartLock.AcquireRadius"), .22f,
-		TEXT("Acquisition radius as a fraction of the smaller viewport dimension, not a weapon range."));
+		TEXT("Held-key acquisition radius as a fraction of the smaller viewport dimension, not a weapon range."));
+	TAutoConsoleVariable<float> CVarAutoAcquire(TEXT("rd.PartLock.AutoAcquireRadius"), .08f,
+		TEXT("Automatic acquisition radius as a fraction of the smaller viewport dimension."));
+	TAutoConsoleVariable<float> CVarAutoHz(TEXT("rd.PartLock.AutoAcquireHz"), 10.f,
+		TEXT("Maximum empty-space automatic searches per real second."));
+	TAutoConsoleVariable<float> CVarAutoRearm(TEXT("rd.PartLock.AutoRearmDelay"), .35f,
+		TEXT("Minimum real seconds before automatic reacquisition after release, flick or control handover."));
+	TAutoConsoleVariable<float> CVarAutoQuiet(TEXT("rd.PartLock.AutoQuietTime"), .12f,
+		TEXT("Quiet real-time input period required to rearm automatic acquisition after release."));
+	TAutoConsoleVariable<float> CVarAutoQuietSpeed(TEXT("rd.PartLock.AutoQuietSpeed"), 80.f,
+		TEXT("Maximum raw relative mouse counts/real second treated as quiet input for automatic rearming."));
 	TAutoConsoleVariable<float> CVarFlickSpeed(TEXT("rd.PartLock.FlickSpeed"), 1200.f,
-		TEXT("Directional mouse speed in sensitivity-scaled relative counts/real second that releases lock."));
+		TEXT("Directional mouse speed in raw relative counts/real second that releases lock."));
 	TAutoConsoleVariable<float> CVarFlickTravel(TEXT("rd.PartLock.FlickTravel"), 48.f,
 		TEXT("Minimum net directional travel in the real-time flick window; rejects small fast mouse jitter."));
 	TAutoConsoleVariable<float> CVarFlickWindow(TEXT("rd.PartLock.FlickWindow"), .08f,
@@ -117,13 +127,44 @@ namespace
 		S.bNeedsRelease = true; S.ReleaseReason = FName(Why);
 		S.Gesture = FVector2D::ZeroVector; S.ObservedVelocity = FVector::ZeroVector; S.LastObservedAt = -1.;
 		S.FlickSamples.Reset();
+		FRobotPartLock::InhibitAutomatic(S, CVarAutoRearm.GetValueOnGameThread());
 	}
-	bool Acquire(ARobotPlayerController& PC, ARobotPawn& Pilot)
+	void Select(ARobotPlayerController& PC, ARobotPawn& Target, const FRobotPartLockCandidate& Part)
+	{
+		auto& S = PC.PartLock;
+		S.Target = &Target; S.Key = Part.Key; S.bVisible = true;
+		S.LastVisiblePoint = Part.Point;
+		// Only a robot with a visible selected part can provide an observation anchor.
+		S.LastVisibleTorso = Target.TorsoPos(); S.LastObservedPoint = S.LastVisibleTorso;
+		S.LastObservedAt = PC.GetWorld()->GetTimeSeconds(); S.ObservedVelocity = FVector::ZeroVector;
+		S.HiddenSeconds = 0.f; S.Gesture = FVector2D::ZeroVector; S.GestureCooldown = S.GestureQuiet = 0.f;
+		S.FlickSamples.Reset(); S.ReleaseReason = NAME_None;
+		S.bNeedsRelease = false;
+		S.bAutoNeedsQuiet = false;
+	}
+	bool MightAcquire(const ARobotPlayerController& PC, const ARobotPawn& Target, const FIntRect& Rect,
+		const FVector2D& Centre, float Radius)
+	{
+		// Projection is cheap. Reject distant screen candidates before any foliage/occlusion
+		// traces; use all major assembly bounds so a large nearby robot is not rejected by
+		// its torso being outside the small automatic circle.
+		for (const FName Key : {Torso, Cockpit, ArmL, ArmR, LegL, LegR})
+		{
+			if (!AlivePart(Target, Key)) continue;
+			const FBox Bounds = PartBounds(Target, Key);
+			if (!Bounds.IsValid) continue;
+			FVector2D Screen;
+			if (PC.ProjectWorldLocationToScreen(Bounds.GetCenter(), Screen, false) && Inside(Rect, Screen)
+				&& FVector2D::DistSquared(Screen, Centre) <= FMath::Square(Radius)) return true;
+		}
+		return false;
+	}
+	bool Acquire(ARobotPlayerController& PC, ARobotPawn& Pilot, bool Automatic)
 	{
 		FIntRect Rect;
 		if (!PC.PlayerCameraManager || !ViewRect(PC, Rect)) return false;
 		const FVector2D Centre((Rect.Min.X + Rect.Max.X) * .5, (Rect.Min.Y + Rect.Max.Y) * .5);
-		const float RadiusFraction = FMath::Clamp(CVarAcquire.GetValueOnGameThread(), .02f, .5f);
+		const float RadiusFraction = FMath::Clamp(Automatic ? CVarAutoAcquire.GetValueOnGameThread() : CVarAcquire.GetValueOnGameThread(), .02f, .5f);
 		const float Radius = RadiusFraction * FMath::Min(Rect.Width(), Rect.Height());
 		const auto* Combat = URobotCombatSubsystem::Get(&Pilot);
 		if (!Combat) return false;
@@ -144,7 +185,7 @@ namespace
 				}
 		if (!BestRobot) for (ARobotPawn* Target : Combat->AllRobots())
 		{
-			if (!Hostile(&Pilot, Target)) continue;
+			if (!Hostile(&Pilot, Target) || !MightAcquire(PC, *Target, Rect, Centre, Radius)) continue;
 			const auto Parts = FRobotPartLock::Candidates(PC, *Target);
 			const FName NearestKey = FRobotPartLock::NearestInView(Parts, Rect, RadiusFraction);
 			for (const auto& Part : Parts) if (Part.Key == NearestKey)
@@ -154,17 +195,7 @@ namespace
 			}
 		}
 		if (!BestRobot) return false;
-		auto& S = PC.PartLock;
-		S.Target = BestRobot; S.Key = BestPart.Key; S.bVisible = true;
-		S.LastVisiblePoint = BestPart.Point;
-		// The torso sample is cached only while the robot has a visible selected part. The camera
-		// follows its observed centre, never its selected foot or a hidden target's live transform.
-		S.LastVisibleTorso = BestRobot->TorsoPos();
-		S.LastObservedPoint = S.LastVisibleTorso;
-		S.LastObservedAt = PC.GetWorld()->GetTimeSeconds(); S.ObservedVelocity = FVector::ZeroVector;
-		S.HiddenSeconds = 0.f; S.Gesture = FVector2D::ZeroVector; S.GestureCooldown = S.GestureQuiet = 0.f;
-		S.FlickSamples.Reset();
-		S.ReleaseReason = NAME_None;
+		Select(PC, *BestRobot, BestPart);
 		return true;
 	}
 }
@@ -173,6 +204,11 @@ bool FRobotPartLock::Enabled()
 {
 	const int32 V = CVarPartLock.GetValueOnGameThread();
 	return V < 0 ? FRobotVideo::Get().bPartLock : V > 0;
+}
+
+bool FRobotPartLock::AlwaysMode()
+{
+	return Enabled() && FRobotVideo::Get().bPartLockAlways;
 }
 
 FName FRobotPartLock::MajorPart(FName Zone)
@@ -250,7 +286,7 @@ FName FRobotPartLock::Neighbour(const TArray<FRobotPartLockCandidate>& Parts, FN
 		if (!IsMajorPart(Part.Key) || !Adjacent(Current, Part.Key)) continue;
 		const FVector2D Offset = Part.Screen - Origin->Screen;
 		const double Distance = Offset.Size();
-		if (Distance < 2.) continue;
+		if (Distance < .5) continue;
 		const double Alignment = FVector2D::DotProduct(Offset / Distance, Dir);
 		if (Alignment < .4) continue;
 		const double Value = Distance * (1. + 4. * (1. - Alignment));
@@ -259,10 +295,67 @@ FName FRobotPartLock::Neighbour(const TArray<FRobotPartLockCandidate>& Parts, FN
 	return Best;
 }
 
+int32 FRobotPartLock::DirectionalTarget(const TArray<FVector2D>& Centres, const FVector2D& Origin, int32 Direction)
+{
+	if (Direction == 0 || Origin.ContainsNaN()) return INDEX_NONE;
+	const double Sign = Direction < 0 ? -1. : 1.;
+	int32 Best = INDEX_NONE;
+	double BestHorizontal = TNumericLimits<double>::Max(), BestVertical = TNumericLimits<double>::Max();
+	for (int32 I = 0; I < Centres.Num(); ++I)
+	{
+		if (Centres[I].ContainsNaN()) continue;
+		const double Horizontal = (Centres[I].X - Origin.X) * Sign;
+		if (Horizontal <= .5) continue; // directly above/below is neither left nor right
+		const double Vertical = FMath::Abs(Centres[I].Y - Origin.Y);
+		if (Horizontal < BestHorizontal || (Horizontal == BestHorizontal && Vertical < BestVertical))
+		{
+			Best = I; BestHorizontal = Horizontal; BestVertical = Vertical;
+		}
+	}
+	return Best;
+}
+
+float FRobotPartLock::GestureThreshold(float Sensitivity, float Override)
+{
+	if (FMath::IsFinite(Override) && Override > 0.f) return FMath::Max(4.f, Override);
+	return 16.f / FMath::Clamp(FMath::IsFinite(Sensitivity) ? Sensitivity : 1.f, .5f, 2.f);
+}
+
+void FRobotPartLock::InhibitAutomatic(FRobotPartLockState& S, float DelaySeconds)
+{
+	S.AutoInhibitSeconds = FMath::Clamp(FMath::IsFinite(DelaySeconds) ? DelaySeconds : .35f, 0.f, 5.f);
+	S.AutoRetrySeconds = S.AutoQuietSeconds = 0.f;
+	S.bAutoNeedsQuiet = true;
+}
+
+bool FRobotPartLock::AdvanceAutomatic(FRobotPartLockState& S, const FVector2D& Delta, float RealDt, bool HasTarget,
+	float RetrySeconds, float QuietSeconds, float QuietSpeed)
+{
+	if (!FMath::IsFinite(RealDt) || RealDt <= 0.f || Delta.ContainsNaN()) return false;
+	// Do not count a suspended window or an input hitch as an observed quiet period.
+	const float Dt = FMath::Min(RealDt, .25f);
+	S.AutoRetrySeconds = FMath::Max(0.f, S.AutoRetrySeconds - Dt);
+	S.AutoInhibitSeconds = FMath::Max(0.f, S.AutoInhibitSeconds - Dt);
+	if (RealDt <= .25f && Delta.Size() <= FMath::Max(0.f, QuietSpeed) * Dt + .05f)
+		S.AutoQuietSeconds += Dt;
+	else S.AutoQuietSeconds = 0.f;
+	if (HasTarget || S.AutoRetrySeconds > .0001f || S.AutoInhibitSeconds > .0001f
+		|| (S.bAutoNeedsQuiet && S.AutoQuietSeconds + .0001f < FMath::Max(0.f, QuietSeconds))) return false;
+	S.AutoRetrySeconds = FMath::Max(.05f, RetrySeconds);
+	// A failed search does not finish rearming: if the player turns again before
+	// finding a target, a new quiet period is still required.
+	return true;
+}
+
+bool FRobotPartLock::HoldAcquisitionAllowed(const FRobotPartLockState& S, bool Held, bool WasHeld)
+{
+	return Held && !WasHeld && !S.bNeedsRelease;
+}
+
 bool FRobotPartLock::ConsumeGesture(FRobotPartLockState& S, const FVector2D& Delta, float Dt,
 	FVector2D& Direction, float Threshold, float RepeatDelay)
 {
-	Dt = FMath::Clamp(Dt, 0.f, .1f);
+	Dt = FMath::Clamp(Dt, 0.f, .25f);
 	S.GestureCooldown = FMath::Max(0.f, S.GestureCooldown - Dt);
 	if (Delta.IsNearlyZero(.05))
 	{
@@ -329,11 +422,15 @@ bool FRobotPartLock::AdvanceVisibility(FRobotPartLockState& S, bool Visible, flo
 bool FRobotPartLock::Update(ARobotPlayerController& PC, float Dt, const FVector2D& Gesture, bool Held, float RealInputDt)
 {
 	auto& S = PC.PartLock;
+	S.bFlickReleasedThisUpdate = false;
 	const float InputDt = RealInputDt >= 0.f ? RealInputDt : Dt;
 	Dt = FMath::Clamp(Dt, 0.f, .1f);
 	const bool WasHeld = S.bWasHeld;
 	S.bWasHeld = Held;
-	if (!Held)
+	const bool Automatic = AlwaysMode();
+	if (S.bActivationKnown && S.bAutomaticMode != Automatic) Reset(PC, TEXT("activation_changed"));
+	S.bActivationKnown = true; S.bAutomaticMode = Automatic;
+	if (!Automatic && !Held)
 	{
 		if (S.Active()) Reset(PC, TEXT("released"));
 		S.FlickSamples.Reset();
@@ -345,16 +442,24 @@ bool FRobotPartLock::Update(ARobotPlayerController& PC, float Dt, const FVector2
 	{
 		Reset(PC, TEXT("unavailable")); return false;
 	}
+	const bool AutoDue = Automatic && AdvanceAutomatic(S, Gesture, InputDt, S.Active(),
+		1.f / FMath::Clamp(CVarAutoHz.GetValueOnGameThread(), 1.f, 20.f),
+		CVarAutoQuiet.GetValueOnGameThread(), CVarAutoQuietSpeed.GetValueOnGameThread());
 	if (!S.Active())
 	{
-		if (S.bNeedsRelease || WasHeld) return false;
-		if (!Acquire(PC, *Pilot)) { S.bNeedsRelease = true; S.ReleaseReason = TEXT("no_visible_target"); return false; }
+		if (Automatic ? !AutoDue : !HoldAcquisitionAllowed(S, Held, WasHeld)) return false;
+		if (!Acquire(PC, *Pilot, Automatic))
+		{
+			if (!Automatic) S.bNeedsRelease = true;
+			S.ReleaseReason = TEXT("no_visible_target"); return false;
+		}
 	}
 	// Test before gesture switching or camera following. Returning false preserves
 	// the parent's complete mouse delta for an immediate free camera turn this frame.
 	if (ConsumeFlick(S, Gesture, InputDt, CVarFlickSpeed.GetValueOnGameThread(),
 		CVarFlickTravel.GetValueOnGameThread(), CVarFlickWindow.GetValueOnGameThread()))
 	{
+		S.bFlickReleasedThisUpdate = true;
 		Pilot->Input.bPartLock = false; Pilot->Input.PartLockVelocity = FVector::ZeroVector;
 		Pilot->AimTarget = FRobotAimTarget();
 		return false;
@@ -372,7 +477,8 @@ bool FRobotPartLock::Update(ARobotPlayerController& PC, float Dt, const FVector2
 	if (!Selected) return true; // grace retains intent, never a hidden pose or lead estimate
 
 	FVector2D Direction;
-	if (ConsumeGesture(S, Gesture, Dt, Direction, CVarGesture.GetValueOnGameThread()))
+	if (ConsumeGesture(S, Gesture, InputDt, Direction,
+		GestureThreshold(FRobotVideo::Get().PartLockSensitivity, CVarGesture.GetValueOnGameThread())))
 	{
 		const FName Next = Neighbour(Parts, S.Key, Direction);
 		if (!Next.IsNone())
@@ -413,6 +519,81 @@ bool FRobotPartLock::Update(ARobotPlayerController& PC, float Dt, const FVector2
 	return true;
 }
 
+bool FRobotPartLock::CycleTarget(ARobotPlayerController& PC, int32 Direction)
+{
+	auto& S = PC.PartLock;
+	auto* Pilot = Cast<ARobotPawn>(PC.GetPawn());
+	FIntRect Rect;
+	if (!Direction || !Enabled() || !PC.IsLocalController() || !PC.GetWorld() || !PC.PlayerCameraManager
+		|| !Pilot || Pilot->IsOut() || !ViewRect(PC, Rect)) return false;
+	// An explicit cycle is meaningful while tracking or activating assistance. A held
+	// key after a flick/loss remains blocked until its fresh-press barrier is cleared.
+	if (!AlwaysMode() && !S.Active() && (!S.bWasHeld
+		|| (S.bNeedsRelease && S.ReleaseReason != TEXT("no_visible_target")))) return false;
+	const auto* Combat = URobotCombatSubsystem::Get(Pilot);
+	if (!Combat) return false;
+	const FVector2D Centre((Rect.Min.X + Rect.Max.X) * .5, (Rect.Min.Y + Rect.Max.Y) * .5);
+	FVector2D Origin = Centre;
+	ARobotPawn* Reference = S.Active() ? S.Target.Get() : nullptr;
+	if (Reference)
+	{
+		// During grace the reference remains the last observed location, never the
+		// hidden robot's current transform.
+		FVector2D ReferenceScreen;
+		if (PC.ProjectWorldLocationToScreen(S.LastVisibleTorso, ReferenceScreen, false)) Origin = ReferenceScreen;
+	}
+	else if (ARobotPawn* Crosshair = PC.CrosshairRobot.Get(); Hostile(Pilot, Crosshair))
+	{
+		if (!Candidates(PC, *Crosshair).IsEmpty() && Project(PC, Crosshair->TorsoPos(), Origin)) Reference = Crosshair;
+		else Origin = Centre;
+	}
+	struct FChoice { ARobotPawn* Robot; TArray<FRobotPartLockCandidate> Parts; };
+	TArray<FChoice> Choices;
+	TArray<FVector2D> Centres;
+	for (ARobotPawn* Target : Combat->AllRobots())
+	{
+		if (Target == Reference || !Hostile(Pilot, Target)) continue;
+		// Reject robots off the requested side using projection, before expensive
+		// visibility candidates. Each explicit key press performs at most one scan.
+		FVector2D Screen;
+		if (!Project(PC, Target->TorsoPos(), Screen) || (Screen.X - Origin.X) * (Direction < 0 ? -1. : 1.) <= .5) continue;
+		auto Parts = Candidates(PC, *Target);
+		if (Parts.IsEmpty()) continue;
+		Centres.Add(Screen); Choices.Add({Target, MoveTemp(Parts)});
+	}
+	const int32 Index = DirectionalTarget(Centres, Origin, Direction);
+	if (!Choices.IsValidIndex(Index)) return false;
+	auto& Choice = Choices[Index];
+	const auto* Part = Choice.Parts.FindByPredicate([&S](const auto& P) { return P.Key == S.Key; });
+	if (!Part)
+	{
+		const FName Key = Nearest(Choice.Parts, Centre, float(FMath::Max(Rect.Width(), Rect.Height())) * 2.f);
+		Part = Choice.Parts.FindByPredicate([Key](const auto& P) { return P.Key == Key; });
+	}
+	if (!Part) return false;
+	Select(PC, *Choice.Robot, *Part);
+	S.AutoInhibitSeconds = S.AutoQuietSeconds = 0.f; S.bAutoNeedsQuiet = false;
+	++S.TargetSwitches;
+	return true;
+}
+
+bool FRobotPartLock::SelectPart(ARobotPlayerController& PC, FName Key)
+{
+	auto& S = PC.PartLock;
+	auto* Pilot = Cast<ARobotPawn>(PC.GetPawn());
+	ARobotPawn* Target = S.Target.Get();
+	if (!Enabled() || !PC.IsLocalController() || !PC.GetWorld() || !Pilot || Pilot->IsOut()
+		|| !S.Active() || !Hostile(Pilot, Target) || !AlivePart(*Target, Key)) return false;
+	const auto Parts = Candidates(PC, *Target);
+	const auto* Part = Parts.FindByPredicate([Key](const auto& P) { return P.Key == Key; });
+	if (!Part) return false;
+	const bool Changed = S.Key != Key;
+	Select(PC, *Target, *Part);
+	Pilot->Input.PartLockVelocity = FVector::ZeroVector;
+	if (Changed) ++S.Switches;
+	return true;
+}
+
 bool FRobotPartLock::ApplyAim(ARobotPlayerController& PC, ARobotPawn& Pilot)
 {
 	Pilot.Input.bPartLock = false; Pilot.Input.PartLockVelocity = FVector::ZeroVector;
@@ -435,6 +616,7 @@ bool FRobotPartLock::ApplyAim(ARobotPlayerController& PC, ARobotPawn& Pilot)
 void FRobotPartLock::Reset(ARobotPlayerController& PC, const TCHAR* Reason)
 {
 	auto& S = PC.PartLock;
+	S.bFlickReleasedThisUpdate = false;
 	const bool WasHeld = S.bWasHeld;
 	Release(S, Reason);
 	S.bWasHeld = WasHeld; S.bNeedsRelease = WasHeld;

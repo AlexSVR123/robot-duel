@@ -210,19 +210,19 @@ void ARobotDuelHUD::DrawMenuContracts(ARobotDuelGameMode* G)
 		for (const TCHAR C : HotName) if (C > 127) { bShown = true; break; }
 		const FString Tip = bShown ? HotName : FRobotLocale::Tr(HotName);
 		const float MaxInner = FMath::Min(480.f, MDW - 40.f);
-		TArray<FString> Rows = MenuWrapLines(Tip, Px, MaxInner);
+		TArray<FString> TipRows = MenuWrapLines(Tip, Px, MaxInner);
 		const int32 FitRows = FMath::Max(1, FMath::FloorToInt((MDH - 24.f) / FMath::Max(ContractFont(Px) * 1.3f, 1.f)));
-		if (Rows.Num() > FitRows) Rows.SetNum(FitRows);
-		if (Rows.Num() == 0) Rows.Add(Tip);
+		if (TipRows.Num() > FitRows) TipRows.SetNum(FitRows);
+		if (TipRows.Num() == 0) TipRows.Add(Tip);
 		float Widest = 48.f;
-		for (const FString& Row : Rows) Widest = FMath::Max(Widest, MenuMeasure(FRobotDisplay::Ready(Row), Px));
+		for (const FString& Row : TipRows) Widest = FMath::Max(Widest, MenuMeasure(FRobotDisplay::Ready(Row), Px));
 		const float Wd = FMath::Clamp(Widest + 16.f, 120.f, FMath::Min(520.f, MDW - 16.f));
 		const float LineH = ContractFont(Px) * 1.3f;
-		const float Th = Rows.Num() * LineH + 8.f;
+		const float Th = TipRows.Num() * LineH + 8.f;
 		const float X = FMath::Clamp(HotX - Wd * 0.5f, 8.f, MDW - Wd - 8.f);
 		const float Ty = FMath::Clamp(HotY - Th, 8.f, MDH - Th - 8.f);
 		MenuPanel(X, Ty, Wd, Th, FLinearColor(0.02f, 0.03f, 0.04f, 0.97f), FLinearColor(1.f, 1.f, 1.f, 0.5f));
-		for (int32 I = 0; I < Rows.Num(); ++I) MenuText(FRobotDisplay::Ready(Rows[I]), X + Wd * 0.5f, Ty + 4.f + I * LineH, KInk, Px, 1, Wd - 16.f);
+		for (int32 I = 0; I < TipRows.Num(); ++I) MenuText(FRobotDisplay::Ready(TipRows[I]), X + Wd * 0.5f, Ty + 4.f + I * LineH, KInk, Px, 1, Wd - 16.f);
 	}
 	G->MenuCamShift = 0.17f;
 }

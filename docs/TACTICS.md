@@ -207,13 +207,26 @@ log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
 
 | Id | A | B | Own situation | Opposing situation | Success |
 |---|---|---|---|---|---|
-| TC01 | peek: out of cover past the container's end when its heaviest gun is ready, back after firing | stand at the same spot and trade | kit_brawler_gun holding its ground 32 m away | kit_jugg_close closing in | alive at 12 s with 20% of the enemy core (torso and its plates) taken |
-| TC03 | disarm: the arm carrying the enemy's main gun (most damage per second in reach), then the core | core only | a healthy kit_brawler_rail, 36 m in the open lane | the same robot with its core at 30% | the enemy out, the subject not, within 30 s |
-| TC04 | bait: show itself until the enemy runs hot, then push | push at once | kit_brawler_laser firing past its heat limit | kit_brawler_gun (ballistic, barely heats) firing the same way | as TC03 |
+| TC01 v2 | peek: out of cover past the container's end when its biggest single round (the railgun) is ready, back after firing | stand at the same spot and trade | kit_brawler_gun holding its ground 32 m away | kit_jugg_close closing in | a trade won: alive at 20 s with at least 15% of the enemy core (torso and its plates) taken and more of it than of its own, or the enemy out |
+| TC03 v2 | disarm: the arm carrying the enemy's main gun (most damage per second in reach), then the core | core only | a mirror match, kit_brawler_rail against kit_brawler_rail, 36 m in the open lane | the same with the enemy's core at 30% | the enemy out, the subject not, within 60 s |
+| TC04 v2 | bait: show itself until the enemy runs hot, then push it in the open from 12 m | push at once: walk at the enemy and fight it in the open from 12 m | kit_brawler_laser firing past its heat limit | kit_brawler_gun (ballistic, barely heats) firing the same way | as TC03 |
 
-TC04 is judged twice: reading the target panel and reading world cues only. Each scenario has one sweep:
-TC01 `a.exposure` (seconds in sight before stepping back), TC03 `chassis.brawler.hp.arm`, TC04
-`weapons.laser.localHeatCapacity` (the derived store is 52).
+TC04 is judged twice: reading the target panel and reading world cues only. The sweeps: TC01 `a.exposure` (seconds
+in sight before stepping back), `ai.normal.peekReaction` (the prepared shot, 1 = off) and `ai.normal.settleAmp` (aim
+settling after a sighting, 0 = off; [AI.md](AI.md), "Aim"); TC03 `chassis.brawler.hp.arm` and `a.aimAt` (the arm or
+the gun itself); TC04 `weapons.laser.localHeatCapacity` (the derived store is 52) and `rules.overheatResume` (the
+overheat latch, 0 = off; [DEVELOPMENT_NOTES.md](DEVELOPMENT_NOTES.md), "Heat and weapon loss you can read at a
+distance").
+
+Version 2 (issue #121) answers the first smoke run, where no tactic paid off: TC01 rewarded the rate of damage over
+12 s, which standing in the open always wins, and timed the peek to the rocket pod; TC03 was a lopsided match (12%
+for both plays) and seldom ended in 30 s; TC04's push was the plain AI, which fought from cover like the bait did,
+and a locked gun fired again as soon as one pulse fitted, so there was no window to bait.
+
+The policies: `ai` (the plain AI, no orders), `push` (walks at the enemy, its start `x`, `z` until it has seen it,
+and fights from `range` metres in the open), `anchor`, `stand`, `peek` (`timeTo` 0 times the peek to the biggest
+pull, 1 to the biggest single round), `core`, `disarm` and `bait` (`range` 0 hands the push to the plain AI, above 0
+pushes as `push` does).
 
 ### Reading the report
 
@@ -225,7 +238,8 @@ A run folder holds:
 - `episodes.csv`: one row per episode, written as it ends: scenario, sweep value, level, observation, situation,
   block, seed, arm (A or B), side, kits, whether it counted, success, alive, enemy out, share of the enemy core
   taken, duration, how it ended (`window`, `enemy_out`, `subject_out`, `over`, `no_start`, `stopped`), damage dealt and
-  taken, shots and hits, and each policy's own notes (peeks, the gun it chose to disarm, when and why it pushed).
+  taken, shots and hits, each policy's own notes (peeks, the gun it chose to disarm, when and why it pushed), the wall
+  time, and last the share of the subject's own core lost (`own_core_lost`, 1 when it is out).
 - `summary.csv`: per scenario, sweep value, level, observation and situation: blocks, rates of A and B, the mean
   block difference A - B with its bootstrap interval, mean core taken and duration, and the verdict with its cause.
 - `report.md`: the same for people, with each sweep's table, where the answer flips and the range of values where A
@@ -248,7 +262,7 @@ it. Episodes cut short by `stop` are written down but not counted.
 
 1. Write the question as A against B in two situations: the one A is for, and an opposing one where A should not help.
 2. Add it to `scenarios` in `TacticalStand.json`: `id`, `version` (raise it whenever its meaning changes), `metric`
-   (`alive_core` or `won_alive`), `window`, `coreShare`, `observe`, the `a` and `b` policies with their parameters,
+   (`alive_core`, `trade` or `won_alive`), `window`, `coreShare`, `observe`, the `a` and `b` policies with their parameters,
    the two `situations` (`role` own / opposing, kit robots, places in the subject-on-blue frame, `enemyPolicy`,
    `enemyCore`), and a sweep. Places must be 3.1 m clear of every block (closer, the AI's wall nudge pushes the
    robot off its mark) and inside the ring; the stand checks this and much else before it runs.

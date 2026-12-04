@@ -75,6 +75,8 @@ struct FRobotTacticalOwnGun
 	float Heat = 0.f;
 	/** Damage per trigger pull (damage x pellets x salvo) and per second. */
 	float Alpha = 0.f, Dps = 0.f;
+	/** Damage of one round (damage x pellets): what lands in the moment a peek is out. */
+	float Shot = 0.f;
 };
 
 struct FRobotTacticalSelf
@@ -121,7 +123,8 @@ public:
 
 namespace RobotTacticalPolicies
 {
-	/** ai (no orders: the plain AI), push, anchor, stand, peek, core, disarm, bait. */
+	/** ai (no orders: the plain AI), push (walks at the enemy and fights in the open), anchor, stand, peek, core,
+	 *  disarm, bait. */
 	ROBOTDUEL_API TArray<FString> Ids();
 	ROBOTDUEL_API bool Exists(const FString& Id);
 	/** The parameters a policy reads; the stand's data check refuses any other. */

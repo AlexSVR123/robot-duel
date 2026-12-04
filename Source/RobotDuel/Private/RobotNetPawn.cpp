@@ -565,11 +565,14 @@ void ARobotPawn::NetApplyHealth(const FRobotNetHealth& Old)
 		T.Hp = H.TileHp[i] / 255.f * T.MaxHp;
 		SetTileStage(i);
 	}
+	RobotWeaponHeatBudget::SyncResume(*this, URobotDuelDataSubsystem::D(this).Rules.OverheatResume);
 	for (int32 i = 0; i < Weapons.Num() && i < H.GunHeat.Num() && i < H.GunFlags.Num(); ++i)
 	{
 		FRobotWeapon& W = Weapons[i];
 		W.LocalHeat = H.GunHeat[i] / 255.f * W.ThermalProfile().Capacity;
 		W.bThermalLocked = (H.GunFlags[i] & 128) != 0;
+		// A locked gun with the latch on waits for its resume heat here too (it unlocks at once if already below).
+		W.bHeatLatched = W.bThermalLocked && W.HeatResume > 0.f;
 	}
 	PilotHp = H.PilotHp;
 	PilotMax = FMath::Max(1.f, H.PilotMax);
@@ -656,6 +659,7 @@ void ARobotPawn::NetPredictFire(float Dt)
 	const FSuperDef* Od = OdT > 0.f ? URobotDuelDataSubsystem::D(this).Supers.Find(TEXT("overdrive")) : nullptr;
 	const FSuperDef* Fort=FortT>0.f?URobotDuelDataSubsystem::D(this).Supers.Find(TEXT("fortress")):nullptr;
 	Heat=FMath::Max(0.f,Heat-Stats.Cooling*FxCooling*(Fort?Fort->Cooling:1.f)*Dt);
+	RobotWeaponHeatBudget::SyncResume(*this, URobotDuelDataSubsystem::D(this).Rules.OverheatResume);
 	NetGunCd.SetNumZeroed(Weapons.Num());
 	NetGunSalvo.SetNumZeroed(Weapons.Num());
 	NetGunSalvoT.SetNumZeroed(Weapons.Num());

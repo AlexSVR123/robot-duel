@@ -5042,7 +5042,11 @@
    "zoneSmart": 0,
    "orbit": 0.5,
    "shootDrones": 0.25,
-   "tactics": 0.3
+   "tactics": 0.3,
+   "peekReaction": 0.5,
+   "settleAmp": 2.5,
+   "settleTime": 0.9,
+   "moveBloom": 0.6
   },
   "normal": {
    "name": "Veteran",
@@ -5053,7 +5057,11 @@
    "zoneSmart": 0.5,
    "orbit": 0.8,
    "shootDrones": 0.6,
-   "tactics": 0.75
+   "tactics": 0.75,
+   "peekReaction": 0.3,
+   "settleAmp": 2,
+   "settleTime": 0.7,
+   "moveBloom": 0.5
   },
   "hard": {
    "name": "Ace",
@@ -5064,7 +5072,11 @@
    "zoneSmart": 1,
    "orbit": 1,
    "shootDrones": 1,
-   "tactics": 1
+   "tactics": 1,
+   "peekReaction": 0.2,
+   "settleAmp": 1.5,
+   "settleTime": 0.5,
+   "moveBloom": 0.35
   }
  },
  "presets": [
@@ -6684,6 +6696,8 @@
   "killTarget": 8,
   "timeLimit": 900,
   "respawn": 6,
+  "openingCredits": 1000,
+  "openingSeconds": 20,
   "startCredits": 150,
   "zones": [
    {
@@ -6795,7 +6809,7 @@
   },
   "prices": {
    "weapons": {
-    "mg": 250,
+    "mg": 350,
     "flamer": 400,
     "scatter": 450,
     "autocannon": 600,
@@ -7379,7 +7393,7 @@
  },
  "fusionRules": {
   "costRate": [
-   0.4,
+   0.5,
    0.3,
    0.25
   ],
