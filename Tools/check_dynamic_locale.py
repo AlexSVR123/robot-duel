@@ -604,6 +604,12 @@ def load_catalog(text):
 # маяк for a capture point and Уровень for a fusion tier.
 STATIC_CASES = {
     "Elimination": "Уничтожение",
+    # Context terms (DUEL-003.4): the play menu lists every fitted weapon, the shop filter only guns;
+    # an EMP jams the guns for a few seconds and the robot panel has room for one short word.
+    "Guns fitted": "Орудия",
+    "Guns": "Пушки",
+    "JAMMED": "СБОЙ",
+    "Jammed": "Заклинило",
     "Elimination: no respawns. The last team standing wins.": "Уничтожение: без возрождений. Побеждает последняя команда.",
     "Team elimination": "Уничтожение команды",
     "Objective": "Цель боя",

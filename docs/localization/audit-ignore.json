@@ -1,0 +1,132 @@
+[
+ {
+  "file": "Robot(City|CityGround|Desert|DesertGround|Mars|Village|VillageCourtyards|VillageGround|VillageTower|Winter|Arena)\\.cpp",
+  "text": "(sc|mr)[ _a-z%|0-9]*|[a-z_]+( [a-z_|%]+)+",
+  "reason": "Метки поверхностей для эффектов попадания (TagSurface, WallHints); на экран не выводятся."
+ },
+ {
+  "file": "RobotVillageBattle\\.h",
+  "text": ".*",
+  "reason": "Имена укрытий в описании карты; на экран не выводятся."
+ },
+ {
+  "file": "RobotTacticalStats\\.cpp",
+  "text": ".*",
+  "reason": "Проверка данных тактического стенда и вердикты отчёта для разработчиков."
+ },
+ {
+  "file": "TacticalStand\\.json",
+  "text": ".*",
+  "reason": "Сценарии тактического стенда: попадают только в отчёт для разработчиков."
+ },
+ {
+  "file": "RobotOnlineLobby\\.cpp",
+  "text": "RDPUBLIC|RDINFO|LOBBYSEARCH|Ironclad Vera|A very long Steam persona name that goes on|Juno",
+  "reason": "Ключи метаданных лобби Steam и образцы имён для самопроверки."
+ },
+ {
+  "file": "RobotHudIcons\\.cpp",
+  "text": "WEAPONS: painted icons, every gun in the data|MODULES: unique silhouettes",
+  "reason": "Заголовки отладочного листа иконок."
+ },
+ {
+  "file": "RobotBodyDoll\\.cpp|RobotSound\\.cpp",
+  "text": "HUD robot pictures.*|Audio review rotary",
+  "reason": "Отладочный лист и самопроверка звука."
+ },
+ {
+  "file": "RobotGunWear\\.cpp",
+  "text": ".*",
+  "reason": "Код шейдера и параметры материала."
+ },
+ {
+  "file": "RobotWeather\\.cpp",
+  "text": "rd\\.Storm: %s",
+  "reason": "Сообщение консольной команды в журнал вывода."
+ },
+ {
+  "file": "RobotWeather\\.cpp",
+  "text": "Whiteout coming off the glacier.*|The storm is passing.*",
+  "reason": "Выводится с приставкой «Weather: »; полные строки есть в ru.json."
+ },
+ {
+  "file": "RobotDuelHUD\\.cpp|RobotCampaignHUD\\.cpp",
+  "text": "and |Unlocked",
+  "reason": "Только сравнение начала строки (StartsWith) для выбора цвета."
+ },
+ {
+  "file": "RobotCampaign\\.cpp",
+  "text": "Campaign review: (won|lost)",
+  "reason": "Самопроверка кампании."
+ },
+ {
+  "file": "RobotDuelData\\.json",
+  "text": "Ribs|Panels|Grain",
+  "reason": "Имя текстуры узора в cosmetics.items.detail."
+ },
+ {
+  "file": "RobotCombat\\.cpp",
+  "text": ", %s lost|, immobilised",
+  "reason": "Хвост строки журнала боя; полные строки переводятся в PR #139."
+ },
+ {
+  "file": "Robot(Fx|Look|Arena|CoreArmor|CityGround|Village|City|Desert|Mars)\\.cpp",
+  "text": "[A-Z][a-z]+",
+  "reason": "Имена текстур, слотов материалов и мешей."
+ },
+ {
+  "file": "RobotDuelHUD\\.cpp|RobotMenuHUD\\.cpp|RobotWeaponRange\\.cpp",
+  "text": "Ag",
+  "reason": "Образец для измерения высоты шрифта."
+ },
+ {
+  "file": "RobotDuelHUD\\.cpp",
+  "text": "LS|RS",
+  "reason": "Обозначения стиков геймпада."
+ },
+ {
+  "file": "RobotControlHints\\.h",
+  "text": "Cmd\\+",
+  "reason": "Модификатор клавиш macOS."
+ },
+ {
+  "file": "RobotCampaign\\.cpp|RobotContracts\\.cpp",
+  "text": "(campaign|fight|rung|weekly) '",
+  "reason": "Сообщения проверки данных для разработчиков."
+ },
+ {
+  "file": "RobotProfile\\.cpp",
+  "text": " \\(taken over from the offline profile\\)",
+  "reason": "Строка журнала вывода."
+ },
+ {
+  "file": "RobotFactoryLane\\.cpp",
+  "text": "factoryHQ",
+  "reason": "Идентификатор."
+ },
+ {
+  "file": "RobotWeaponRange\\.cpp",
+  "text": "After|Impact",
+  "reason": "Имена снимков экрана лаборатории."
+ },
+ {
+  "file": "RobotTacticalLab\\.cpp|RobotTacticalSight\\.cpp",
+  "text": ".*",
+  "reason": "Тактический стенд: markdown/CSV-отчёт и консольная команда для разработчиков, в игре не показывается."
+ },
+ {
+  "file": "RobotMuleLab\\.cpp",
+  "text": "\\{.*",
+  "reason": "JSON-отчёт самопроверки."
+ },
+ {
+  "file": "RobotMars\\.cpp|RobotVillage\\.cpp|RobotPawn\\.cpp|RobotDesert\\.cpp|RobotWeaponRange\\.cpp",
+  "text": "mrzone%d|%sCrushed|Meshes|Ribs|combo%d",
+  "reason": "Имена мешей и компонентов."
+ },
+ {
+  "file": "RobotContracts\\.cpp",
+  "text": "week:%d:%s",
+  "reason": "Ключ сохранения."
+ }
+]

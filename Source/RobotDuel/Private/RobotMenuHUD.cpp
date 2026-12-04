@@ -590,7 +590,9 @@ void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
 		Line(TEXT("Frame"), Ch ? Ch->Name : FString(TEXT("?")));
 		Line(TEXT("Legs"), Lg ? Lg->Name : FString(TEXT("?")));
 		if (Sd) Line(TEXT("Super"), Sd->Name);
-		Line(TEXT("Guns"), Guns.IsEmpty() ? FString(TEXT("none")) : Guns);
+		// The list holds every fitted weapon, lasers and launchers too: Russian uses «Орудия» here, while the shop's
+		// "Guns" filter keeps «Пушки». A separate catalog key keeps the two apart; English is unchanged.
+		Line(FRobotLocale::IsRussian() ? TEXT("Guns fitted") : TEXT("Guns"), Guns.IsEmpty() ? FString(TEXT("none")) : Guns);
 		return Cy + H;
 	};
 	float Ry = 156.f;
