@@ -48,6 +48,9 @@ struct FTacticalStandSituation
 	UPROPERTY() FTacticalStandPolicy EnemyPolicy;
 	/** The enemy's core (torso) starts at this share of its hit points; 1 = untouched. */
 	UPROPERTY() float EnemyCore = 1.f;
+	/** The subject's own core starts at this share: a handicap that keeps a situation off the 100% ceiling, so that the
+	 *  play that takes less fire has room to show it. 1 = untouched. */
+	UPROPERTY() float SubjectCore = 1.f;
 };
 
 /** A sweep: one knob through a list of values, the scenario run at each, to see where the answer flips. The knob is a
