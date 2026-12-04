@@ -144,6 +144,25 @@ Found on the way: in the team wars the war AI and the pilot both pick the target
 Handing the choice to the pilot alone more than halved target changes (11 to 4.5 a minute) but did not raise
 trigger time or damage, so that change was left out.
 
+## After losing the main gun
+
+Before, a pilot noticed a lost gun only through its reach (`ARobotPawn::Reach` skips broken guns): with nothing
+left it rushed, with a short gun left it rushed, and with a longer gun left it went on as if nothing had happened.
+Now a pilot whose main gun (the one with the highest damage rate) is gone picks one of three tactics
+(`RobotDisarmPlan.h`), at the same twice-a-second re-think, whatever its level:
+
+- **close** while it still has a gun of 30 m or less, has at least 45% health and the enemy is within 45 m: it
+  closes in weaving, as rush does. It keeps to it down to 30% health and out to 60 m.
+- **guard** otherwise, when an ally is within 60 m: it stays some 9 m behind the nearest ally from the enemy, a
+  little to one side, and fires what it has left from there. It keeps to it out to 85 m.
+- **cover** otherwise: it backs off behind cover from the enemy, as a hurt pilot going to heal does.
+
+Covering and guarding pilots are not sent elsewhere by team orders, do not spread round the target and do not
+chase an enemy that hides. The log gets one `AI_DISARMED` line each time a pilot's plan changes. `rd.AI.DisarmPlan
+0` is the old behaviour. `rd.HeatLossReview disarm` plays each case in the arena with the switch on and off and
+writes what the pilot did every half second to `Saved/HeatLossReview/disarm.tsv`; `RobotDuel.AI.DisarmedPlan` tests
+the choice.
+
 ## Not covered
 
 Numbers are tuned by unattended matches, not by people playing against the bots. Online matches use the
