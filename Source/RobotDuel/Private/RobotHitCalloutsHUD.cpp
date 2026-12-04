@@ -2,6 +2,7 @@
 // moments, the announcer's match cues, and the hidden developer page of the settings screen with its preview stage.
 #include "RobotDuelHUD.h"
 #include "RobotHitCallouts.h"
+#include "RobotDevSettings.h"
 #include "RobotAnnouncer.h"
 #include "RobotLocale.h"
 #include "RobotNames.h"
@@ -389,32 +390,32 @@ void ARobotDuelHUD::DrawHitsDev(ARobotPlayerController* PC)
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, .4f), 0.f, 0.f, W, H);
 	const float Px = 16.f * S, Py = 16.f * S, Pw = FMath::Min(760.f * S, W * .54f), Ph = H - 32.f * S;
 	Panel(Px, Py, Pw, Ph, FLinearColor(.03f, .04f, .05f, .95f), FLinearColor(HitAccent.R, HitAccent.G, HitAccent.B, .6f));
-	Text(TEXT("HIT FEEDBACK: DEVELOPER SETTINGS"), Px + 20.f * S, Py + 14.f * S, HitInk, 1.1f, 0, true, Pw - 40.f * S);
+	Text(TEXT("DEVELOPER SETTINGS"), Px + 20.f * S, Py + 14.f * S, HitInk, 1.1f, 0, true, Pw - 40.f * S);
 	Text(TEXT("Hidden page. Changes apply at once and are saved. Each row is also a console variable, named after its hint."), Px + 20.f * S, Py + 50.f * S, HitMute, .72f, 0, false, Pw - 40.f * S);
-	const int32 N = int32(ERobotHitTune::Count);
+	const int32 N = FRobotDevSettings::RowCount();
 	const float RowH = 29.f * S, Top = Py + 80.f * S, CellX = Px + 12.f * S, CellW = Pw - 24.f * S;
 	const float ValueX = Px + Pw * .56f, ValueW = Pw - (ValueX - Px) - 20.f * S, Ab = 28.f * S;
 	FString Hint;
 	for (int32 R = 0; R < N; ++R)
 	{
-		const ERobotHitTune Row = ERobotHitTune(R);
+		const bool bEditable = FRobotDevSettings::CanEdit(GetWorld(), R);
 		const float Y = Top + R * RowH;
 		const bool bFocus = PC->HitsDevRow == R, bHot = Hovered(CellX, Y, CellW, RowH - 3.f * S);
 		if (bFocus || bHot) DrawRect(FLinearColor(1.f, 1.f, 1.f, bFocus ? .07f : .035f), CellX, Y, CellW, RowH - 3.f * S);
 		if (bFocus) DrawRect(HitAccent, CellX, Y, 3.f * S, RowH - 3.f * S);
-		const bool bChanged = !FMath::IsNearlyEqual(FRobotHitTuning::Get(Row), FRobotHitTuning::Default(Row), .001f);
-		Text(FRobotHitTuning::Label(Row), CellX + 10.f * S, Y + 5.f * S, bChanged ? HitAccent : (bFocus ? HitInk : FLinearColor(.8f, .84f, .87f)), .76f, 0, false, ValueX - CellX - 20.f * S);
+		const bool bChanged = FRobotDevSettings::Changed(GetWorld(), R);
+		Text(FRobotDevSettings::Label(R), CellX + 10.f * S, Y + 5.f * S, bChanged ? HitAccent : (bFocus ? HitInk : FLinearColor(.8f, .84f, .87f)), .76f, 0, false, ValueX - CellX - 20.f * S);
 		for (int32 K = 0; K < 2; ++K)
 		{
 			const float Ax = K == 0 ? ValueX : ValueX + ValueW - Ab;
-			const bool bA = Hovered(Ax, Y + 2.f * S, Ab, RowH - 7.f * S);
+			const bool bA = bEditable && Hovered(Ax, Y + 2.f * S, Ab, RowH - 7.f * S);
 			DrawRect(bA ? FLinearColor(.3f, .35f, .4f, .95f) : FLinearColor(.16f, .19f, .22f, .9f), Ax, Y + 2.f * S, Ab, RowH - 7.f * S);
-			Text(K == 0 ? TEXT("<") : TEXT(">"), Ax + Ab * .5f, Y + 4.f * S, HitInk, .85f, 1);
-			AddButton(Ax, Y + 2.f * S, Ab, RowH - 7.f * S, TEXT("vhits_set"), R * 2 + K);
+			Text(K == 0 ? TEXT("<") : TEXT(">"), Ax + Ab * .5f, Y + 4.f * S, bEditable ? HitInk : HitMute * .5f, .85f, 1);
+			if (bEditable) AddButton(Ax, Y + 2.f * S, Ab, RowH - 7.f * S, TEXT("vhits_set"), R * 2 + K);
 		}
-		Text(FRobotHitTuning::Value(Row), ValueX + ValueW * .5f, Y + 5.f * S, HitInk, .8f, 1, false, ValueW - Ab * 2.f - 8.f * S);
+		Text(FRobotDevSettings::Value(GetWorld(), R), ValueX + ValueW * .5f, Y + 5.f * S, HitInk, .8f, 1, false, ValueW - Ab * 2.f - 8.f * S);
 		if (bHot || (bFocus && Hint.IsEmpty()))
-			Hint = FRobotLocale::Tr(FRobotHitTuning::Hint(Row)) + TEXT("   (") + FRobotHitTuning::ConsoleName(Row) + TEXT(")");
+			Hint = FRobotLocale::Tr(FRobotDevSettings::Hint(GetWorld(), R)) + TEXT("   (") + FRobotDevSettings::ConsoleName(R) + TEXT(")");
 	}
 	float Y = Top + N * RowH + 6.f * S;
 	int32 Lines = 0;

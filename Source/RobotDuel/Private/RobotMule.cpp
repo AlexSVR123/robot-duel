@@ -1,6 +1,7 @@
 #include "RobotMule.h"
 #include "RobotMuleArt.h"
 #include "RobotCombat.h"
+#include "RobotDuelData.h"
 #include "RobotAIController.h"
 #include "RobotProjectile.h"
 #include "RobotFx.h"
@@ -35,8 +36,9 @@ void ARobotMule::BuildMule(int32 InTeam,bool bTrainingTarget)
 {
 	Team=InTeam;TeamColor=Team?FLinearColor(.7f,.12f,.06f):FLinearColor(.05f,.35f,.7f);RobotName=TEXT("MULE-01");bDummy=bTrainingTarget;
 	Loadout.Chassis=TEXT("mule01");Loadout.Legs=TEXT("biped");
-	// Match the 30% locomotion reduction of the main frames; firing still uses the ordinary clock.
-	Stats.Mass=1.6f;Stats.Speed=2.45f;Stats.Accel=3.5f;Stats.HeatCap=100.f;Stats.Cooling=20.f;Stats.PilotHp=100;Stats.Hp.Torso=bDummy?1200.f:160.f;
+	AppliedMovementPacePercent=URobotDuelDataSubsystem::D(this).MovementPacePercent;
+	const float Pace=AppliedMovementPacePercent/100.f;
+	Stats.Mass=1.6f;Stats.Speed=3.5f*Pace;Stats.Accel=5.f*Pace;Stats.HeatCap=100.f;Stats.Cooling=20.f;Stats.PilotHp=100;Stats.Hp.Torso=bDummy?1200.f:160.f;
 	// The reused combat proxy has a pilot field. An autonomous soldier must be defeated by its core, never by a human-pilot critical.
 	PilotHp=PilotMax=1.e9f;
 	FRobotPart P;P.Key=TEXT("torso");P.Kind=ERobotPartKind::Torso;P.Label=TEXT("Infantry core");P.Hp=P.MaxHp=Stats.Hp.Torso;P.Armor=0.f;P.Ric=0.f;P.Aim=TorsoPivot;Parts.Add(P.Key,P);
@@ -177,6 +179,7 @@ void ARobotMule::ProbeShot(ARobotMule* Victim,float Damage)
 void ARobotMule::Tick(float Dt)
 {
 	APawn::Tick(Dt);if(!Parts.Num())return;
+	const float Before=AppliedMovementPacePercent;RefreshMovementPace();WalkSpeed*=AppliedMovementPacePercent/Before;
 	// Frame-rate independent walking, with short IK/collision steps after a slow rendered frame.
 	const float Elapsed=FMath::Clamp(Dt,0.f,.5f);const int32 Steps=FMath::Max(1,FMath::CeilToInt(Elapsed/.033333f));
 	if(bLaneMode && !IsOut())MoveDirection=LaneSteering(Elapsed);

@@ -1,6 +1,7 @@
 #include "RobotDuelData.h"
 #include "RobotCampaign.h"
 #include "RobotContracts.h"
+#include "RobotOnline.h"
 
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -101,6 +102,9 @@ bool URobotDuelDataSubsystem::ReloadData()
 		return false;
 	}
 	Data = MoveTemp(Fresh);
+	MovementBaseline.Capture(Data);
+	FRobotMovementPace::Load();
+	MovementBaseline.Apply(Data, FRobotMovementPace::ForWorld(GetWorld()));
 	CompressFusionGains(Data);
 	LoadCosmeticPacks(Data, FPaths::ProjectContentDir() / TEXT("Data/Cosmetics"));
 	Data.CityMap = MakeCityMap(Data);
@@ -162,7 +166,20 @@ URobotDuelDataSubsystem* URobotDuelDataSubsystem::Get(const UObject* WorldContex
 {
 	const UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
 	const UGameInstance* GI = World ? World->GetGameInstance() : nullptr;
-	return GI ? GI->GetSubsystem<URobotDuelDataSubsystem>() : nullptr;
+	auto* Subsystem = GI ? GI->GetSubsystem<URobotDuelDataSubsystem>() : nullptr;
+	if (Subsystem && Subsystem->bLoaded) Subsystem->RefreshMovementPace(World);
+	return Subsystem;
+}
+
+void URobotDuelDataSubsystem::RefreshMovementPace(const UWorld* World)
+{
+	const float Percent = FRobotMovementPace::ForWorld(World);
+	if (Data.MovementPacePercent != Percent) MovementBaseline.Apply(Data, Percent);
+	if (World && World->GetNetMode() != NM_Client) if (auto* GS = ARobotNetGameState::Get(World); GS && GS->MovementPacePercent != Percent)
+	{
+		GS->MovementPacePercent = Percent;
+		GS->ForceNetUpdate();
+	}
 }
 
 const FRobotDuelData& URobotDuelDataSubsystem::D(const UObject* WorldContext)

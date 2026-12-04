@@ -2058,5 +2058,9 @@
   "Line expires after": "Реплика устаревает через",
   "A line that waited longer than this is dropped, so the voice never talks about old news.": "Реплика, которая ждала дольше, пропускается, чтобы диктор не говорил о том, что уже прошло.",
   "Callouts": "Надписи",
-  "Banners and stamps on screen. Off leaves the damage count and the voice.": "Надписи на экране. «Выкл» оставляет счётчик урона и голос."
+  "Banners and stamps on screen. Off leaves the damage count and the voice.": "Надписи на экране. «Выкл» оставляет счётчик урона и голос.",
+  "DEVELOPER SETTINGS": "НАСТРОЙКИ РАЗРАБОТЧИКА",
+  "Robot movement speed": "Скорость движения роботов",
+  "Percent of original robot movement. 85% is 15% slower; 100% restores original pace. Includes acceleration, dash, pounce and infantry. Weapons and time stay unchanged. The host controls online pace.": "Процент от исходной скорости роботов. 85% — на 15% медленнее; 100% — исходный темп. Влияет на ускорение, рывок, прыжок и пехоту. Оружие и время не меняются. В сети темп задаёт хост.",
+  "Movement speed is controlled by the host. Your local developer preference cannot change this online match.": "Скорость движения задаёт хост. Локальная настройка разработчика не меняет этот сетевой матч."
 }
