@@ -1,0 +1,147 @@
+[
+ {
+  "section": 8,
+  "where": "RobotWeather.cpp:353 ARobotWeather::Label",
+  "text": "Overcast  -12 C  breeze"
+ },
+ {
+  "section": 8,
+  "where": "RobotWeather.cpp:353 ARobotWeather::Label",
+  "text": "Snowfall  -9 C  gale"
+ },
+ {
+  "section": 8,
+  "where": "RobotWeather.cpp:353 ARobotWeather::Label",
+  "text": "Valley fog  -5 C  calm"
+ },
+ {
+  "section": 8,
+  "where": "RobotWeather.cpp:353 ARobotWeather::Label",
+  "text": "Clear  -3 C  calm"
+ },
+ {
+  "section": 8,
+  "where": "RobotWeather.cpp:349 ARobotWeather::Label",
+  "text": "WHITEOUT in 30 s  from the west"
+ },
+ {
+  "section": 8,
+  "where": "RobotWeather.cpp:350 ARobotWeather::Label",
+  "text": "WHITEOUT  25 s  sight 20 m"
+ },
+ {
+  "section": 8,
+  "where": "RobotWeather.cpp:351 ARobotWeather::Label",
+  "text": "Clearing  -8 C  fresh snow"
+ },
+ {
+  "section": 8,
+  "where": "RobotTropicalWeather.cpp:99 Label",
+  "text": "Morning 07:30 / sea breeze"
+ },
+ {
+  "section": 8,
+  "where": "RobotTropicalWeather.cpp:99 Label",
+  "text": "Daylight 12:05 / sea gusts"
+ },
+ {
+  "section": 8,
+  "where": "RobotTropicalWeather.cpp:99 Label",
+  "text": "Sunset 18:40 / squall"
+ },
+ {
+  "section": 8,
+  "where": "RobotTropicalWeather.cpp:99 Label",
+  "text": "Dusk 19:15 / sea breeze"
+ },
+ {
+  "section": 8,
+  "where": "RobotTropicalWeather.cpp:99 Label",
+  "text": "Night 23:00 / sea breeze"
+ },
+ {
+  "section": 8,
+  "where": "RobotDesertWeather.cpp:32 Label",
+  "text": "Sandstorm / sight 40m"
+ },
+ {
+  "section": 8,
+  "where": "RobotDesertWeather.cpp:32 Label",
+  "text": "Blowing dust / gusts"
+ },
+ {
+  "section": 8,
+  "where": "RobotDesertWeather.cpp:32 Label",
+  "text": "Dry wind / 38 C"
+ },
+ {
+  "section": 8,
+  "where": "RobotMarsWeather.cpp:63 Label",
+  "text": "Dust front / sight 40 m"
+ },
+ {
+  "section": 8,
+  "where": "RobotMarsWeather.cpp:64 Label",
+  "text": "Gusting regolith / -41 C"
+ },
+ {
+  "section": 8,
+  "where": "RobotTeamTable.cpp:113 header",
+  "text": "DMG"
+ },
+ {
+  "section": 8,
+  "where": "RobotHeatCues.cpp:326 crit notice",
+  "text": "Reactor breach (rear hull hit)"
+ },
+ {
+  "section": 8,
+  "where": "RobotHeatCues.cpp:326 crit notice",
+  "text": "Ammo cook-off (ammo feed hit)"
+ },
+ {
+  "section": 8,
+  "where": "RobotTeamBrain.cpp:460 battle log",
+  "text": "Blue team moves up"
+ },
+ {
+  "section": 8,
+  "where": "RobotTeamBrain.cpp:460 battle log",
+  "text": "Red team splits up to flank"
+ },
+ {
+  "section": 6,
+  "where": "RobotContracts.cpp:123 rung line",
+  "text": "Arena   |   1 vs 1 Duel   |   Veteran bots   |   enemy gear MK2"
+ },
+ {
+  "section": 3,
+  "where": "RobotMastery.cpp:60 hangar mastery",
+  "text": "Unranked"
+ },
+ {
+  "section": 3,
+  "where": "RobotMastery.cpp:61 hangar mastery",
+  "text": "Level 6"
+ },
+ {
+  "section": 4,
+  "where": "RobotModules.cpp:1176 module status",
+  "text": "Laser x2  PD on"
+ },
+ {
+  "section": 11,
+  "where": "RobotPlayerController.cpp:106 part-lock rebinding",
+  "text": "Binding cancelled."
+ },
+ {
+  "section": 11,
+  "where": "RobotDroneRestore.cpp:24 battle log",
+  "text": "Laser drone rebuilt"
+ },
+ {
+  "section": 1,
+  "where": "RobotMenuHUD.cpp:630 online menu",
+  "text": "Friends join by IP: 192.168.1.5  (UDP port 7777)"
+ }
+]
