@@ -6,12 +6,14 @@
 #include "RobotDuelData.h"
 #include "RobotDuelTypes.h"
 #include "RobotGunWear.h"
+#include "RobotMuzzleFlash.h"
 #include "RobotFx.h"
 #include "RobotNet.h"
 #include "RobotPawn.h"
 #include "RobotSound.h"
 #include "RobotWeaponFx.h"
 #include "RobotWeaponHeatLook.h"
+#include "RobotHeatCue.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -93,7 +95,9 @@ namespace
 		if (Robot.IsOut() || Robot.CloakT > 0.f || W.Fit.Def.Kind == TEXT("rocket")) return 0.f;
 		const FRobotPart* Part = Robot.Part(W.PartKey);
 		if (!Part || Part->bDestroyed || Part->bDetached) return 0.f;
-		return FRobotWeaponHeatLook::Sample(W.Fit.Def, W.HeatFraction()).Glow;
+		const float Material = FRobotWeaponHeatLook::Sample(W.Fit.Def, W.HeatFraction()).Glow;
+		// rd.HeatCues: a gun past half heat, and every locked gun, glows enough to read at fighting distance (RobotHeatCue.h)
+		return FRobotHeatCue::Enabled() ? FMath::Max(Material, FRobotHeatCue::ReadGlow(W.HeatFraction(), W.bThermalLocked)) : Material;
 	}
 
 	float R(float A, float B) { return FMath::FRandRange(A, B); }
@@ -120,9 +124,11 @@ namespace
 		return true;
 	}
 
-	/** A tongue of burning gas from Base along Dir: grows from L0 to L1 metres while it fades. */
-	void Tongue(ARobotFxHost* H, const FVector& Base, const FVector& Dir, float L0, float L1, float W0, float W1, const FLinearColor& C0, const FLinearColor& C1, float Life)
+	/** A tongue of burning gas from Base along Dir: a torn flame card (RobotMuzzleFlash.cpp) about L1 metres long;
+	 *  a thin glowing box only if the flame art is missing. */
+	void Tongue(ARobotFxHost* H, const FVector& Base, const FVector& Dir, float L0, float L1, float W0, float W1, const FLinearColor& C0, const FLinearColor& C1, float Life, const FVector& Carry = FVector::ZeroVector)
 	{
+		if (RobotMuzzleFlash::Card(H, Base, Dir, FMath::Lerp(L0, L1, 0.6f) * FMath::FRandRange(0.8f, 1.15f), W0 * 2.2f, C0, C1, Life, Carry)) return;
 		FRobotParticle P;
 		P.Shape = ERobotFxShape::Cube;
 		P.Pos = Base + Dir * (L0 + L1) * 0.25f * RD_M;
@@ -372,14 +378,14 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 		if (bPowder)
 		{
 			// the tongue: longer than it is wide and gone in a twentieth of a second, so it never hides the target
-			Tongue(H, O, Dir, 0.2f + 0.5f * Sq, 0.5f + 2.2f * K, 0.07f + 0.16f * Sq, 0.03f, Hot(Fire, 0.5f, 9.f), Hot(Fire, 0.f, 1.5f), 0.04f + 0.03f * K);
+			// (the flash itself, petals and all, is FRobotFx::Muzzle's; this is the long reach of a big round's gas)
+			const FVector Carry = Owner ? Owner->Vel : FVector::ZeroVector;
+			if (K > 0.12f)
+				Tongue(H, O, Dir, 0.2f + 0.5f * Sq, 0.5f + 2.2f * K, 0.07f + 0.16f * Sq, 0.03f, Hot(Fire, 0.5f, 7.f), Hot(Fire, 0.f, 1.5f), 0.04f + 0.03f * K, Carry);
 			if (K > 0.28f)
-			{
 				// a cannon's brake throws part of the blast out sideways
 				for (int32 S = -1; S <= 1; S += 2)
-					Tongue(H, O - Dir * 8.f, (Rt * float(S) + Dir * 0.25f).GetSafeNormal(), 0.15f, 0.5f + 1.1f * K, 0.08f, 0.03f, Hot(Fire, 0.35f, 7.f), Hot(Fire, 0.f, 1.2f), 0.05f);
-				AirRing(H, O + Dir * 12.f, Dir, 0.12f, 0.6f + 1.6f * K, FLinearColor(1.f, 0.9f, 0.75f), 0.09f, 0.3f);
-			}
+					Tongue(H, O - Dir * 8.f, (Rt * float(S) + Dir * 0.25f + Up * FMath::FRandRange(-0.15f, 0.15f)).GetSafeNormal(), 0.15f, 0.5f + 1.1f * K, 0.08f, 0.03f, Hot(Fire, 0.35f, 6.f), Hot(Fire, 0.f, 1.2f), 0.05f, Carry);
 			// powder smoke: thrown forward, then it hangs and drifts
 			const int32 Puffs = !bClose ? (K > 0.3f ? 1 : 0) : K > 0.45f ? 3 : K > 0.18f ? 2 : FMath::FRand() < 0.3f * Fine ? 1 : 0;
 			for (int32 I = 0; I < Puffs; ++I)
@@ -393,7 +399,7 @@ void FRobotGunFeel::Shot(const UObject* W, const FVector& O, const FVector& InDi
 			// no powder: the slug leaves a crack of ionised air, one ring at the rails and one a little down the line
 			AirRing(H, O + Dir * 10.f, Dir, 0.1f, 0.9f + K, Ion, 0.1f, 0.5f);
 			AirRing(H, O + Dir * 90.f, Dir, 0.08f, 0.6f + 0.7f * K, Ion, 0.13f, 0.35f);
-			H->Flash(O, Ion, 1.5f + 2.f * K, 9.f, 0.07f);
+			H->Flash(O + Dir * 30.f, Ion, 1.f + 1.5f * K, 9.f, 0.07f); // ahead of the rails, so it does not burn the gun white
 			if (K > 0.3f && bClose) GroundBlast(W, H, O, Dir, K * 0.7f);
 		}
 		else if (Kind == TEXT("plasma"))

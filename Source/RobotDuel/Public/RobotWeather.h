@@ -93,6 +93,7 @@ public:
 	void Restart();
 	/** "Clear  -14 C  breeze  |  whiteout in 0:42" for the HUD's weather line. */
 	FString Label() const;
+	float TemperatureC() const { return Temp; }
 	/** The compact warning over the battle while a storm is coming or on. False = nothing to show. */
 	bool Banner(FString& Out, FLinearColor& Color) const;
 	static FString Name(ERobotWeather W);

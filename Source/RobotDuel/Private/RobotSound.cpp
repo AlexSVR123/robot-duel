@@ -1,6 +1,7 @@
 #include "RobotSound.h"
 #include "RobotNet.h"
 #include "RobotDuelTypes.h"
+#include "RobotPawn.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Sound/SoundAttenuation.h"
 #include "Components/AudioComponent.h"
@@ -310,13 +311,151 @@ namespace
 		Last = Now;
 		return false;
 	}
+	/** A positional loop of Content/Audio/<Name>.wav at Pos, moved and mixed by its owner every frame. It starts
+	 *  somewhere inside the clip, so two emitters never run in step. */
+	UAudioComponent* SpawnLoopAt(UWorld* World, const FString& Name, const FVector& Pos, float RangeM)
+	{
+		const TArray<FClip>* Takes = Bank().Clips.Find(Name);
+		if (!World || !Takes || Takes->IsEmpty()) return nullptr;
+		const FClip& Clip = (*Takes)[0];
+		const int32 Frame = 2 * Clip.Channels;
+		if (Clip.Pcm.Num() < Frame * 64) return nullptr;
+		USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>(GetTransientPackage());
+		Wave->SetSampleRate(Clip.Rate);
+		Wave->NumChannels = Clip.Channels;
+		Wave->Duration = INDEFINITELY_LOOPING_DURATION;
+		Wave->SoundGroup = SOUNDGROUP_Effects;
+		Wave->bLooping = false; // the seamless PCM is refilled, not respawned
+		const auto Pcm = MakeShared<TArray<uint8>, ESPMode::ThreadSafe>(Clip.Pcm);
+		Wave->OnSoundWaveProceduralUnderflow.BindLambda([Pcm](USoundWaveProcedural* InWave, int32 SamplesRequired)
+		{
+			const int32 BytesNeeded = FMath::Max(1, SamplesRequired) * int32(sizeof(int16));
+			for (int32 Bytes = 0; Bytes < BytesNeeded; Bytes += Pcm->Num())
+				InWave->QueueAudio(Pcm->GetData(), Pcm->Num());
+		});
+		const int32 Start = FMath::RandRange(0, Pcm->Num() / Frame - 1) * Frame;
+		Wave->QueueAudio(Pcm->GetData() + Start, Pcm->Num() - Start);
+		return UGameplayStatics::SpawnSoundAtLocation(World, Wave, Pos, FRotator::ZeroRotator, 0.001f, 1.f, 0.f, Atten(RangeM), nullptr, true);
+	}
+
+	/** One held beam: the emitter's hum at the muzzle and the burn where the beam sits. */
+	struct FBeamVoice
+	{
+		TWeakObjectPtr<UAudioComponent> Hum, Burn;
+		TWeakObjectPtr<UWorld> World;
+		TWeakObjectPtr<const UObject> Owner;
+		double Updated = 0.0;
+		FVector Muzzle = FVector::ZeroVector, Spot = FVector::ZeroVector, Anchor = FVector::ZeroVector;
+		bool bSpot = false, bMetal = true, bTwin = false;
+		int32 Level = 0;
+		float HoldTime = 1.8f;
+		/** seconds on one spot (estimate), heat it is heading for, heat heard; fades for the beam and for its spot */
+		float Dwell = 0.f, Target = 0.f, Heat = 0.f, Gate = 0.f, SpotGate = 0.f;
+	};
+	using FBeamKey = TPair<const void*, int32>;
+
+	TMap<FBeamKey, FBeamVoice>& BeamVoices()
+	{
+		static TMap<FBeamKey, FBeamVoice> Voices;
+		return Voices;
+	}
+
+	/** A missed shot or a late network packet is a hitch, not a released trigger: the Cutter fires at 15 Hz. */
+	constexpr double BeamReleaseS = 0.2;
+	constexpr int32 MaxBeams = 8;
+	constexpr float BeamHumRangeM = 90.f, BeamBurnRangeM = 70.f;
+
+	void EndBeam(FBeamVoice& V, bool bPowerDown)
+	{
+		for (UAudioComponent* A : { V.Hum.Get(), V.Burn.Get() })
+			if (A) { if (bPowerDown) A->FadeOut(0.07f, 0.f); else A->Stop(); }
+		UWorld* World = V.World.Get();
+		if (bPowerDown && World && V.Gate > 0.2f)
+			FRobotSound::Play(World, TEXT("cutter_stop"), V.Muzzle, 0.6f * (V.bTwin ? 1.15f : 1.f), 110.f, 0.04f, false, V.bTwin ? 0.88f : 1.f);
+	}
+
+	/** The mix of a running beam: the same numbers Tools/make_beam_sounds.py (class Mix) uses for its demos.
+	 *  The watchdog advances it every frame; a shot only moves it (Dt 0). */
+	void MixBeam(FBeamVoice& V, float Dt)
+	{
+		V.Heat = FMath::FInterpTo(V.Heat, V.Target, Dt, 10.f);
+		V.Gate = FMath::FInterpConstantTo(V.Gate, 1.f, Dt, 12.f);
+		V.SpotGate = FMath::FInterpTo(V.SpotGate, V.bSpot ? 1.f : 0.f, Dt, 18.f);
+		const float Mk = 1.f + 0.04f * FMath::Clamp(V.Level, 0, 5);
+		auto Cabin = [](UAudioComponent* A, const FVector& Pos)
+		{
+			const float Muffle = FRobotSound::CabinMuffle;
+			const bool Own = Muffle > 0.f && FVector::DistSquared(Pos, FRobotSound::CabinPos) < FMath::Square(700.f);
+			A->SetLowPassFilterEnabled(Muffle > 0.f && !Own);
+			if (Muffle > 0.f && !Own) A->SetLowPassFilterFrequency(FMath::Lerp(16000.f, 2400.f, Muffle));
+			return Own ? 1.f + 0.1f * Muffle : 1.f - 0.3f * Muffle;
+		};
+		if (UAudioComponent* A = V.Hum.Get())
+		{
+			A->SetWorldLocation(V.Muzzle);
+			A->SetPitchMultiplier((V.bTwin ? 0.88f : 1.f) * (1.f + 0.05f * V.Heat));
+			const float Vol = (V.bTwin ? 0.50f : 0.42f) * (0.85f + 0.15f * V.Heat) * Mk * V.Gate;
+			A->SetVolumeMultiplier(FMath::Max(0.001f, Vol * FRobotSound::Volume * Cabin(A, V.Muzzle)));
+		}
+		if (UAudioComponent* A = V.Burn.Get())
+		{
+			A->SetWorldLocation(V.Spot);
+			A->SetPitchMultiplier((V.bTwin ? 0.92f : 1.f) * (0.9f + 0.22f * V.Heat) * (V.bMetal ? 1.f : 0.85f));
+			const float Vol = (0.32f + 0.68f * V.Heat) * (V.bMetal ? 1.f : 0.6f) * (V.bTwin ? 1.15f : 1.f) * Mk * V.Gate * V.SpotGate;
+			A->SetVolumeMultiplier(FMath::Max(0.001f, Vol * FRobotSound::Volume * Cabin(A, V.Spot)));
+		}
+	}
+
+	// Beams outlive the shots that feed them by a fraction of a second; this pause-aware watchdog powers them down
+	// when the calls stop (trigger released, overheated, gun destroyed) and drops them when their world goes.
+	class FBeamMaintenance : public FTickableGameObject
+	{
+	public:
+		FBeamMaintenance() { FWorldDelegates::OnWorldCleanup.AddRaw(this, &FBeamMaintenance::WorldCleanup); }
+		~FBeamMaintenance() { FWorldDelegates::OnWorldCleanup.RemoveAll(this); }
+		virtual bool IsTickable() const override { return BeamVoices().Num() > 0; }
+		virtual bool IsTickableWhenPaused() const override { return true; }
+		virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(FBeamMaintenance, STATGROUP_Tickables); }
+		virtual void Tick(float DeltaTime) override
+		{
+			const double Now = FPlatformTime::Seconds();
+			const float Dt = FMath::Clamp(DeltaTime, 0.f, 0.1f);
+			for (auto It = BeamVoices().CreateIterator(); It; ++It)
+			{
+				FBeamVoice& V = It.Value();
+				UWorld* World = V.World.Get();
+				const bool bGone = !World || !V.Owner.IsValid() || !V.Hum.IsValid() || FRobotSound::Volume <= 0.f || UGameplayStatics::IsGamePaused(World);
+				if (bGone || Now - V.Updated > BeamReleaseS)
+				{
+					EndBeam(V, !bGone);
+					It.RemoveCurrent();
+					continue;
+				}
+				MixBeam(V, Dt);
+			}
+		}
+	private:
+		void WorldCleanup(UWorld* World, bool bSessionEnded, bool bCleanupResources) { FRobotSound::StopAllBeams(World); }
+	};
+}
+
+bool FRobotSound::LoadWav(const FString& File, TArray<uint8>& Pcm, int32& Rate, int32& Channels)
+{
+	TArray<uint8> Bytes;
+	FClip C;
+	if (!FFileHelper::LoadFileToArray(Bytes, *File, FILEREAD_Silent) || !ParseWav(Bytes, C)) return false;
+	Pcm = MoveTemp(C.Pcm);
+	Rate = C.Rate;
+	Channels = C.Channels;
+	return true;
 }
 
 UAudioComponent* FRobotSound::Play(const UObject* WorldContext, const FString& Name, const FVector& Pos, float Vol, float RangeM, float PitchJitter, bool bImportant, float BasePitch)
 {
 	// online: sounds the clients cannot make themselves are sent (footsteps, leg servos, rocket noise and menu beeps are local)
 	TOptional<FRobotNetFxScope> NetRec;
-	if (!Name.StartsWith(TEXT("step_")) && !Name.StartsWith(TEXT("leg_")) && Name != TEXT("rocket_loop") && !Name.StartsWith(TEXT("ui_")))
+	// cutter_ start/stop clips belong to a held beam, which every machine runs for itself (FRobotSound::Beam)
+	if (!Name.StartsWith(TEXT("step_")) && !Name.StartsWith(TEXT("leg_")) && Name != TEXT("rocket_loop") && !Name.StartsWith(TEXT("ui_")) && !Name.StartsWith(TEXT("cutter_")))
 		NetRec.Emplace(WorldContext, [&]{
 		FRobotNetEvent E(ERobotNetEv::SndPlay);
 		E.SetStr(Name).SetA(Pos).SetF(0, Vol).SetF(1, RangeM).SetF(2, PitchJitter).SetFlag(FRobotNetEvent::FB1, bImportant);
@@ -552,11 +691,103 @@ void FRobotSound::Impact(const UObject* WorldContext, ERobotSurface Surface, flo
 	}
 }
 
-void FRobotSound::Explosion(const UObject* WorldContext, float RadiusM, const FString& Blast, const FVector& Pos)
+FString FRobotSound::BlastSound(float RadiusM, const FString& Blast, const FString& Family)
 {
-	FString Name = Blast == TEXT("plasma") ? TEXT("expl_plasma") : Blast == TEXT("fire") ? TEXT("expl_fire")
-		: RadiusM < 2.2f ? TEXT("expl_small") : RadiusM < 4.5f ? TEXT("expl_medium") : TEXT("expl_large");
-	Play(WorldContext, Name, Pos, FMath::Clamp(0.65f + RadiusM * 0.08f, 0.65f, 1.f), 320.f, 0.06f, true);
+	// What went off decides the sound before its size does: a plasma bubble, a rocket's warhead and propellant and a
+	// grenade's cased charge sound nothing alike even when their radii match.
+	if (Blast == TEXT("plasma") || Family == TEXT("plasma")) return RadiusM >= 2.4f ? TEXT("expl_plasmaheavy") : TEXT("expl_plasma");
+	if (Blast == TEXT("fire")) return TEXT("expl_fire");
+	if (Blast != TEXT("heavy"))
+	{
+		if (Family == TEXT("rocket")) return TEXT("expl_rocket");
+		if (Family == TEXT("grenade")) return TEXT("expl_grenade");
+	}
+	return RadiusM < 2.2f ? TEXT("expl_small") : RadiusM < 4.5f ? TEXT("expl_medium") : TEXT("expl_large");
+}
+
+void FRobotSound::Explosion(const UObject* WorldContext, float RadiusM, const FString& Blast, const FVector& Pos, const FString& Family)
+{
+	Play(WorldContext, BlastSound(RadiusM, Blast, Family), Pos, FMath::Clamp(0.65f + RadiusM * 0.08f, 0.65f, 1.f), 320.f, 0.06f, true);
+}
+
+void FRobotSound::Beam(const UObject* Owner, int32 Slot, int32 Level, float HoldTime, bool bTwin, const FVector& Muzzle, const FVector& Spot, bool bSpot, bool bMetal, float Heat01)
+{
+	// online: the clients run the same beam for themselves; the firing robot's own client already does (shot event)
+	FRobotNetFxScope NetRec(Owner, [&]{
+		FRobotNetEvent E(ERobotNetEv::SndBeam);
+		E.SetA(Muzzle).SetB(Spot).SetF(0, Heat01).SetF(1, HoldTime).SetU(uint16(FMath::Clamp(Slot, 0, 65535))).SetU2(uint8(FMath::Clamp(Level, 0, 255)))
+			.SetFlag(FRobotNetEvent::FB1, bSpot).SetFlag(FRobotNetEvent::FB2, bMetal).SetFlag(FRobotNetEvent::FB3, bTwin);
+		if (const ARobotPawn* R = Cast<ARobotPawn>(Owner)) E.SetSrc(FRobotNet::IdOf(R));
+		return E; });
+	if (!GEngine || !GEngine->UseSound() || !Owner || Volume <= 0.f || Muzzle.ContainsNaN() || Spot.ContainsNaN()) return;
+	UWorld* World = GEngine->GetWorldFromContextObject(Owner, EGetWorldErrorMode::ReturnNull);
+	if (!World || !World->IsGameWorld() || World->GetNetMode() == NM_DedicatedServer || !World->bAllowAudioPlayback || UGameplayStatics::IsGamePaused(World)) return;
+	static FBeamMaintenance Maintenance;
+	LoadBank();
+	const double Now = FPlatformTime::Seconds();
+	const FBeamKey Key(Owner, Slot);
+	FBeamVoice* V = BeamVoices().Find(Key);
+	if (V && (V->World.Get() != World || !V->Hum.IsValid()))
+	{
+		EndBeam(*V, false);
+		BeamVoices().Remove(Key);
+		V = nullptr;
+	}
+	float Dt = 0.f;
+	if (!V)
+	{
+		float DistanceSq = 0.f;
+		if (BeamVoices().Num() >= MaxBeams || !RotaryListenerDistance(World, Muzzle, DistanceSq) || DistanceSq > FMath::Square(BeamHumRangeM * 100.f)) return;
+		FBeamVoice New;
+		New.World = World;
+		New.Owner = Owner;
+		New.Hum = SpawnLoopAt(World, TEXT("cutter_hum"), Muzzle, BeamHumRangeM);
+		if (!New.Hum.IsValid()) return;
+		New.Burn = SpawnLoopAt(World, TEXT("cutter_burn"), Spot, BeamBurnRangeM);
+		New.Anchor = Spot;
+		Play(World, TEXT("cutter_start"), Muzzle, 0.75f * (bTwin ? 1.15f : 1.f), 110.f, 0.03f, false, bTwin ? 0.88f : 1.f);
+		V = &BeamVoices().Add(Key, MoveTemp(New));
+	}
+	else Dt = float(FMath::Min(Now - V->Updated, 0.25));
+	if (Heat01 >= 0.f) V->Target = FMath::Clamp(Heat01, 0.f, 1.f);
+	else
+	{
+		// The firing robot's own client does not know the server's dwell heat: hear it build the same way, from how
+		// long the spot stays within about a hand's width, losing most of it when the aim moves on.
+		if (bSpot && V->bSpot && FVector::Dist(Spot, V->Anchor) < 35.f)
+		{
+			V->Dwell += Dt;
+			V->Anchor = FMath::Lerp(V->Anchor, Spot, 0.15f);
+		}
+		else
+		{
+			V->Dwell = bSpot ? V->Dwell * 0.35f : 0.f;
+			V->Anchor = Spot;
+		}
+		const float T = FMath::Clamp(V->Dwell / FMath::Max(0.1f, HoldTime), 0.f, 1.f);
+		V->Target = T * T * (3.f - 2.f * T);
+	}
+	V->Updated = Now;
+	V->Muzzle = Muzzle; V->Spot = Spot;
+	V->bSpot = bSpot; V->bMetal = bMetal; V->bTwin = bTwin;
+	V->Level = Level; V->HoldTime = HoldTime;
+	MixBeam(*V, 0.f);
+}
+
+void FRobotSound::StopAllBeams(const UObject* WorldContext)
+{
+	UWorld* World = WorldContext && GEngine ? GEngine->GetWorldFromContextObject(WorldContext, EGetWorldErrorMode::ReturnNull) : nullptr;
+	for (auto It = BeamVoices().CreateIterator(); It; ++It)
+		if (!WorldContext || It.Value().World.Get() == World)
+		{
+			EndBeam(It.Value(), false);
+			It.RemoveCurrent();
+		}
+}
+
+int32 FRobotSound::Beams()
+{
+	return BeamVoices().Num();
 }
 
 void FRobotSound::PartDestroyed(const UObject* WorldContext, const FVector& Pos)
@@ -761,7 +992,7 @@ namespace
 				for(int32 I=0;I<C.Pcm.Num()/2;++I)Bounds&=FMath::Abs(int32(Samples[I]))<=30000;
 			}
 		}
-		Check(Clips==24 && Format,TEXT("all 24 replacement clips load as mono 44.1kHz 16-bit PCM"));
+		Check(Clips==34 && Format,TEXT("all 34 laser, blast and destruction clips load as mono 44.1kHz 16-bit PCM"));
 		Check(Lasers,TEXT("every laser MK tier has two runtime variants"));
 		Check(Bounds,TEXT("new reports have short tails and retain digital headroom"));
 		const auto& Spatial=Atten(160.f)->Attenuation;
@@ -774,6 +1005,35 @@ namespace
 			if(auto* A=FRobotSound::Play(World,Name,P,.5f,160.f,0.f,true))Playing+=A->IsPlaying();
 		FRobotSound::Volume=PreviousVolume;
 		Check(Playing==6,TEXT("the audio engine starts laser and explosion voices from the new bank"));
+		// What went off, not only how big it was, picks the blast: rockets, grenades and plasma no longer share one.
+		const FString Rocket=FRobotSound::BlastSound(4.2f,FString(),TEXT("rocket")),Grenade=FRobotSound::BlastSound(3.2f,FString(),TEXT("grenade"));
+		const FString PlasmaL=FRobotSound::BlastSound(1.6f,TEXT("plasma"),TEXT("plasma")),PlasmaH=FRobotSound::BlastSound(3.f,TEXT("plasma"),TEXT("plasma"));
+		Check(Rocket==TEXT("expl_rocket") && Grenade==TEXT("expl_grenade") && PlasmaL==TEXT("expl_plasma") && PlasmaH==TEXT("expl_plasmaheavy")
+			&& FRobotSound::BlastSound(5.f,FString(),TEXT("mortar"))==TEXT("expl_large") && FRobotSound::BlastSound(7.f,TEXT("heavy"),TEXT("rocket"))==TEXT("expl_large")
+			&& FRobotSound::BlastSound(4.5f,TEXT("fire"),TEXT("grenade"))==TEXT("expl_fire") && FRobotSound::BlastSound(3.f,FString(),FString())==TEXT("expl_medium"),
+			TEXT("rocket, grenade, light and heavy plasma hits each resolve to their own bank; mortars and barrels keep sizing by radius"));
+		bool BlastTakes=true;
+		for(const TCHAR* Name:{TEXT("expl_rocket"),TEXT("expl_grenade"),TEXT("expl_plasma"),TEXT("expl_plasmaheavy")}){const auto* Takes=Bank().Clips.Find(Name);BlastTakes&=Takes && Takes->Num()==3;}
+		Check(BlastTakes,TEXT("every weapon blast has three takes"));
+		bool CutterBank=true;
+		for(const TCHAR* Name:{TEXT("cutter_hum"),TEXT("cutter_burn")})
+		{
+			const auto* Takes=Bank().Clips.Find(Name);CutterBank&=Takes && Takes->Num()==1;
+			if(!Takes || Takes->IsEmpty())continue;
+			const FClip& C=(*Takes)[0];const int16* S=reinterpret_cast<const int16*>(C.Pcm.GetData());const int32 N=C.Pcm.Num()/2;
+			// a seamless loop: the last sample runs on into the first with no bigger step than any inside it
+			int32 Step=0;for(int32 I=1;I<N;++I)Step=FMath::Max(Step,FMath::Abs(int32(S[I])-int32(S[I-1])));
+			CutterBank&=C.Rate==44100 && C.Channels==1 && FMath::IsNearlyEqual(C.Dur,2.f,.01f) && N>2 && FMath::Abs(int32(S[N-1])-int32(S[0]))<=Step+64;
+		}
+		for(const TCHAR* Name:{TEXT("cutter_start"),TEXT("cutter_stop")}){const auto* Takes=Bank().Clips.Find(Name);CutterBank&=Takes && Takes->Num()==2;}
+		Check(CutterBank,TEXT("the cutter's emitter and burn loops are seamless 2 s mono loops with start and stop takes"));
+		FRobotSound::StopAllBeams(World);FRobotSound::Volume=.02f;
+		FRobotSound::Beam(World,0,0,1.8f,false,P+FVector(300.f,0.f,0.f),P+FVector(1500.f,0.f,0.f),true,true,.5f);
+		FRobotSound::Beam(World,0,0,1.8f,false,P+FVector(300.f,0.f,0.f),P+FVector(1500.f,0.f,0.f),true,true,.6f);
+		FRobotSound::Beam(World,1,0,1.8f,true,P+FVector(320.f,0.f,0.f),P+FVector(1500.f,0.f,0.f),false,false);
+		const int32 Running=FRobotSound::Beams();
+		FRobotSound::StopAllBeams(World);FRobotSound::Volume=PreviousVolume;
+		Check(Running==2 && FRobotSound::Beams()==0,TEXT("held beams keep one voice per emitter across shots and stop cleanly"));
 		UE_LOG(LogTemp,Display,TEXT("SOUND_TEST_COMPLETE passed=%d failed=%d"),Passed,Failed);
 		if(Args.Contains(TEXT("quit"))){FTimerHandle H;World->GetTimerManager().SetTimer(H,[]{FPlatformMisc::RequestExit(false);},2.f,false);}
 	}

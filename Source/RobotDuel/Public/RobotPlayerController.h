@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "RobotNet.h"
 #include "RobotDuelGameMode.h"
+#include "RobotPartLock.h"
 #include "RobotPlayerController.generated.h"
 
 class ARobotPawn;
@@ -25,6 +26,7 @@ class ROBOTDUEL_API ARobotPlayerController : public APlayerController
 public:
 	ARobotPlayerController();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void PlayerTick(float DeltaTime) override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	virtual void FlushPressedKeys() override;
@@ -45,6 +47,8 @@ public:
 	bool bAimOnEnemy = false;
 	/** Living hostile robot currently under the crosshair, including a targeted drone's owner. */
 	TWeakObjectPtr<ARobotPawn> CrosshairRobot;
+	/** Local experimental fire-control selection. Only normal aim intent reaches the host. */
+	FRobotPartLockState PartLock;
 	ARobotPawn* TargetedEnemy() const;
 	/** Inspect the wreck after a match without the results card covering it. */
 	bool bInspectResults = false;
@@ -122,6 +126,8 @@ public:
 	void TickNetPerk(float Dt);
 	UFUNCTION(Server, Reliable) void ServerPickPerk(int32 Choice);
 	UFUNCTION(Client, Unreliable) void ClientConfirmedHit(ARobotPawn* Victim, float Amount, bool bShield);
+	/** Your fire destroyed an enemy's gun (RobotLossFeedback.h): the HUD names it. Gun and Arm are catalogue labels. */
+	UFUNCTION(Client, Reliable) void ClientPartLost(const FString& Victim, const FString& Gun, const FString& Arm, bool bMainGun);
 	/** Cosmetics (RobotCosmetics.h). A client tells the host which slots it wears; the host checks every id against
 	 *  its own data before any robot is dressed in them. Looks only: nothing here reaches a robot's numbers. */
 	UFUNCTION(Server, Reliable) void ServerSetCosmetics(const TArray<FString>& Slots, const TArray<FString>& Items);
@@ -173,4 +179,5 @@ private:
 	TSet<FKey> PilotKeysNeedPress;
 	uint16 PilotInputContext = 0;
 	bool bPilotInputContextSet = false;
+	bool bPartLockMatchActive = false;
 };

@@ -6,8 +6,11 @@
 #include "RobotCombat.h"
 #include "RobotProjectile.h"
 #include "RobotFx.h"
+#include "RobotSound.h"
 #include "RobotWeaponFx.h"
 #include "RobotWeaponReticles.h"
+#include "RobotPartLockTelemetry.h"
+#include "RobotPlayerController.h"
 #include "RobotModules.h"
 #include "RobotAtmosphere.h"
 #include "RobotDuelData.h"
@@ -240,6 +243,30 @@ void ARobotPawn::NetServerTick(float Dt)
 	}
 }
 
+void ARobotPawn::NetResetPilot()
+{
+	// A guest who rejoins, or takes a seat another guest flew in this life, numbers its moves from 1 again: with the
+	// old pilot's acknowledgement kept, ServerMoves would drop them until they passed it, minutes later (#3).
+	NetLastAck = 0;
+	NetBudget = 0.f;
+	NetBudgetT = -1.f;
+	NetForcedT = -1.f;
+	// whoever flew it last (a guest, or the AI that held the seat) lets go of the triggers and the lock
+	Input = FRobotInput();
+	AimTarget = FRobotAimTarget();
+}
+
+void ARobotPawn::NetDropStaleInput()
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	// the friend's game sends no moves while a dash or a pounce carries the robot (it follows the server instead)
+	if (DashT > 0.f || PounceT > 0.f) NetForcedT = Now;
+	// NetBudgetT is when the last batch of moves arrived (ServerMoves); none yet after a new pilot took over
+	if (NetBudgetT < 0.f || Now - FMath::Max(NetBudgetT, NetForcedT) < NetStaleInputSeconds) return;
+	Input = FRobotInput();
+	AimTarget = FRobotAimTarget();
+}
+
 void ARobotPawn::ServerMoves_Implementation(const TArray<FRobotNetInput>& Moves)
 {
 	if (!IsNetRemoteHuman() || Parts.Num() == 0) return;
@@ -255,6 +282,8 @@ void ARobotPawn::ServerMoves_Implementation(const TArray<FRobotNetInput>& Moves)
 		Dt = FMath::Min(Dt, NetBudget);
 		NetBudget -= Dt;
 		NetApplyInput(M, true);
+		if (auto* PC = Cast<ARobotPlayerController>(GetController()))
+			FRobotPartLockTelemetry::Observe(*PC, Dt, Input.bPartLock ? AimTarget.Robot.Get() : nullptr, AimTarget.Key, Input.bPartLock);
 		if (Dt > 0.f) { TimeAlive += 0.f; UpdateMovement(Dt); }
 		NetLastAck = M.Seq;
 		NetViewTime = M.ViewTime;
@@ -271,12 +300,27 @@ void ARobotPawn::NetApplyInput(const FRobotNetInput& M, bool bServer)
 	Input.bFireL = (M.Buttons & 2) != 0;
 	Input.bFireR = (M.Buttons & 4) != 0;
 	Input.bFireS = (M.Buttons & 8) != 0;
+	Input.bPartLock = (M.Buttons & 64) && (M.Buttons & 32) && Input.bHasAim;
+	Input.PartLockVelocity = Input.bPartLock ? FRobotNetInput::BoundedPartLockVelocity(M.PartLockVelocity) : FVector::ZeroVector;
 	if (!bServer) return;
+	Input.bPartLock = false; Input.PartLockVelocity = FVector::ZeroVector;
 	if (M.Buttons & 16) Input.bSuper = true; // kept until TickSuper uses it
 	AimTarget = FRobotAimTarget();
 	if (M.Buttons & 32)
 		if (ARobotPawn* T = FRobotNet::RobotById(this, M.TargetId))
 			if (T != this && T->NetPartKeys.IsValidIndex(M.TargetPart)) { AimTarget.Robot = T; AimTarget.Key = T->NetPartKeys[M.TargetPart]; }
+	if ((M.Buttons & 64) && Input.bHasAim)
+		if (ARobotPawn* T = AimTarget.Robot.Get(); T && T->Team != Team && !T->IsOut())
+		{
+			const FRobotPart* Part = T->Part(AimTarget.Key);
+			const FName Key = AimTarget.Key;
+			const bool bMajor = Key == TEXT("torso") || Key == TEXT("cockpit") || Key == TEXT("armL") || Key == TEXT("armR") || Key == TEXT("legL") || Key == TEXT("legR");
+			if (bMajor && Part && !Part->bDestroyed && !Part->bDetached && Part->Hp > 0.f)
+			{
+				Input.bPartLock = true;
+				Input.PartLockVelocity = FRobotNetInput::BoundedPartLockVelocity(M.PartLockVelocity);
+			}
+		}
 }
 
 // ------------------------------------------------------------------ client
@@ -302,6 +346,11 @@ FRobotNetInput ARobotPawn::NetMakeInput(float Dt)
 		if (Pi != INDEX_NONE && FRobotNet::IdOf(T)) { B |= 32; M.TargetId = FRobotNet::IdOf(T); M.TargetPart = uint8(Pi); }
 	}
 	M.Buttons = B;
+	if (Input.bPartLock && (B & 32))
+	{
+		M.Buttons |= 64;
+		M.PartLockVelocity = FRobotNetInput::BoundedPartLockVelocity(Input.PartLockVelocity);
+	}
 	return M;
 }
 
@@ -314,6 +363,7 @@ void ARobotPawn::NetClientTick(float Dt)
 	if (bMine && !NetMove.bForced) NetPredict(Dt);
 	else if (bMine) NetFollowServer(Dt);
 	else NetInterpolate(Dt);
+	if (bMine) if (const auto* War = ARobotWar::Find(this); War && War->UsesTeamCourtyards()) bSafe = War->IsShopProtected(this);
 	NetCosmetics(Dt);
 	UpdateDamageJoints(Dt);
 	// correction smoothing: the body is where the simulation says, the model eases over from where it was
@@ -601,7 +651,7 @@ void ARobotPawn::NetCosmetics(float Dt)
 		{
 			const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
 			const URobotCombatSubsystem* Combat = URobotCombatSubsystem::Get(this);
-			const bool bOperational = Combat && Combat->bFighting && !IsOut() && !bSafe && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
+			const bool bOperational = Combat && Combat->bFighting && !IsOut() && !IsShopSafe() && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
 				&& (!MountPart || (!MountPart->bDestroyed && !MountPart->bDetached));
 			UpdateRotaryWeapon(W, Dt, W.Rotary.bDrive, bOperational);
 		}
@@ -612,6 +662,7 @@ void ARobotPawn::NetCosmetics(float Dt)
 		}
 		if (W.Fit.Def.FuseTier >= 2 || GunSpinners.Contains(W.PartKey)) TickFusedLook(W, Dt);
 	}
+	TickHeatCues(Dt); // the same steam, hiss and ready chirp as the host draws, from the replicated heat and locks
 }
 
 // ------------------------------------------------------------------ client: your own shots, drawn at once
@@ -619,7 +670,7 @@ void ARobotPawn::NetCosmetics(float Dt)
 void ARobotPawn::NetPredictFire(float Dt)
 {
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
-	const bool bActive = C && C->bFighting && !IsOut() && !bSafe && JamT <= 0.f;
+	const bool bActive = C && C->bFighting && !IsOut() && !IsShopSafe() && JamT <= 0.f;
 	const FSuperDef* Od = OdT > 0.f ? URobotDuelDataSubsystem::D(this).Supers.Find(TEXT("overdrive")) : nullptr;
 	const FSuperDef* Fort=FortT>0.f?URobotDuelDataSubsystem::D(this).Supers.Find(TEXT("fortress")):nullptr;
 	Heat=FMath::Max(0.f,Heat-Stats.Cooling*FxCooling*(Fort?Fort->Cooling:1.f)*Dt);
@@ -635,7 +686,7 @@ void ARobotPawn::NetPredictFire(float Dt)
 		const float HealthCooling=P?FMath::Lerp(.35f,1.f,FMath::Clamp(P->Hp/FMath::Max(1.f,P->MaxHp),0.f,1.f)):1.f;
 		W.CoolWeapon(Dt,FxCooling*HealthCooling*(Coolant?Coolant->S.Cooling:1.f)*(Fort?Fort->Cooling:1.f));
 		const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
-		const bool bOperational = C && C->bFighting && !IsOut() && !bSafe && P && !P->bDestroyed && !P->bDetached
+		const bool bOperational = C && C->bFighting && !IsOut() && !IsShopSafe() && P && !P->bDestroyed && !P->bDetached
 			&& (!MountPart || (!MountPart->bDestroyed && !MountPart->bDetached));
 		const bool bTrigger = W.Group == 'L' ? Input.bFireL : W.Group == 'R' ? Input.bFireR : Input.bFireS;
 		UpdateRotaryWeapon(W, Dt, bTrigger && JamT <= 0.f && W.HasShotHeatRoom(W.ThermalProfile().Capacity/255.f) && RobotWeaponHeatBudget::CoreRoom(*this, W, false, Stats.HeatCap/255.f), bOperational);
@@ -683,6 +734,15 @@ void ARobotPawn::NetFireLook(FRobotWeapon& W)
 			Pr->SetHoming(AimTarget.Robot.Get(), AimTarget.Key, D.IsSplashy() ? 75.f : 40.f, FMath::Cos(65.f * DEG));
 	}
 	PlayShotLook(W, O, Base);
+	if (D.bHold)
+	{
+		// this client draws its own beam, so it also runs its sound; the spot's heat is estimated from how still it stays
+		FHitResult Hit;
+		const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
+		const bool bHit = C && C->FirstHit(O, Base, D.Range, this, Hit);
+		const bool bMetal = bHit && (Cast<ARobotPawn>(Hit.GetActor()) || (Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Metal"))));
+		FRobotSound::Beam(this, int32(&W - Weapons.GetData()), W.Fit.Level, D.HoldTime, D.FuseTier >= 1, O, bHit ? FVector(Hit.ImpactPoint) : O + Base * D.Range * RD_M, bHit, bMetal);
+	}
 	W.LastShot = float(GetWorld()->GetTimeSeconds());
 	++W.ShotSequence;
 }

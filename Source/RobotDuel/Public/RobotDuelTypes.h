@@ -563,6 +563,9 @@ struct FRulesDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CritBelowCore = 0.6f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCritDef> Crits;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OverheatResume = 0.35f;
+	/** What the target panel shows about an enemy: "full" (exact heat and part numbers) or "cues" (only what can be
+	 *  seen on the robot). rd.TargetPanel overrides it; see RobotTargetPanel.h. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString TargetPanel = TEXT("full");
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRewardRules Rewards;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FPerkRules Perk;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FSuperChargeRules SuperCharge;
@@ -603,6 +606,8 @@ USTRUCT(BlueprintType)
 struct FPresetDef
 {
 	GENERATED_BODY()
+	/** Optional stable id ("kit_scout_close"): the core kit's robots are picked by it (RobotArenaLayout.h). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRobotLoadout Loadout;
 };
@@ -638,6 +643,8 @@ struct FMapContainer
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Rot = 0.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Height = 1;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 ColorIdx = 0;
+	/** Degrees each level above the first is turned (a loose stack); 0 = a straight stack that mirrors exactly. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Twist = 9.f;
 };
 
 USTRUCT(BlueprintType)
@@ -692,6 +699,11 @@ struct FMapDef
 	/** Beacons that exist in Sector Control only (taken before the bCapture zones). A map whose other war modes have
 	 *  no control points lists its beacons here instead of in Zones. See ARobotWar::BuildSectorZones. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FWarZone> SectorBeacons;
+	/** Display name of an arena layout (DATA.arenaLayouts); empty on the other maps. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	/** Named places of an arena layout (Name, CX, CZ, R): the lane, the flank, the choke, the covers. Only tests,
+	 *  the tactical stand and the docs read them; nothing in a match does. See docs/TACTICS.md. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FWarZone> Marks;
 };
 
 // ---------------------------------------------------------------- salvage war
@@ -1049,6 +1061,12 @@ struct FRobotDuelData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FAIDef> Ai;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FPresetDef> Presets;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef Arena;
+	/** Other layouts of the duel arena (map 0) by id, from "arenaLayouts". "classic" is always Arena itself.
+	 *  Used by test duels and bot runs (RobotArenaLayout.h, docs/TACTICS.md); online always plays the classic arena. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FMapDef> ArenaLayouts;
+	/** The core kit: fixed robots built only from the narrow set of frames and guns, for test duels and the
+	 *  tactical stand. Kept apart from Presets so the menu's preset numbers stay as they are. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FPresetDef> KitPresets;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef WarMap;
 	/** The sunny city park war map: generated in code after the data loads (URobotDuelDataSubsystem::MakeCityMap), not read from the JSON. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef CityMap;

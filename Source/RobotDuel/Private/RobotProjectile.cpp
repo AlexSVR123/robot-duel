@@ -1,4 +1,6 @@
 #include "RobotProjectile.h"
+#include "RobotPartLockTelemetry.h"
+#include "RobotWeaponAim.h"
 #include "RobotPerception.h"
 #include "RobotVillageScenery.h"
 #include "RobotSound.h"
@@ -196,6 +198,7 @@ void ARobotProjectile::NetAnnounce()
 
 void ARobotProjectile::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (!bCosmetic) FRobotPartLockTelemetry::FinishedRound(Shot);
 	// the clients' copy of this round stops where the server's did
 	if (NetId && !bCosmetic && Reason == EEndPlayReason::Destroyed && FRobotNet::HasRemotes(this))
 		FRobotNet::Record(this, MoveTemp(FRobotNetEvent(ERobotNetEv::ProjEnd).SetU(NetId)));
@@ -596,7 +599,7 @@ void ARobotProjectile::Steer(float Dt)
 	ARobotPawn* T = HomingTarget.Get();
 	if (!T || T->bDead || T->IsCamoHidden()) { bHoming = false; return; }
 	const FRobotPart* P = T->Part(HomingKey);
-	const FVector Tp = (P && !P->bDetached) ? T->PartPos(HomingKey) : T->TorsoPos();
+	const FVector Tp = (P && !P->bDetached) ? RobotWeaponAim::PartPoint(*T,HomingKey) : T->TorsoPos();
 	const FVector To = (Tp - GetActorLocation()).GetSafeNormal();
 	const float Sp = Vel.Size();
 	const FVector Hc = Vel / FMath::Max(Sp, 0.001f);
@@ -629,7 +632,7 @@ bool ARobotProjectile::Graze(URobotCombatSubsystem* C, const FVector& Prev, cons
 {
 	Stuck = 1.f; Carried = 0.f;
 	const ARobotPawn* Mine = ShotOwner.Get();
-	auto Hostile = [Mine](const ARobotPawn* T) { return T && T != Mine && !T->bDead && !T->bSafe && !URobotCombatSubsystem::Friendly(T, Mine); };
+	auto Hostile = [Mine](const ARobotPawn* T) { return T && T != Mine && !T->bDead && !T->IsShopSafe() && !URobotCombatSubsystem::Friendly(T, Mine); };
 	ARobotPawn* Target = bHit ? Cast<ARobotPawn>(Hit.GetActor()) : nullptr;
 	// the centre struck the ground, a wall or a prop: the whole bolt lands there
 	if (bHit && !Hostile(Target)) return false;
@@ -798,7 +801,7 @@ void ARobotProjectile::Tick(float Dt)
 				BH.Dir = Seg;
 				BH.Surface = ERobotBlastSurface::Air;
 				BH.Point = Sp; BH.bHasPoint = true;
-				C->Explode(Sp + BH.Normal * 8.f, FMath::Max(D.Splash, 1.5f), Dmg, Shot.Pen, D.Impulse, FiringRobot, D.Blast, &BH);
+				C->Explode(Sp + BH.Normal * 8.f, FMath::Max(D.Splash, 1.5f), Dmg, Shot.Pen, D.Impulse, FiringRobot, D.Blast, &BH, nullptr, FRobotSound::GunFamily(D));
 				Finish();
 				return;
 			}
@@ -841,7 +844,7 @@ void ARobotProjectile::Tick(float Dt)
 				{
 					FRobotBlastHit BH; BH.Normal = Hit.ImpactNormal; BH.Dir = Seg; BH.Surface = ERobotBlastSurface::Metal;
 					BH.Point = Hit.ImpactPoint; BH.bHasPoint = true;
-					C->Explode(Hit.ImpactPoint + Hit.ImpactNormal * 8.f, FMath::Max(D.Splash, 1.5f), Dmg * 0.6f, Shot.Pen, D.Impulse, FiringRobot, D.Blast, &BH, &Hit);
+					C->Explode(Hit.ImpactPoint + Hit.ImpactNormal * 8.f, FMath::Max(D.Splash, 1.5f), Dmg * 0.6f, Shot.Pen, D.Impulse, FiringRobot, D.Blast, &BH, &Hit, FRobotSound::GunFamily(D));
 					Finish(); return;
 				}
 				C->FxFlash(Hit.ImpactPoint, FLinearColor(0.8f, 0.94f, 1.f), 9.f, 16.f);
@@ -883,7 +886,7 @@ void ARobotProjectile::Tick(float Dt)
 				BH.Point = Hit.ImpactPoint; BH.bHasPoint = true;
 				const bool bMetal = HitRobot || Cast<ARobotBarrel>(Hit.GetActor()) || (Hit.GetComponent() && Hit.GetComponent()->ComponentHasTag(TEXT("Metal")));
 				BH.Surface = bMetal ? ERobotBlastSurface::Metal : Hit.ImpactNormal.Z > 0.7f ? ERobotBlastSurface::Ground : ERobotBlastSurface::Wall;
-				C->Explode(Bp, SplashM, Dmg, Shot.Pen, D.Impulse * 0.8f * Stuck, FiringRobot, D.Blast, &BH, &Hit);
+				C->Explode(Bp, SplashM, Dmg, Shot.Pen, D.Impulse * 0.8f * Stuck, FiringRobot, D.Blast, &BH, &Hit, FRobotSound::GunFamily(D));
 				FRobotWeaponFx::Blast(this, D, Bp, SplashM, BH.Normal, BH.Surface == ERobotBlastSurface::Ground);
 				if (D.Kind == TEXT("plasma"))
 				{
@@ -915,6 +918,7 @@ void ARobotProjectile::Tick(float Dt)
 					for (int32 i = 0; i < FMath::Clamp(D.Cluster.N, 0, 12); ++i)
 					{
 						FRobotShot Bomblet = Shot;
+						Bomblet.PartLockSample = 0; // secondary fragments are not primary aiming samples
 						Bomblet.WeaponKey = TEXT("cluster_bomblet"); Bomblet.bNoMods = true; Bomblet.bPastShield = false;
 						Bomblet.Damage = Bomblet.Def.Damage = D.Cluster.Damage; Bomblet.Pen *= 0.5f;
 						Bomblet.Def.Kind = TEXT("shell"); Bomblet.Def.Splash = D.Cluster.Splash;
@@ -945,7 +949,7 @@ void ARobotProjectile::Tick(float Dt)
 		}
 		else if (D.IsSplashy() && !Shot.bSpray) // a loose spray just cools and goes out
 		{
-			C->Explode(GetActorLocation(), D.Splash * 0.7f, Dmg * 0.5f, Shot.Pen, D.Impulse * 0.5f, FiringRobot, D.Blast);
+			C->Explode(GetActorLocation(), D.Splash * 0.7f, Dmg * 0.5f, Shot.Pen, D.Impulse * 0.5f, FiringRobot, D.Blast, nullptr, nullptr, FRobotSound::GunFamily(D));
 		}
 		Finish();
 		return;

@@ -38,6 +38,12 @@ namespace
 
 void ARobotDuelHUD::ShopAction(FName Action,int32 Arg)
 {
+	if(Action==TEXT("shop_hangar"))
+	{
+		if(auto* W=ARobotWar::Find(this); W && W->UsesTeamCourtyards() && !W->HasFixedTeams() && W->HangarOpen())
+			if(const auto* R=W->Commander(W->LocalEconomyIndex()); R && !R->IsOut() && W->AtBase(R) && R->IsShopSafe()) W->bHangar=true;
+		return;
+	}
 	if(Action==TEXT("shop_recipe_open"))
 	{
 		const auto& D=URobotDuelDataSubsystem::D(this);if(!D.Fusions.IsValidIndex(Arg))return;const FString Next=TEXT("f:")+FString::FromInt(Arg);
@@ -83,6 +89,8 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 	const float X0=(Canvas->ClipX-PW*S)*.5f,Y0=(Canvas->ClipY-PH*S)*.5f;
 	Panel(X0,Y0,PW*S,PH*S,FLinearColor(.025f,.038f,.05f,.98f),ShopEdge);DrawRect(ShopBlue,X0,Y0,PW*S,3.f*S);
 	Text(TEXT("SALVAGE / ARMORY"),X0+22.f*S,Y0+16.f*S,ShopInk,1.18f);
+	if(War->UsesTeamCourtyards() && !War->HasFixedTeams() && War->HangarOpen() && R && War->AtBase(R) && R->IsShopSafe())
+		TextButton(X0+510.f*S,Y0+14.f*S,190.f*S,40.f*S,TEXT("Hire robots"),TEXT("shop_hangar"),0,ShopCard,ShopInk,.9f);
 	Text(FString::Printf(TEXT("%d cr"),FMath::FloorToInt(P.Credits)),X0+920.f*S,Y0+20.f*S,ShopGold,1.05f,2);
 	TextButton(X0+1088.f*S,Y0+14.f*S,150.f*S,40.f*S,TEXT("Close  [B]"),TEXT("closeshop"),0,ShopCard,ShopInk,.9f);
 	DrawRect(ShopEdge,X0+20.f*S,Y0+68.f*S,1220.f*S,1.f);
@@ -165,7 +173,7 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 		DrawLoadoutIcon(Icon,Module,X+14.f*S,Y+17.f*S,38.f*S,MkColor(MK));
 		const auto Lines=Wrap(Name,.91f,CardW-78.f*S);for(int32 L=0;L<FMath::Min(2,Lines.Num());++L)Text(FRobotDisplay::Ready(Lines[L]),X+66.f*S,Y+(15.f+L*24.f)*S,ShopInk,.91f,0,false,CardW-78.f*S);
 		Text(Sub,X+14.f*S,Y+76.f*S,ShopMuted,.82f,0,false,CardW-140.f*S);Text(Price,X+CardW-12.f*S,Y+76.f*S,ShopGold,.85f,2,false,110.f*S);
-		const int32 Index=ShopCardIds.Add(Id);AddButton(X,Y,CardW,CardH,TEXT("shop_select"),Index);if(Hovered(X,Y,CardW,CardH))ItemTooltip=Name+TEXT(" | ")+Sub;
+		const int32 Index=ShopCardIds.Add(Id);AddButton(X,Y,CardW,CardH,TEXT("shop_select"),Index);if(Hovered(X,Y,CardW,CardH))ItemTooltip=FRobotDisplay::Ready(FRobotLocale::Tr(Name)+TEXT(" | ")+FRobotLocale::Tr(Sub));
 	}
 	Text(FString::Printf(TEXT("%d items"),Items.Num()),CX,Y0+728.f*S,ShopMuted,.82f);
 	TextButton(CX+CW-228.f*S,Y0+718.f*S,54.f*S,38.f*S,TEXT("<"),TEXT("shop_page"),-1,ShopCard,ShopInk,.9f);Text(FString::Printf(TEXT("%d / %d"),ShopPage+1,Pages),CX+CW-113.f*S,Y0+729.f*S,ShopMuted,.85f,1);TextButton(CX+CW-54.f*S,Y0+718.f*S,54.f*S,38.f*S,TEXT(">"),TEXT("shop_page"),1,ShopCard,ShopInk,.9f);
@@ -231,7 +239,7 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 					Hint=Replace?TEXT("Replace ")+MountName(Fit.Slot)+TEXT(": ")+GunName(D,Fit.Current):TEXT("Fit in empty ")+MountName(Fit.Slot);if(Enabled)Fill=Replace?FLinearColor(.48f,.25f,.08f):FLinearColor(.10f,.30f,.35f);
 				}
 				const float BY=DY+31.f*S;if(Enabled)TextButton(BX,BY,BW,32.f*S,Label,Action,ButtonArg,Fill,ShopInk,.82f);else {DrawRect(ShopCard,BX,BY,BW,32.f*S);Text(Label,BX+BW*.5f,BY+4.f*S,Fit.Have?FLinearColor(.37f,.94f,.62f):ShopMuted,.82f,1,false,BW-8.f*S);AddButton(BX,BY,BW,32.f*S,Action,ButtonArg,false);}
-				if(Hovered(BX,DY,BW,64.f*S))ItemTooltip=GunName(D,Fit.Id)+TEXT(" | ")+(Hint.IsEmpty()?Label:Hint)+TEXT(". Click the name to view the weapon or its recipe.");DY+=72.f*S;
+				if(Hovered(BX,DY,BW,64.f*S))ItemTooltip=FRobotDisplay::Ready(FRobotLocale::Tr(GunName(D,Fit.Id))+TEXT(" | ")+FRobotLocale::Tr(Hint.IsEmpty()?Label:Hint)+FRobotLocale::Tr(TEXT(". Click the name to view the weapon or its recipe.")));DY+=72.f*S;
 			}
 			const auto& Result=D.Weapons.FindChecked(Fusion->Result);Detail(TEXT("Base DPS"),FString::Printf(TEXT("%.0f"),Result.Damage*FMath::Max(1,Result.Pellets)*Result.FireRate));Detail(TEXT("Best use"),FString::Printf(TEXT("%.0f m"),Result.Range));
 			const int32 ResultLevel=FMath::Max(P.Wl.FindRef(Fusion->Result),URobotDuelDataSubsystem::FusedLevel(D,P.Wl.FindRef(Fusion->A),P.Wl.FindRef(Fusion->B)));Detail(TEXT("Result MK"),FString::Printf(TEXT("MK%d"),ResultLevel+1));DY+=10.f*S;

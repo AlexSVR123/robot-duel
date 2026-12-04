@@ -3,6 +3,7 @@
 #include "RobotSuperActors.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotWeaponAim.h"
+#include "RobotPartLockTelemetry.h"
 #include "RobotWeaponFx.h"
 #include "RobotAIController.h"
 #include "RobotSound.h"
@@ -12,6 +13,7 @@
 #include "RobotCoreArmor.h"
 #include "RobotProjectile.h"
 #include "RobotCosmetics.h"
+#include "RobotHullDetail.h"
 #include "RobotFx.h"
 #include "RobotAtmosphere.h"
 #include "RobotModules.h"
@@ -162,6 +164,7 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 		for (int32 I = OldModel.Num() - 1; I >= 0; --I)
 			if (IsValid(OldModel[I]) && OldModel[I]->ComponentHasTag(TEXT("RobotModel"))) OldModel[I]->DestroyComponent();
 	}
+	ClearHullDetails();
 	Weapons.Reset(); Parts.Reset(); Tiles.Reset(); Mounts.Reset(); HitZones.Reset(); BaseColors.Reset(); CockpitGlass.Reset();
 	GunGlows.Reset(); GunSpinners.Reset(); GunBarrelMuzzles.Reset(); DamageMarks.Reset();
 	NetGunCd.Reset(); NetGunSalvo.Reset(); NetGunSalvoT.Reset(); NetRotaryT = 0.f;
@@ -172,7 +175,7 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 	Stats = URobotDuelDataSubsystem::ComputeStats(D, Loadout, StateFn);
 
 	// The body colours come from one place, so the cosmetics' readability rules judge the colours robots really have.
-	const FRobotPaintColors Plain = FRobotCosmetics::TeamColors(Team);
+	const FRobotPaintColors Plain = RobotHullDetail::FactoryPaint(Loadout.Chassis, Team);
 	Pal = FRobotPalette{ Plain.Primary, Plain.Dark, Plain.Accent, Team == 0 ? Hex(TEXT("#7fe6ff")) : Hex(TEXT("#ffd27a")), Plain.Tile };
 	TeamPal = Pal;
 	AppliedLook = FRobotNetLook();
@@ -212,6 +215,7 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 		Mk(FName(*(TEXT("w_") + W.Slot)), ERobotPartKind::Weapon, W.Hp, Stats.WeaponArmor, W.Def.Name, W.Slot);
 
 	BuildModel();
+	BuildHullDetails();
 	for (const FPreservedAttachment& Attachment : PreservedAttachments)
 		if (USceneComponent* Component = Attachment.Component.Get())
 			if (const auto* NewParent = Mounts.Find(Attachment.Parent))
@@ -304,6 +308,7 @@ void ARobotPawn::Place(const FVector2D& XY, float Yaw)
 
 void ARobotPawn::EndPlay(const EEndPlayReason::Type Reason)
 {
+	ClearHullDetails();
 	StopWeaponMotion();
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->UnregisterRobot(this);
 	if (URobotNetSubsystem* Net = URobotNetSubsystem::Get(this)) Net->Unregister(this);
@@ -829,7 +834,7 @@ bool ARobotPawn::SuperReady() const
 {
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if ((SuperId == TEXT("dash") || SuperId == TEXT("pounce")) && IsImmobile()) return false; // nothing left to push off with
-	return !SuperId.IsEmpty() && FRobotSuperClock::Ready(SuperCd, SuperCharges, SuperMaxCharges()) && SuperBusy <= 0.f && C && C->bFighting && !IsOut() && !bSafe;
+	return !SuperId.IsEmpty() && FRobotSuperClock::Ready(SuperCd, SuperCharges, SuperMaxCharges()) && SuperBusy <= 0.f && C && C->bFighting && !IsOut() && !IsShopSafe();
 }
 
 void ARobotPawn::CreditSuperAction(float Amount, bool bTaken)
@@ -841,6 +846,12 @@ void ARobotPawn::CreditSuperAction(float Amount, bool bTaken)
 
 // ------------------------------------------------------------------ tick
 
+bool ARobotPawn::IsShopSafe() const
+{
+	if (const auto* War = ARobotWar::Find(this); War && War->UsesTeamCourtyards()) return War->IsShopProtected(this);
+	return bSafe;
+}
+
 void ARobotPawn::Tick(float Dt)
 {
 	Super::Tick(Dt);
@@ -850,6 +861,8 @@ void ARobotPawn::Tick(float Dt)
 	Dt = FMath::Min(Dt, 0.05f);
 	TimeAlive += Dt;
 	if (!IsNetRemoteHuman()) UpdateMovement(Dt); // a friend's robot moves as its inputs arrive (ServerMoves)
+	else NetDropStaleInput(); // and its guns stop when they stop arriving
+	if (const auto* War = ARobotWar::Find(this); War && War->UsesTeamCourtyards()) bSafe = War->IsShopProtected(this);
 	TrailDustTime -= Dt;
 	if (!IsOut() && Vel.Size2D() > 1.5f && TrailDustTime <= 0.f)
 	{
@@ -861,6 +874,7 @@ void ARobotPawn::Tick(float Dt)
 	UpdateDamageJoints(Dt);
 	SyncVisual(Dt); // Muzzles must use this frame's damaged joint pose.
 	UpdateWeapons(WeaponDt);
+	TickHeatCues(Dt); // steam, hiss and ready chirp from this frame's heat (RobotHeatCues.cpp)
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if (C && C->bFighting && !IsOut())
 	{
@@ -1018,7 +1032,7 @@ bool ARobotPawn::CanFire(const FRobotWeapon& W, bool bSalvo) const
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	const FRobotPart* P = Parts.Find(W.PartKey);
 	const FRobotPart* Mount=Parts.Find(FName(*W.Fit.Slot));
-	return !IsOut() && !bSafe && JamT <= 0.f && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*this,W,bSalvo) && P && !P->bDestroyed && !P->bDetached && (!Mount || (!Mount->bDestroyed && !Mount->bDetached)) && C && C->bFighting;
+	return !IsOut() && !IsShopSafe() && JamT <= 0.f && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*this,W,bSalvo) && P && !P->bDestroyed && !P->bDetached && (!Mount || (!Mount->bDestroyed && !Mount->bDetached)) && C && C->bFighting;
 }
 
 void ARobotPawn::UpdateWeapons(float Dt)
@@ -1073,14 +1087,17 @@ void ARobotPawn::UpdateWeapons(float Dt)
 			if (W.bThermalLocked && !W.bWasLocked)
 			{
 				if (C) { C->Float(Mz + FVector(0, 0, 50.f), TEXT("Overheated: cooling"), FLinearColor(1.f, 0.3f, 0.25f), 1.f); C->Log(FString::Printf(TEXT("%s: %s overheated, emitter shut down to cool"), *RobotName, *W.Fit.Def.Name), TeamColor); }
-				FRobotFx::Smoke(this, Mz, 0.6f, 1.6f, 0.55f, FVector(0, 0, 1.6f)); // vented hot gas (light grey)
-				FRobotFx::Sparks(this, Mz, FLinearColor(1.f, 0.5f, 0.2f), 0.8f);
+				if (!FRobotHeatCue::Enabled()) // otherwise TickHeatCues vents it, on every machine
+				{
+					FRobotFx::Smoke(this, Mz, 0.6f, 1.6f, 0.55f, FVector(0, 0, 1.6f)); // vented hot gas (light grey)
+					FRobotFx::Sparks(this, Mz, FLinearColor(1.f, 0.5f, 0.2f), 0.8f);
+				}
 			}
-			if (W.bThermalLocked && W.HeatFxTime <= 0.f) { W.HeatFxTime = 0.3f; FRobotFx::Smoke(this, Mz, 0.3f, 0.9f, 0.6f, FVector(0, 0, 1.f)); }
+			if (W.bThermalLocked && W.HeatFxTime <= 0.f && !FRobotHeatCue::Enabled()) { W.HeatFxTime = 0.3f; FRobotFx::Smoke(this, Mz, 0.3f, 0.9f, 0.6f, FVector(0, 0, 1.f)); }
 		}
 		W.bWasLocked = W.bThermalLocked;
 		const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
-		const bool bOperational = bActive && !bSafe && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
+		const bool bOperational = bActive && !IsShopSafe() && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
 			&& (!MountPart || (!MountPart->bDestroyed && !MountPart->bDetached));
 		const bool bTrigger = W.Group == 'L' ? Input.bFireL : W.Group == 'R' ? Input.bFireR : Input.bFireS;
 		UpdateRotaryWeapon(W, Dt, bTrigger && JamT <= 0.f && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*this, W), bOperational);
@@ -1166,7 +1183,8 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 	if(!Ai && !(D.Kind==TEXT("rocket") && D.bGuided))
 	{
 		FVector Solved;float Flight=0.f;
-		if(ARobotAIController::SolveIntercept(O,T,FVector::ZeroVector,D,0.f,Solved,Flight))T=Solved;
+		const FVector Motion = Input.bPartLock ? FRobotNetInput::BoundedPartLockVelocity(Input.PartLockVelocity) : FVector::ZeroVector;
+		if(ARobotAIController::SolveIntercept(O,T,Motion,D,Input.bPartLock?1.f:0.f,Solved,Flight))T=Solved;
 	}
 	FVector Base = (T - O).GetSafeNormal();
 	// The AI's rotary servo already follows its per-weapon interception solution.
@@ -1194,6 +1212,7 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 	// Snapshot the launch bonus for delayed burn and cluster effects as well.
 	Shot.Def.Cluster.Damage*=SpawnPower;Shot.Def.Burn.Dps*=SpawnPower;Shot.Def.Incend.Dps*=SpawnPower;
 	W.AddShotHeat();
+	FRobotPartLockTelemetry::AcceptedShot(*this, Shot);
 
 	// homing: the guidance computer bends bullets and rockets, guided missiles steer by themselves
 	float Turn = 0.f, Cone = -2.f; bool bHome = false;
@@ -1205,6 +1224,7 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 
 	for (int32 p = 0; p < FMath::Max(1, D.Pellets); ++p)
 	{
+		Shot.PartLockRound = p;
 		const float Ang = (D.Spread * SpreadK(W) * SmokeK * DEG + ArmAimError(W) * DEG) * (D.bHold ? 0.35f : 1.f); // precision emitters keep their authored accuracy
 		const FVector Dir = SpreadDir(Base, Ang);
 		Tally.Shots++;
@@ -1225,16 +1245,9 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 void ARobotPawn::PlayShotLook(const FRobotWeapon& W, const FVector& O, const FVector& Base)
 {
 	const FWeaponDef& D = W.Fit.Def;
-	// a held beam hums: the fire sound plays when it switches on and then now and then, not every tick
-	const float NowS = float(GetWorld()->GetTimeSeconds());
-	if (!D.bHold || NowS - W.LastShot > 0.3f || FMath::FRand() < 0.1f) FRobotSound::Fire(this, D, W.Fit.Level, O, W.Muzzle.Get());
-	if (FRobotWeaponFx::Muzzle(this, D, O, Base)) {} // a tier II/III fusion gun's own muzzle effect
-	else if (D.Kind != TEXT("flame"))
-	{
-		const FLinearColor Fc = !D.Col.IsEmpty() ? Hex(D.Col) : D.Kind == TEXT("beam") ? FLinearColor(1.f, 0.48f, 0.42f) : D.Kind == TEXT("rail") ? FLinearColor(0.62f, 0.89f, 1.f) : FLinearColor(1.f, 0.81f, 0.48f);
-		if (D.bHold) FRobotFx::Beam(this, O, O + Base * 6.f, Fc, 0.12f, 0.08f, 0.8f, false); // the lens glows while it holds
-		else FRobotFx::Muzzle(this, O, Base, Fc, .8f + D.Damage * .004f, D.IsEnergy());
-	}
+	// a held beam (the Cutter) has a continuous sound of its own, fed from where its shot lands (FRobotSound::Beam)
+	if (!D.bHold) FRobotSound::Fire(this, D, W.Fit.Level, O, W.Muzzle.Get());
+	FRobotWeaponFx::ShotLook(this, D, O, Base); // the flash: the gun's own, or the generic one of its kind (RobotMuzzleFlash.cpp)
 }
 
 // ------------------------------------------------------------------ superpowers
@@ -1943,6 +1956,7 @@ void ARobotPawn::UpdateGait(float Dt)
 
 void ARobotPawn::SyncVisual(float Dt)
 {
+	TickHullDetails(Dt);
 	if (TorsoPivot) TorsoPivot->SetRelativeRotation(FRotator(0.f, FMath::RadiansToDegrees(WrapAng(TorsoYaw - HullYaw)), 0.f));
 		for (const auto& Entry : Parts)
 		if (Entry.Value.Kind == ERobotPartKind::Arm && Entry.Value.Aim && !Entry.Value.bDetached)

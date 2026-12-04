@@ -9,6 +9,7 @@
 
 #include "RobotArt.h"
 #include "RobotCosmetics.h"
+#include "RobotHullDetail.h"
 #include "RobotDuelData.h"
 #include "RobotDuelGameMode.h"
 #include "RobotPlayerController.h"
@@ -57,7 +58,8 @@ void ARobotPawn::ApplyLook()
 		return I && FRobotCosmetics::Fits(D, *I, Kind, Target) ? I : nullptr;
 	};
 	const FCosmeticItem* Finish = Item(Look.Finish, TEXT("finish"), Loadout.Chassis);
-	const FRobotPaintColors Painted = FRobotCosmetics::Paint(D.Cosmetics.Rules, Item(Look.Paint, TEXT("paint"), Loadout.Chassis), Team);
+	const FCosmeticItem* Paint = Item(Look.Paint, TEXT("paint"), Loadout.Chassis);
+	const FRobotPaintColors Painted = Paint ? FRobotCosmetics::Paint(D.Cosmetics.Rules, Paint, Team) : RobotHullDetail::FactoryPaint(Loadout.Chassis, Team);
 	Pal.Primary = Painted.Primary; Pal.Dark = Painted.Dark; Pal.Accent = Painted.Accent; Pal.Tile = Painted.Tile; // never Glow
 	const FLinearColor PrimaryShift = Pal.Primary - TeamPal.Primary;
 
@@ -156,12 +158,14 @@ void ARobotPawn::RefreshPilotLook()
 void ARobotPawn::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
+	if (!FRobotNet::IsClient(this)) NetResetPilot(); // the same robot can change hands mid-fight (join in progress, AI takeover)
 	RefreshPilotLook();
 }
 
 void ARobotPawn::UnPossessed()
 {
 	Super::UnPossessed();
+	if (!FRobotNet::IsClient(this)) NetResetPilot(); // a leaving pilot's held buttons do not stay pressed
 	RefreshPilotLook();
 }
 

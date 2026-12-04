@@ -8,9 +8,12 @@
 #include "RobotCoreArmor.h"
 #include "RobotAtmosphere.h"
 #include "RobotHitFeedback.h"
+#include "RobotPartLockTelemetry.h"
+#include "Misc/ScopeExit.h"
 #include "RobotBlastModel.h"
 
 #include "RobotPawn.h"
+#include "RobotLossFeedback.h"
 #include "RobotProjectile.h"
 #include "RobotArena.h"
 #include "RobotScars.h"
@@ -206,7 +209,7 @@ ARobotProjectile* URobotCombatSubsystem::SpawnProjectile(ARobotPawn* Owner, cons
 {
 	if (FRobotNet::IsClient(this)) return nullptr; // online client: rounds come from the server
 	ARobotProjectile* P = GetWorld()->SpawnActor<ARobotProjectile>(ARobotProjectile::StaticClass(), O, Dir.Rotation(), AlwaysSpawn());
-	if (!P) return nullptr;
+	if (!P) { FRobotPartLockTelemetry::FinishedRound(Shot); return nullptr; }
 	P->Init(Owner, Shot, O, Dir);
 	if (HomingTarget) P->SetHoming(HomingTarget, HomingKey, TurnDeg, ConeCos);
 	if (FRobotNet::ForwardTime > 0.f)
@@ -227,6 +230,7 @@ ARobotProjectile* URobotCombatSubsystem::SpawnProjectile(ARobotPawn* Owner, cons
 void URobotCombatSubsystem::Hitscan(ARobotPawn* Owner, const FRobotShot& Shot, const FVector& O, const FVector& Dir)
 {
 	if (FRobotNet::IsClient(this)) return; // online client: the server decides
+	ON_SCOPE_EXIT { FRobotPartLockTelemetry::FinishedRound(Shot); };
 	const FRobotGunCredit Mastery(Owner, Shot); // what this shot does counts for the gun that fired it
 	const FWeaponDef& D = Shot.Def;
 	FHitResult Hit;
@@ -357,7 +361,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 		const FHitZoneRef* Z = T->ZoneOf(Hit.GetComponent());
 		if (!Z) return Out;
 		// energy shield: the field takes the hit first (travelling rounds were already stopped at the field)
-		if (!Shot.bPastShield && !T->bSafe && !T->bDead && !Friendly(T, Owner))
+		if (!Shot.bPastShield && !T->IsShopSafe() && !T->bDead && !Friendly(T, Owner))
 			if (URobotModuleComponent* MC = URobotModuleComponent::Of(T))
 				if (MC->ShieldUp())
 				{
@@ -377,8 +381,9 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 		const int32 Tile = (Z->Tile != INDEX_NONE && T->Tiles.IsValidIndex(Z->Tile) && T->Tiles[Z->Tile].bAlive) ? Z->Tile : INDEX_NONE;
 		FRobotPart* Part = T->Part(Key);
 
-		if (T->bSafe || T->bDead || Friendly(T, Owner)) return Out;
+		if (T->IsShopSafe() || T->bDead || Friendly(T, Owner)) return Out;
 		FSpawnDefenseScope SpawnGuard(T,Dmg);if(Dmg<=0.f)return Out;
+		FRobotPartLockTelemetry::Contact(Owner, Shot, T, Key);
 		T->RecordImpact(Hit, Dir, D.Impulse, Dmg, Pen, false);
 		// The first stage converts only front Core tiles hit by solid kinetic rounds.
 		// Other weapon families keep their native damage response until calibrated.
@@ -493,7 +498,7 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 	FSpawnDefenseScope SpawnGuard(T,Raw);if(Raw<=0.f)return false;
 	if (!T || T->bDead || !T->Tiles.IsValidIndex(TileIdx) || !T->Tiles[TileIdx].bAlive || Friendly(T, Src)) return false;
 	RobotPerception::NoteIncoming(T, Src); // the robot hit knows where it came from
-	if (T->bSafe) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
+	if (T->IsShopSafe()) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
 	const FRobotDuelData& DD = Data();
 	const FRulesDef& R = DD.Rules;
 	if (T->FortT > 0.f) if (const FSuperDef* F = DD.Supers.Find(TEXT("fortress"))) Raw *= F->Taken;
@@ -565,7 +570,7 @@ float URobotCombatSubsystem::DamageTileRaw(ARobotPawn* T, int32 TileIdx, float D
 	FSpawnDefenseScope SpawnGuard(T,Dmg);if(Dmg<=0.f)return 0.f;
 	if (!T || !T->Tiles.IsValidIndex(TileIdx)) return 0.f;
 	FArmorTile& Tl = T->Tiles[TileIdx];
-	if (!Tl.bAlive || T->bSafe || Friendly(T, Src)) return 0.f;
+	if (!Tl.bAlive || T->IsShopSafe() || Friendly(T, Src)) return 0.f;
 	const FRulesDef& R = Data().Rules;
 	const FName Zone = Tl.Zone;
 	float Dealt = FMath::Min(Dmg, Tl.Hp);
@@ -594,7 +599,7 @@ bool URobotCombatSubsystem::DamagePart(ARobotPawn* T, FName Key, float Raw, floa
 	FSpawnDefenseScope SpawnGuard(T,Raw);if(Raw<=0.f)return false;
 	if (!T || T->bDead || Friendly(T, Src)) return false;
 	RobotPerception::NoteIncoming(T, Src);
-	if (T->bSafe) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
+	if (T->IsShopSafe()) { if (Pt && !bSplash && FMath::FRand() < 0.25f) Float(*Pt, TEXT("Shop shield"), FLinearColor(0.5f, 0.9f, 1.f), 0.8f); return false; }
 	const FRobotPart* Part = T->Part(Key);
 	if (!Part || (Part->bDestroyed && Part->Kind != ERobotPartKind::Cockpit && Part->Kind != ERobotPartKind::Torso)) return false;
 	const FRobotDuelData& DD = Data();
@@ -617,7 +622,7 @@ float URobotCombatSubsystem::ApplyPartDamage(ARobotPawn* T, FName Key, float Dmg
 {
 	if (FRobotNet::IsClient(this)) return 0.f; // online client: the server decides
 	FSpawnDefenseScope SpawnGuard(T,Dmg);if(Dmg<=0.f)return 0.f;
-	if (!T || T->bSafe || Friendly(T, Src)) return 0.f;
+	if (!T || T->IsShopSafe() || Friendly(T, Src)) return 0.f;
 	FRobotPart* Part = T->Part(Key);
 	if (!Part) return 0.f;
 	const FRobotDuelData& DD = Data();
@@ -635,6 +640,7 @@ float URobotCombatSubsystem::ApplyPartDamage(ARobotPawn* T, FName Key, float Dmg
 			if (Part->Hp <= 0.f)
 			{
 				Part->Hp = 0.f; Part->bDestroyed = true;
+				FRobotPartLockTelemetry::PartDestroyed(T, Key, Src);
 				T->OnCockpitBroken();
 				Log(FString::Printf(TEXT("%s: cockpit broken open, pilot exposed"), *T->RobotName), T->TeamColor);
 				FxSparks(T->PartPos(Key), FLinearColor(0.75f, 0.94f, 1.f), 2.f);
@@ -673,7 +679,7 @@ void URobotCombatSubsystem::HurtPilot(ARobotPawn* T, float D, ARobotPawn* Src)
 {
 	if (FRobotNet::IsClient(this)) return; // online client: the server decides
 	FSpawnDefenseScope SpawnGuard(T,D);if(D<=0.f)return;
-	if (!T || T->IsOut() || T->bSafe || D <= 0.f || Friendly(T, Src)) return;
+	if (!T || T->IsOut() || T->IsShopSafe() || D <= 0.f || Friendly(T, Src)) return;
 	T->PilotHp -= D;
 	if (T->PilotHp <= 0.f)
 	{
@@ -707,21 +713,34 @@ void URobotCombatSubsystem::DestroyPart(ARobotPawn* T, FName Key, ARobotPawn* Sr
 	FRobotPart* Part = T->Part(Key);
 	if (!Part || Part->bDestroyed) return;
 	Part->bDestroyed = true;
+	FRobotPartLockTelemetry::PartDestroyed(T, Key, Src);
 	if (Src && Src != T) Src->Tally.Parts++;
 	const FVector Pos = T->PartPos(Key);
 	FString Msg = FString::Printf(TEXT("%s: %s destroyed"), *T->RobotName, *Part->Label.ToLower());
+	// What this cost the robot in guns, for the attacker's notice (RobotLossFeedback.h).
+	FName LostGunKey; FString LostGun, LostArm;
 	if (Part->Kind == ERobotPartKind::Arm)
 	{
 		const FName WKey(*(TEXT("w_") + Key.ToString()));
 		if (FRobotPart* W = T->Part(WKey))
 		{
-			if (!W->bDestroyed) { W->bDestroyed = true; W->Hp = 0.f; Msg += FString::Printf(TEXT(", %s lost"), *W->Label.ToLower()); }
+			if (!W->bDestroyed)
+			{
+				W->bDestroyed = true; W->Hp = 0.f; Msg += FString::Printf(TEXT(", %s lost"), *W->Label.ToLower());
+				LostGunKey = WKey; LostGun = W->Label; LostArm = Part->Label;
+			}
 			// The failed shoulder carries its weapon in one constrained assembly.
 
 		}
 	}
 	else if (Part->Kind == ERobotPartKind::Leg) Msg += TEXT(", immobilised");
+	else if (Part->Kind == ERobotPartKind::Weapon) { LostGunKey = Key; LostGun = Part->Label; }
 	Log(Msg, T->TeamColor);
+	if (!LostGun.IsEmpty())
+	{
+		const int32 Main = T->MainGunIndex();
+		FRobotLossFeedback::Report(Src, T, LostGun, LostArm, T->Weapons.IsValidIndex(Main) && T->Weapons[Main].PartKey == LostGunKey);
+	}
 	FxBlast(Pos, 1.2f, FLinearColor(1.f, 0.6f, 0.25f));
 	FRobotSound::PartDestroyed(this, Pos);
 	T->DetachPart(Key);
@@ -739,6 +758,7 @@ void URobotCombatSubsystem::DestroyRobot(ARobotPawn* T, ARobotPawn* Src)
 		if(IsValid(Src) && Src!=T && Src->Team!=T->Team)++Src->Tally.Kills;
 	}
 	T->bDead = true;
+	FRobotPartLockTelemetry::PartDestroyed(T, NTorso, Src);
 	Log(FString::Printf(TEXT("%s: core destroyed"), *T->RobotName), T->TeamColor);
 	const FVector Tp = T->TorsoPos();
 	FxBlast(Tp, 2.6f, FLinearColor(1.f, 0.55f, 0.2f));
@@ -781,7 +801,7 @@ float URobotCombatSubsystem::BlastExposure(const FVector& Origin, const FVector&
 	return FRobotBlastModel::Exposure(GetWorld(), Origin, Point, Target);
 }
 
-void URobotCombatSubsystem::Explode(const FVector& Pos, float RadiusM, float Dmg, float Pen, float Impulse, ARobotPawn* Src, const FString& Blast, const FRobotBlastHit* Hit, const FHitResult* Contact)
+void URobotCombatSubsystem::Explode(const FVector& Pos, float RadiusM, float Dmg, float Pen, float Impulse, ARobotPawn* Src, const FString& Blast, const FRobotBlastHit* Hit, const FHitResult* Contact, const FString& Sound)
 {
 	if (FRobotNet::IsClient(this)) return; // online client: the server decides
 	if (Pos.ContainsNaN() || !FMath::IsFinite(RadiusM) || !FMath::IsFinite(Dmg) || !FMath::IsFinite(Pen) || !FMath::IsFinite(Impulse)) return;
@@ -791,7 +811,7 @@ void URobotCombatSubsystem::Explode(const FVector& Pos, float RadiusM, float Dmg
 	// incendiary blasts leave bigger, longer fires; plasma burns out fast
 	const float BurnK = Blast == TEXT("fire") ? 2.2f : Blast == TEXT("plasma") ? 0.6f : Blast == TEXT("heavy") ? 1.4f : 1.f;
 	FRobotFx::BlastAt(this, Pos, FMath::Max(0.5f, RadiusM), Col, Hit, BurnK);
-	FRobotSound::Explosion(this, RadiusM, Blast, Pos);
+	FRobotSound::Explosion(this, RadiusM, Blast, Pos, Sound);
 	if (RadiusM <= 0.f) return;
 	const FRulesDef& R = Data().Rules;
 	const float RadCm = FRobotBlastModel::Reach(RadiusM) * RD_M;
@@ -811,7 +831,7 @@ void URobotCombatSubsystem::Explode(const FVector& Pos, float RadiusM, float Dmg
 		}
 	for (ARobotPawn* T : AllRobots())
 	{
-		if (T->bDead || T->bSafe || Friendly(T, Src)) continue;
+		if (T->bDead || T->IsShopSafe() || Friendly(T, Src)) continue;
 		// Body bounds plus a generous weapon/arm allowance: far war-map robots need no traces.
 		const float Reach = RadCm + (T->Body ? T->Body->Bounds.SphereRadius : 600.f) + 400.f;
 		if (FVector::DistSquared(T->GetActorLocation(), Pos) > Reach * Reach) continue;

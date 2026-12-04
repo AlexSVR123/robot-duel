@@ -1,6 +1,7 @@
 #include "RobotVideoSettings.h"
 #include "RobotLocale.h"
 #include "RobotSound.h"
+#include "RobotMenuAudio.h"
 #include "RobotDuelHUD.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -73,8 +74,11 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 			GConfig->GetFloat(Section, TEXT("UiScale"), V.UiScale, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("HudTextScale"), V.HudTextScale, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("Volume"), V.Volume, GGameUserSettingsIni);
+			GConfig->GetFloat(Section, TEXT("MusicVolume"), V.MusicVolume, GGameUserSettingsIni);
+			GConfig->GetFloat(Section, TEXT("AmbienceVolume"), V.AmbienceVolume, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
+			GConfig->GetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("CockpitView"), V.bCockpitView, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("CockpitMotion"), V.CockpitMotion, GGameUserSettingsIni);
 			FString SavedLang;
@@ -97,6 +101,8 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 		}
 	}
 	FRobotSound::Volume = V.Volume;
+	FRobotMenuAudio::MusicVolume = FMath::Clamp(V.MusicVolume, 0.f, 1.f);
+	FRobotMenuAudio::AmbienceVolume = FMath::Clamp(V.AmbienceVolume, 0.f, 1.f);
 	ApplyPicture(World);
 }
 
@@ -118,6 +124,8 @@ void FRobotVideo::ApplyPicture(UWorld* World)
 		if (APlayerController* PC = It->Get())
 			if (ARobotDuelHUD* H = Cast<ARobotDuelHUD>(PC->GetHUD())) { H->UiScale = V.UiScale; H->HudTextScale = FMath::Clamp(V.HudTextScale, 0.8f, 1.4f); }
 	FRobotSound::Volume = V.Volume;
+	FRobotMenuAudio::MusicVolume = FMath::Clamp(V.MusicVolume, 0.f, 1.f);
+	FRobotMenuAudio::AmbienceVolume = FMath::Clamp(V.AmbienceVolume, 0.f, 1.f);
 }
 
 void FRobotVideo::ApplyDisplay()
@@ -147,8 +155,11 @@ void FRobotVideo::Save()
 		GConfig->SetFloat(Section, TEXT("UiScale"), V.UiScale, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("HudTextScale"), V.HudTextScale, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("Volume"), V.Volume, GGameUserSettingsIni);
+		GConfig->SetFloat(Section, TEXT("MusicVolume"), V.MusicVolume, GGameUserSettingsIni);
+		GConfig->SetFloat(Section, TEXT("AmbienceVolume"), V.AmbienceVolume, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
+		GConfig->SetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("CockpitView"), V.bCockpitView, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("CockpitMotion"), V.CockpitMotion, GGameUserSettingsIni);
 		GConfig->SetString(Section, TEXT("Language"), *V.Language, GGameUserSettingsIni);
@@ -191,11 +202,14 @@ FString FRobotVideo::RowName(ERobotVideoRow Row)
 	case ERobotVideoRow::UiSize: return TEXT("Interface layout size");
 	case ERobotVideoRow::HudText: return TEXT("Interface text size");
 	case ERobotVideoRow::Volume: return TEXT("Sound volume");
+	case ERobotVideoRow::MusicVolume: return TEXT("Music volume");
+	case ERobotVideoRow::AmbienceVolume: return TEXT("Menu ambience volume");
 	case ERobotVideoRow::Controls: return TEXT("Controls");
 	case ERobotVideoRow::MouseSens: return TEXT("Mouse sensitivity");
 	case ERobotVideoRow::View: return TEXT("Pilot view");
 	case ERobotVideoRow::CockpitMotion: return TEXT("Cockpit motion");
 	case ERobotVideoRow::Language: return TEXT("Language");
+	case ERobotVideoRow::PartLock: return TEXT("Part targeting (prototype)");
 	default: return FString();
 	}
 }
@@ -224,11 +238,14 @@ FString FRobotVideo::RowValue(ERobotVideoRow Row)
 	case ERobotVideoRow::UiSize: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.UiScale / 1.35f * 100.f));
 	case ERobotVideoRow::HudText: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.HudTextScale * 100.f));
 	case ERobotVideoRow::Volume: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.Volume * 100.f));
+	case ERobotVideoRow::MusicVolume: return V.MusicVolume <= 0.f ? FString(TEXT("Off")) : FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.MusicVolume * 100.f));
+	case ERobotVideoRow::AmbienceVolume: return V.AmbienceVolume <= 0.f ? FString(TEXT("Off")) : FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.AmbienceVolume * 100.f));
 	case ERobotVideoRow::Controls: return V.bArcadeControls ? TEXT("Arcade") : TEXT("Classic (tank)");
 	case ERobotVideoRow::MouseSens: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.MouseSens * 100.f));
 	case ERobotVideoRow::View: return V.bCockpitView ? TEXT("Cockpit") : TEXT("Behind the robot");
 	case ERobotVideoRow::CockpitMotion: return V.CockpitMotion < 0.05f ? FString(TEXT("Steady")) : FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.CockpitMotion * 100.f));
 	case ERobotVideoRow::Language: return V.Language == TEXT("ru") ? TEXT("Russian") : TEXT("English");
+	case ERobotVideoRow::PartLock: return V.bPartLock ? TEXT("On") : TEXT("Off");
 	default: return FString();
 	}
 }
@@ -247,11 +264,15 @@ FString FRobotVideo::RowHint(ERobotVideoRow Row)
 	case ERobotVideoRow::WindowMode: return TEXT("Applies in the standalone game. The editor's play window keeps its own size.");
 	case ERobotVideoRow::RenderScale: return TEXT("Lower renders fewer pixels and runs faster, but looks softer.");
 	case ERobotVideoRow::Quality: return TEXT("Shadows, effects, view distance and anti-aliasing in one setting.");
+	case ERobotVideoRow::Volume: return TEXT("Everything you hear. The music and the menu ambience have their own levels under it.");
+	case ERobotVideoRow::MusicVolume: return TEXT("The main menu theme.");
+	case ERobotVideoRow::AmbienceVolume: return TEXT("Hangar air, distant guns, machinery and radio in the main menu.");
 	case ERobotVideoRow::Controls: return TEXT("Arcade: W/S/A/D move where the camera looks and the legs turn by themselves; the mouse aims. Classic: A/D turn the legs, Q/E sidestep.");
 	case ERobotVideoRow::MouseSens: return TEXT("How fast the camera and the crosshair follow the mouse.");
 	case ERobotVideoRow::View: return TEXT("Cockpit: fly from inside the cabin, with the gun barrels in view. V switches during a fight.");
 	case ERobotVideoRow::CockpitMotion: return TEXT("How much steps, recoil and hits throw the cockpit view about. Steady keeps the picture still.");
 	case ERobotVideoRow::Language: return TEXT("Menus, battle text and gear names. Key labels such as WASD stay as printed on the keyboard.");
+	case ERobotVideoRow::PartLock: return TEXT("Hold T to track an enemy part. Slow mouse gestures select parts; a sharp flick releases tracking for free look. Release and press T to acquire again. Experimental.");
 	default: return FString();
 	}
 }
@@ -293,8 +314,11 @@ void FRobotVideo::Step(UWorld* World, ERobotVideoRow Row, int32 Dir)
 	case ERobotVideoRow::UiSize: V.UiScale = StepF(V.UiScale, 0.05f, 0.8f, 2.2f, Dir); break;
 	case ERobotVideoRow::HudText: V.HudTextScale = StepF(V.HudTextScale, 0.1f, 0.8f, 1.4f, Dir); break;
 	case ERobotVideoRow::Volume: V.Volume = StepF(V.Volume, 0.1f, 0.f, 1.5f, Dir); break;
+	case ERobotVideoRow::MusicVolume: V.MusicVolume = StepF(V.MusicVolume, 0.1f, 0.f, 1.f, Dir); break;
+	case ERobotVideoRow::AmbienceVolume: V.AmbienceVolume = StepF(V.AmbienceVolume, 0.1f, 0.f, 1.f, Dir); break;
 	case ERobotVideoRow::Controls: V.bArcadeControls = !V.bArcadeControls; break;
 	case ERobotVideoRow::MouseSens: V.MouseSens = StepF(V.MouseSens, 0.1f, 0.3f, 3.f, Dir); break;
+	case ERobotVideoRow::PartLock: V.bPartLock = !V.bPartLock; break;
 	case ERobotVideoRow::View: V.bCockpitView = !V.bCockpitView; break;
 	case ERobotVideoRow::CockpitMotion: V.CockpitMotion = StepF(V.CockpitMotion, 0.25f, 0.f, 1.5f, Dir); break;
 	case ERobotVideoRow::Language:

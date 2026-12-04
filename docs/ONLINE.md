@@ -17,7 +17,7 @@ One player's game is the host: a listen server that runs every robot, the AI and
 The host chooses on the Play online page, and can change it in the lobby tab while the lobby is open.
 
 - **Friends only** (the default): a Steam friends-only lobby. Steam friends and invited people can join. It is in nobody's list.
-- **Public**: a public Steam lobby that carries `RDPUBLIC` = 1 and `RDINFO`, one line of text with the format number, game version, map, mode, objective, seats, people, the host's rank and whether a match is running.
+- **Public**: a public Steam lobby that carries `RDPUBLIC` = 1 and `RDINFO`, one line of text with the format number, game version, map, mode, objective, seats, people, the host's rank and whether a match is running, and whether the lobby is cockpit view only.
 
 Hosting by IP is never listed: the list needs Steam.
 
@@ -30,10 +30,10 @@ Play online shows every public lobby: host name and rank, map, mode and objectiv
 ![The Play online page with sample lobbies from rd.LobbyPreview](images/online-list.jpg)
 
 - The search asks Steam for lobbies with `RDPUBLIC` = 1. The project still uses Valve's shared test App ID 480, so without that filter the list would be other developers' games.
-- The engine drops lobbies from a different build before the game sees them (`BuildUniqueId`), so only lobbies on the same game version are listed. The page says so.
+- The engine drops lobbies from a different build before the game sees them (`BuildUniqueId`), so only lobbies on the same game version are listed. The page says so. A release or preview package counts as its own build: see [Builds](#builds).
 - Steam's default distance filter applies: nearby regions are searched first. The engine hardcodes it for lobby searches.
 - Everything in a row was written by a stranger's game. `FRobotLobbyInfo::Unpack` accepts only a complete line with every value in range and drops the lobby otherwise. Names lose control characters and are cut to 32 characters.
-- Joining a running match works as it does for friends: the person takes an AI seat at once.
+- Joining a running match works as it does for friends: see [Joining a match in progress](#joining-a-match-in-progress).
 
 ## Rank, and what it is not
 
@@ -59,6 +59,18 @@ Seats are dealt in the lobby, and once more when the host presses Start or Remat
 
 With the switch off, the lobby works as before: a newcomer sits beside the host in 3 vs 3 and opposite in a duel, and anyone can take an AI seat.
 
+## Cockpit view only
+
+The host's lobby has a switch, **Cockpit view only**, off by default. With it on, every pilot in that lobby's matches flies from the cabin: the camera behind the robot is not offered and V does nothing. Nobody gets the wider look from behind the robot, so the whole lobby plays with the same view. With it off, the cockpit stays each person's own choice (Settings > Pilot view, or V in a fight).
+
+- The host switches it in the lobby only. During a fight and on the results screen the button is greyed out and `SetCockpitOnly` refuses, so a match keeps the rule it started with.
+- The rule travels to every game in `ARobotNetGameState::bCockpitOnly`, and to the lobby list in `RDINFO` (format 2). The list shows "Cockpit only" under the mode, and the guest's lobby page says it is on.
+- It only changes the view of a robot being flown (`FRobotCockpit::Forced`). Watching a match, and the overview while waiting to respawn, stay free.
+- The person's saved Pilot view setting is not touched: after leaving the lobby they fly with their own choice again.
+- Offline matches are unchanged: there is only one person, so the setting already decides.
+
+Limit: the picture is drawn by each person's own PC, so the host can tell every game to use the cockpit but cannot see what it draws. A modified game could ignore the rule. This is the same trust as the rest of a listen-server match.
+
 ## Removing a player
 
 The host's lobby shows Remove beside every other person, including people watching. It asks twice ("Sure?") within four seconds. It is available in the lobby and on the results screen.
@@ -80,9 +92,28 @@ There is no host migration. When the host stops hosting or closes the game, the 
 - The message stays over the menu until the person closes it. A guest also leaves the host's Steam lobby at that point.
 - Experience for a match that ended this way is not paid: a match pays when it reaches its results screen.
 
+## Joining a match in progress
+
+The host's game deals a newcomer a seat (`BuildSlots`), and the person flies that seat's robot from the AI (`NetSeatGuest`):
+
+- During the fight, at once, when the seat's robot is alive.
+- During the countdown, when the fight starts.
+- On a large map while the seat's robot is out, when it respawns (the AI respawns it, then hands it over).
+- In an arena match while the seat's robot is out, from the next match: arena robots do not come back.
+
+Whenever a robot changes hands (a person takes it, leaves it, or the AI takes over), the host forgets the last pilot's held buttons, lock target and move numbering (`ARobotPawn::NetResetPilot`). A person who rejoins numbers their moves from 1 again, and the host takes them at once.
+
+A guest whose moves stop arriving for half a second (a frozen game, a dropped link) lets go of the controls on the host until they come back (`NetDropStaleInput`). Without that, the robot fired on until the connection timed out, 30 seconds later. Then the AI takes it over, as when a guest leaves.
+
+## Builds
+
+Guests must run the same build as the host. The engine's network version and Steam's `BuildUniqueId` come from `ProjectVersion` in `Config/DefaultGame.ini`. The release build (`Tools/CI/Build-Release.ps1`, also used for previews) stamps its commit onto it for the package, for example `0.1.2026.12.01.2-9d912bd`. It puts the file back afterwards. So packages from different commits never list or join each other's lobbies. A guest who tries anyway sees "This lobby runs another version of the game." The demo and the full game must be packaged from the same commit to play together.
+
+Editor and local builds keep the plain `ProjectVersion`, so they still connect across commits. Run two-process checks on one commit.
+
 ## Known risks with strangers
 
-The multiplayer audit (issue 3) had no published findings when this was written, so nothing here rests on it. What this change does and does not cover:
+The multiplayer audit is in issue 3. Its join, rejoin and build findings are fixed as described above. What the lobby work does and does not cover:
 
 - Covered: guests cannot remove players or switch the lobby settings (no RPC exists), the rank a guest sends is bounded and rate limited to one change every five seconds, list data is validated before it is shown, and seat changes are refused during a fight.
 - Not covered: the host can still set different gear steps for the two sides in an arena duel (the guest's lobby shows them), and the host's game remains the only judge of hits, credits and the result. A public lobby does not change either.
@@ -93,7 +124,9 @@ The multiplayer audit (issue 3) had no published findings when this was written,
 - `rd.LobbyPreview [rows]`: fill the list with sample lobbies, no Steam needed. `0` clears.
 - `rd.LobbyNotice 0|1|2`: show the host-left message, the removed message, or clear it.
 - `rd.LobbyBalance 0|1`: host only, the Seats by rank switch.
+- `rd.LobbyCockpit 0|1`: host only, in the lobby, the Cockpit view only switch.
 - Test: `UnrealEditor-Cmd.exe RobotDuel.uproject -ExecCmds="Automation RunTests RobotDuel.Online; Quit" -unattended -nullrhi -nosteam`.
+- `rd.OnlineCheck server|client` (`RobotOnlineCheck.cpp`): two real processes. Besides the shop, refit, damage and respawn checks, the client rejoins twice: into its living arena robot (it must move at once), and while its war robot is out (it must get the respawn).
 - `rd.LobbyCheck server|client kick|leave` (`RobotLobbyCheck.cpp`): two real processes over a by-IP connection. `kick` checks seats by rank, removing the guest, the message the guest gets and the refusal when it comes back; `leave` checks what the guest is told when the host stops hosting. The launch lines are at the top of the file.
 - A lobby without Steam: start with `/Game/Maps/Arena?listen -game -nosteam`, then `rd.MenuPage 1 2`.
 

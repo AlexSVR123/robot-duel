@@ -68,6 +68,7 @@ void ARobotNetGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(ARobotNetGameState, bWaitingForPerk);
 	DOREPLIFETIME(ARobotNetGameState, bPublicLobby);
 	DOREPLIFETIME(ARobotNetGameState, bBalanced);
+	DOREPLIFETIME(ARobotNetGameState, bCockpitOnly);
 }
 
 ARobotNetGameState* ARobotNetGameState::Get(const UObject* W)
@@ -127,7 +128,7 @@ void ARobotNetGameState::ClientTick(float Dt)
   if(ClientView->War){ClientView->War->Destroy();ClientView->War=nullptr;}
   ClientView->bLargeMap=MapChoice!=0;ClientView->bCityMap=MapChoice==2;ClientView->bVillageMap=MapChoice==3;ClientView->bWinterMap=MapChoice==4;ClientView->bDesertMap=MapChoice==5;ClientView->bTropicalMap=MapChoice==6;ClientView->bMarsMap=MapChoice==7;
   ClientArena=W->SpawnActor<ARobotArena>();
-  if(ClientArena)ClientArena->Build(MapChoice?ClientView->WarMapDef():URobotDuelDataSubsystem::D(this).Arena,MapChoice!=0);
+  if(ClientArena)ClientArena->Build(MapChoice?ClientView->WarMapDef():ClientView->ArenaDef(),MapChoice!=0); // a client view always has the classic arena
   ClientMap=MapChoice;
  }
  ClientView->State=MatchState;ClientView->Countdown=Countdown;ClientView->MatchTime=MatchTime;

@@ -12,6 +12,7 @@
 #include "RobotRotary.h"
 #include "RobotGait.h"
 #include "RobotLegFit.h"
+#include "RobotHeatCue.h"
 #include "RobotPawn.generated.h"
 
 class UBoxComponent;
@@ -23,6 +24,9 @@ class UPrimitiveComponent;
 class UStaticMesh;
 class UDecalComponent;
 class URobotCoreArmor;
+class UAudioComponent;
+class USpotLightComponent;
+struct FRobotHullCooling;
 
 UENUM(BlueprintType)
 enum class ERobotPartKind : uint8 { Cockpit, Torso, Arm, Leg, Weapon };
@@ -113,6 +117,10 @@ struct FRobotWeapon
 	/** Self-heating feedback: the overheat warning was given / the gun was locked last frame / emitter glow timer. */
 	bool bHeatWarned = false, bWasLocked = false;
 	float GlowFxT = 0.f;
+	/** What this gun's heat shows to anyone watching (RobotHeatCue.h), and the timer of its steady vent steam.
+	 *  Each machine keeps its own copy from the heat it has (online: the replicated heat and lock). */
+	FRobotHeatCue HeatCue;
+	float SteamT = 0.f;
 	/** 0..1: how hot the held spot is (HUD and effects). */
 	float DwellHeat() const;
 	FRobotThermalProfile ThermalProfile() const;
@@ -144,6 +152,9 @@ struct FRobotInput
 	UPROPERTY(BlueprintReadWrite) bool bHasAim = false;
 	/** World-space aim point (cm). */
 	UPROPERTY(BlueprintReadWrite) FVector Aim = FVector::ZeroVector;
+	/** Experimental assisted aim is currently visible. Velocity is observed target motion in m/s. */
+	bool bPartLock = false;
+	FVector PartLockVelocity = FVector::ZeroVector;
 	UPROPERTY(BlueprintReadWrite) bool bFireL = false;
 	UPROPERTY(BlueprintReadWrite) bool bFireR = false;
 	UPROPERTY(BlueprintReadWrite) bool bFireS = false;
@@ -261,6 +272,13 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Robot") FRobotTally Tally;
 	UPROPERTY(BlueprintReadWrite, Category = "Robot") FRobotInput Input;
 
+	/** Heat and weapon loss shown in the world, for every robot on every machine (RobotHeatCues.cpp): steam and a
+	 *  hiss when a gun or the core locks, a chirp when a gun is ready again, sparks off a lost arm's mount.
+	 *  Looks and sound only; called after the weapons update (server, offline) and from the client cosmetics. */
+	void TickHeatCues(float Dt);
+	FRobotHeatCue CoreHeatCue;
+	float CoreSteamT = 0.f, StumpFxT = 0.f;
+
 	/** Crit effects: multipliers on cooling and turning. */
 	float FxCooling = 1.f, FxTurn = 1.f;
 	/** Radians. Hull = legs heading, torso = upper body (twists toward the aim). */
@@ -315,6 +333,8 @@ public:
 
 	// ---- queries ----
 	UFUNCTION(BlueprintPure, Category = "Robot") bool IsOut() const { return bDead || bKO; }
+	/** Fresh authoritative court membership, including the entry/exit frame; neutral maps use bSafe. */
+	bool IsShopSafe() const;
 	/** Centre of the upper body, world cm. */
 	UFUNCTION(BlueprintPure, Category = "Robot") FVector TorsoPos() const;
 	FVector PartPos(FName Key) const;
@@ -322,6 +342,10 @@ public:
 	const FRobotPart* Part(FName Key) const { return Parts.Find(Key); }
 	FRobotPart& Torso() { return Parts.FindChecked(TEXT("torso")); }
 	const FRobotPart& Torso() const { return Parts.FindChecked(TEXT("torso")); }
+	/** Cosmetic cooling hardware diagnostics; no effect on gameplay heat or cooling. */
+	float HullFanRpm() const;
+	float HullAmbientC() const;
+	int32 HullFanCount() const;
 	const FHitZoneRef* ZoneOf(const UPrimitiveComponent* C) const { return HitZones.Find(C); }
 	int32 NearestTile(FName Key, const FVector& Pos, float RadiusCm) const;
 	/** Leg damage: speed and turn multipliers. */
@@ -332,6 +356,10 @@ public:
 	float Health01() const;
 	/** Range (m) of the gun that does the most damage. */
 	float Reach() const;
+	/** The gun that does the most damage in the loadout, broken or not (the same measure as Reach), or INDEX_NONE. */
+	int32 MainGunIndex() const;
+	/** The gun and the arm or mount it sits on are both still there. */
+	bool GunIntact(const FRobotWeapon& W) const;
 	const FRulesDef& Rules() const;
 
 	// ---- reactions (called by URobotCombatSubsystem) ----
@@ -392,6 +420,14 @@ public:
 	/** Server: the friend's name on the robot. */
 	void SetNetPilot(const FString& PilotName) { NetSpawn.Pilot = PilotName; }
 	void RefreshNetLoadout() { NetWriteSpawn(); ForceNetUpdate(); }
+	/** Server: a new pilot (or none) takes this robot. A friend's game numbers its moves from 1 again, so the last
+	 *  pilot's acknowledgement, held buttons and lock target must not carry over (PossessedBy / UnPossessed). */
+	void NetResetPilot();
+	/** Server: a friend whose moves stopped arriving (a frozen game, a dropped link) lets go of the controls until
+	 *  they arrive again, instead of firing on until the connection times out. */
+	void NetDropStaleInput();
+	/** Server: seconds without moves from the friend flying this robot before its controls are let go. */
+	static constexpr float NetStaleInputSeconds = 0.5f;
 
 	// ---- mastery tallies (RobotMastery.h): this match's damage and kills per gun, and per frame flown ----
 	/** "gun:<id>" for every gun, and "frame:<id>" for frames flown earlier in the match (a war refit). */
@@ -469,6 +505,13 @@ protected:
 	/** Sculpted frames (Corvid, Anvil, Heron; RobotCoreArt.cpp): builds torso, cockpit, arms, plates and gun mounts. False for other frames. */
 	bool BuildSculptedCore();
 	static bool IsSculptedCore(const FString& ChassisId);
+	void BuildHullDetails();
+	void TickHullDetails(float Dt);
+	void ClearHullDetails();
+	TSharedPtr<FRobotHullCooling> HullCooling;
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> HullFans;
+	UPROPERTY() TObjectPtr<UAudioComponent> HullFanSound;
+	UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> HullHeadlights;
 	void SetMeshColor(UStaticMeshComponent* M, const FLinearColor& C);
 
 	TMap<const UPrimitiveComponent*, FHitZoneRef> HitZones;
@@ -556,6 +599,8 @@ protected:
 	int32 NetUnsent = 0;
 	uint16 NetSeq = 0, NetLastAck = 0;
 	float NetSendT = 0.f, NetBudget = 0.f, NetBudgetT = -1.f, NetMoveT = 0.f;
+	/** Server: when this robot last ran a dash or pounce. Its pilot's game sends no moves during one (NetMove.bForced). */
+	float NetForcedT = -1.f;
 	TArray<FRobotNetMove> NetBuffer;
 	TArray<FRobotNetGunPose> NetVisualGuns;
 	FVector NetSmooth = FVector::ZeroVector, NetSmoothApplied = FVector::ZeroVector;

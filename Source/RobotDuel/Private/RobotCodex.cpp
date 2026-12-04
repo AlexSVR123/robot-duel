@@ -180,7 +180,7 @@ void FRobotCodex::Observe(ARobotDuelGameMode* G)
 	W.State = G->State;
 	if (G->State == ERobotMatchState::Menu) { W.Robot = nullptr; W.Guns.Reset(); return; }
 	if (G->State == ERobotMatchState::Countdown && Was != ERobotMatchState::Countdown) { W.New.Reset(); W.Guns.Reset(); W.Robot = nullptr; } // a new match
-	if (G->State == ERobotMatchState::Over || G->IsWatchMode() || G->IsPlayerSpectating() || RobotMenuSession::Active(G)) return;
+	if (G->State == ERobotMatchState::Over || G->IsWatchMode() || G->IsPlayerSpectating() || RobotMenuSession::Active(G) || G->bTestDuel) return;
 	const ARobotPawn* Me = G->LocalRobot();
 	URobotDuelDataSubsystem* DataSystem = URobotDuelDataSubsystem::Get(G);
 	URobotProfileSubsystem* ProfileSystem = URobotProfileSubsystem::Get(G);

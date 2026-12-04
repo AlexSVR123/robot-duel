@@ -120,7 +120,7 @@ private:
 	/** Put a preset robot with the selected frame or gun on show; HangarLeave puts the match's robot back. */
 	void HangarShow(ARobotDuelGameMode* G);
 	void HangarLeave(ARobotDuelGameMode* G);
-	FString HangarFrame,HangarGun,HangarNote;
+	FString HangarFrame,HangarGun,HangarNote; // HangarNote is the English reason; it is translated when drawn.
 	double HangarNoteAt=-100.;
 	int32 HangarSavedPreset=MIN_int32;
 	/** A pilot's banner in a rectangle (pixels); nothing is drawn for null. The banner and title a robot wears. */
@@ -165,6 +165,11 @@ private:
 	/** Video / sound settings screen over everything else (main menu button, Esc or O in a match). */
 	void DrawSettings(ARobotDuelGameMode* G, class ARobotPlayerController* PC);
 	float DrawRobotPanel(ARobotPawn* R, float X, float Y, float W);
+	/** While a panel is drawn for an enemy with rules.targetPanel / rd.TargetPanel "cues" (RobotTargetPanel.h): its
+	 *  exact heat and part numbers are left out. */
+	bool bPanelHidesExact = false;
+	/** "Gun destroyed" under the crosshair for the pilot whose fire took it out (RobotLossFeedback.h, RobotHeatCues.cpp). */
+	void DrawLossNotice(const class ARobotPawn* Pilot, float W, float H);
 	void DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& Gun, float X, float Y, float W, float Height);
 	/** The robot picture of the damage panel, Height pixels square and centred on Cx (RobotBodyDoll.cpp). */
 	void DrawBodyDoll(const ARobotPawn& R, float Cx, float Top, float Height);

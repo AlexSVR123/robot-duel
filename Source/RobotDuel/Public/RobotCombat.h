@@ -28,6 +28,9 @@ struct FRobotShot
 	bool bPastShield = false;
 	/** A loose lump thrown off a plasma bolt that only clipped its target: no sheath, short reach, never splits again. */
 	bool bSpray = false;
+	/** Diagnostic-only launch identity. Copied through primary rounds, never sent to clients or used for damage. */
+	uint64 PartLockSample = 0;
+	int32 PartLockRound = 0;
 };
 
 struct FImpactResult
@@ -99,7 +102,9 @@ public:
 	FImpactResult Impact(ARobotPawn* Owner, const FRobotShot& Shot, const FHitResult& Hit, const FVector& Dir, float Dmg, bool bRocket, int32 Bounces = 0);
 	void ArcChain(ARobotPawn* Owner, const FRobotShot& Shot, const FHitResult& Hit);
 	/** Hit (optional): the surface the round struck, so the blast takes its shape from it. */
-	void Explode(const FVector& Pos, float RadiusM, float Dmg, float Pen, float Impulse, ARobotPawn* Src, const FString& Blast = FString(), const struct FRobotBlastHit* Hit = nullptr, const FHitResult* Contact = nullptr);
+	/** Sound: the gun family that delivered the blast (FRobotSound::GunFamily), so a rocket, a grenade and a plasma
+	 *  bolt each sound like themselves; empty for blasts no gun made. */
+	void Explode(const FVector& Pos, float RadiusM, float Dmg, float Pen, float Impulse, ARobotPawn* Src, const FString& Blast = FString(), const struct FRobotBlastHit* Hit = nullptr, const FHitResult* Contact = nullptr, const FString& Sound = FString());
 	/** Fraction of five finite rays reaching the sample through cover, 0..1. Target geometry is sampled separately. */
 	float BlastExposure(const FVector& Origin, const FVector& Point, const AActor* Target = nullptr) const;
 

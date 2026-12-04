@@ -316,7 +316,7 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 	else { Section(TEXT("BANNER"), TEXT("banner"), FString()); Section(TEXT("TITLE"), TEXT("title"), FString()); }
 
 	if (GetWorld()->GetRealTimeSeconds() - HangarNoteAt < 4. && !HangarNote.IsEmpty())
-		MenuText(HangarNote, MX + MW * 0.5f, Bottom - HangarFont(16.f) * 1.4f - 8.f, HAccent, 16.f, 1, Inner);
+		MenuText(FRobotLocale::Format(TEXT("Not yours yet: %s"), *FRobotLocale::Tr(HangarNote)), MX + MW * 0.5f, Bottom - HangarFont(16.f) * 1.4f - 8.f, HAccent, 16.f, 1, Inner);
 
 	// ---- the robot on show wears it
 	const float RX = MX + MW + 18.f, RW = MDW - 64.f - RX;
@@ -389,7 +389,7 @@ void ARobotDuelHUD::HangarAction(FName Action, int32 Arg)
 	const int32 Before = FRobotCosmetics::Revision;
 	if (!FRobotCosmetics::Equip(D, Profile, Slot, Id, FRobotCosmetics::Store(), &Why))
 	{
-		HangarNote = TEXT("Not yours yet: ") + Why;
+		HangarNote = Why;
 		HangarNoteAt = GetWorld()->GetRealTimeSeconds();
 		return;
 	}

@@ -1,10 +1,12 @@
 #include "RobotCockpit.h"
+#include "RobotAimZoom.h"
 #include "RobotCockpitShapes.h"
 #include "RobotCockpitSound.h"
 #include "RobotCabinGlass.h"
 #include "RobotCabinShell.h"
 #include "RobotPawn.h"
 #include "RobotPlayerController.h"
+#include "RobotOnline.h"
 #include "RobotVideoSettings.h"
 #include "RobotCombat.h"
 #include "RobotCoreArmor.h"
@@ -19,6 +21,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Components/SceneComponent.h"
 #include "Components/PrimitiveComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -35,6 +38,8 @@ namespace
 
 	TAutoConsoleVariable<float> CVarCockpitFov(TEXT("rd.Cockpit.Fov"), float(RDCab::DesignFov),
 		TEXT("Field of view of the cockpit camera in degrees. The cabins are laid out for 90: wider shows more frame, narrower less."), ECVF_Default);
+	TAutoConsoleVariable<float> CVarCockpitLighting(TEXT("rd.Cockpit.Lighting"), 1.f,
+		TEXT("0: cabin service lighting off for A/B review; 1: authored dim strips and two interior-only fill lights. Clamped 0..1.5."), ECVF_Default);
 
 	/** Head springs: how fast they pull back (rad/s) and how much they overshoot (1 = not at all). */
 	constexpr float HeadOmega = 18.f, HeadZeta = 0.6f, KickOmega = 22.f, KickZeta = 0.55f;
@@ -99,6 +104,7 @@ namespace
 		M->bAffectDistanceFieldLighting = false;
 		M->ComponentTags.Add(NKeepLook);
 		M->SetOnlyOwnerSee(true);
+		M->SetLightingChannels(true, false, true); // world light plus the pilot's isolated interior fill
 		M->SetVisibility(false);
 		M->RegisterComponent();
 		return M;
@@ -167,18 +173,27 @@ void FRobotCockpit::Update(ARobotPlayerController& PC)
 {
 	if (!PC.IsLocalController()) return;
 	Seat(Watched(PC)); // a spectator sits in the cabin of the robot they follow
-	if (!FRobotVideo::Get().bCockpitView) return; // a cockpit that exists switches itself off
+	if (!Wanted(PC)) return; // a cockpit that exists switches itself off
 	// a refit or respawn hands the player a new robot: each gets its own cockpit the first frame it is flown
 	Seat(Cast<ARobotPawn>(PC.GetPawn()));
 }
 
 void FRobotCockpit::Toggle(ARobotPlayerController& PC)
 {
+	if (Forced(PC)) return; // the host's rule: the cabin stays, and the saved choice is left as it was
 	FRobotVideo& V = FRobotVideo::Get();
 	V.bCockpitView = !V.bCockpitView;
 	FRobotVideo::Save();
 	Update(PC);
 }
+
+bool FRobotCockpit::Forced(const APlayerController& PC)
+{
+	const ARobotNetGameState* GS = ARobotNetGameState::Get(&PC);
+	return GS && GS->bCockpitOnly;
+}
+
+bool FRobotCockpit::Wanted(const APlayerController& PC) { return FRobotVideo::Get().bCockpitView || Forced(PC); }
 
 bool FRobotCockpit::Active(const APlayerController& PC) { return SeatOf(PC) != nullptr; }
 
@@ -241,6 +256,8 @@ void URobotCockpitComponent::Build()
 		if (C == P->TorsoPivot) Frame.ArmMuzzles.push_back(RDCab::V3(Rest.X / RD_M, Rest.Y / RD_M, Rest.Z / RD_M));
 	}
 	const RDCab::Fit Fit = RDCab::MakeFit(Frame);
+	const RDCab::V3 GuideColour = RDCab::GuideColour(Fit.Chassis);
+	InteriorGlow = FLinearColor(float(GuideColour.X), float(GuideColour.Y), float(GuideColour.Z));
 	EyeM = FVector(Fit.Eye.X, Fit.Eye.Y, Fit.Eye.Z);
 	Glow = P->Pal.Glow;
 	Damage = MakeShared<FRobotCabinDamage>();
@@ -285,14 +302,42 @@ void URobotCockpitComponent::Build()
 	}
 	for (const RDCab::Piece& Piece : Pieces)
 	{
-		if (Piece.Mat != RDCab::EMat::Lamp) continue;
+		if (Piece.Mat != RDCab::EMat::Lamp || Piece.Lamp >= RDCab::LampGuide) continue;
 		UMaterialInstanceDynamic* Mat = FRobotArt::Surface(P, FRobotSurface(FLinearColor(0.02f, 0.02f, 0.02f), 0.f, 0.4f).Glow(Glow, 0.f));
 		LampMats.Add(Mat);
 		LampIds.Add(Piece.Lamp);
 		Shell.Add(CabinMesh(P, Cabin, Piece, Mat));
 	}
+	// Each service circuit is one solid and one material, regardless of its diffuser segment count.
+	for (int32 Role : { int32(RDCab::LampGuide), int32(RDCab::LampThermal), int32(RDCab::LampService) })
+	{
+		UMaterialInstanceDynamic* Mat = FRobotArt::Surface(P, FRobotSurface(FLinearColor(0.018f, 0.02f, 0.022f), 0.f, 0.6f).Glow(InteriorGlow, 0.f));
+		LampMats.Add(Mat); LampIds.Add(Role);
+		UStaticMesh* Mesh = RobotCabinBakeKit(RDCab::MakeLightingShell(Fit, Role));
+		if (Mesh) Shell.Add(CabinMesh(P, Cabin, RDCab::Piece(), Mat, Mesh));
+		else for (const RDCab::Piece& Piece : Pieces)
+			if (Piece.Mat == RDCab::EMat::Lamp && Piece.Lamp == Role) Shell.Add(CabinMesh(P, Cabin, Piece, Mat));
+	}
+	// These are made only when the local player's cabin is built. Channel 2 lights only the opaque cabin
+	// meshes, not the world, weapons or glass; no translucency, reflections, fog, indirect light or shadows.
+	for (int32 I = 0; I < 2; ++I)
+	{
+		UPointLightComponent* L = NewObject<UPointLightComponent>(P);
+		L->SetupAttachment(Cabin);
+		L->SetRelativeLocation((I == 0 ? FVector(-0.18f, -0.30f, 0.24f) : FVector(0.27f, 0.29f, -0.36f)) * RD_M);
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetIntensityUnits(ELightUnits::Lumens);
+		L->SetIntensity(0.f); L->SetAttenuationRadius(150.f); L->SetSourceRadius(16.f);
+		L->SetLightColor(InteriorGlow); L->SetCastShadows(false);
+		L->SetLightingChannels(false, false, true);
+		L->SetAffectTranslucentLighting(false); L->SetAffectReflection(false); L->SetAffectGlobalIllumination(false);
+		L->SetVolumetricScatteringIntensity(0.f); L->SetIndirectLightingIntensity(0.f); L->SetSpecularScale(0.15f);
+		L->SetVisibility(false); L->RegisterComponent();
+		InteriorLights.Add(L);
+	}
 	// the windscreen: dust, mud and cracks on thin layers behind the frame. Without it cracks are plain bars
 	Glass = FRobotCabinGlass::Make(P, Cabin, Fit, Damage->Seed);
+	BuiltChassis = P->Loadout.Chassis;
 	bBuilt = true;
 	UE_LOG(LogTemp, Log, TEXT("Robot Duel: %s cockpit (%s) for %s, eye %.2f m forward and %.2f m above the hip, %d pieces"), *P->Loadout.Chassis,
 		UTF8_TO_TCHAR(RDCab::StyleName(Fit.Style)), *P->RobotName, EyeM.X, EyeM.Z, PieceCount);
@@ -328,11 +373,15 @@ void URobotCockpitComponent::Engage()
 	if (!bBuilt) Build();
 	ARobotPawn* P = Robot();
 	if (!bBuilt || !P) return;
+	// Release zoom's owner-visibility snapshot before this view takes ownership
+	// of hull visibility. Otherwise a chase/cabin switch can restore stale flags.
+	if (auto* PC = Cast<ARobotPlayerController>(P->GetController())) FRobotAimZoom::Reset(*PC);
 	bEngaged = true;
 	if (P->Camera) P->Camera->SetActive(false);
 	Eye->SetActive(true);
 	for (UStaticMeshComponent* M : Shell) if (M) M->SetVisibility(true);
 	for (UStaticMeshComponent* M : Cracks) if (M) M->SetVisibility(true);
+	for (UPointLightComponent* L : InteriorLights) if (L) L->SetVisibility(true);
 	if (Glass) Glass->Show(true);
 	LookYaw = LookPitch = 0.f;
 	LookFrame = 0;
@@ -363,12 +412,14 @@ void URobotCockpitComponent::Engage()
 
 void URobotCockpitComponent::Disengage()
 {
-	bEngaged = false;
 	ARobotPawn* P = Robot();
+	if (P) if (auto* PC = Cast<ARobotPlayerController>(P->GetController())) FRobotAimZoom::Reset(*PC);
+	bEngaged = false;
 	if (Eye) { Eye->ClearAdditiveOffset(); Eye->bUsePawnControlRotation = true; Eye->SetActive(false); }
 	if (P && P->Camera) P->Camera->SetActive(true);
 	for (UStaticMeshComponent* M : Shell) if (M) M->SetVisibility(false);
 	for (UStaticMeshComponent* M : Cracks) if (M) M->SetVisibility(false);
+	for (UPointLightComponent* L : InteriorLights) if (L) { L->SetIntensity(0.f); L->SetVisibility(false); }
 	if (Glass) Glass->Show(false);
 	LookYaw = LookPitch = 0.f;
 	LookFrame = 0;
@@ -379,8 +430,26 @@ void URobotCockpitComponent::Disengage()
 
 void URobotCockpitComponent::EndPlay(const EEndPlayReason::Type Reason)
 {
-	if (bEngaged) Disengage();
+	ClearCabin();
 	Super::EndPlay(Reason);
+}
+
+void URobotCockpitComponent::ClearCabin()
+{
+	if (bEngaged) Disengage();
+	Glass.Reset(); Damage.Reset();
+	if (IsValid(Mount))
+	{
+		TArray<USceneComponent*> Children;
+		Mount->GetChildrenComponents(true, Children);
+		for (int32 I = Children.Num() - 1; I >= 0; --I) if (IsValid(Children[I])) Children[I]->DestroyComponent();
+		Mount->DestroyComponent();
+	}
+	for (UPointLightComponent* L : InteriorLights) if (IsValid(L)) L->DestroyComponent();
+	InteriorLights.Reset();
+	Mount = nullptr; Cabin = nullptr; Eye = nullptr; CrackMat = nullptr;
+	Shell.Reset(); Cracks.Reset(); LampMats.Reset(); LampIds.Reset(); Hidden.Reset();
+	BuiltChassis.Reset(); bBuilt = false;
 }
 
 void URobotCockpitComponent::Jolt(const FVector& Dir, float Strength)
@@ -553,6 +622,9 @@ void URobotCockpitComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	ARobotPawn* P = Robot();
+	// InitRobot can preserve this independently managed attachment while replacing the hull. A chassis
+	// change must replace its cabin and its two lights too; a weapon refit keeps the existing room.
+	if (P && bBuilt && BuiltChassis != P->Loadout.Chassis) ClearCabin();
 	// whose picture this is: the pilot's own, or that of the person at this machine watching from the seat
 	const APlayerController* PC = P ? Cast<APlayerController>(P->GetController()) : nullptr;
 	if (P && (!PC || !PC->IsLocalController())) PC = LocalViewer(GetWorld());
@@ -560,7 +632,8 @@ void URobotCockpitComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	const APlayerCameraManager* Cam = PC ? PC->PlayerCameraManager.Get() : nullptr;
 	// only once the picture has settled on this robot: while the camera still flies in from the overview, the
 	// robot is shown whole from outside
-	const bool bWant = P && P->Parts.Num() > 0 && P->TorsoPivot && (bWatch || FRobotVideo::Get().bCockpitView) && PC && PC->IsLocalController()
+	const bool bWant = P && P->Parts.Num() > 0 && P->TorsoPivot && PC && PC->IsLocalController()
+		&& (bWatch || (P->GetController() == PC && FRobotCockpit::Wanted(*PC)))
 		&& Cam && Cam->ViewTarget.Target == P && Cam->PendingViewTarget.Target == nullptr;
 	bSpectator = bWatch; // nobody at this machine flies it now (a spectator is never seated in a robot they still fly)
 	if (bWant != bEngaged) { if (bWant) Engage(); else Disengage(); }
@@ -751,6 +824,21 @@ void URobotCockpitComponent::TickLamps(const ARobotPawn& P)
 	const FLinearColor Red(1.f, 0.10f, 0.06f), Amber(1.f, 0.55f, 0.10f);
 	const float Heat = P.Stats.HeatCap > 0.f ? FMath::Clamp(P.Heat / P.Stats.HeatCap, 0.f, 1.f) : 0.f;
 	const FRobotPart* Canopy = P.Part(NCockpit);
+	const float LightGain = FMath::Clamp(CVarCockpitLighting.GetValueOnGameThread(), 0.f, 1.5f);
+	const bool bBreach = Canopy && Canopy->bDestroyed;
+	const bool bService = bBreach || P.PilotHp < P.PilotMax * 0.35f || Now < CautionT;
+	const float ServicePulse = 0.5f - 0.5f * FMath::Cos(Now * 2.f * PI * 0.85f);
+	const float ThermalGain = 0.08f + Heat * Heat * 0.62f;
+	if (InteriorLights.Num() == 2)
+	{
+		const bool bAlive = !P.IsOut();
+		if (UPointLightComponent* L = InteriorLights[0]) { L->SetLightColor(InteriorGlow); L->SetIntensity(bAlive ? 10.f * LightGain : 0.f); }
+		if (UPointLightComponent* L = InteriorLights[1])
+		{
+			L->SetLightColor(bService ? Red : Amber);
+			L->SetIntensity(bAlive ? LightGain * (ThermalGain * 9.f + (bService ? ServicePulse * 4.f : 0.f)) : 0.f);
+		}
+	}
 	// on a client the guns of a robot flown elsewhere are run by the host: only their shots arrive (NetNoteShot)
 	const bool bProxy = P.GetNetMode() == NM_Client && !P.IsLocallyControlled();
 	for (int32 I = 0; I < LampMats.Num(); ++I)
@@ -761,7 +849,10 @@ void URobotCockpitComponent::TickLamps(const ARobotPawn& P)
 		FLinearColor Col = Glow;
 		float Strength = 0.f;
 		if (P.IsOut()) Strength = 0.f; // dead board
-		else if (Id >= RDCab::LampHit0)
+		else if (Id == RDCab::LampGuide) { Col = InteriorGlow; Strength = LightGain * 0.72f; }
+		else if (Id == RDCab::LampThermal) { Col = FLinearColor::LerpUsingHSV(InteriorGlow * 0.35f, Amber, Heat); Strength = LightGain * ThermalGain; }
+		else if (Id == RDCab::LampService) { Col = bBreach ? Red : Amber; Strength = bService ? LightGain * (0.12f + ServicePulse * 0.68f) : 0.f; }
+		else if (Id >= RDCab::LampHit0 && Id < RDCab::LampHit0 + RDCab::HitSegments)
 		{
 			// threat ring: bright for a moment, then fading; red for a hit, amber for a round that passed close
 			const int32 Segment = Id - RDCab::LampHit0;
@@ -769,7 +860,7 @@ void URobotCockpitComponent::TickLamps(const ARobotPawn& P)
 			Col = Damage && Segment < RDCab::HitSegments && Damage->bThreatHurt[Segment] ? Red : Amber;
 			Strength = Age < 0.25f ? 8.f : Age < ThreatLife ? 5.f * (1.f - (Age - 0.25f) / (ThreatLife - 0.25f)) : 0.f;
 		}
-		else if (Id >= RDCab::LampHeat0)
+		else if (Id >= RDCab::LampHeat0 && Id < RDCab::LampHeat0 + RDCab::HeatSegments)
 		{
 			const int32 Segment = Id - RDCab::LampHeat0;
 			Col = Segment >= 6 ? Red : Segment >= 4 ? Amber : Glow;

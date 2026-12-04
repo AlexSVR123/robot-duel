@@ -1,0 +1,275 @@
+# Tactics: arena layouts, the core kit and test duels
+
+Playtests and the tactical stand need one small, mirrored place to fight and a narrow set of robots with nothing that
+changes them during a match, so that a result says something about decisions rather than loadout luck or map size.
+This page covers the three pieces that give that: named layouts of the duel arena, the core kit of fixed robots, and
+the test duel that puts them together; and the tactical stand that runs A/B experiments on them. Code: `RobotArenaLayout.h/.cpp`, `RobotTestDuel.cpp`, the Workshop page in
+`RobotMenuHUD.cpp`, and the `layout=` / `bluekit=` / `redkit=` arguments of `rd.BotMatch` (`RobotBotMatch.cpp`).
+
+## Arena layouts
+
+Map 0, the duel arena, can be built from more than one layout. `arena` in `Content/Data/RobotDuelData.json` is the
+layout called `classic`: the normal menu, contracts, online and every existing review build it, and nothing about it
+has changed. Other layouts live in `arenaLayouts`, keyed by id:
+
+```json
+"arenaLayouts": {
+  "proving": {
+    "name": "Proving ground",
+    "radius": 40, "wallHeight": 3.4, "spawnDistance": 30,
+    "pillars": [ { "x": 14, "y": -27 } ],
+    "lowWalls": [ { "x": 0, "z": -7, "length": 4, "rot": 0 } ],
+    "containers": [ { "x": -2.75, "z": 0, "rot": 0, "height": 3, "colorIdx": 1, "twist": 0 } ],
+    "crates": [ { "x": -23, "z": -19, "stack": 0 } ],
+    "barrels": [], "shops": [],
+    "marks": [ { "name": "choke", "cx": -18.5, "cz": 0, "r": 2.25 } ]
+  }
+}
+```
+
+A layout has the same fields as `arena` and is built by the same `ARobotArena::Build`, from the same pieces: pillars
+(3 x 3 x 7 m, turned 45 degrees), low walls (1 m thick, 1.6 m high), containers (2.5 x 6.1 x 2.6 m a level), crates and
+barrels. Coordinates are prototype metres: `x` across, `z` toward red; pillars and barrels write `z` as `y`. Two fields
+are new and optional:
+
+- `twist` on a container: degrees each level above the first is turned. It defaults to 9, the loose stack every
+  existing map has. Use 0 for a straight stack that mirrors exactly.
+- `marks`: named places (`name`, `cx`, `cz`, `r`). The game does not read them; the layout test and the tactical stand
+  use them to find the covers, the choke and the rest.
+
+Which layout is built is part of the match setup (`ARobotDuelGameMode::ArenaLayout`, read through `ArenaDef()` and
+`MapDefInPlay()`). Only a test duel or a bot run sets it, and going back to the menu puts `classic` back.
+
+**Online always plays the classic arena.** The host and every client build `arena` whatever layout is asked for, so
+the two ends of a connection can never build different arenas (`FRobotArenaLayout::InPlay`). A test duel cannot be
+started while hosting: it is refused with a status message and a `TEST_DUEL refused` log line. The layout test checks
+that online resolves to the classic arena.
+
+### Adding a layout
+
+1. Add an entry to `arenaLayouts` with a new id and a `name`. Use only the pieces above; no new art is needed.
+2. Keep it mirrored for the two sides: every piece needs a twin at `(x, -z)` (a turned piece: the twin's `rot` is the
+   negative, and straight container stacks use `twist: 0`).
+3. Add `marks` for whatever a test should find.
+4. Run `python3 Tools/check_repository.py` for the JSON, and the automation tests on the branch check. If the layout is
+   meant for the stand, add its checks to `RobotArenaLayoutTest.cpp` the way `proving` has them.
+
+`FRobotArenaLayout` answers the geometry questions straight from the data, without a world: `Blocks` gives the solid
+pieces with the sizes `ARobotArena::Build` gives them, `SightBlocked` tests a straight line, and `RouteLength` measures
+the AI's route on the same 2.5 m grid `FRobotNav` builds for the arena (cells closed where a robot-sized box from knee to
+head height touches a solid piece, eight directions, no corner cutting). Keep `Blocks` in step with `ARobotArena::Build`.
+
+## The proving ground
+
+![Proving ground, drawn from the data](images/proving-layout.svg)
+
+Radius 40 m (the classic arena is 34 m), spawns 30 m from the centre. Built from containers, four pillars, four low
+walls and crates; no barrels. `RobotDuel.Arena.ProvingLayout` checks, from the data:
+
+| What | Mark | Check |
+| --- | --- | --- |
+| Spawns | | 5 m clear of solid pieces; no line of sight between them (eyes and bodies, 2 m either side) |
+| Covers, two per side | `cover_bw`, `cover_be`, `cover_rw`, `cover_re` | hide a Scout, a Brawler and a Juggernaut (walker legs, the pawn's body box) from every place 12 to 55 m ahead in the enemy's half; can be left past both ends of the wall and see ahead from there |
+| Flank choke | `choke` | about one heavy frame wide: 4.5 m against the Juggernaut's 4.2 m |
+| Routes | `mid_blue`, `mid_red`, `choke` | the AI has a route from spawn to spawn through the centre (about 74 m) and through the flank choke (about 90 m) |
+| Flank | `flank_s`, `flank_n` | out of sight of anybody in the central lane |
+| Open lane | `lane_s`, `lane_n` | 54 m with clear sight along it |
+| Close quarters | `cq_blue`, `cq_red` | median sight line about 8.5 m, under 20 m |
+| Mirror | | every piece has a twin at `(x, -z)` |
+
+The picture above is drawn from the data. A capture from the game is a step for the PC that runs Unreal (see below).
+
+## The core kit
+
+Three frames (`scout`, `brawler`, `juggernaut`) and six guns (`autocannon`, `railgun`, `laser`, `scatter`, `rockets`,
+`mg`). `kitPresets` in the data holds the fixed robots built only from them. They are a list of their own, so the 17
+menu presets and their indexes are untouched. Kit robots carry no modules.
+
+| Id | Name | Frame, legs | Guns |
+| --- | --- | --- | --- |
+| `kit_scout_close` | Scout / scatter + MG | scout, hover | MG, scatter |
+| `kit_scout_laser` | Scout / twin laser | scout, walker | laser, laser |
+| `kit_brawler_gun` | Brawler / autocannon | brawler, walker | autocannon, MG, rockets |
+| `kit_brawler_laser` | Brawler / laser | brawler, walker | laser, laser, rockets |
+| `kit_brawler_rail` | Brawler / railgun | brawler, walker | railgun, autocannon, rockets |
+| `kit_jugg_rail` | Juggernaut / railgun battery | juggernaut, tracks | autocannon, autocannon, railgun, rockets |
+| `kit_jugg_close` | Juggernaut / close assault | juggernaut, walker | scatter, scatter, MG, rockets |
+
+Long range: the railgun robots. Close range: `kit_scout_close`, `kit_jugg_close`. Energy: the laser robots. Ballistic:
+`kit_brawler_gun`, `kit_jugg_rail`. The test checks that every robot uses only the kit, fits its frame's slots and is
+not overloaded on basic gear, and that every kit frame and gun is used. Robots can be named by id or by number (0 is the
+first) wherever a kit robot is asked for.
+
+## Test duels
+
+A test duel is one of your kit robots against one of the bot's on a layout, at a bot level you pick. Between the spawn
+and the result nothing changes a robot:
+
+- every item is on the basic grade (Common, level 0, MK 1) on both sides, whatever the menu's gear rows say;
+- no fusion (no merged gun), no perk offers for anyone, no drops or shops (the duel arena has none);
+- no rewards, rank, mastery, codex or contract progress, and the profile is not written. This is the same way out
+  `FRobotRewards::Blocked()` gives scripted runs (`bTestDuel` in `RobotRewards.cpp` and `RobotCodex.cpp`).
+
+Start one from **Workshop, Test duel**: pick the layout, your robot, the enemy robot and the bot level (Rookie, Veteran,
+Ace), then **Start the test duel**. Rematch keeps the same setup. Leaving to the menu ends it and puts the menu's own
+mode, map, gear, fusion and robots back. The first line of the battle log names the layout and both robots.
+
+In editor and development builds the console does the same:
+
+```
+rd.TestDuel layout=proving blue=kit_brawler_rail red=kit_jugg_close skill=normal
+rd.TestDuel layout=proving blue=2 red=5 watch        (bot against bot)
+```
+
+## Bot matches on a layout
+
+`rd.BotMatch` takes three more arguments. With any of them, every map 0 match of the run is a test duel:
+
+- `layout=<id>`: the arena layout (default `classic`);
+- `bluekit=<kit id or number>`, `redkit=<kit id or number>`: a kit robot per side. A side without one gets the other
+  side's; with neither, both sides get the same random kit robot each match. Kits replace `preset=`.
+
+The large maps ignore all three, and the other arguments keep their meaning. Each `BOT_MATCH` line gains
+`layout=`, `blue_kit=` and `red_kit=` (`-` outside a test duel). The ten duels the proving layout asks for:
+
+```
+rd.BotMatch map=0 layout=proving size=1 bluekit=kit_brawler_gun redkit=kit_brawler_gun skill=normal repeat=10 quit
+```
+
+A packaged build takes the same with commas: `-RDBotMatch=map=0,layout=proving,size=1,skill=normal,repeat=10`.
+
+`cover=0|1|2|3` sets `rd.AI.Cover` for the run (fighting from cover, [AI.md](AI.md): off, both sides, blue only, red
+only); the value stays set after the run. Every `BOT_MATCH` line carries `cover=` (the share of each side's pilot time
+spent with a spot, blue/red) and `peeks=` (how often each side stepped out to shoot). For an A/B run of the cover
+itself, `cover=2` against `cover=3` with the same kits on both sides.
+
+## The tactical stand
+
+The stand asks whether one way of playing a situation beats another: policy A against policy B, flown by the same AI
+pilot, with the real combat code, the `proving` layout and the core kit. It measures the game and never changes it. No
+balance number, AI default or data file is edited by a run: a sweep or an override changes a loaded value for the run
+and puts it back, test duels pay nothing, and the command-line form refuses to start without `-RDProfileDir=`. A
+scenario that does not pass is a valid result, reported with its cause; it is never tuned until it passes.
+
+Code: `RobotTacticalLab.cpp` (the runner), `RobotTacticalStats.cpp` (data, bootstrap, verdict, knobs),
+`RobotTacticalPolicy.h/.cpp` (the policies), `RobotTacticalSight.h/.cpp` (what a policy may know), the pilot script
+hook in `RobotAIController.h` ([AI.md](AI.md)) and `RestartTestDuel` in `RobotTestDuel.cpp`. Data:
+`Content/Data/Tactics/TacticalStand.json`. Tests: `RobotDuel.Tactics.*` in `RobotTacticalLabTest.cpp`.
+
+### Running it
+
+Editor and development builds, console:
+
+```
+rd.TacticalLab scenario=all suite=smoke                       (16 blocks per scenario at Veteran)
+rd.TacticalLab scenario=TC01+TC04 suite=decide level=all      (50 blocks at Rookie, Veteran and Ace)
+rd.TacticalLab scenario=TC03 sweep=arm_hp                     (each swept value, 16 blocks at the sweep's level)
+rd.TacticalLab scenario=all suite=smoke control               (A against A: the stand's own noise)
+rd.TacticalLab stop                                           (ends a run; what was measured is still written)
+```
+
+Other arguments: `observe=panel|cues` (TC04 only one way), `blocks=N` (fewer or more blocks than the suite),
+`out=<folder>`, `commit=<sha>` (recorded in the manifest; otherwise read from `.git`), `speed=N` (time dilation,
+default from the data) and `quit` (leave the game when the run is done). Lists take `+`.
+
+Any build, including the packaged Shipping game on the ASUS PC (the game quits when the run is done):
+
+```
+RobotDuel.exe -RDTacticalLab=scenario=all,suite=smoke,commit=<sha> -RDProfileDir=D:/Builds/RobotDuel/Tactics/profile -nullrhi -unattended
+```
+
+Results go to `D:/Builds/RobotDuel/Tactics/<run id>/` on Windows (`Saved/Tactics/` elsewhere, or `out=`). The run id
+is the UTC start time and the suite, sweep or `control`. Each episode is also a `TACTICAL_LAB_EPISODE` line in the
+log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
+
+### What a run does
+
+- **Blocks.** One seed is one block of four episodes: A with the subject on blue, B on blue, A on red, B on red (red
+  mirrors every place across the centre line). Both situations of a scenario get the same seeds. The suites are
+  `smoke` (16 blocks) and `decide` (50 blocks); a sweep has its own block count and seeds.
+- **Levels.** `rookie`, `veteran` and `ace` are DATA.ai `easy`, `normal` and `hard`: the subject's pilot (aim error,
+  reaction, heat limit). The enemy always flies at `enemyLevel` (Veteran), so that only the executor changes.
+- **Episode.** A test duel in watch mode with both kit robots on their marks, the enemy's core lowered when the
+  situation says so, no countdown, and the fight run at `speed`. It ends at the scenario's window, or when either
+  robot is out.
+- **Overrides.** `overrides` in the data (now `rules.critChance = 0`, so a lucky crit does not decide a 12 s window)
+  are set for the run and put back after it; the manifest records them.
+- **Fair information.** A policy is told its own robot as its own HUD shows it and the enemy through
+  `RobotTacticalSight::Gate` only: nothing of the enemy while it is out of sight except its public kit and gunfire
+  heard within 100 m; in sight, its place, the parts seen gone, and either the target panel (core heat, OVERHEAT,
+  gun heat and lock, the damage doll) or only the world cues (smoke above 75% gun heat, an energy gun's glow and the
+  gas it vents when locked). The policy files may include nothing but `CoreMinimal.h` and each other and may not name
+  the robot, the pilot, the world or the data; `Tools/check_repository.py` and `RobotDuel.Tactics.FairInformation`
+  check that. The pilot that carries a policy out still has its own perception, aim and heat limit, and before it
+  has ever seen the enemy it looks toward where the enemy started (both robots are on show before a test duel).
+
+### The scenarios
+
+| Id | A | B | Own situation | Opposing situation | Success |
+|---|---|---|---|---|---|
+| TC01 | peek: out of cover past the container's end when its heaviest gun is ready, back after firing | stand at the same spot and trade | kit_brawler_gun holding its ground 32 m away | kit_jugg_close closing in | alive at 12 s with 20% of the enemy core (torso and its plates) taken |
+| TC03 | disarm: the arm carrying the enemy's main gun (most damage per second in reach), then the core | core only | a healthy kit_brawler_rail, 36 m in the open lane | the same robot with its core at 30% | the enemy out, the subject not, within 30 s |
+| TC04 | bait: show itself until the enemy runs hot, then push | push at once | kit_brawler_laser firing past its heat limit | kit_brawler_gun (ballistic, barely heats) firing the same way | as TC03 |
+
+TC04 is judged twice: reading the target panel and reading world cues only. Each scenario has one sweep:
+TC01 `a.exposure` (seconds in sight before stepping back), TC03 `chassis.brawler.hp.arm`, TC04
+`weapons.laser.localHeatCapacity` (the derived store is 52).
+
+### Reading the report
+
+A run folder holds:
+
+- `manifest.json`: commit, build, engine, data and stand versions (with a checksum of the stand file), arguments,
+  overrides, levels, the seeds of each scenario and sweep value, episode counts and wall times. It is written at the
+  start with `"status": "running"` and again at the end (`complete` or `stopped`).
+- `episodes.csv`: one row per episode, written as it ends: scenario, sweep value, level, observation, situation,
+  block, seed, arm (A or B), side, kits, whether it counted, success, alive, enemy out, share of the enemy core
+  taken, duration, how it ended (`window`, `enemy_out`, `subject_out`, `over`, `no_start`, `stopped`), damage dealt and
+  taken, shots and hits, and each policy's own notes (peeks, the gun it chose to disarm, when and why it pushed).
+- `summary.csv`: per scenario, sweep value, level, observation and situation: blocks, rates of A and B, the mean
+  block difference A - B with its bootstrap interval, mean core taken and duration, and the verdict with its cause.
+- `report.md`: the same for people, with each sweep's table, where the answer flips and the range of values where A
+  is the better play (a proposal in words; nothing is changed).
+
+The verdict is taken at `decideLevel` (Veteran) for each observation:
+
+- **PASS**: in the own situation A is at least 20 points ahead (`verdict.margin`) and the lower end of the 95%
+  percentile bootstrap interval over blocks is above zero; in the opposing situation B is as good or better (A at
+  most 5 points ahead, `verdict.equalTolerance`, and the interval's top below 20).
+- **FAIL**: the interval rules out a 20-point lead in the own situation, or shows A clearly ahead in the opposing one.
+- **INCONCLUSIVE**: neither, or fewer than `verdict.minBlocks` (10) blocks.
+- **NOT_IMPLEMENTED**: the scenario names a policy the code does not have; nothing is run.
+
+Other levels get the same verdict for reading, not for deciding. A control run (`control`) plays A in both arms: its
+differences show how far two runs of the same play land apart, and should sit near zero with an interval that holds
+it. Episodes cut short by `stop` are written down but not counted.
+
+### Adding a scenario
+
+1. Write the question as A against B in two situations: the one A is for, and an opposing one where A should not help.
+2. Add it to `scenarios` in `TacticalStand.json`: `id`, `version` (raise it whenever its meaning changes), `metric`
+   (`alive_core` or `won_alive`), `window`, `coreShare`, `observe`, the `a` and `b` policies with their parameters,
+   the two `situations` (`role` own / opposing, kit robots, places in the subject-on-blue frame, `enemyPolicy`,
+   `enemyCore`), and a sweep. Places must be 3.1 m clear of every block (closer, the AI's wall nudge pushes the
+   robot off its mark) and inside the ring; the stand checks this and much else before it runs.
+3. If it needs a new policy, add it to `RobotTacticalPolicy.cpp` (and its parameter names to `ParamNames`). It reads
+   only `FRobotTacticalView`. Until then the scenario reports NOT_IMPLEMENTED.
+4. Run `RobotDuel.Tactics.*` and `python Tools/check_repository.py`, then a smoke run with `blocks=4` to see it work,
+   and raise the stand's `version`.
+
+### Not covered
+
+Latency matrices, hidden seed sets, tick-exact reproducibility (the same seed gives the same start, not the same
+frames), the other nine scenarios of spec 0.2, and any balance change.
+
+## What needs the PC that runs Unreal
+
+The automation test runs on the branch check. These need the game itself:
+
+1. Ten bot duels on `proving` at Veteran, as above, with the duration of each (`duration_s` in the `BOT_MATCH` lines).
+   If the median falls outside roughly 60 to 180 s, report it; do not tune balance for it.
+2. A test duel from the menu with a scratch profile, to see that it pays nothing and leaves the profile alone:
+   start the game with `-RDProfileDir=<empty folder>`, play a test duel to the end, and check that the folder's
+   profile has no experience, rank, mastery or codex change.
+3. A top-down capture of `proving`: `rd.TestDuel layout=proving watch`, press 4 for the free camera, fly up over the
+   centre and look down, then `HighResShot 1`.

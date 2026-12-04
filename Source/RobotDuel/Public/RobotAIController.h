@@ -4,8 +4,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RobotCoverPlan.h"
 #include "AIController.h"
 #include "RobotDuelTypes.h"
+#include "RobotDisarmPlan.h"
 #include "RobotAIController.generated.h"
 
 class ARobotPawn;
@@ -15,6 +17,32 @@ struct FRobotDetour
 {
 	FVector2D P = FVector2D::ZeroVector;
 	float Until = 0.f;
+};
+
+/** What a script wants of its pilot this frame (the tactical stand, RobotTacticalLab.cpp). Unset fields leave the
+ *  pilot's own choice; the pilot's level (aim error, reaction, what it notices) still flies the robot. */
+struct FRobotPilotOrder
+{
+	/** Walk here (Unreal cm) and stop within Arrive cm, instead of holding a range round the target. The pilot still
+	 *  faces and fights a target in sight. */
+	TOptional<FVector2D> MoveTo;
+	float Arrive = 120.f;
+	/** Where to look (Unreal cm) while the target has never been seen; afterwards the pilot's own memory decides. */
+	TOptional<FVector2D> LookAt;
+	/** The target's part to aim at (torso, armL, w_shoulderR ...); None: the pilot's own pick. */
+	FName Zone = NAME_None;
+	bool bHoldFire = false;
+	/** Fire past this level's heat limit (ai.*.heatLimit). The guns' own heat and the core still stop a shot. */
+	bool bIgnoreHeatLimit = false;
+};
+
+/** Steers one pilot. Without a script a pilot behaves exactly as it always has. */
+class IRobotPilotScript
+{
+public:
+	virtual ~IRobotPilotScript() = default;
+	/** Every frame, after the pilot has looked for its target. bSeesTarget: it has the target in sight now. */
+	virtual void Order(const class ARobotAIController& Pilot, bool bSeesTarget, float Dt, FRobotPilotOrder& Out) = 0;
 };
 
 UCLASS()
@@ -48,6 +76,12 @@ public:
 	friend struct FRobotPerceptionReview;
 #endif
 
+	/** Set by the tactical stand for one episode; null otherwise. */
+	TSharedPtr<IRobotPilotScript> Script;
+	/** Fighting from cover in an arena duel (RobotCoverPlan.h, rd.AI.Cover): where the pilot is in the rhythm of hiding
+	 *  and stepping out, how often it stepped out and how long it fought from a spot. */
+	FRobotCoverRhythm Cover;
+
 	// Salvage war hooks (set by the war mode): travel to a point instead of fighting, run when fleeing, stay in a group attack.
 	TOptional<FVector2D> Goal;
 	bool bFlee = false;
@@ -65,6 +99,11 @@ public:
 	float HitChance(const FRobotWeapon& Weapon, const ARobotPawn* Target, float DistM) const;
 	/** Long shots (rd.AI.LongShots) apply to this pilot's side. */
 	bool LongShots() const;
+	/** What this pilot does since it lost its main gun (RobotDisarmPlan.h); None while the main gun works or with
+	 *  rd.AI.DisarmPlan 0. Chosen with the tactic, twice a second; the tactic is then "cover", "guard" or "close". */
+	ERobotDisarmPlan DisarmPlan = ERobotDisarmPlan::None;
+	/** The facts the plan is chosen from. EnemyDistM: to the enemy as this pilot knows it. */
+	FRobotDisarmFacts DisarmFacts(float EnemyDistM) const;
 
 protected:
 	FName PickZone() const;
@@ -104,4 +143,23 @@ protected:
 	double LastSeenAt=-1.e9;
 	float SlideSide = 0.f, SlideT = -9.f, ProgT = 0.f, ProgD = -1.f, LastThr = 1.f;
 	TOptional<FRobotDetour> Detour;
+	/** Fighting from cover: the spot (prototype metres), the blocks of the arena it was picked among, the radius of that
+	 *  arena, where the enemy was when it was picked, and when to look again. CoverExposed: seconds seen while hiding at
+	 *  the spot (the numbers missed something: look for another). CoverDealt and CoverHealth tell a hurt either way. */
+	TOptional<FRobotCoverSpot> CoverSpot;
+	TArray<FRobotArenaLayout::FBlock> CoverSolids;
+	TWeakObjectPtr<const class ARobotArena> CoverArena;
+	FVector2D CoverVs = FVector2D::ZeroVector;
+	float CoverRadius = 34.f, CoverPickT = 0.f, CoverExposed = 0.f, CoverDealt = 0.f, CoverHealth = 1.f;
+	/** rd.AI.Cover applies to this pilot's side, its level thinks tactically (DATA.ai tactics >= 0.5) and it fights a duel
+	 *  in the arena (map 0, any layout; not a team battle, not a war map). */
+	bool CoverOn() const;
+	FRobotCoverRhythm::FRules CoverRules() const;
+	/** A robot's body as RobotPerception sees it: its torso, cockpit and arms. */
+	static FRobotCoverBody CoverBody(const ARobotPawn* Who);
+	/** The main gun (the biggest single pull) can fire now; the robot runs hot (core or main gun). */
+	void CoverGun(bool& bReady, bool& bHot) const;
+	/** Picks or keeps a spot, runs the rhythm and sets Mv toward the spot or the peek. False: no spot, or giving the
+	 *  cover up for a while; Mv is left as it was. P and Tp: the robot and where it believes its target is (cm). */
+	bool FightFromCover(const FVector& P, const FVector& Tp, float Dt, bool bSees, FVector2D& Mv);
 };
