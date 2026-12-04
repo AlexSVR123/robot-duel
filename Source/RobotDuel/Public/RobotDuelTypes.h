@@ -787,6 +787,11 @@ struct FWarDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 KillTarget = 8;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float TimeLimit = 900.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Respawn = 6.f;
+	/** One-time budget for the pilots present at the beginning of a War match. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OpeningCredits = 1000.f;
+	/** Preparation time before the first fight; no income, capture or combat advances. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OpeningSeconds = 20.f;
+	/** Independent wallet of a later paid recruit; never a respawn grant. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float StartCredits = 150.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FWarZone> Zones;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float BaseRate = 2.f;
@@ -819,7 +824,7 @@ struct FFusionRules
 {
 	GENERATED_BODY()
 	/** Fusion price as a share of the two inputs' worth, by the result's tier (I, II, III). */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<float> CostRate; // data: [0.4, 0.3, 0.25]; empty = 0.4
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<float> CostRate; // data: [0.5, 0.3, 0.25]; empty = 0.4
 	/** MK levels lost: the result is the inputs' average MK (rounded down) minus this, never below MK1. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MkDrop = 1;
 	/** Design floor for Tools/fusion_tree.py (not used at runtime): the authored merged gun keeps at least this share of the

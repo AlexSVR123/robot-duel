@@ -9,6 +9,11 @@
 #include "HAL/IConsoleManager.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/DateTime.h"
+#include "Misc/Guid.h"
+#include "Misc/FileHelper.h"
 #include "UnrealClient.h"
 
 #if !UE_BUILD_SHIPPING
@@ -16,13 +21,72 @@ namespace
 {
 	struct FShopReview
 	{
-		TWeakObjectPtr<UWorld> W;FTimerHandle Timer;int32 Phase=0,Pass=0,Fail=0,CapturedPhase=0;bool Quit=false,Capture=false;double Ready=0.;FString Dir;float TextBefore=1.f;
+		TWeakObjectPtr<UWorld> W;FTimerHandle Timer;int32 Phase=-20,Pass=0,Fail=0,CapturedPhase=0;bool Quit=false,Capture=false;double Ready=0.;FString Dir;float TextBefore=1.f;
+		FString LanguageBefore;float OpeningWallet=0.f;FRobotLoadout OpeningLoadout;int32 Choice=0,AllCards=0;TArray<int32> ChoiceTokens;
 		FFusionRecipe FusionSteps[3];
 		void Check(bool Good,const TCHAR* Label){Good?++Pass:++Fail;UE_LOG(LogTemp,Display,TEXT("SHOP_UI_TEST %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Label);}
 		void Snap(const TCHAR*){} // the pre-action capture below is kept stable for a rendered frame
 		void Step()
 		{
-			if(!W.IsValid() || W->GetRealTimeSeconds()<Ready)return;auto* G=W->GetAuthGameMode<ARobotDuelGameMode>();auto* PC=Cast<ARobotPlayerController>(W->GetFirstPlayerController());auto* H=Cast<ARobotDuelHUD>(PC->GetHUD());
+			if(!W.IsValid() || W->GetRealTimeSeconds()<Ready)return;auto* G=W->GetAuthGameMode<ARobotDuelGameMode>();auto* PC=Cast<ARobotPlayerController>(W->GetFirstPlayerController());auto* H=PC?Cast<ARobotDuelHUD>(PC->GetHUD()):nullptr;if(!G || !PC || !H)return;
+			if(Capture && (Phase==-19 || Phase==-18 || Phase==-13) && CapturedPhase!=Phase)
+			{
+				const TCHAR* Name=Phase==-19?TEXT("00-start-english"):Phase==-18?TEXT("00-start-russian"):TEXT("00-affordable-filter");FScreenshotRequest::RequestScreenshot(Dir/(FString(Name)+TEXT(".png")),false,false);CapturedPhase=Phase;Ready=W->GetRealTimeSeconds()+.2;return;
+			}
+			if(Phase==-20)
+			{
+				LanguageBefore=FRobotLocale::Language();FRobotLocale::SetLanguage(TEXT("en"));G->EnterMenu();G->SetMode(ERobotMatchMode::Team3v3);G->SetMapChoice(3);G->StartMatch();G->SetActorTickEnabled(false);G->War->SetActorTickEnabled(false);
+				for(ARobotPawn* R:G->Robots)if(R){R->SetActorTickEnabled(false);R->Input=FRobotInput();if(auto* C=R->GetController())C->SetActorTickEnabled(false);if(auto* M=URobotModuleComponent::Of(R))M->SetComponentTickEnabled(false);}
+				PC->SetActorTickEnabled(false);PC->MousePos=FVector2D(-1,-1);TextBefore=H->HudTextScale;H->HudTextScale=1.f;G->War->bShopOpen=true;G->War->bHangar=false;H->ShopAction(TEXT("shop_tab"),5);
+				OpeningWallet=G->War->Sides[0].Credits;OpeningLoadout=G->War->Sides[0].Lo;
+				Check(OpeningWallet==URobotDuelDataSubsystem::D(W.Get()).War.OpeningCredits,TEXT("fresh participant receives the configured opening budget without fixture money"));
+				Check(G->War->OpeningPurchasePhase() && G->War->CanUseArmory(G->Robots[0]),TEXT("opening armory is usable at the team's base during preparation"));
+				Ready=W->GetRealTimeSeconds()+(Capture?6.:.4);Phase=-19;return;
+			}
+			if(Phase==-19 || Phase==-18)
+			{
+				ChoiceTokens.Reset();int32 Save=0;bool Inside=true;int32 Width=0,Height=0;PC->GetViewportSize(Width,Height);
+				for(const auto& B:H->ReviewButtons()){if(B.Action==TEXT("shop_start_pick"))ChoiceTokens.Add(B.Arg);Save+=B.Action==TEXT("closeshop");Inside&=B.Box.Min.X>=0 && B.Box.Min.Y>=0 && B.Box.Max.X<=Width && B.Box.Max.Y<=Height;}
+				Check(ChoiceTokens.Num()==4 && Save>=2,TEXT("starter page has four real item navigation actions and an explicit save/close action"));Check(Inside,TEXT("starter controls stay inside the viewport in both supported languages"));
+				Check(G->War->Sides[0].Credits==OpeningWallet && G->War->Sides[0].Lo.Weapons.OrderIndependentCompareEqual(OpeningLoadout.Weapons),TEXT("viewing the opening page does not buy equipment or consume the budget"));
+				if(Phase==-19){FRobotLocale::SetLanguage(TEXT("ru"));Phase=-18;}else{FRobotLocale::SetLanguage(TEXT("en"));Choice=0;Phase=-17;}Ready=W->GetRealTimeSeconds()+.4;return;
+			}
+			if(Phase==-17)
+			{
+				ChoiceTokens.Reset();for(const auto& B:H->ReviewButtons())if(B.Action==TEXT("shop_start_pick"))ChoiceTokens.Add(B.Arg);
+				Check(ChoiceTokens.IsValidIndex(Choice),TEXT("each recommendation retains a valid rendered navigation token"));
+				if(ChoiceTokens.IsValidIndex(Choice))H->ShopAction(TEXT("shop_start_pick"),ChoiceTokens[Choice]);Phase=-16;Ready=W->GetRealTimeSeconds()+.4;return;
+			}
+			if(Phase==-16)
+			{
+				const TCHAR* Expected[]={TEXT("mg"),TEXT("scatter"),TEXT("laser"),TEXT("coolant")};
+				bool Found=false,Empty=true;for(const auto& Item:G->War->ShopItems)if(Item.Id==Expected[Choice]){Found=true;if(Item.T==EWarItem::Weapon)Empty&=G->War->Sides[0].Lo.Weapons.FindRef(Item.Slot).IsEmpty();}
+				Check(Found && Empty,TEXT("recommendation opens an ordinary purchase for the requested item, selecting an empty weapon hand"));
+				Check(G->War->Sides[0].Credits==OpeningWallet && G->War->Sides[0].Lo.Weapons.OrderIndependentCompareEqual(OpeningLoadout.Weapons) && G->War->Sides[0].Lo.Modules==OpeningLoadout.Modules,TEXT("recommendation navigation cannot silently purchase, replace or fit a module"));
+				H->ShopAction(TEXT("shop_tab"),5);++Choice;Phase=Choice<4?-17:-15;Ready=W->GetRealTimeSeconds()+.4;return;
+			}
+			if(Phase==-15)
+			{
+				int32 Close=0;for(const auto& B:H->ReviewButtons())Close+=B.Action==TEXT("closeshop");Check(Close>=2,TEXT("the save card uses the existing close-shop action"));
+				G->War->CloseShop();Check(!G->War->bShopOpen && G->War->Sides[0].Credits==OpeningWallet && G->War->Sides[0].Lo.Weapons.OrderIndependentCompareEqual(OpeningLoadout.Weapons),TEXT("the shared save/close handler retains all credits and existing equipment"));
+				G->War->bShopOpen=true;G->War->Sides[0].Credits=75.f;H->ShopAction(TEXT("shop_tab"),0);Phase=-14;Ready=W->GetRealTimeSeconds()+.4;return;
+			}
+			if(Phase==-14)
+			{
+				AllCards=0;for(const auto& B:H->ReviewButtons())AllCards+=B.Action==TEXT("shop_select");Check(AllCards>0,TEXT("unaffordable weapons remain discoverable when the budget filter is off"));
+				H->ShopAction(TEXT("shop_affordable"),0);Phase=-13;Ready=W->GetRealTimeSeconds()+.4;return;
+			}
+			if(Phase==-13)
+			{
+				int32 Cards=0,Reset=0;for(const auto& B:H->ReviewButtons()){Cards+=B.Action==TEXT("shop_select");Reset+=B.Action==TEXT("shop_affordable");}
+				Check(Cards==0 && Reset>=2,TEXT("low-budget filtering removes unaffordable cards and exposes a clear reset action"));
+				H->ShopAction(TEXT("shop_affordable"),0);Phase=-12;Ready=W->GetRealTimeSeconds()+.4;return;
+			}
+			if(Phase==-12)
+			{
+				int32 Cards=0;for(const auto& B:H->ReviewButtons())Cards+=B.Action==TEXT("shop_select");Check(Cards==AllCards,TEXT("turning the budget filter off restores the same catalog page"));
+				G->War->Sides[0].Credits=OpeningWallet;H->HudTextScale=TextBefore;FRobotLocale::SetLanguage(LanguageBefore);Phase=0;Ready=W->GetRealTimeSeconds()+.2;return;
+			}
 			if(Capture && Phase>=11 && Phase<=14 && CapturedPhase!=Phase){const TCHAR* Names[]={TEXT("10-fusion-tier-I"),TEXT("11-free-hand-after-fusion"),TEXT("12-fusion-tier-II"),TEXT("13-fusion-tier-III")};FScreenshotRequest::RequestScreenshot(Dir/(FString(Names[Phase-11])+TEXT(".png")),false,false);CapturedPhase=Phase;Ready=W->GetRealTimeSeconds()+.2;return;}
 			if(Capture && Phase>=1 && Phase<=9 && CapturedPhase!=Phase)
 			{
@@ -70,11 +134,20 @@ namespace
 			if(Phase==12){auto* War=G->War.Get();Check(!War->ShopItems.IsEmpty() && War->ShopItems[0].Slot==TEXT("armL"),TEXT("after fusion the catalogue automatically selects the newly freed left hand"));H->ShopAction(TEXT("shop_slot"),1);Phase=120;Ready=W->GetRealTimeSeconds()+.4;return;}
 			if(Phase==120){auto* War=G->War.Get();Check(!War->ShopItems.IsEmpty() && War->ShopItems[0].Slot==TEXT("armR") && !War->Sides[0].Lo.Weapons.FindRef(TEXT("armR")).IsEmpty(),TEXT("an explicit occupied-hand selection overrides automatic empty-hand selection"));const auto& Next=FusionSteps[1];const FString Partner=Next.A==FusionSteps[0].Result?Next.B:Next.A;Check(War->Buy(0,FWarItem::Gun(TEXT("armL"),Partner)).bOk,TEXT("the tier-II partner can be bought without replacing the fused right-hand gun"));G->Robots[0]->SetActorTickEnabled(false);H->ShopAction(TEXT("shop_tab"),4);Ready=W->GetRealTimeSeconds()+.4;Phase=13;return;}
 			if(Phase==15)Check(!G->War->ShopItems.IsEmpty() && G->War->ShopItems.Last().T==EWarItem::Fuse && G->War->ShopItems.Last().Slot==TEXT("armL"),TEXT("clicking an empty hand in Fusion keeps the tree open for that assembly target"));
-			W->GetTimerManager().ClearTimer(Timer);UE_LOG(LogTemp,Display,TEXT("SHOP_UI_TEST_COMPLETE passed=%d failed=%d"),Pass,Fail);if(Quit)FPlatformMisc::RequestExit(false);
+			W->GetTimerManager().ClearTimer(Timer);FRobotLocale::SetLanguage(LanguageBefore);UE_LOG(LogTemp,Display,TEXT("SHOP_UI_TEST_COMPLETE passed=%d failed=%d"),Pass,Fail);if(Quit)FPlatformMisc::RequestExit(false);
 		}
 	};
 	TSharedPtr<FShopReview> Active;
-	void Run(const TArray<FString>& A,UWorld* W){if(!W)return;auto T=MakeShared<FShopReview>();T->W=W;T->Quit=A.Contains(TEXT("quit"));T->Capture=A.Contains(TEXT("capture"));T->Ready=W->GetRealTimeSeconds()+.2;T->Dir=FPaths::ProjectSavedDir()/TEXT("ShopReview");IFileManager::Get().MakeDirectory(*T->Dir,true);Active=T;W->GetTimerManager().SetTimer(T->Timer,[T]{T->Step();},.016f,true);}
-	FAutoConsoleCommandWithWorldAndArgs Cmd(TEXT("rd.ShopReview"),TEXT("Catalog navigation, real purchase, fixed window size and readable UI capture. [capture] [quit]"),FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Run));
+	void Run(const TArray<FString>& A,UWorld* W)
+	{
+		if(!W || W->GetNetMode()!=NM_Standalone || (Active && Active->Timer.IsValid()))return;
+		FString Profile;if(!FParse::Value(FCommandLine::Get(),TEXT("RDProfileDir="),Profile) || Profile.IsEmpty())
+		{UE_LOG(LogTemp,Error,TEXT("SHOP_UI_TEST_REJECTED: launch an offline disposable process with -RDProfileDir=<scratch directory>"));return;}
+		auto T=MakeShared<FShopReview>();T->W=W;T->Quit=A.Contains(TEXT("quit"));T->Capture=A.Contains(TEXT("capture"));T->Ready=W->GetRealTimeSeconds()+.2;
+		const FString Root=FPaths::ProjectSavedDir()/TEXT("ShopReview");T->Dir=Root/(FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S"))+TEXT("-")+FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(8));
+		IFileManager::Get().MakeDirectory(*T->Dir,true);FFileHelper::SaveStringToFile(T->Dir,*(Root/TEXT("latest.txt")));UE_LOG(LogTemp,Display,TEXT("SHOP_UI_TEST_START dir=%s physical_input=0 online=0 explicit_profile_dir=1"),*T->Dir);Active=T;
+		W->GetTimerManager().SetTimer(T->Timer,[T]{T->Step();},.016f,true);
+	}
+	FAutoConsoleCommandWithWorldAndArgs Cmd(TEXT("rd.ShopReview"),TEXT("Opening choices, catalog navigation and real purchases; requires offline disposable -RDProfileDir=. [capture] [quit]"),FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Run));
 }
 #endif

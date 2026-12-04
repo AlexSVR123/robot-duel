@@ -452,7 +452,16 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 	{
 		const int32 N = FMath::CeilToInt(G->Countdown);
 		const float Pulse = 1.f + 0.25f * FMath::Frac(G->Countdown);
-		Text(FString::FromInt(N), W * 0.5f, H * 0.3f, Ink, 4.f * Pulse, 1, true);
+		if (G->War && G->War->OpeningPurchasePhase())
+		{
+			if (!bShop)
+			{
+				Text(TEXT("PREPARE YOUR LOADOUT"), W*.5f, H*.25f, Accent, 1.3f, 1);
+				Text(FString::FromInt(N), W*.5f, H*.31f, Ink, 2.f, 1, true);
+				Text(TEXT("B: armory / Keep your credits to save for later"), W*.5f, H*.40f, Mute, .9f, 1, false, W-40.f);
+			}
+		}
+		else Text(FString::FromInt(N), W * 0.5f, H * 0.3f, Ink, 4.f * Pulse, 1, true);
 	}
 	else if (G->State == ERobotMatchState::Fight && G->MatchTime < 0.9f)
 	{

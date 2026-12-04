@@ -6,6 +6,7 @@
 #include "RobotPlayerController.h"
 #include "RobotNet.h"
 #include "RobotFusionAssembly.h"
+#include "RobotOpeningLoadout.h"
 
 #include "RobotWarAI.h"
 #include "RobotPawn.h"
@@ -66,6 +67,26 @@ ARobotPawn* ARobotWar::Commander(int32 Idx) const
 bool ARobotWar::HasFixedTeams() const
 {
     return GM && GM->IsTeamBattle();
+}
+
+bool ARobotWar::OpeningPurchasePhase() const
+{
+	return GM && GM->State == ERobotMatchState::Countdown && T == 0.f && !bOver
+		&& URobotDuelDataSubsystem::D(this).War.OpeningSeconds > 0.f;
+}
+
+bool ARobotWar::CanUseArmory(const ARobotPawn* R) const
+{
+	if (!R || R->IsOut()) return false;
+	if (R->IsShopSafe()) return true;
+	if (!OpeningPurchasePhase()) return false;
+	if (AtBase(R)) return true;
+	// Fixed-team wing spawns sit outside the commander's small repair/hire
+	// circle. Their own deployment pad is equally eligible during preparation.
+	const int32 Idx = EconomyIndex(R);
+	return HasFixedTeams() && Idx >= 2 && R->Team >= 0 && R->Team < 2
+		&& DistM(R, Bases[R->Team] + WingOffset(Idx, R->Team))
+			< URobotDuelDataSubsystem::D(this).War.Hangar.Radius;
 }
 
 int32 ARobotWar::EconomyIndex(const ARobotPawn* R) const
@@ -189,22 +210,15 @@ void ARobotWar::Begin(ARobotDuelGameMode* InGM, bool bInWatch, const FRobotLoado
 	Shops.Reset();
 	for (const FVector2D& S : Map.Shops) Shops.Add(ARobotArena::ToUE(S.X, S.Y));
 
-	// everyone starts on their own frame with a single Salvage MG and buys the rest
-	auto Frame = [&](const FRobotLoadout& Lo)
-	{
-		FRobotLoadout F;
-		F.Chassis = Lo.Chassis; F.Legs = Lo.Legs; F.Reactor = Lo.Reactor; F.Armor = Lo.Armor;
-		if (const FChassisDef* Ch = D.Chassis.Find(Lo.Chassis)) if (Ch->Slots.Num()) F.Weapons.Add(Ch->Slots[0], TEXT("basicMg"));
-		return F;
-	};
+	// Original pilots get a one-time opening budget and a free MG. Later hires
+	// use the separate recruit budget; refits/respawns preserve their wallet.
 	const FRobotLoadout* In[2] = { &FrameA, &FrameB };
 	const FString* Sk[2] = { &SkillA, &SkillB };
 	for (int32 i = 0; i < 2; ++i)
 	{
-		Sides[i] = FWarSide();
-		Sides[i].Lo = Frame(IndividualFrames && IndividualFrames->IsValidIndex(i)?(*IndividualFrames)[i]:*In[i]);
-		Sides[i].Credits = D.War.StartCredits;
-		Sides[i].Skill = *Sk[i];
+		Sides[i] = FRobotOpeningLoadout::NewParticipant(D,
+			IndividualFrames && IndividualFrames->IsValidIndex(i) ? (*IndividualFrames)[i] : *In[i],
+			*Sk[i], ERobotWarEntry::Original);
 	}
 	GenOffers();
 	DropT = D.War.Drop.First;
@@ -225,10 +239,9 @@ void ARobotWar::Begin(ARobotDuelGameMode* InGM, bool bInWatch, const FRobotLoado
         GM->Robots.SetNum(N);
         for (int32 Idx = 2; Idx < N; ++Idx)
         {
-            Economy(Idx) = FWarSide();
-            Economy(Idx).Lo = Frame(IndividualFrames && IndividualFrames->IsValidIndex(Idx)?(*IndividualFrames)[Idx]:*In[Idx % 2]);
-            Economy(Idx).Credits = D.War.StartCredits;
-            Economy(Idx).Skill = *Sk[Idx % 2];
+            Economy(Idx) = FRobotOpeningLoadout::NewParticipant(D,
+                IndividualFrames && IndividualFrames->IsValidIndex(Idx) ? (*IndividualFrames)[Idx] : *In[Idx % 2],
+                *Sk[Idx % 2], ERobotWarEntry::Original);
             SpawnWing(Idx);
         }
     }
@@ -911,7 +924,7 @@ FWarQuote ARobotWar::Hire(int32 Team, int32 J)
 	if(Idx>=6){R->Destroy();P.Credits+=Q.Cost;--P.Hired;return Q;}
 	GM->Robots.SetNum(FMath::Max(GM->Robots.Num(),Idx+1));
 	GM->Robots[Idx]=R;
-	Economy(Idx)=FWarSide();Economy(Idx).Lo=O.Lo;Economy(Idx).Credits=URobotDuelDataSubsystem::D(this).War.StartCredits;Economy(Idx).Skill=P.Skill;
+	Economy(Idx)=FRobotOpeningLoadout::NewParticipant(URobotDuelDataSubsystem::D(this),O.Lo,P.Skill,ERobotWarEntry::Hired);
 	Economy(Idx).SpawnBoostUntil=T+5.f;Economy(Idx).SpawnGraceUntil=T+1.f;
 	Mercs.Add(R);
 	MercPrice.Add(R, O.Price);
@@ -1091,7 +1104,7 @@ int32 ARobotWar::AiShop(int32 Idx)
 {
 	FWarSide& P = Economy(Idx);
 	ARobotPawn* R = Commander(Idx);
-	if (!R || R->IsOut() || !R->IsShopSafe()) return 0;
+	if (!CanUseArmory(R)) return 0;
 	int32 Bought = 0; bool bFresh = false;
 	TArray<FString> Names;
 	const float Core = R->Torso().Hp / R->Torso().MaxHp;
@@ -1131,7 +1144,9 @@ FString ARobotWar::ToggleShop()
 {
 	if (bShopOpen) { bShopOpen = false; return FString(); }
 	ARobotPawn* R = Commander(LocalEconomyIndex());
-	if (bWatch || bOver || !R || !GM || GM->State != ERobotMatchState::Fight) return FString();
+	if (bWatch || bOver || !R || !GM) return FString();
+	if (OpeningPurchasePhase() && CanUseArmory(R)) { bShopOpen = true; bHangar = false; return FString(); }
+	if (GM->State != ERobotMatchState::Fight) return FString();
 	if (UsesTeamCourtyards() && R->IsShopSafe()) { bShopOpen = true; bHangar = false; return FString(); }
 	if (R->IsOut() || AtBase(R)) { bShopOpen = true; bHangar = true; return FString(); }
 	if (!R->IsShopSafe())
@@ -1761,6 +1776,19 @@ void ARobotWar::Tick(float Dt)
 	if (!GM) return;
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	const FWarDef& W = D.War;
+	if (OpeningPurchasePhase())
+	{
+		// Original AI can shop on the same base and budget as a human. Do this
+		// once, without advancing battle time, passive income or objectives.
+		for (int32 Idx = 0; Idx < GM->Robots.Num(); ++Idx)
+			if (auto* R = Commander(Idx); R && R->GetController() && !R->IsPlayerControlled()
+				&& !Economy(Idx).bOpeningBought)
+			{
+				Economy(Idx).bOpeningBought = true;
+				AiShop(Idx);
+			}
+		return;
+	}
 	TickIncome(Dt);
 	TickPoints(Dt);
 	WatchDetached();
