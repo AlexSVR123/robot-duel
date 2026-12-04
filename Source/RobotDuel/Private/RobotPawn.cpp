@@ -477,14 +477,28 @@ void ARobotPawn::AddPlate(USceneComponent* Parent, FName Zone, const FVector& Lo
 	if (!Tiles[Idx].Mesh) Tiles[Idx].Mesh = AddBox(Parent, LocM, SizeM, Col, Zone, Idx);
 }
 
-void ARobotPawn::AddLegShells(USceneComponent* Leg, FName Zone, RobotLegFit::ELegs Legs, bool bAegis, float LegHipM, float Side)
+void ARobotPawn::AddLegParts(USceneComponent* Shin, USceneComponent* Thigh, FName Zone, RobotLegFit::ELegs Legs, bool bAegis, float LegHipM, float Side)
 {
+	// everything is laid out on the straight leg; what rides on the thigh is put on the knee's pivot instead
+	const FVector KneeM(0.f, 0.f, RobotLegFit::Knee(Legs, LegHipM).AtM);
+	TArray<RobotLegFit::FShell> Bones;
+	RobotLegFit::Bones(Legs, LegHipM, Bones);
+	const bool bPads = Legs == RobotLegFit::ELegs::Paws;
+	for (const RobotLegFit::FShell& Bn : Bones)
+	{
+		USceneComponent* On = Bn.bThigh ? Thigh : Shin;
+		const FVector At = Bn.bThigh ? Bn.LocM - KneeM : Bn.LocM;
+		if (bPads || !AddRobotMesh(Bn.bThigh ? TEXT("SM_BastionThigh") : TEXT("SM_BastionShin"), On, At, Bn.SizeM, Pal.Primary, Zone, INDEX_NONE, Bn.Rot))
+			AddBox(On, At, Bn.SizeM, Pal.Dark, Zone, INDEX_NONE, Bn.Rot);
+	}
 	TArray<RobotLegFit::FShell> List;
 	RobotLegFit::Shells(Legs, bAegis, LegHipM, Side, List);
 	for (const RobotLegFit::FShell& Sh : List)
 	{
-		if (Sh.bTile) AddPlate(Leg, Zone, Sh.LocM, Sh.SizeM, false);
-		else AddBox(Leg, Sh.LocM, Sh.SizeM, Pal.Primary, Zone, INDEX_NONE, Sh.Rot);
+		USceneComponent* On = Sh.bThigh ? Thigh : Shin;
+		const FVector At = Sh.bThigh ? Sh.LocM - KneeM : Sh.LocM;
+		if (Sh.bTile) AddPlate(On, Zone, At, Sh.SizeM, false);
+		else AddBox(On, At, Sh.SizeM, Pal.Primary, Zone, INDEX_NONE, Sh.Rot);
 	}
 }
 
@@ -530,14 +544,18 @@ void ARobotPawn::BuildModel()
 			{
 				// each of the four legs steps for itself: it turns about its own foot, and its pad stays on the ground
 				const float X = (k == 0 ? 1.f : -1.f) * Dp * 0.35f;
+				// the hock half way up folds back, so the top of the leg stays on its hip however low the body rides
+				const RobotLegFit::FKnee Hock = RobotLegFit::Knee(RobotLegFit::ELegs::Paws, Hip);
 				USceneComponent* L = AddPivot(G, FVector(X, 0, 0), FName(*FString::Printf(TEXT("leg_%d_%d"), Side, k)));
+				USceneComponent* Upper = AddPivot(L, FVector(0, 0, Hock.AtM), FName(*FString::Printf(TEXT("thigh_%d_%d"), Side, k)));
 				USceneComponent* Pad = AddPivot(L, FVector::ZeroVector, FName(*FString::Printf(TEXT("sole_%d_%d"), Side, k)));
-				AddBox(L, FVector(0, 0, Hip * 0.5f), FVector(0.4f, 0.4f, Hip), Pal.Dark, Zone, INDEX_NONE, FRotator(k == 0 ? -12.f : 12.f, 0, 0));
+				AddLegParts(L, Upper, Zone, RobotLegFit::ELegs::Paws, false, Hip, S);
+				if (UStaticMeshComponent* Drum = AddCyl(L, FVector(0, 0, Hock.AtM), 0.19f, 0.54f, FLinearColor(.42f, .45f, .48f), Zone, false))
+					Drum->SetRelativeRotation(FRotator(0.f, 0.f, 90.f)); // the hock's drum, across the leg
 				const RobotLegFit::FShell PadBox = RobotLegFit::Sole(RobotLegFit::ELegs::Paws);
 				AddBox(Pad, PadBox.LocM, PadBox.SizeM, Joint, Zone);
-				AddLegShells(L, Zone, RobotLegFit::ELegs::Paws, false, Hip, S);
 				// a trot: each fore foot goes with the hind foot across from it
-				FLegRig Rig; Rig.Leg = L; Rig.Sole = Pad; Rig.Group = (Side + k) % 2;
+				FLegRig Rig; Rig.Leg = L; Rig.Thigh = Upper; Rig.Knee = Hock; Rig.Sole = Pad; Rig.Group = (Side + k) % 2;
 				Rig.Rest = (G->GetRelativeLocation() + L->GetRelativeLocation());
 				LegRigs.Add(Rig);
 			}
@@ -545,33 +563,39 @@ void ARobotPawn::BuildModel()
 		else // walker, strider
 		{
 			const bool bStrider = Lt == TEXT("strider");
-			if (!AddRobotMesh(TEXT("SM_BastionThigh"), G, FVector(0, 0, Hip * 0.72f), FVector(0.6f, 0.55f, Hip * 0.56f), Pal.Primary, Zone,
-				INDEX_NONE, FRotator(bStrider ? 18.f : 0.f, 0, 0)))
-				AddBox(G, FVector(0, 0, Hip * 0.72f), FVector(0.6f, 0.55f, Hip * 0.56f), Pal.Dark, Zone);
-			if (!AddRobotMesh(TEXT("SM_BastionShin"), G, FVector(bStrider ? -0.1f : 0.f, 0, Hip * 0.28f), FVector(0.5f, 0.48f, Hip * 0.56f), Pal.Primary, Zone,
-				INDEX_NONE, FRotator(bStrider ? -22.f : 0.f, 0, 0)))
-				AddBox(G, FVector(bStrider ? -0.1f : 0.f, 0, Hip * 0.28f), FVector(0.5f, 0.48f, Hip * 0.56f), Pal.Dark, Zone);
+			const RobotLegFit::ELegs Kind = bStrider ? RobotLegFit::ELegs::Strider : RobotLegFit::ELegs::Walker;
+			// G is the shin, turning about the ankle; the thigh turns about the knee, so its top stays on the hip
+			const RobotLegFit::FKnee Knee = RobotLegFit::Knee(Kind, Hip);
+			USceneComponent* Thigh = AddPivot(G, FVector(0, 0, Knee.AtM), FName(*FString::Printf(TEXT("thigh_%d"), Side)));
+			// bones, plates and guards come from RobotLegFit, which RobotLegFitTest walks to prove none of them cuts into
+			// the foot, into each other across the knee, or further into the hull than it leaves room for
+			const bool bAegisLegs = Loadout.Chassis == TEXT("aegis");
+			AddLegParts(G, Thigh, Zone, Kind, bAegisLegs, Hip, S);
 			// the foot hangs on an ankle of its own: the leg leans and turns over it while the sole stays flat where it was put down
 			USceneComponent* Sole = AddPivot(G, FVector::ZeroVector, FName(*FString::Printf(TEXT("sole_%d"), Side)));
-			const RobotLegFit::FShell SoleBox = RobotLegFit::Sole(bStrider ? RobotLegFit::ELegs::Strider : RobotLegFit::ELegs::Walker);
+			const RobotLegFit::FShell SoleBox = RobotLegFit::Sole(Kind);
 			if (!AddRobotMesh(TEXT("SM_BastionFoot"), Sole, SoleBox.LocM, SoleBox.SizeM, Joint, Zone))
 				AddBox(Sole, SoleBox.LocM, SoleBox.SizeM, Joint, Zone);
-			FLegRig Rig; Rig.Leg = G; Rig.Sole = Sole; Rig.Group = Side;
+			FLegRig Rig; Rig.Leg = G; Rig.Thigh = Thigh; Rig.Knee = Knee; Rig.Sole = Sole; Rig.Group = Side;
 			Rig.Rest = G->GetRelativeLocation();
-			LegRigs.Add(Rig);
-			// plates and guards come from RobotLegFit, which RobotLegFitTest walks to prove none of them cuts into the foot
-			const bool bAegisLegs = Loadout.Chassis == TEXT("aegis");
-			AddLegShells(G, Zone, bStrider ? RobotLegFit::ELegs::Strider : RobotLegFit::ELegs::Walker, bAegisLegs, Hip, S);
 			if (bAegisLegs)
 			{
-				// New assault frame: exposed paired actuators behind the knee guard (high on the leg, clear of the foot).
-				for(float Edge:{-1.f,1.f})
+				// New assault frame: exposed paired actuators behind the knee guard, from the thigh down to the shin (high on
+				// the leg, clear of the foot). UpdateGait re-aims them as the knee folds.
+				for (float Edge : { -1.f, 1.f })
 				{
-					const FVector A(-.20f,Edge*.30f,Hip*.77f),B(.04f,Edge*.32f,Hip*.34f),Mid=(A+B)*.5f;
-					if(auto* Rod=AddCyl(G,Mid,.035f,FVector::Dist(A,B),FLinearColor(.42f,.45f,.48f),Zone,false))Rod->SetRelativeRotation(FRotationMatrix::MakeFromZ(B-A).Rotator());
-					if(auto* Sleeve=AddCyl(G,FMath::Lerp(A,B,.2f),.058f,FVector::Dist(A,B)*.39f,Joint,Zone,false))Sleeve->SetRelativeRotation(FRotationMatrix::MakeFromZ(B-A).Rotator());
+					FLegRod R;
+					R.Top = FVector(-.20f, Edge * .30f, Hip * .77f) * RD_M;
+					R.Low = FVector(.04f, Edge * .32f, Hip * .34f) * RD_M;
+					const float Len = float(FVector::Dist(R.Top, R.Low));
+					R.SleeveAtCm = Len * .2f;
+					const FRotator Turn = FRotationMatrix::MakeFromZ(R.Low - R.Top).Rotator();
+					if (auto* Rod = AddCyl(G, (R.Top + R.Low) * .5f / RD_M, .035f, Len / RD_M, FLinearColor(.42f, .45f, .48f), Zone, false)) { Rod->SetRelativeRotation(Turn); R.Rod = Rod; }
+					if (auto* Sleeve = AddCyl(G, FMath::Lerp(R.Top, R.Low, .2f) / RD_M, .058f, Len * .39f / RD_M, Joint, Zone, false)) { Sleeve->SetRelativeRotation(Turn); R.Sleeve = Sleeve; }
+					Rig.Rods.Add(R);
 				}
 			}
+			LegRigs.Add(Rig);
 		}
 		if (FRobotPart* P = Parts.Find(Zone)) P->Aim = G;
 	}
@@ -1931,25 +1955,44 @@ void ARobotPawn::UpdateGait(float Dt)
 		}
 	}
 
-	// ---- pose: each leg stiff from its foot up to its hip, the sole flat on the ground; the body rides on the legs
+	// ---- pose: each leg from its foot up to its hip, the knee folded as far as the top of the thigh must come down to
+	// stay on the hip, the sole flat on the ground; the body rides on the legs
 	for (int32 I = 0; I < LegRigs.Num() && I < Gait.NumFeet; ++I)
 	{
-		USceneComponent* Leg = LegRigs[I].Leg.Get();
-		USceneComponent* Sole = LegRigs[I].Sole.Get();
+		const FLegRig& Rig = LegRigs[I];
+		USceneComponent* Leg = Rig.Leg.Get();
+		USceneComponent* Thigh = Rig.Thigh.Get();
+		USceneComponent* Sole = Rig.Sole.Get();
 		if (!Leg || !Leg->GetAttachParent()) continue;
 		const FRobotGaitFoot& F = Gait.Feet[I];
 		const FVector Foot = FVector(F.Pos.X, F.Pos.Y, F.Z) - GaitShift;
-		const FVector Hip = Frame.TransformPosition(LegRigs[I].Rest + FVector(0.f, 0.f, Gait.BodyCm));
+		const FVector Hip = Frame.TransformPosition(Rig.Rest + FVector(0.f, 0.f, Gait.BodyCm));
 		const FTransform Parent = Leg->GetAttachParent()->GetComponentTransform();
-		const FVector Up = Parent.InverseTransformVectorNoScale((Hip - Foot).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
 		// the sole keeps the heading it was put down with and lies on the ground (on its slope, where there is one).
-		// RobotLegFit::Pose is shared with RobotLegFitTest, which checks every such pose for plates cutting into the foot.
+		// RobotLegFit::Pose is shared with RobotLegFitTest, which checks every such pose for plates cutting into the
+		// foot or into each other across the knee, and for the top of the leg leaving its hip.
 		const FQuat Flat = FQuat(FRotator(FMath::RadiansToDegrees(F.Pitch), FMath::RadiansToDegrees(F.Yaw), 0.f));
 		const FQuat OnGround = FQuat::FindBetweenNormals(FVector::UpVector, GroundUp(F.Pos)) * Flat;
-		FQuat Lean, SoleInLeg;
-		RobotLegFit::Pose(Up, Parent.GetRotation(), OnGround, Lean, SoleInLeg);
-		Leg->SetRelativeLocationAndRotation(Parent.InverseTransformPosition(Foot), Lean);
-		if (Sole) Sole->SetRelativeRotation(SoleInLeg);
+		const RobotLegFit::FPose P = RobotLegFit::Pose(Parent.InverseTransformVector(Hip - Foot), HipCm, Rig.Knee, Parent.GetRotation(), OnGround);
+		Leg->SetRelativeLocationAndRotation(Parent.InverseTransformPosition(Foot), P.Shin);
+		if (Thigh) Thigh->SetRelativeRotation(P.Thigh);
+		if (Sole) Sole->SetRelativeRotation(P.Sole);
+		// actuators across the knee: the top end rides round the knee with the thigh, the rod stretches to the shin
+		const FVector KneeCm(0.f, 0.f, Rig.Knee.AtM * RD_M);
+		for (const FLegRod& R : Rig.Rods)
+		{
+			const FVector Top = KneeCm + P.Thigh.RotateVector(R.Top - KneeCm);
+			const FVector Dir = (R.Low - Top).GetSafeNormal(UE_SMALL_NUMBER, -FVector::UpVector);
+			const FQuat Turn = FRotationMatrix::MakeFromZ(Dir).ToQuat();
+			if (USceneComponent* Rod = R.Rod.Get())
+			{
+				Rod->SetRelativeLocationAndRotation((Top + R.Low) * 0.5f, Turn);
+				FVector Scale = Rod->GetRelativeScale3D();
+				Scale.Z = float(FVector::Dist(Top, R.Low)) / RD_M;
+				Rod->SetRelativeScale3D(Scale);
+			}
+			if (USceneComponent* Sleeve = R.Sleeve.Get()) Sleeve->SetRelativeLocationAndRotation(Top + Dir * R.SleeveAtCm, Turn);
+		}
 	}
 	if (TorsoPivot) TorsoPivot->SetRelativeLocation(FVector(0.f, 0.f, Gait.BodyCm));
 }
