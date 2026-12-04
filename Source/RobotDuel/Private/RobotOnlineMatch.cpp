@@ -326,7 +326,7 @@ void ARobotDuelGameMode::StartOnlineMatch()
   int32 Humans=0;for(const auto& S:GS->Slots)Humans+=S.IsHuman()?1:0;
   C->Log(FString::Printf(TEXT("Online %s / %s: %d humans, %d AI"),bTeam?TEXT("3 vs 3"):TEXT("duel"),*MapName(MapChoice()),Humans,GS->Slots.Num()-Humans),NetCol);
  }
- WatchCam=ERobotWatchCam::Overview;UpdateSpectator(0.f,true);ApplyViewTarget();
+ WatchCam=ERobotWatchCam::Overview;bWatchCockpit=false;UpdateSpectator(0.f,true);ApplyViewTarget();
  if(!War)BeginDuelPerks();
  NextOnlineSync=0.;SyncNetState();GS->ForceNetUpdate();
 }

@@ -385,8 +385,10 @@ void URobotNetSubsystem::Flush()
 		if (!PC || PC->IsLocalController() || !PC->GetNetConnection()) continue;
 		const ARobotPawn* Mine = Cast<ARobotPawn>(PC->GetPawn());
 		const uint8 Own = FRobotNet::IdOf(Mine);
-		const bool bEye = Mine != nullptr;
-		const FVector Eye = Mine ? Mine->GetActorLocation() : FVector::ZeroVector;
+		// a spectator sees and hears the fight round the robot it follows (ServerWatchRobot), not round its own wreck
+		const ARobotPawn* Seen = (!Mine || Mine->IsOut()) && PC->NetWatched.IsValid() ? PC->NetWatched.Get() : Mine;
+		const bool bEye = Seen != nullptr;
+		const FVector Eye = Seen ? Seen->GetActorLocation() : FVector::ZeroVector;
 		TArray<FRobotNetEvent> Rel;
 		TArray<const FRobotNetEvent*> Cand;
 		for (const FPending& P : Pending)
@@ -566,6 +568,9 @@ void URobotNetSubsystem::ReplayOne(const FRobotNetEvent& E)
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	const UObject* Ctx = this;
 	const bool b1 = E.Flag(FRobotNetEvent::FB1), b2 = E.Flag(FRobotNetEvent::FB2);
+	// a gun of a robot flown elsewhere went off: stamp it, so its cabin kicks for a spectator sitting in it
+	if ((E.Type == ERobotNetEv::Muzzle || E.Type == ERobotNetEv::GunMuzzle) && E.Flag(FRobotNetEvent::FFire) && (E.Mask & FRobotNetEvent::MA))
+		if (ARobotPawn* Gun = Robot(E.Src)) Gun->NetNoteShot(E.A);
 	switch (E.Type)
 	{
 	case ERobotNetEv::WorldImpact:

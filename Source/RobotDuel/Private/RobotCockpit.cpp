@@ -15,6 +15,7 @@
 #include "RobotFx.h"
 #include "RobotProjectile.h"
 #include "RobotDuelData.h"
+#include "RobotDuelGameMode.h"
 #include "RobotDuelTypes.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -114,6 +115,34 @@ namespace
 	{
 		return FVector(F.Depth - 0.06, Side * FMath::FRandRange(0.3f, 0.75f) * F.PillarU * F.Depth * RDCab::TanH, (F.BrowV - 0.02) * F.Depth * RDCab::TanV);
 	}
+
+	/** A robot gets a cabin of its own the first frame one is wanted for it: its pilot's, or a spectator's seat. */
+	void Seat(ARobotPawn* P)
+	{
+		if (!P || P->Parts.Num() == 0 || !P->TorsoPivot || P->FindComponentByClass<URobotCockpitComponent>()) return;
+		URobotCockpitComponent* C = NewObject<URobotCockpitComponent>(P);
+		C->RegisterComponent();
+		C->AddTickPrerequisiteActor(P); // the cabin is placed from this frame's walk pose, after the robot has moved
+	}
+
+	/** The person at this machine. Only they can sit in a robot they do not fly. */
+	APlayerController* LocalViewer(const UWorld* World)
+	{
+		if (World)
+			for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+				if (APlayerController* PC = It->Get(); PC && PC->IsLocalController()) return PC;
+		return nullptr;
+	}
+
+	/** The cabin this player's picture comes from: the robot the camera shows, or else the one they fly. */
+	URobotCockpitComponent* SeatOf(const APlayerController& PC)
+	{
+		const APlayerCameraManager* Cam = PC.PlayerCameraManager.Get();
+		APawn* P = Cam ? Cast<APawn>(Cam->ViewTarget.Target) : nullptr;
+		if (!P) P = PC.GetPawn();
+		URobotCockpitComponent* C = P ? P->FindComponentByClass<URobotCockpitComponent>() : nullptr;
+		return C && C->IsEngaged() ? C : nullptr;
+	}
 }
 
 /** What the cabin remembers of the beating it took: the cracks in its glass and where fire last came from. */
@@ -142,13 +171,11 @@ float FRobotCockpit::Motion() { return FMath::Clamp(FRobotVideo::Get().CockpitMo
 
 void FRobotCockpit::Update(ARobotPlayerController& PC)
 {
-	if (!PC.IsLocalController() || !Wanted(PC)) return; // a cockpit that exists switches itself off
-	ARobotPawn* P = Cast<ARobotPawn>(PC.GetPawn());
-	if (!P || P->Parts.Num() == 0 || !P->TorsoPivot || P->FindComponentByClass<URobotCockpitComponent>()) return;
+	if (!PC.IsLocalController()) return;
+	Seat(Watched(PC)); // a spectator sits in the cabin of the robot they follow
+	if (!Wanted(PC)) return; // a cockpit that exists switches itself off
 	// a refit or respawn hands the player a new robot: each gets its own cockpit the first frame it is flown
-	URobotCockpitComponent* C = NewObject<URobotCockpitComponent>(P);
-	C->RegisterComponent();
-	C->AddTickPrerequisiteActor(P); // the cabin is placed from this frame's walk pose, after the robot has moved
+	Seat(Cast<ARobotPawn>(PC.GetPawn()));
 }
 
 void FRobotCockpit::Toggle(ARobotPlayerController& PC)
@@ -168,27 +195,32 @@ bool FRobotCockpit::Forced(const APlayerController& PC)
 
 bool FRobotCockpit::Wanted(const APlayerController& PC) { return FRobotVideo::Get().bCockpitView || Forced(PC); }
 
-bool FRobotCockpit::Active(const APlayerController& PC)
+bool FRobotCockpit::Active(const APlayerController& PC) { return SeatOf(PC) != nullptr; }
+
+ARobotPawn* FRobotCockpit::Watched(const APlayerController& PC)
 {
-	const APawn* P = PC.GetPawn();
-	const URobotCockpitComponent* C = P ? P->FindComponentByClass<URobotCockpitComponent>() : nullptr;
-	return C && C->IsEngaged();
+	const ARobotDuelGameMode* G = ARobotDuelGameMode::View(&PC);
+	return G && PC.IsLocalController() ? G->WatchedCabin() : nullptr;
+}
+
+bool FRobotCockpit::Watching(const APlayerController& PC)
+{
+	const URobotCockpitComponent* C = SeatOf(PC);
+	return C && C->GetOwner() == Watched(PC);
 }
 
 bool FRobotCockpit::LookAround(ARobotPlayerController& PC, bool bHeld, float YawDeg, float PitchDeg)
 {
 	if (!bHeld) return false;
-	APawn* P = PC.GetPawn();
-	URobotCockpitComponent* C = P ? P->FindComponentByClass<URobotCockpitComponent>() : nullptr;
-	if (!C || !C->IsEngaged()) return false;
+	URobotCockpitComponent* C = SeatOf(PC);
+	if (!C) return false;
 	C->TurnHead(YawDeg, PitchDeg);
 	return true;
 }
 
 bool FRobotCockpit::Looking(const APlayerController& PC)
 {
-	const APawn* P = PC.GetPawn();
-	const URobotCockpitComponent* C = P ? P->FindComponentByClass<URobotCockpitComponent>() : nullptr;
+	const URobotCockpitComponent* C = SeatOf(PC);
 	return C && C->IsLookingAround();
 }
 
@@ -354,6 +386,21 @@ void URobotCockpitComponent::Engage()
 	LookYaw = LookPitch = 0.f;
 	LookFrame = 0;
 	if (Damage) Damage->IncomingSeen = P->IncomingAt; // fire taken before the pilot sat down is not shown
+	// a cabin sat down in mid-fight (a spectator's seat, or V pressed late) already shows the wear of its canopy;
+	// later hits add to it as they land. A canopy already broken is shown by TickDamage.
+	const FRobotPart* Canopy = P->Part(NCockpit);
+	if (Damage && Canopy && !Canopy->bDestroyed && Canopy->MaxHp > 0.f)
+	{
+		const float Lost = 1.f - FMath::Clamp(Canopy->Hp / Canopy->MaxHp, 0.f, 1.f);
+		const int32 Want = FMath::Min(FMath::CeilToInt(Lost * MaxWearStars), MaxWearStars);
+		const RDCab::Glass G = RDCab::GlassOf(Damage->Fit);
+		for (int32 I = 0; I < MaxWearStars && Damage->Stars < Want; ++I)
+		{
+			const int32 Before = Damage->Stars;
+			CrackGlass(FVector(1., FMath::FRandRange(float(G.U0), float(G.U1)) * 0.7 * RDCab::TanH, FMath::FRandRange(float(G.V0), float(G.V1)) * 0.7 * RDCab::TanV), 0.2f + 0.5f * Lost);
+			if (Damage->Stars == Before) break; // no room left for another star
+		}
+	}
 	HideHull(true);
 	HideT = 0.25f;
 	HeadX = HeadV = RotX = RotV = Accel = FVector::ZeroVector;
@@ -578,12 +625,17 @@ void URobotCockpitComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	// InitRobot can preserve this independently managed attachment while replacing the hull. A chassis
 	// change must replace its cabin and its two lights too; a weapon refit keeps the existing room.
 	if (P && bBuilt && BuiltChassis != P->Loadout.Chassis) ClearCabin();
+	// whose picture this is: the pilot's own, or that of the person at this machine watching from the seat
 	const APlayerController* PC = P ? Cast<APlayerController>(P->GetController()) : nullptr;
+	if (P && (!PC || !PC->IsLocalController())) PC = LocalViewer(GetWorld());
+	const bool bWatch = P && PC && FRobotCockpit::Watched(*PC) == P;
 	const APlayerCameraManager* Cam = PC ? PC->PlayerCameraManager.Get() : nullptr;
 	// only once the picture has settled on this robot: while the camera still flies in from the overview, the
 	// robot is shown whole from outside
-	const bool bWant = P && P->Parts.Num() > 0 && P->TorsoPivot && PC && FRobotCockpit::Wanted(*PC) && PC->IsLocalController()
+	const bool bWant = P && P->Parts.Num() > 0 && P->TorsoPivot && PC && PC->IsLocalController()
+		&& (bWatch || (P->GetController() == PC && FRobotCockpit::Wanted(*PC)))
 		&& Cam && Cam->ViewTarget.Target == P && Cam->PendingViewTarget.Target == nullptr;
+	bSpectator = bWatch; // nobody at this machine flies it now (a spectator is never seated in a robot they still fly)
 	if (bWant != bEngaged) { if (bWant) Engage(); else Disengage(); }
 	if (!bEngaged) return;
 
@@ -617,7 +669,10 @@ void URobotCockpitComponent::TickMotion(ARobotPawn& P, float Dt, float Motion)
 	Mount->SetRelativeLocation(EyeM * RD_M + FVector(0.f, 0.f, Bob * (1.f - Ride) * RD_M));
 
 	// ---- how the robot is moving
-	const float ViewPitch = FRotator::NormalizeAxis(P.GetControlRotation().Pitch);
+	// the view: a pilot looks where their mouse points; a spectator where this robot aims (torso and gun pitch),
+	// which is replicated to every machine while its controller is not
+	const FRotator Aim = bSpectator ? FRotator(FMath::RadiansToDegrees(P.Pitch), FMath::RadiansToDegrees(P.TorsoYaw), 0.f) : P.GetControlRotation();
+	const float ViewPitch = FRotator::NormalizeAxis(Aim.Pitch);
 	FVector WorldAcc = FVector::ZeroVector;
 	float TorsoNow = 0.f, HullNow = 0.f, PitchNow = 0.f;
 	if (bHavePrev && Dt > 1e-4f)
@@ -752,8 +807,8 @@ void URobotCockpitComponent::TickMotion(ARobotPawn& P, float Dt, float Motion)
 		if (FMath::Abs(LookYaw) < 0.05f && FMath::Abs(LookPitch) < 0.05f) LookYaw = LookPitch = 0.f;
 	}
 	const bool bTurned = LookYaw != 0.f || LookPitch != 0.f;
-	Eye->bUsePawnControlRotation = !bTurned;
-	if (bTurned) Eye->SetWorldRotation(FRotator(FMath::Clamp(ViewPitch + LookPitch, -80.f, 80.f), P.GetControlRotation().Yaw + LookYaw, 0.f));
+	Eye->bUsePawnControlRotation = !bTurned && !bSpectator;
+	if (bTurned || bSpectator) Eye->SetWorldRotation(FRotator(FMath::Clamp(ViewPitch + LookPitch, -80.f, 80.f), Aim.Yaw + LookYaw, 0.f));
 	Eye->SetRelativeLocation(HeadX.BoundToCube(HeadLimit) * (Motion * RD_M));
 	Eye->ClearAdditiveOffset();
 	const FVector Kick = RotX.BoundToCube(KickLimit) * Motion;
@@ -784,6 +839,8 @@ void URobotCockpitComponent::TickLamps(const ARobotPawn& P)
 			L->SetIntensity(bAlive ? LightGain * (ThermalGain * 9.f + (bService ? ServicePulse * 4.f : 0.f)) : 0.f);
 		}
 	}
+	// on a client the guns of a robot flown elsewhere are run by the host: only their shots arrive (NetNoteShot)
+	const bool bProxy = P.GetNetMode() == NM_Client && !P.IsLocallyControlled();
 	for (int32 I = 0; I < LampMats.Num(); ++I)
 	{
 		UMaterialInstanceDynamic* Mat = LampMats[I];
@@ -823,7 +880,7 @@ void URobotCockpitComponent::TickLamps(const ARobotPawn& P)
 				const FRobotPart* Gun = P.Part(W.PartKey);
 				if (!Gun || Gun->bDestroyed || Gun->bDetached) break; // the lamp of a lost gun stays dark
 				if (W.bThermalLocked || P.bOverheated) { Col = Red; Strength = bBlink ? 5.f : 0.5f; }
-				else if (W.Cd > 0.12f || W.SalvoLeft > 0 || W.HeatFraction() > 0.8f) { Col = Amber; Strength = 1.4f; }
+				else if (W.Cd > 0.12f || W.SalvoLeft > 0 || W.HeatFraction() > 0.8f || (bProxy && Now - W.LastShot < 0.15f)) { Col = Amber; Strength = 1.4f; }
 				else Strength = 4.f;
 				break;
 			}
