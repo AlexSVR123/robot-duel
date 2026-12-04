@@ -127,6 +127,8 @@ protected:
 	FName PickZone() const;
 	FString Decide();
 	TOptional<FVector2D> CoverFrom(const FVector2D& Tp) const;
+	/** Where a pilot on the "guard" plan stands: behind its nearest living ally from the enemy; unset without an ally. */
+	TOptional<FVector2D> GuardSpot(const FVector2D& EnemyAt) const;
 	void MakeDetour(const FVector2D& P);
 	FVector TargetPoint(FName Key) const;
 	bool ClearShot(const FRobotWeapon& Weapon, const FVector& Aim, float FlightTime, const AActor* Expected=nullptr) const;
