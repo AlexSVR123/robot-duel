@@ -10,10 +10,10 @@ class FRobotDuelModule : public FDefaultGameModuleImpl
 public:
 	virtual void StartupModule() override
 	{
-		// Checked quick-buy RPCs add an equipment/price precondition. Both peers
-		// must understand the same shop contract.
-		FNetworkVersion::SetGameNetworkProtocolVersion(3);
-		FNetworkVersion::SetGameCompatibleNetworkProtocolVersion(3);
+		// Movement is predicted from shared balance data. Reject older, faster clients
+		// rather than repeatedly correcting their positions against this host.
+		FNetworkVersion::SetGameNetworkProtocolVersion(4);
+		FNetworkVersion::SetGameCompatibleNetworkProtocolVersion(4);
 		FRobotDiagnostics::Start(nullptr);
 #if WITH_EDITOR
 		if (GIsEditor && !IsRunningCommandlet())

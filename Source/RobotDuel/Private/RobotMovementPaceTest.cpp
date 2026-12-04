@@ -1,0 +1,142 @@
+#include "RobotDuelData.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+#include "Misc/AutomationTest.h"
+#include "JsonObjectConverter.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotMovementPaceTest, "RobotDuel.Balance.MovementPace",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotMovementPaceTest::RunTest(const FString&)
+{
+	FRobotDuelData Current;
+	FString Json;
+	if (!TestTrue(TEXT("game balance data loads"), FFileHelper::LoadFileToString(Json,
+		*(FPaths::ProjectContentDir()/TEXT("Data/RobotDuelData.json")))
+		&& FJsonObjectConverter::JsonObjectStringToUStruct(Json,&Current,0,0))) return false;
+	// The values before #138. Restore only locomotion to form a control loadout;
+	// weapon, load, upgrade and module data remain identical in both calculations.
+	FRobotDuelData Previous=Current;
+	struct FLegBaseline { const TCHAR* Id; float Speed,Accel,Turn,Strafe; };
+	const FLegBaseline Legs[]={{TEXT("walker"),9.f,14.f,105.f,.45f},
+		{TEXT("tracks"),7.2f,9.f,78.f,0.f},{TEXT("strider"),10.8f,13.f,118.f,.65f},
+		{TEXT("paws"),11.8f,17.f,135.f,.6f},{TEXT("hover"),12.5f,10.f,125.f,.9f}};
+	for (const auto& Before:Legs)
+	{
+		auto* Now=Current.Legs.Find(Before.Id);
+		if (!TestNotNull(TEXT("each locomotion type exists"),Now)) return false;
+		TestTrue(TEXT("cruising speed and acceleration are 70%, with the same acceleration time"),
+			FMath::IsNearlyEqual(Now->Speed,Before.Speed*.7f,.00001f) && FMath::IsNearlyEqual(Now->Accel,Before.Accel*.7f,.00001f)
+			&& FMath::IsNearlyEqual(Now->Speed/Now->Accel,Before.Speed/Before.Accel,.00001f));
+		TestTrue(TEXT("hull turning and sidestep ratio retain their original tuning"),
+			Now->Turn==Before.Turn && Now->Strafe==Before.Strafe);
+		Previous.Legs[Before.Id].Speed=Before.Speed;Previous.Legs[Before.Id].Accel=Before.Accel;
+	}
+	int32 Checked=0;
+	for (const auto& Preset:Current.Presets) for (const auto& Before:Legs) for (int32 Tier:{0,2})
+	{
+		FRobotLoadout Lo=Preset.Loadout;Lo.Legs=Before.Id;
+		const FItemStateFn Gear=[Tier](const FString&,const FString&){FItemState S;S.Grade=Tier;S.Level=Tier;S.Mk=Tier+1;return S;};
+		const FRobotStats Now=URobotDuelDataSubsystem::ComputeStats(Current,Lo,Gear);
+		const FRobotStats Old=URobotDuelDataSubsystem::ComputeStats(Previous,Lo,Gear);
+		TestTrue(TEXT("every frame/load/upgrade combination keeps the same 70% locomotion ratio"),
+			FMath::IsNearlyEqual(Now.Speed,Old.Speed*.7f,.0001f) && FMath::IsNearlyEqual(Now.Accel,Old.Accel*.7f,.0001f));
+		TestTrue(TEXT("movement reduction cannot change steering, gun traversal, heat budgets or damage rate"),
+			Now.Turn==Old.Turn && Now.TwistRate==Old.TwistRate && Now.TwistLimit==Old.TwistLimit
+			&& Now.HeatCap==Old.HeatCap && Now.Cooling==Old.Cooling && Now.Dps==Old.Dps && Now.HeatRate==Old.HeatRate);
+		++Checked;
+	}
+	TestTrue(TEXT("the comparison exercises real catalog loadouts"),Checked>0);
+	const auto* Dash=Current.Supers.Find(TEXT("dash"));const auto* Jump=Current.Supers.Find(TEXT("pounce"));
+	TestTrue(TEXT("dash covers 70% distance in its existing duration and cooldown"),
+		Dash && FMath::IsNearlyEqual(Dash->Speed,24.f*.7f,.00001f) && Dash->Time==1.2f && Dash->Cooldown==12.f);
+	TestTrue(TEXT("pounce reduces horizontal reach while preserving gravity, height and cooldown"),
+		Jump && FMath::IsNearlyEqual(Jump->Range,18.f*.7f,.00001f) && Jump->Vy==7.f && Jump->Cooldown==16.f);
+	return true;
+}
+#endif
+
+#if !UE_BUILD_SHIPPING
+#include "RobotPawn.h"
+#include "RobotMule.h"
+#include "RobotCombat.h"
+#include "Engine/World.h"
+#include "GameFramework/WorldSettings.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/ScopeExit.h"
+
+namespace
+{
+void RunMovementPaceTest(const TArray<FString>& Args,UWorld* World)
+{
+	FString Profile;
+	if (!World || World->GetNetMode()!=NM_Standalone
+		|| !FParse::Value(FCommandLine::Get(),TEXT("RDProfileDir="),Profile) || Profile.IsEmpty())
+	{UE_LOG(LogTemp,Error,TEXT("MOVEMENT_PACE_TEST_REJECTED: use a disposable offline -RDProfileDir="));return;}
+	auto* Combat=URobotCombatSubsystem::Get(World);if(!Combat || !URobotDuelDataSubsystem::Get(World))return;
+	int32 Passed=0,Failed=0;
+	auto Check=[&](bool Good,const FString& Label){Good?++Passed:++Failed;UE_LOG(LogTemp,Display,TEXT("MOVEMENT_PACE_TEST %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),*Label);};
+	const bool FightingBefore=Combat->bFighting;Combat->bFighting=true;
+	const float DilationBefore=World->GetWorldSettings()->TimeDilation;
+	TArray<ARobotPawn*> Fixtures;
+	ON_SCOPE_EXIT{for(auto* R:Fixtures)if(IsValid(R))R->Destroy();Combat->bFighting=FightingBefore;};
+	FActorSpawnParameters Spawn;Spawn.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	auto Make=[&](const TCHAR* Legs,bool Reference,bool Armed)
+	{
+		FRobotLoadout Lo;Lo.Legs=Legs;if(Armed)Lo.Weapons.Add(TEXT("armL"),TEXT("mg"));
+		auto* R=World->SpawnActor<ARobotPawn>(ARobotPawn::StaticClass(),FTransform::Identity,Spawn);
+		if(R){Fixtures.Add(R);R->InitRobot(0,Lo,FItemStateFn(),TEXT("Movement acceptance"));R->SetActorTickEnabled(false);R->SuperId.Reset();
+			if(Reference){R->Stats.Speed/=.7f;R->Stats.Accel/=.7f;}}
+		return R;
+	};
+	for(const TCHAR* Leg:{TEXT("walker"),TEXT("tracks"),TEXT("strider"),TEXT("paws"),TEXT("hover")})
+	{
+		auto* Slow=Make(Leg,false,false);auto* Old=Make(Leg,true,false);
+		if(!Slow || !Old){Check(false,TEXT("movement fixtures spawn"));continue;}
+		for(int32 Mode=0;Mode<3;++Mode)
+		{
+			Slow->Place(FVector2D(100000,100000),0.f);Old->Place(FVector2D(100000,104000),0.f);
+			const FVector StartSlow=Slow->GetActorLocation(),StartOld=Old->GetActorLocation();
+			for(auto* R:{Slow,Old}){R->Vel=FVector::ZeroVector;R->Input=FRobotInput();R->Input.Throttle=Mode==0?1.f:Mode==1?-1.f:0.f;R->Input.Strafe=Mode==2?1.f:0.f;}
+			for(int32 Tick=0;Tick<120;++Tick){Slow->Tick(1.f/60.f);Old->Tick(1.f/60.f);}
+			const double NewTravel=FVector::Dist2D(StartSlow,Slow->GetActorLocation()),OldTravel=FVector::Dist2D(StartOld,Old->GetActorLocation());
+			Check(FMath::Abs(NewTravel-.7*OldTravel)<.15,FString::Printf(TEXT("%s mode%d actual travel is 70%% (%.2f/%.2f cm)"),Leg,Mode,NewTravel,OldTravel));
+		}
+		Slow->Destroy();Old->Destroy();Fixtures.Remove(Slow);Fixtures.Remove(Old);
+	}
+	auto* Mule=World->SpawnActor<ARobotMule>(ARobotMule::StaticClass(),FTransform::Identity,Spawn);
+	if(Mule)
+	{
+		Fixtures.Add(Mule);Mule->SetActorLocation(FVector(100000,110000,110));Mule->BuildMule(0,false);Mule->SetActorTickEnabled(false);
+		const TArray<FVector> Route={FVector(100000,110000,110),FVector(110000,110000,110)};
+		Mule->ConfigureLane(Route,nullptr,0.f);
+		for(int32 Tick=0;Tick<120;++Tick)Mule->Tick(1.f/60.f);
+		Check(FMath::IsNearlyEqual(Mule->Stats.Speed,2.45f) && FMath::Abs(Mule->Vel.Size2D()-2.45)<.02,
+			TEXT("factory infantry actually marches at 70% speed, using its displayed stats"));
+		Check(Mule->Weapons.Num()==1 && Mule->Weapons[0].Fit.Def.FireRate==8.f && Mule->Weapons[0].Fit.Def.Speed==400.f,
+			TEXT("factory infantry retains its gun cadence and projectile speed"));
+	}
+	else Check(false,TEXT("factory infantry fixture spawns"));
+	auto* Slow=Make(TEXT("walker"),false,true);auto* Old=Make(TEXT("walker"),true,true);
+	if(Slow && Old && Slow->Weapons.Num()==1 && Old->Weapons.Num()==1)
+	{
+		Slow->Place(FVector2D(100000,100000),0.f);Old->Place(FVector2D(100000,104000),0.f);
+		for(auto* R:{Slow,Old}){R->Input=FRobotInput();R->Input.Throttle=1.f;R->Input.bFireL=true;R->Input.bHasAim=true;R->Input.Aim=R->TorsoPos()+FVector(100000,0,0);}
+		for(int32 Tick=0;Tick<90;++Tick){Slow->Tick(1.f/60.f);Old->Tick(1.f/60.f);}
+		const auto& A=Slow->Weapons[0];const auto& B=Old->Weapons[0];
+		Check(A.ShotSequence>0 && A.ShotSequence==B.ShotSequence,TEXT("moving slower preserves actual gun discharge cadence"));
+		Check(FMath::IsNearlyEqual(A.LocalHeat,B.LocalHeat,.0001f) && FMath::IsNearlyEqual(A.Cd,B.Cd,.0001f)
+			&& FMath::IsNearlyEqual(A.RecoveryLeft,B.RecoveryLeft,.0001f),TEXT("gun heat, cooldown and recovery use their original clock"));
+		Check(A.Fit.Def.Speed==B.Fit.Def.Speed,TEXT("the fitted projectile keeps its original launch speed"));
+	}
+	else Check(false,TEXT("armed clock fixtures spawn"));
+	Check(World->GetWorldSettings()->TimeDilation==DilationBefore,TEXT("movement change never changes global simulation time"));
+	UE_LOG(LogTemp,Display,TEXT("MOVEMENT_PACE_TEST_COMPLETE passed=%d failed=%d"),Passed,Failed);
+	if(Args.Contains(TEXT("quit")))FPlatformMisc::RequestExit(false);
+}
+FAutoConsoleCommandWithWorldAndArgs MovementPaceCommand(TEXT("rd.MovementPaceTest"),TEXT("Disposable offline actual movement and weapon-clock regression. [quit]"),FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&RunMovementPaceTest));
+}
+#endif
