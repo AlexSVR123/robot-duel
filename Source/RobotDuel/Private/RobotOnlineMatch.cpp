@@ -179,10 +179,25 @@ void ARobotDuelGameMode::NetStepPreset(APlayerState* PS, int32 Dir)
 	ARobotNetGameState* GS = GetGameState<ARobotNetGameState>();
 	const int32 I = GS ? GS->SlotOf(PS) : INDEX_NONE;
 	if (!GS || !GS->Slots.IsValidIndex(I)) return;
+	if (APlayerController* Host = GetWorld()->GetFirstPlayerController())
+		if (Host->PlayerState == PS)
+		{
+			// the host's own pick is the menu's "your robot", garage robots included
+			StepPlayerRobot(Dir);
+			GS->Slots[I].Preset = PlayerPreset;
+			return;
+		}
 	const int32 N = URobotDuelDataSubsystem::D(this).Presets.Num();
 	GS->Slots[I].Preset = WrapI(GS->Slots[I].Preset + 1 + Dir, N + 1) - 1; // -1 = random
-	if (APlayerController* Host = GetWorld()->GetFirstPlayerController())
-		if (Host->PlayerState == PS) PlayerPreset = GS->Slots[I].Preset; // the host's own pick is the menu's "your robot"
+}
+
+void ARobotDuelGameMode::NetPickPreset(APlayerState* PS, int32 Preset)
+{
+	ARobotNetGameState* GS = GetGameState<ARobotNetGameState>();
+	const int32 I = GS ? GS->SlotOf(PS) : INDEX_NONE;
+	if (!GS || !GS->Slots.IsValidIndex(I)) return;
+	const int32 N = URobotDuelDataSubsystem::D(this).Presets.Num();
+	GS->Slots[I].Preset = FMath::Clamp(Preset, -1, N - 1);
 }
 
 int32 ARobotDuelGameMode::SlotPreset(int32 Index) const
@@ -208,6 +223,7 @@ void ARobotDuelGameMode::SyncNetState()
   if(S.Player && (!IsValid(S.Player) || S.Player->IsActorBeingDestroyed())){S.Player=nullptr;S.Name=TEXT("AI");}
   if(S.Player)S.Name=S.Player->GetPlayerName();
   S.Rank=S.Player?PilotRankOf(S.Player):-1;
+  {const auto* PC=S.Player?Cast<ARobotPlayerController>(S.Player->GetOwner()):nullptr;S.Robot=PC?PC->PilotRobot():FString();} // a garage robot's name, shown in the lobby
  }
  SyncLobbyAdvert();
  if(auto* Host=GetWorld()->GetFirstPlayerController())
