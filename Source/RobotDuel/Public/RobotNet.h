@@ -205,12 +205,16 @@ struct ROBOTDUEL_API FRobotNetLook
 	UPROPERTY() FString Title;
 	/** gun skin per weapon, in the order of FRobotNetSpawn::Slots */
 	UPROPERTY() TArray<FString> Guns;
+	/** The pilot's own name for this robot (a garage robot, RobotGarage.h), shown on its name plate; empty for a
+	 *  preset. Marks: one per garage.killsPerMark kills in its record. Looks only, like everything here. */
+	UPROPERTY() FString Robot;
+	UPROPERTY() uint8 Marks = 0;
 
-	bool operator==(const FRobotNetLook& O) const { return Paint == O.Paint && Finish == O.Finish && Banner == O.Banner && Title == O.Title && Guns == O.Guns; }
+	bool operator==(const FRobotNetLook& O) const { return Paint == O.Paint && Finish == O.Finish && Banner == O.Banner && Title == O.Title && Guns == O.Guns && Robot == O.Robot && Marks == O.Marks; }
 	bool IsPlain() const
 	{
 		for (const FString& G : Guns) if (!G.IsEmpty()) return false;
-		return Paint.IsEmpty() && Finish.IsEmpty() && Banner.IsEmpty() && Title.IsEmpty();
+		return Paint.IsEmpty() && Finish.IsEmpty() && Banner.IsEmpty() && Title.IsEmpty() && Robot.IsEmpty() && Marks == 0;
 	}
 };
 
