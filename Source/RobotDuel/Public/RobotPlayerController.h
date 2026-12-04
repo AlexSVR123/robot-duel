@@ -141,6 +141,8 @@ public:
 	UFUNCTION(Client, Unreliable) void ClientConfirmedHit(ARobotPawn* Victim, float Amount, bool bShield);
 	/** Your fire destroyed an enemy's gun (RobotLossFeedback.h): the HUD names it. Gun and Arm are catalogue labels. */
 	UFUNCTION(Client, Reliable) void ClientPartLost(const FString& Victim, const FString& Gun, const FString& Arm, bool bMainGun);
+	/** Your hit on an enemy's weak zone set off a crit (zone mode, RobotCritZones.h): the HUD names the crit and the zone. */
+	UFUNCTION(Client, Reliable) void ClientCritDealt(const FString& Victim, const FString& Crit, const FString& Zone);
 	/** Cosmetics (RobotCosmetics.h). A client tells the host which slots it wears; the host checks every id against
 	 *  its own data before any robot is dressed in them. Looks only: nothing here reaches a robot's numbers. */
 	UFUNCTION(Server, Reliable) void ServerSetCosmetics(const TArray<FString>& Slots, const TArray<FString>& Items);

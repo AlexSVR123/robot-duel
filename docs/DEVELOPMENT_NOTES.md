@@ -175,6 +175,67 @@ Switches and tools:
 - Tests: `RobotDuel.Readability.HeatCue`, `RobotDuel.Readability.HeatCueOnRealGuns` (the real heat code with the
   trigger held, for every gun), `RobotDuel.AI.DisarmedPlan`, `RobotDuel.HUD.TargetPanelSetting`.
 
+## Zone crits and the rematch with a build change
+
+Issue #82, both behind switches that ship off, so the game plays as before until they are turned on.
+
+**Crits by zone** (`RobotCritZones.h`; `rules.critMode`, default `"random"`; `rd.CritMode` -1 the data, 0 random,
+1 zone). The four effects and their numbers do not change (`rules.crits`: reactor breach cools 30% slower, gyro damage
+turns 30% slower, ammo cook-off does 35 core damage, cockpit jolt does 5 to the pilot); only what sets them off does.
+
+- **Random (default, as before):** a hit that leaves the core below `critBelowCore` (60%) rolls `critChance` (8%), and
+  the effect is drawn at random. The random stream is used exactly as before, and the log line is "Name: Reactor breach".
+- **Zone:** no roll. A direct hit that reaches a weak zone sets off that zone's effect every time, when the part it hit
+  is below `critBelowCore` of its own HP after the hit:
+
+  | zone | what counts | effect |
+  |---|---|---|
+  | rear hull | the core, hit by a round travelling within 60 degrees of the way the torso faces | reactor breach |
+  | leg | a leg, track or lift pod | gyro damaged |
+  | ammo feed | a gun that fires rounds (not a laser, plasma or arc gun), or the arm that carries one | ammo cook-off |
+  | cockpit | the cockpit | cockpit jolt |
+
+  "Reaches" means the round met the part itself or pierced the plate in front of it. Splash, fire, rams and limb
+  overflow never set off a zone crit, and each effect comes at most once per robot and life. The victim's log says
+  "Name: Reactor breach (rear hull hit)", and the attacker gets a CRITICAL HIT notice under the weapon-loss notice for
+  2.8 s naming the robot, the effect and the zone (`FRobotLossFeedback::ReportCrit`, `ClientCritDealt` online).
+- **AI:** in zone mode the AI's choice of part to aim at (`ARobotAIController::PickZone`) favours a weak zone whose
+  part is already below the line and whose effect the target has not had: the ammo feed most, then a leg, the
+  cockpit, and the rear hull when it is behind the target. In random mode its choice is as before.
+- **Online:** crits are decided on the host only, as before, so the host's mode is in force for both players; the log
+  line travels as it always has and the notice goes to the attacking client.
+- `critChance` does nothing in zone mode. The tactical stand's override `rules.critChance = 0` therefore keeps crits
+  out of its episodes only in random mode: run the stand with `rd.CritMode` at -1 or 0 (docs/TACTICS.md).
+
+**Rematch with a build change** (`RobotRematch.cpp`, `RobotLossCause.h`; `rules.bRematchBuild`, default false;
+`rd.RematchBuild` -1 the data, 0 off, 1 on).
+
+- On the results screen of an offline duel against the AI (a test duel too), the row "Rematch robot" picks another
+  robot for the rematch with Left/Right or the arrow buttons; the name turns amber when it differs from the robot just
+  played. Enter (Rematch) then plays the same opponent at the same level on the same map and arena layout. The
+  rematch is the ordinary one: both robots are built anew, so HP, plates, heat, crits, the match facts and the
+  reward start at zero and the pilot's input is neutral. In a normal duel the pick is the next preset; in a test duel,
+  the next kit robot. It is not offered in a Salvage war, a team battle, a contract, training, with custom loadouts,
+  or online: the online host's results screen says that the robot change is offline only, as each player picks a
+  robot in the lobby.
+- When the player at this PC loses, one line under the end reason names the main cause, picked by priority from facts
+  the robot keeps during the match (`ARobotPawn::Facts`): every gun it still had locked by heat when it went out;
+  the cockpit broken open and then the pilot knocked out; the main gun lost; immobilised; overheated three times or
+  more; the first crit it took; otherwise "Out-damaged: dealt 340, took 610". Times are match time ("Main gun lost at
+  0:42"). Both the line and the robot row are English in code and translated by `ru.json`.
+
+Evidence and tests:
+
+- `RobotDuel.Combat.CritZones`: the switch, the shipped defaults and numbers, every zone and effect, reach, the line,
+  once per effect, the rear arc, and random mode giving the old answer with the roll drawn only below the line.
+- `RobotDuel.Results.LossCause`: each cause and the priority between them, the clock, and the Russian lines.
+- `rd.CritRematchReview [capture] [quit]`, from the command line (it refuses to run otherwise, so its duels never pay
+  experience into a profile): zone crits through real hits on a real robot's parts and plates, random crits as before,
+  four lost duels that each end on a different cause (main gun, immobilised, a zone crit, the damage race) with the
+  results screen captured, a robot change and the rematch it starts checked for a clean start against the same
+  opponent. It writes `Saved/CritRematchReview/checks.txt` and, with `capture`, the pictures. Run it in a rendered
+  game, not with `-nullrhi`, for the pictures.
+
 ## City park map
 
 The third map card, *City park war*, is a Salvage war in a sunny city park (console: `RdCity`). It works for both modes, *Fight the AI* and *Watch AI vs AI*.

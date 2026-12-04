@@ -9,6 +9,8 @@
 #include "RobotAtmosphere.h"
 #include "RobotHitFeedback.h"
 #include "RobotPartLockTelemetry.h"
+#include "RobotCritZones.h"
+#include "RobotLossCause.h"
 #include "Misc/ScopeExit.h"
 #include "RobotBlastModel.h"
 
@@ -55,6 +57,23 @@ namespace
 	const FLinearColor ColWarn(0.95f, 0.76f, 0.19f);
 
 	FString Fmt0(float V) { return FString::Printf(TEXT("%d"), FMath::RoundToInt(V)); }
+
+	/** Zone mode (RobotCritZones.h): Src's direct hit on part Key of T met the weak zone Zone. It sets off that zone's
+	 *  crit when the round reached the part, the part is below rules.critBelowCore now and T has not had it yet. */
+	void ZoneCrit(URobotCombatSubsystem& C, ARobotPawn* T, ARobotPawn* Src, FName Key, ERobotCritZone Zone, bool bReached)
+	{
+		const FRobotPart* Part = T ? T->Part(Key) : nullptr;
+		if (!Part || T->bDead) return;
+		FRobotCritHit Hit;
+		Hit.Zone = Zone;
+		Hit.bReached = bReached;
+		Hit.PartHp01 = Part->bDestroyed ? 0.f : FMath::Clamp(Part->Hp / FMath::Max(1.f, Part->MaxHp), 0.f, 1.f);
+		if (const FCritDef* Def = FRobotCritZones::ZoneEffect(Hit, C.Data().Rules, T->Facts.CritIds()))
+		{
+			const FCritDef Effect = *Def;
+			C.ApplyCrit(T, Src, Effect, FRobotCritZones::ZoneLabel(Zone));
+		}
+	}
 	FActorSpawnParameters AlwaysSpawn()
 	{
 		FActorSpawnParameters P;
@@ -424,10 +443,14 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 		if (bKinetic) FRobotFx::ImpactDebris(this, Pt, Dir, N, Dmg, bPerforated, false, ERobotBlastSurface::Metal, D.Speed);
 		FRobotWeaponFx::Impact(this, D, Hit, Dir, Dmg, true, bPerforated); // tier II/III guns: their own splash and wound
 		if (!bFlame && !bHeld && !D.IsSplashy()) FRobotSound::Impact(this, ERobotSurface::Metal, Dmg * (bPerforated ? 1.3f : 1.f), false, Pt); // blasts make their own noise
+		// zone crits: the weak zone is the one the round met, before this hit changes the robot (an arm it tears off
+		// still carried its gun); fire wraps round and never picks a zone
+		const ERobotCritZone CritZone = !bFlame && FRobotCritZones::Mode(this) == ERobotCritMode::Zone ? FRobotCritZones::ZoneOfPart(*T, Key, Dir) : ERobotCritZone::None;
 		FArmorResult Res;
 		const bool bOk = Tile != INDEX_NONE ? DamageTile(T, Tile, Dmg, Pen, Cos, Owner, &Pt, false, Res,CoreArmor?&Dir:nullptr) : DamagePart(T, Key, Dmg, Pen, Cos, Owner, &Pt, false, Res);
 		if (bOk && Owner) Owner->Tally.Hits++;
 		if(bOk)FRobotHitFeedback::Confirm(Owner,T,Dmg);
+		if (bOk && CritZone != ERobotCritZone::None) ZoneCrit(*this, T, Owner, Key, CritZone, Tile == INDEX_NONE || bPerforated);
 		if (D.Impulse > 0.f && T->Stats.Mass > 0.f) T->AddImpulseMs(Dir * (D.Impulse / T->Stats.Mass));
 
 		// fire: flamethrowers always, fused fire guns by chance, incendiary rounds module by chance (rockets always)
@@ -543,6 +566,7 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 		const FArmorResult R2 = URobotDuelDataSubsystem::ResolveArmor(R, Raw * Pf, Pen - A, Part->Armor, Cos);
 		if (!T->bDead) Dealt += ApplyPartDamage(T, Zone, R2.Dmg, Src);
 		if (Src && Src != T) Src->Tally.Dmg += Dealt;
+		T->Facts.Taken += Dealt;
 		CreditSupers(T, Src, Dealt);
 		if (Pt) Float(*Pt, FString::Printf(TEXT("Pierced %s"), *Fmt0(Keep + R2.Dmg)), FLinearColor(1.f, 0.69f, 0.54f), Keep + R2.Dmg > 40.f ? 1.3f : 1.f);
 		Out.Dmg = Keep + R2.Dmg;
@@ -552,6 +576,7 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 	Out = URobotDuelDataSubsystem::ResolveArmor(R, Raw, Pen, SurfaceArmor, Cos);
 	const float Dealt = DamageTileRaw(T, TileIdx, Out.Dmg, Src, Pen);
 	if (Src && Src != T) Src->Tally.Dmg += Dealt;
+	T->Facts.Taken += Dealt;
 	CreditSupers(T, Src, Dealt);
 	if (Pt && (!bSplash || Out.Dmg > 1.f)) Float(*Pt, Fmt0(Out.Dmg), FLinearColor(0.66f, 0.83f, 1.f), bSplash ? 0.8f : Out.Dmg > 40.f ? 1.3f : 1.f);
 	return true;
@@ -608,6 +633,7 @@ bool URobotCombatSubsystem::DamagePart(ARobotPawn* T, FName Key, float Raw, floa
 	Out = URobotDuelDataSubsystem::ResolveArmor(DD.Rules, Raw, Pen, Part->Armor, Cos);
 	const float Dealt = ApplyPartDamage(T, Key, Out.Dmg, Src);
 	if (Src && Src != T) Src->Tally.Dmg += Dealt;
+	T->Facts.Taken += Dealt;
 	CreditSupers(T, Src, Dealt);
 	if (Pt && (!bSplash || Out.Dmg > 1.f))
 	{
@@ -642,6 +668,7 @@ float URobotCombatSubsystem::ApplyPartDamage(ARobotPawn* T, FName Key, float Dmg
 				Part->Hp = 0.f; Part->bDestroyed = true;
 				FRobotPartLockTelemetry::PartDestroyed(T, Key, Src);
 				T->OnCockpitBroken();
+				if (T->Facts.CockpitBrokenAt < 0.f) T->Facts.CockpitBrokenAt = FRobotLossCause::Now(this);
 				Log(FString::Printf(TEXT("%s: cockpit broken open, pilot exposed"), *T->RobotName), T->TeamColor);
 				FxSparks(T->PartPos(Key), FLinearColor(0.75f, 0.94f, 1.f), 2.f);
 				if (Src && Src != T) Src->Tally.Parts++;
@@ -656,7 +683,8 @@ float URobotCombatSubsystem::ApplyPartDamage(ARobotPawn* T, FName Key, float Dmg
 		Part->Hp -= Dmg; Dealt = Dmg;
 		const float Hp = Part->Hp, Max = Part->MaxHp;
 		if (const FRobotPart* Ck = T->Part(NCockpit)) { if (Ck->bDestroyed) HurtPilot(T, Dmg * P.ExposedTorsoBleed, Src); }
-		if (!T->bDead && T != NonCriticalSplashTarget && Hp > 0.f && Hp / Max < R.CritBelowCore && FMath::FRand() < R.CritChance) Crit(T, Src);
+		if (!T->bDead && T != NonCriticalSplashTarget && FRobotCritZones::Mode(this) == ERobotCritMode::Random
+			&& FRobotCritZones::RandomRoll(Hp, Max, R, [] { return FMath::FRand(); })) Crit(T, Src);
 		T->TintPart(Key);
 		Part = T->Part(Key);
 		if (Part && Part->Hp <= 0.f) { Part->Hp = 0.f; DestroyRobot(T, Src); }
@@ -684,6 +712,7 @@ void URobotCombatSubsystem::HurtPilot(ARobotPawn* T, float D, ARobotPawn* Src)
 	if (T->PilotHp <= 0.f)
 	{
 		T->PilotHp = 0.f;
+		FRobotLossCause::NoteOut(*T, true);
 		T->bKO = true;
 		++T->Tally.Deaths;
 		if(IsValid(Src) && Src!=T && Src->Team!=T->Team)++Src->Tally.Kills;
@@ -700,7 +729,22 @@ void URobotCombatSubsystem::Crit(ARobotPawn* T, ARobotPawn* Src)
 	const TArray<FCritDef>& Crits = Data().Rules.Crits;
 	if (!Crits.Num()) return;
 	const FCritDef C = Crits[FMath::RandRange(0, Crits.Num() - 1)];
-	Log(FRobotLocale::Source(TEXT("%s: %s"), *T->RobotName, *C.Name), ColWarn);
+	ApplyCrit(T, Src, C);
+}
+
+void URobotCombatSubsystem::ApplyCrit(ARobotPawn* T, ARobotPawn* Src, const FCritDef& C, const FString& Zone)
+{
+	if (FRobotNet::IsClient(this) || !T) return; // online client: the server decides
+	FRobotCritTaken Taken;
+	Taken.Id = C.Id; Taken.Name = C.Name; Taken.Zone = Zone; Taken.At = FRobotLossCause::Now(this);
+	T->Facts.Crits.Add(Taken);
+	if (Zone.IsEmpty()) Log(FRobotLocale::Source(TEXT("%s: %s"), *T->RobotName, *C.Name), ColWarn);
+	else
+	{
+		// zone mode: the victim's log and the attacker's notice name the effect and the zone
+		Log(FRobotLocale::Source(TEXT("%s: %s (%s hit)"), *T->RobotName, *C.Name, *Zone), ColWarn);
+		FRobotLossFeedback::ReportCrit(Src, T, C.Name, Zone);
+	}
 	T->FxCooling *= C.Cooling;
 	T->FxTurn *= C.Turn;
 	if (C.PilotDamage > 0.f) HurtPilot(T, C.PilotDamage, Src);
@@ -733,13 +777,19 @@ void URobotCombatSubsystem::DestroyPart(ARobotPawn* T, FName Key, ARobotPawn* Sr
 
 		}
 	}
-	else if (Part->Kind == ERobotPartKind::Leg) Msg += TEXT(", immobilised");
+	else if (Part->Kind == ERobotPartKind::Leg)
+	{
+		Msg += TEXT(", immobilised");
+		if (T->Facts.ImmobilisedAt < 0.f) T->Facts.ImmobilisedAt = FRobotLossCause::Now(this);
+	}
 	else if (Part->Kind == ERobotPartKind::Weapon) { LostGunKey = Key; LostGun = Part->Label; }
 	Log(Msg, T->TeamColor);
 	if (!LostGun.IsEmpty())
 	{
 		const int32 Main = T->MainGunIndex();
-		FRobotLossFeedback::Report(Src, T, LostGun, LostArm, T->Weapons.IsValidIndex(Main) && T->Weapons[Main].PartKey == LostGunKey);
+		const bool bMainGun = T->Weapons.IsValidIndex(Main) && T->Weapons[Main].PartKey == LostGunKey;
+		if (bMainGun && T->Facts.MainGunLostAt < 0.f) T->Facts.MainGunLostAt = FRobotLossCause::Now(this);
+		FRobotLossFeedback::Report(Src, T, LostGun, LostArm, bMainGun);
 	}
 	FxBlast(Pos, 1.2f, FLinearColor(1.f, 0.6f, 0.25f));
 	FRobotSound::PartDestroyed(this, Pos);
@@ -754,6 +804,7 @@ void URobotCombatSubsystem::DestroyRobot(ARobotPawn* T, ARobotPawn* Src)
 	// That is still one elimination, one death and one credited killing blow.
 	if(!T->IsOut())
 	{
+		FRobotLossCause::NoteOut(*T, false); // before the arms come off below
 		++T->Tally.Deaths;
 		if(IsValid(Src) && Src!=T && Src->Team!=T->Team)++Src->Tally.Kills;
 	}

@@ -1120,6 +1120,9 @@ void ARobotPawn::UpdateWeapons(float Dt)
 			}
 			if (W.bThermalLocked && W.HeatFxTime <= 0.f && !FRobotHeatCue::Enabled()) { W.HeatFxTime = 0.3f; FRobotFx::Smoke(this, Mz, 0.3f, 0.9f, 0.6f, FVector(0, 0, 1.f)); }
 		}
+		// the results screen's loss-cause line (RobotLossCause.h): a gun that locks after every shot (its store holds
+		// fewer than two pulses) is firing at its cadence, not overheating
+		if (W.bThermalLocked && !W.bWasLocked) { const FRobotThermalProfile Thermal = W.ThermalProfile(); if (FRobotHeatCue::ShowsLock(Thermal.Capacity, Thermal.PulseHeat)) ++Facts.Overheats; }
 		W.bWasLocked = W.bThermalLocked;
 		const FRobotPart* MountPart = Parts.Find(FName(*W.Fit.Slot));
 		const bool bOperational = bActive && !IsShopSafe() && GunPart && !GunPart->bDestroyed && !GunPart->bDetached
@@ -1150,6 +1153,7 @@ void ARobotPawn::UpdateWeapons(float Dt)
 			if (!bOverheated && (Heat >= Stats.HeatCap || (HeatResume > 0.f && !Od && RobotWeaponHeatBudget::CoreFull(*this))))
 			{
 				bOverheated = true;
+				++Facts.Overheats;
 				C->Log(FString::Printf(TEXT("%s overheated: weapons locked"), *RobotName), TeamColor);
 			}
 		}

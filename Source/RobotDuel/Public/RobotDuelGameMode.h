@@ -278,6 +278,25 @@ public:
 	bool RestartTestDuel(int32 BlueKit, int32 RedKit, const FString& BlueSkill, const FString& RedSkill);
 	/** Put the menu's own setup back (EnterMenu calls this). */
 	void EndTestDuel();
+
+	// ---- rematch with a build change (issue #82, RobotRematch.cpp, RobotLossCause.h) ----
+	/** rules.bRematchBuild, or rd.RematchBuild on this machine. Off: the results screen as before. */
+	bool RematchBuildEnabled() const;
+	/** The results screen may offer another robot for the rematch: the switch is on, the match is over and was an
+	 *  offline duel against the AI (a test duel too) that is not a contract or training. */
+	bool CanChangeRematchRobot() const;
+	/** Pick the next (Dir > 0) or previous robot for the rematch: a preset, in a test duel a kit robot. The opponent,
+	 *  its level, the map and the layout stay as they were. False when it cannot be changed. */
+	bool StepRematchRobot(int32 Dir);
+	/** The robot the rematch will give the player, and whether it differs from the one just played. */
+	FString RematchRobotName() const;
+	bool RematchRobotChanged() const;
+	/** The line naming the main cause of the local player's loss (RobotLossCause.h); empty unless the switch is on,
+	 *  they lost an offline match that was not a Salvage war, and the results are on screen. */
+	FString LossCauseLine() const;
+	/** The robot pick the finished match was played with (a preset, or a kit robot in a test duel). Set by EndMatch. */
+	int32 RematchPlayed = INDEX_NONE;
+	int32 RematchPick() const { return bTestDuel ? TestKitInPlay[0] : ShownA; }
 	/** The kit robot's name, "?" when there is none. */
 	FString KitName(int32 Index) const;
 

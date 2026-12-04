@@ -201,7 +201,8 @@ log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
   every tick covered four frames of game time and a busy machine coarsened the fight; those results are not
   comparable with fixed-step ones. The manifest records `tickRate`.
 - **Overrides.** `overrides` in the data (now `rules.critChance = 0`, so a lucky crit does not decide a 12 s window)
-  are set for the run and put back after it; the manifest records them.
+  are set for the run and put back after it; the manifest records them. `critChance` only governs the shipped random
+  crits: keep `rd.CritMode` at -1 or 0 for a stand run, as zone crits (issue #82) ignore it.
 - **Fair information.** A policy is told its own robot as its own HUD shows it and the enemy through
   `RobotTacticalSight::Gate` only: nothing of the enemy while it is out of sight except its public kit and gunfire
   heard within 100 m; in sight, its place, the parts seen gone, and either the target panel (core heat, OVERHEAT,

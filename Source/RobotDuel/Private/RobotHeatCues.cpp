@@ -83,6 +83,8 @@ namespace
 	struct FNoticeStore
 	{
 		TMap<TWeakObjectPtr<const ARobotPawn>, FRobotLossNotice> By;
+		/** Zone crit notices, kept apart so a crit does not hide the gun it may have cost the same moment. */
+		TMap<TWeakObjectPtr<const ARobotPawn>, FRobotLossNotice> Crits;
 		uint64 Serial = 0;
 	};
 	FNoticeStore& Notices() { static FNoticeStore S; return S; }
@@ -261,20 +263,68 @@ void ARobotPlayerController::ClientPartLost_Implementation(const FString& Victim
 	FRobotLossFeedback::Show(Cast<ARobotPawn>(GetPawn()), Victim, Gun, Arm, bMainGun);
 }
 
+void FRobotLossFeedback::ReportCrit(ARobotPawn* Source, const ARobotPawn* Victim, const FString& Crit, const FString& Zone)
+{
+	if (!IsValid(Source) || !IsValid(Victim) || Source == Victim || Source->Team == Victim->Team || !Source->IsPlayerControlled()) return;
+	if (Source->GetNetMode() != NM_Client)
+		if (auto* PC = Cast<ARobotPlayerController>(Source->GetController()); PC && !PC->IsLocalController())
+		{
+			PC->ClientCritDealt(Victim->RobotName, Crit, Zone);
+			return;
+		}
+	ShowCrit(Source, Victim->RobotName, Crit, Zone);
+}
+
+void FRobotLossFeedback::ShowCrit(const ARobotPawn* Source, const FString& Victim, const FString& Crit, const FString& Zone)
+{
+	if (!IsValid(Source) || !Source->GetWorld()) return;
+	FNoticeStore& S = Notices();
+	if (S.Crits.Num() > 16) for (auto It = S.Crits.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+	FRobotLossNotice& N = S.Crits.FindOrAdd(Source);
+	N = FRobotLossNotice();
+	N.Victim = Victim; N.Crit = Crit; N.Zone = Zone;
+	N.AtReal = Source->GetWorld()->GetRealTimeSeconds();
+	N.Serial = ++S.Serial;
+}
+
+FRobotLossNotice FRobotLossFeedback::LatestCrit(const ARobotPawn* Source)
+{
+	const FRobotLossNotice* N = Notices().Crits.Find(Source);
+	return N ? *N : FRobotLossNotice();
+}
+
+void ARobotPlayerController::ClientCritDealt_Implementation(const FString& Victim, const FString& Crit, const FString& Zone)
+{
+	FRobotLossFeedback::ShowCrit(Cast<ARobotPawn>(GetPawn()), Victim, Crit, Zone);
+}
+
 void ARobotDuelHUD::DrawLossNotice(const ARobotPawn* Pilot, float W, float H)
 {
 	if (!Pilot || !GetWorld()) return;
-	const FRobotLossNotice N = FRobotLossFeedback::Latest(Pilot);
-	const float A = FRobotLossFeedback::Opacity(N, GetWorld()->GetRealTimeSeconds());
-	if (A <= 0.01f) return;
-	const FString Victim = RobotNames::Shown(GetWorld(), N.Victim);
-	const FString Gun = FRobotLocale::Tr(N.Gun);
-	const FRobotDisplay Head = N.bMainGun ? FRobotDisplay(TEXT("MAIN GUN DESTROYED")) : !N.Arm.IsEmpty() ? FRobotDisplay(TEXT("ARM AND GUN DESTROYED")) : FRobotDisplay(TEXT("GUN DESTROYED"));
-	const FRobotDisplay Line = N.Arm.IsEmpty() ? FRobotLocale::Format(TEXT("%s: %s"), *Victim, *Gun)
-		: FRobotLocale::Format(TEXT("%s: %s with its %s"), *Victim, *FRobotLocale::Tr(N.Arm).ToLower(), *Gun);
-	const float Y = H * 0.5f + 46.f * S;
+	const double Now = GetWorld()->GetRealTimeSeconds();
+	float Y = H * 0.5f + 46.f * S;
 	const float Width = FMath::Min(420.f * S, W * 0.6f);
-	DrawRect(FLinearColor(0.02f, 0.025f, 0.03f, 0.55f * A), W * 0.5f - Width * 0.5f, Y - 4.f * S, Width, 52.f * S);
-	Text(Head, W * 0.5f, Y, FLinearColor(1.f, 0.62f, 0.22f, A), 1.f, 1, false, Width - 12.f * S);
-	Text(Line, W * 0.5f, Y + 24.f * S, FLinearColor(0.95f, 0.95f, 0.92f, A), 0.85f, 1, false, Width - 12.f * S);
+	const FRobotLossNotice N = FRobotLossFeedback::Latest(Pilot);
+	const float A = FRobotLossFeedback::Opacity(N, Now);
+	if (A > 0.01f)
+	{
+		const FString Victim = RobotNames::Shown(GetWorld(), N.Victim);
+		const FString Gun = FRobotLocale::Tr(N.Gun);
+		const FRobotDisplay Head = N.bMainGun ? FRobotDisplay(TEXT("MAIN GUN DESTROYED")) : !N.Arm.IsEmpty() ? FRobotDisplay(TEXT("ARM AND GUN DESTROYED")) : FRobotDisplay(TEXT("GUN DESTROYED"));
+		const FRobotDisplay Line = N.Arm.IsEmpty() ? FRobotLocale::Format(TEXT("%s: %s"), *Victim, *Gun)
+			: FRobotLocale::Format(TEXT("%s: %s with its %s"), *Victim, *FRobotLocale::Tr(N.Arm).ToLower(), *Gun);
+		DrawRect(FLinearColor(0.02f, 0.025f, 0.03f, 0.55f * A), W * 0.5f - Width * 0.5f, Y - 4.f * S, Width, 52.f * S);
+		Text(Head, W * 0.5f, Y, FLinearColor(1.f, 0.62f, 0.22f, A), 1.f, 1, false, Width - 12.f * S);
+		Text(Line, W * 0.5f, Y + 24.f * S, FLinearColor(0.95f, 0.95f, 0.92f, A), 0.85f, 1, false, Width - 12.f * S);
+		Y += 58.f * S;
+	}
+	// a zone crit your hit set off: which one, and the weak zone it came from
+	const FRobotLossNotice Cn = FRobotLossFeedback::LatestCrit(Pilot);
+	const float Ca = FRobotLossFeedback::Opacity(Cn, Now);
+	if (Ca <= 0.01f) return;
+	const FString CritVictim = RobotNames::Shown(GetWorld(), Cn.Victim);
+	const FString What = FRobotLocale::Tr(FString::Printf(TEXT("%s (%s hit)"), *Cn.Crit, *Cn.Zone));
+	DrawRect(FLinearColor(0.02f, 0.025f, 0.03f, 0.55f * Ca), W * 0.5f - Width * 0.5f, Y - 4.f * S, Width, 52.f * S);
+	Text(FRobotDisplay(TEXT("CRITICAL HIT")), W * 0.5f, Y, FLinearColor(1.f, 0.84f, 0.3f, Ca), 1.f, 1, false, Width - 12.f * S);
+	Text(FRobotLocale::Format(TEXT("%s: %s"), *CritVictim, *What), W * 0.5f, Y + 24.f * S, FLinearColor(0.95f, 0.95f, 0.92f, Ca), 0.85f, 1, false, Width - 12.f * S);
 }

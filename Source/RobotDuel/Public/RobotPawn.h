@@ -13,6 +13,7 @@
 #include "RobotGait.h"
 #include "RobotLegFit.h"
 #include "RobotHeatCue.h"
+#include "RobotLossCause.h"
 #include "RobotPawn.generated.h"
 
 class UBoxComponent;
@@ -293,6 +294,9 @@ public:
 
 	/** Crit effects: multipliers on cooling and turning. */
 	float FxCooling = 1.f, FxTurn = 1.f;
+	/** What this match remembers about the robot for the results screen's loss-cause line, and the crits it has taken
+	 *  (zone crits come once per effect). Server and offline only; a new robot starts with none (RobotLossCause.h). */
+	FRobotMatchFacts Facts;
 	/** Radians. Hull = legs heading, torso = upper body (twists toward the aim). */
 	float HullYaw = 0.f, TorsoYaw = 0.f, Pitch = 0.f, PitchWant = 0.f, AimYawErr = 0.f;
 	/** m/s, world space. */
