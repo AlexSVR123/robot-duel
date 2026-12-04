@@ -171,8 +171,9 @@ Switches and tools:
   Skirmisher (Scout), Line holder (Brawler) and Siege tank (Juggernaut) from the front, the side and the rear before
   and after losing the right arm, with the attacker's notice; AI pilots after losing their main gun with
   `rd.AI.DisarmPlan` 1 and 0, with where every robot is each half second (`disarm.tsv`); 3v3 frame time with
-  `rd.HeatCues` 1 and 0 in turn every 5 s for a minute, every gun at a fiftieth of its damage so that all six robots
-  fight, heat up and vent to the end (`perf.tsv`, with the cost of the cues in `checks.txt`). It checks what it shows
+  `rd.HeatCues` 1 and 0 in turn every 5 s for a minute, every part and pilot with fifty times its hit points so that
+  all six robots fight, heat up and vent to the end (`perf.tsv`, with the CPU time of the cue code itself, which a
+  frame-time difference in a busy match cannot show). It checks what it shows
   (`checks.txt`). Run it in a rendered game, not with `-nullrhi`, for the pictures and the GPU time.
 - Tests: `RobotDuel.Readability.HeatCue`, `RobotDuel.Readability.HeatCueOnRealGuns` (the real heat code with the
   trigger held, for every gun), `RobotDuel.AI.DisarmedPlan`, `RobotDuel.HUD.TargetPanelSetting`.

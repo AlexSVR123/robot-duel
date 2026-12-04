@@ -10,8 +10,9 @@
 //           is followed for 10 s, first with rd.AI.DisarmPlan 1, then 0 (as before). The cases: a long gun left
 //           (cover), a short gun left (close), an ally near (guard), nothing left (cover; before: rush). Every gun
 //           does a tenth of its damage, so nobody is knocked out before the 10 s are up; moving and choosing are real.
-//   perf    a 3v3 watch match for 60 s, rd.HeatCues 1 and 0 in turn every 5 s: frame, game, render and GPU ms. Every
-//           gun does a fiftieth of its damage, so all six robots fight (and heat up and vent) for the whole minute.
+//   perf    a 3v3 watch match for 60 s, rd.HeatCues 1 and 0 in turn every 5 s: frame, game, render and GPU ms, and
+//           the CPU time spent in the cue code itself. Every part and pilot has fifty times its hit points, so all
+//           six robots fight (and heat up and vent) for the whole minute.
 // Writes Saved/HeatLossReview: checks.txt, heat.tsv, loss.tsv, disarm.tsv, perf.tsv, and with [capture] the PNGs.
 // rd.HeatLossReview [heat] [loss] [disarm] [perf] [capture] [quit]   (no part named: all four)
 #if !UE_BUILD_SHIPPING
@@ -94,7 +95,7 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 	};
 	struct FPerf
 	{
-		TArray<float> Frame, Game, Render, Gpu;
+		TArray<float> Frame, Game, Render, Gpu, Cue;
 		int32 PeakFx = 0, AliveSum = 0;
 		uint32 Vents = 0;
 	};
@@ -136,8 +137,9 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 	int32 PerfCues = 1;
 	uint32 PerfVentBase = 0;
 	bool bPerfOver = false, bPerfStarted = false;
-	/** The 3v3's robots whose guns were turned down (KeepPerfMatchGoing). */
-	TSet<TWeakObjectPtr<ARobotPawn>> PerfDimmed;
+	/** The 3v3's robots made to last (KeepPerfMatchGoing), and the cue clock at the last frame sampled. */
+	TSet<TWeakObjectPtr<ARobotPawn>> PerfTough;
+	double PerfCueBase = -1.;
 
 	UWorld* W() const { return World.Get(); }
 	ARobotDuelGameMode* G() const { return W() ? W()->GetAuthGameMode<ARobotDuelGameMode>() : nullptr; }
@@ -604,26 +606,37 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		if (APlayerController* P = PC()) P->SetActorTickEnabled(true);
 		Hud(true);
 		M->EnterMenu(); M->SetMapChoice(0); M->SetMode(ERobotMatchMode::Team3v3Watch); M->StartMatch(); M->FinishPerks(); M->Countdown = 0.f;
-		PerfDimmed.Reset();
+		PerfTough.Reset(); PerfCueBase = -1.;
 		KeepPerfMatchGoing();
-		Row(TEXT("perf.tsv"), TEXT("heat_cues\tframes\tframe_median_ms\tframe_p95_ms\tframe_p99_ms\tgame_median_ms\trender_median_ms\tgpu_median_ms\tpeak_particles\tvents\trobots_fighting_mean"));
+		Row(TEXT("perf.tsv"), TEXT("heat_cues\tframes\tframe_median_ms\tframe_p95_ms\tframe_p99_ms\tgame_median_ms\trender_median_ms\tgpu_median_ms\tpeak_particles\tvents\trobots_fighting_mean\tcue_code_median_ms\tcue_code_p95_ms"));
 	}
 	/** The first run's match was over in about 20 s, and the cues-on and cues-off stretches then compared six robots with
-	 *  three: every gun does a fiftieth of its damage, so all six keep fighting, firing and venting for the minute. */
+	 *  three. Turning the guns down was not enough (blast jolts and rams hurt pilots too, and the second run still
+	 *  ended early): every part and pilot has fifty times its hit points instead, so all six keep fighting, firing and
+	 *  venting for the minute, with every hit, spark and part loss as heavy as in a real match. */
 	void KeepPerfMatchGoing()
 	{
 		if (const URobotCombatSubsystem* C = Combat())
 			for (ARobotPawn* R : C->AllRobots())
-				if (R && !PerfDimmed.Contains(TWeakObjectPtr<ARobotPawn>(R))) { PerfDimmed.Add(TWeakObjectPtr<ARobotPawn>(R)); for (FRobotWeapon& Gun : R->Weapons) Gun.Fit.Damage *= .02f; }
+				if (R && !PerfTough.Contains(TWeakObjectPtr<ARobotPawn>(R)))
+				{
+					PerfTough.Add(TWeakObjectPtr<ARobotPawn>(R));
+					for (TPair<FName, FRobotPart>& Part : R->Parts) { Part.Value.Hp *= 50.f; Part.Value.MaxHp *= 50.f; }
+					R->PilotHp *= 50.f; R->PilotMax *= 50.f;
+				}
 	}
 	void SamplePerf()
 	{
 		if (const ARobotDuelGameMode* M = G()) if (M->State == ERobotMatchState::Over) bPerfOver = true;
 		KeepPerfMatchGoing();
+		// the cue code's CPU time in the frame just finished
+		const double CueNow = FRobotHeatCue::CueSeconds, CueMs = PerfCueBase >= 0. ? (CueNow - PerfCueBase) * 1000. : -1.;
+		PerfCueBase = CueNow;
 		if (Age < 1.f || bPerfOver) return; // the first moment after a switch is left out
 		FPerf& P = Perf[PerfCues ? 1 : 0];
+		if (CueMs >= 0.) P.Cue.Add(float(CueMs));
 		if (const URobotCombatSubsystem* C = Combat())
-			for (ARobotPawn* R : C->AllRobots()) if (R && !R->IsOut() && PerfDimmed.Contains(TWeakObjectPtr<ARobotPawn>(R))) ++P.AliveSum;
+			for (ARobotPawn* R : C->AllRobots()) if (R && !R->IsOut() && PerfTough.Contains(TWeakObjectPtr<ARobotPawn>(R))) ++P.AliveSum;
 		P.Frame.Add(float(FApp::GetDeltaTime() * 1000.));
 		P.Game.Add(float(FPlatformTime::ToMilliseconds(GGameThreadTime)));
 		P.Render.Add(float(FPlatformTime::ToMilliseconds(GRenderThreadTime)));
@@ -635,8 +648,9 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		for (int32 Cues = 1; Cues >= 0; --Cues)
 		{
 			const FPerf& P = Perf[Cues];
-			Row(TEXT("perf.tsv"), FString::Printf(TEXT("%d\t%d\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%d\t%u\t%.2f"), Cues, P.Frame.Num(), Percentile(P.Frame, .5f), Percentile(P.Frame, .95f), Percentile(P.Frame, .99f),
-				Percentile(P.Game, .5f), Percentile(P.Render, .5f), Percentile(P.Gpu, .5f), P.PeakFx, P.Vents, P.Frame.Num() ? float(P.AliveSum) / P.Frame.Num() : 0.f));
+			Row(TEXT("perf.tsv"), FString::Printf(TEXT("%d\t%d\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%d\t%u\t%.2f\t%.3f\t%.3f"), Cues, P.Frame.Num(), Percentile(P.Frame, .5f), Percentile(P.Frame, .95f), Percentile(P.Frame, .99f),
+				Percentile(P.Game, .5f), Percentile(P.Render, .5f), Percentile(P.Gpu, .5f), P.PeakFx, P.Vents, P.Frame.Num() ? float(P.AliveSum) / P.Frame.Num() : 0.f,
+				Percentile(P.Cue, .5f), Percentile(P.Cue, .95f)));
 			Say(FString::Printf(TEXT("3v3 rd.HeatCues %d: %d frames, frame %.2f ms median, %.2f p95, %.2f p99; game %.2f, render %.2f, GPU %.2f ms median; %d particles at most; %u vents"),
 				Cues, P.Frame.Num(), Percentile(P.Frame, .5f), Percentile(P.Frame, .95f), Percentile(P.Frame, .99f), Percentile(P.Game, .5f), Percentile(P.Render, .5f), Percentile(P.Gpu, .5f), P.PeakFx, P.Vents));
 		}
@@ -644,6 +658,9 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		if (Perf[0].Frame.Num() && Perf[1].Frame.Num())
 			Say(FString::Printf(TEXT("3v3: the cues cost %.2f ms of frame time, %.2f ms of game thread and %.2f ms of GPU at the median"),
 				Percentile(Perf[1].Frame, .5f) - Percentile(Perf[0].Frame, .5f), Percentile(Perf[1].Game, .5f) - Percentile(Perf[0].Game, .5f), Percentile(Perf[1].Gpu, .5f) - Percentile(Perf[0].Gpu, .5f)));
+		if (Perf[0].Cue.Num() && Perf[1].Cue.Num())
+			Say(FString::Printf(TEXT("3v3: the cue code takes %.3f ms a frame with the cues on (p95 %.3f) and %.3f ms with them off, for six robots"),
+				Percentile(Perf[1].Cue, .5f), Percentile(Perf[1].Cue, .95f), Percentile(Perf[0].Cue, .5f)));
 		Check(!bPerfOver, TEXT("3v3: the match lasts the whole minute"));
 		Check(Perf[0].Frame.Num() >= 100 && Perf[1].Frame.Num() >= 100, TEXT("3v3 frame time measured with the cues on and off"));
 		Check(Perf[1].PeakFx <= Host()->MaxParticles, TEXT("3v3 with the cues stays within the particle budget"));

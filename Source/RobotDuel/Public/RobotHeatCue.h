@@ -79,4 +79,6 @@ struct ROBOTDUEL_API FRobotHeatCue
 	/** Vent and ready events seen on this machine since start (all robots; for reviews and bot-match counters). */
 	static uint32 VentEvents;
 	static uint32 ReadyEvents;
+	/** CPU seconds spent in ARobotPawn::TickHeatCues on this machine since start (all robots; for reviews). */
+	static double CueSeconds;
 };
