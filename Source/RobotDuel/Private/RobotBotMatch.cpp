@@ -11,7 +11,8 @@
 //   other side's, and with neither both sides get the same random kit robot each match. Kits replace preset=, and the
 //   large maps ignore all three. The menu's own setup comes back after each match.
 //   cover= sets rd.AI.Cover for the run (fighting from cover in arena duels, RobotCoverPlan.h: 0 off, 1 both sides,
-//   2 blue only, 3 red only); each line then says the share of pilot time spent with a spot (cover=) and the steps out.
+//   2 blue only, 3 red only); each line then says the share of pilot time spent with a spot (cover=) and of it standing
+//   at the hide spot (hide=), the steps out (peeks=) and how often a pilot was given another spot (spots=).
 //   Any build, including the packaged Shipping game, command line (the game quits when the matches are done):
 //     -RDBotMatch=map=2+5,size=3,time=240
 // One line per match: time to the first sighting and the first damage, time spent pushing against something,
@@ -73,9 +74,11 @@ namespace
 		/** Per side, in pilot-seconds: alive, with a trigger down, with the target in sight; and how often pilots changed target. */
 		float PilotTime[2] = { 0.f, 0.f }, Firing[2] = { 0.f, 0.f }, Sight[2] = { 0.f, 0.f };
 		int32 Retargets[2] = { 0, 0 };
-		/** Fighting from cover (RobotCoverPlan.h): pilot-seconds with a spot, and each pilot's peeks so far. */
+		/** Fighting from cover (RobotCoverPlan.h): pilot-seconds with a spot, and each pilot's peeks, seconds at its hide
+		 *  spot and spot changes so far. */
 		float CoverTime[2] = { 0.f, 0.f };
-		TMap<const void*, int32> PeekBy[2];
+		TMap<const void*, int32> PeekBy[2], SpotBy[2];
+		TMap<const void*, float> HideBy[2];
 		TMap<TWeakObjectPtr<const ARobotAIController>, TWeakObjectPtr<const ARobotPawn>> LastTarget;
 		/** Sector Control: beacons taken per side, beacons that went from one side to the other, changes of the side holding the majority. */
 		int32 Taken[2] = { 0, 0 }, Flips = 0, MajorityChanges = 0, LastMajority = INDEX_NONE;
@@ -200,7 +203,7 @@ namespace
 			T0 = -1.; Waited = 0; FirstSight = FirstDamage = -1.f; Stuck = 0.f; StuckBy.Reset(); bPictured = false; NextTrace = 0.f; ArcShots = 0; ArcShotAt = -1.e9;
 			FMemory::Memzero(PlanTime);
 			ShareSum[0] = ShareSum[1] = ShareTime[0] = ShareTime[1] = 0.f;
-			for (int32 Team = 0; Team < 2; ++Team) { PilotTime[Team] = Firing[Team] = Sight[Team] = CoverTime[Team] = 0.f; Retargets[Team] = 0; PeekBy[Team].Reset(); }
+			for (int32 Team = 0; Team < 2; ++Team) { PilotTime[Team] = Firing[Team] = Sight[Team] = CoverTime[Team] = 0.f; Retargets[Team] = 0; PeekBy[Team].Reset(); SpotBy[Team].Reset(); HideBy[Team].Reset(); }
 			LastTarget.Reset();
 			Taken[0] = Taken[1] = Flips = MajorityChanges = 0; LastMajority = INDEX_NONE; PointNow.Reset(); PointLastSide.Reset();
 			Lives.Reset(); KillSpan.Reset(); KillBurst.Reset();
@@ -237,10 +240,18 @@ namespace
 				ShareSum[0] / FMath::Max(0.01f, ShareTime[0]), ShareSum[1] / FMath::Max(0.01f, ShareTime[1]),
 				Firing[0] / FMath::Max(0.01f, PilotTime[0]), Firing[1] / FMath::Max(0.01f, PilotTime[1]), Sight[0] / FMath::Max(0.01f, PilotTime[0]), Sight[1] / FMath::Max(0.01f, PilotTime[1]),
 				Retargets[0] * 60.f / FMath::Max(0.01f, PilotTime[0]), Retargets[1] * 60.f / FMath::Max(0.01f, PilotTime[1]), *Plans[0], *Plans[1], Taken[0], Taken[1], Flips, MajorityChanges);
-			// fighting from cover (RobotCoverPlan.h): the share of pilot time with a spot, and the steps out of it
-			int32 Peeks[2] = { 0, 0 };
-			for (int32 Team = 0; Team < 2; ++Team) for (const TPair<const void*, int32>& Pk : PeekBy[Team]) Peeks[Team] += Pk.Value;
-			Line += FString::Printf(TEXT(" cover=%.2f/%.2f peeks=%d/%d"), CoverTime[0] / FMath::Max(0.01f, PilotTime[0]), CoverTime[1] / FMath::Max(0.01f, PilotTime[1]), Peeks[0], Peeks[1]);
+			// fighting from cover (RobotCoverPlan.h): the share of pilot time with a spot and of it standing at the hide
+			// spot, the steps out of it, and how often a pilot was given another spot
+			int32 Peeks[2] = { 0, 0 }, SpotChanges[2] = { 0, 0 };
+			float HideTime[2] = { 0.f, 0.f };
+			for (int32 Team = 0; Team < 2; ++Team)
+			{
+				for (const TPair<const void*, int32>& Pk : PeekBy[Team]) Peeks[Team] += Pk.Value;
+				for (const TPair<const void*, int32>& Sp : SpotBy[Team]) SpotChanges[Team] += Sp.Value;
+				for (const TPair<const void*, float>& Hd : HideBy[Team]) HideTime[Team] += Hd.Value;
+			}
+			Line += FString::Printf(TEXT(" cover=%.2f/%.2f peeks=%d/%d hide=%.2f/%.2f spots=%d/%d"), CoverTime[0] / FMath::Max(0.01f, PilotTime[0]), CoverTime[1] / FMath::Max(0.01f, PilotTime[1]), Peeks[0], Peeks[1],
+				HideTime[0] / FMath::Max(0.01f, PilotTime[0]), HideTime[1] / FMath::Max(0.01f, PilotTime[1]), SpotChanges[0], SpotChanges[1]);
 			// drone armour (docs/BALANCE.md): drones shot down by an enemy, how long they lasted from the first hit and from
 			// launch, their hit points, and the time from the first hit by the killer's best gun tier
 			if (const URobotModulesSubsystem* MS = URobotModulesSubsystem::Get(World.Get()))
@@ -337,6 +348,8 @@ namespace
 					if (AI->HasCurrentVisual()) Sight[R->Team] += Dt;
 					if (AI->Cover.Step != ERobotCoverStep::Off) CoverTime[R->Team] += Dt;
 					PeekBy[R->Team].FindOrAdd(static_cast<const void*>(AI)) = AI->Cover.Peeks;
+					SpotBy[R->Team].FindOrAdd(static_cast<const void*>(AI)) = AI->Cover.Spots;
+					HideBy[R->Team].FindOrAdd(static_cast<const void*>(AI)) = AI->Cover.AtHide;
 					TWeakObjectPtr<const ARobotPawn>& Was = LastTarget.FindOrAdd(AI);
 					if (Was.IsValid() && AI->Target.IsValid() && Was.Get() != AI->Target.Get()) ++Retargets[R->Team];
 					Was = AI->Target.Get();
