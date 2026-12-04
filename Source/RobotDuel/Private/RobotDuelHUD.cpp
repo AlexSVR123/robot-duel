@@ -430,7 +430,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 		if(auto* Robot=Cast<ARobotPawn>(PC->GetPawn()))RobotWeaponReticles::Draw(*this,*Canvas,*Robot,*PC,S,TextFontScale(.82f));
 		}
 
-		Text(RobotControlHints::Pilot(FRobotVideo::Get().bArcadeControls,G->War!=nullptr,false), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
+		Text(RobotControlHints::PilotDisplay(FRobotVideo::Get().bArcadeControls,G->War!=nullptr,false), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
 	}
 	else if (!bShop)
 	{
@@ -458,7 +458,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 			{
 				Text(TEXT("PREPARE YOUR LOADOUT"), W*.5f, H*.25f, Accent, 1.3f, 1);
 				Text(FString::FromInt(N), W*.5f, H*.31f, Ink, 2.f, 1, true);
-				Text(TEXT("B: armory / Keep your credits to save for later"), W*.5f, H*.40f, Mute, .9f, 1, false, W-40.f);
+				Text(FRobotLocale::Format(TEXT("%s: armory / Keep your credits to save for later"),*RobotControlHints::Key(ERobotAimBinding::Shop)), W*.5f, H*.40f, Mute, .9f, 1, false, W-40.f);
 			}
 		}
 		else Text(FString::FromInt(N), W * 0.5f, H * 0.3f, Ink, 4.f * Pulse, 1, true);
@@ -751,9 +751,10 @@ void ARobotDuelHUD::DrawHUD()
 
 void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* PC)
 {
+	if (PC->bAimSettingsOpen) { DrawAimSettings(G, PC); return; }
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
-	const int32 N = int32(ERobotVideoRow::Count);
-	const float RowH = 41.f; // one extra prototype control inside the existing settings panel
+	const int32 N = FRobotVideo::MainRowCount();
+	const float RowH = 41.f;
 	const float Pw0 = 1040.f, Ph0 = 1136.f;
 	const float S0 = S;
 	S = FMath::Min(FMath::Clamp(H / 1080.f, 0.85f, 1.4f), FMath::Min(W / (Pw0 + 40.f), H / (Ph0 + 40.f)));
@@ -782,6 +783,7 @@ void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* 
 	const float InterfaceY = Top + 6.f * RowH * S + 38.f * S;
 	Text(TEXT("INTERFACE, CONTROLS AND SOUND"), Px + 28.f * S, InterfaceY - 30.f * S, Accent, 0.82f);
 	FString HintText;
+	const bool BindingCapture = PC->bRebindingPartLock;
 	for (int32 r = 0; r < N; ++r)
 	{
 		const ERobotVideoRow Row = ERobotVideoRow(r);
@@ -796,19 +798,27 @@ void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* 
 		if (bFocus || bHot) DrawRect(FLinearColor(1.f, 1.f, 1.f, bFocus ? 0.07f : 0.035f), CellX, Y, CellW, (RowH - 4.f) * S);
 		if (bFocus) DrawRect(Accent, CellX, Y, 4.f * S, (RowH - 4.f) * S);
 		Text(FRobotVideo::RowName(Row), Lx, Y + 8.f * S, bFocus ? Ink : FLinearColor(0.8f, 0.84f, 0.87f), 0.82f, 0, false, Vx - Lx - 10.f * S);
+		float ValueW = Vw;
+		if (Row == ERobotVideoRow::PartLock)
+		{
+			const float ConfigureW = 156.f*S;
+			ValueW -= ConfigureW + 12.f*S;
+			TextButton(Vx+ValueW+12.f*S,Y+3.f*S,ConfigureW,30.f*S,TEXT("Configure..."),TEXT("vaim_open"),0,FLinearColor(.16f,.23f,.28f,.95f),Ink,.82f);
+		}
 		for (int32 k = 0; k < 2; ++k)
 		{
-			const float Ax = k == 0 ? Vx : Vx + Vw - Ab;
-			const bool bA = Hovered(Ax, Y + 3.f * S, Ab, 32.f * S);
-			DrawRect(bA ? FLinearColor(0.3f, 0.35f, 0.4f, 0.95f) : FLinearColor(0.16f, 0.19f, 0.22f, 0.9f), Ax, Y + 3.f * S, Ab, 32.f * S);
+			const float Ax = k == 0 ? Vx : Vx + ValueW - Ab;
+			const bool bA = !BindingCapture && Hovered(Ax, Y + 3.f * S, Ab, 30.f * S);
+			DrawRect(bA ? FLinearColor(0.3f, 0.35f, 0.4f, 0.95f) : FLinearColor(0.16f, 0.19f, 0.22f, 0.9f), Ax, Y + 3.f * S, Ab, 30.f * S);
 			Text(k == 0 ? TEXT("<") : TEXT(">"), Ax + Ab * 0.5f, Y + 7.f * S, Ink, 1.f, 1);
-			AddButton(Ax, Y + 3.f * S, Ab, 32.f * S, TEXT("vset"), r * 2 + k);
+			if (!BindingCapture) AddButton(Ax, Y + 3.f * S, Ab, 30.f * S, TEXT("vset"), r * 2 + k);
 		}
-		Text(FRobotVideo::RowValue(Row), Vx + Vw * 0.5f, Y + 8.f * S, Ink, 0.95f, 1, false, Vw - Ab * 2.f - 8.f * S);
+		Text(FRobotVideo::RowValue(Row), Vx + ValueW * 0.5f, Y + 8.f * S, Ink, 0.95f, 1, false, ValueW - Ab * 2.f - 8.f * S);
 		if (bHot || (bFocus && HintText.IsEmpty())) HintText = FRobotVideo::RowHint(Row);
 	}
 	float HintY = InterfaceY + float(N - int32(ERobotVideoRow::UiSize)) * RowH * S + 12.f * S;
-	for (const FString& Line : Wrap(HintText, 0.82f, Pw - 56.f * S)) { Text(FRobotDisplay::Ready(Line), Px + 28.f * S, HintY, Mute, 0.82f); HintY += 22.f * S; }
+	int32 HintLines=0;
+	for (const FString& Line : Wrap(HintText, 0.82f, Pw - 56.f * S)) { if (++HintLines>3) break; Text(FRobotDisplay::Ready(Line), Px + 28.f * S, HintY, Mute, 0.82f); HintY += 22.f * S; }
 	{
 		TGuardValue<float> PreviewSize(HudTextScale, FRobotVideo::Get().HudTextScale);
 		Text(TEXT("Text preview: Pilot 100   Gun heat 25%   Autocannon MK2"), Px + Pw * 0.5f, Py + Ph - 106.f * S, Ink, 0.82f, 1, false, Pw - 48.f * S);
@@ -820,6 +830,75 @@ void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* 
 	if (G && G->State != ERobotMatchState::Menu)
 		TextButton(Px + Pw * 0.5f - Bw * 0.5f, By, Bw, Bh, TEXT("Main menu"), TEXT("vmenu"), 0, FLinearColor(0.14f, 0.16f, 0.19f, 0.95f), Ink, 0.9f);
 	TextButton(Px + Pw - 24.f * S - Bw, By, Bw, Bh, TEXT("Close  (Esc)"), TEXT("vclose"), 0, FLinearColor(Accent.R, Accent.G, Accent.B, 0.95f), FLinearColor(0.05f, 0.05f, 0.05f), 0.95f);
+}
+
+void ARobotDuelHUD::DrawAimSettings(ARobotDuelGameMode* G, ARobotPlayerController* PC)
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float Pw0 = 1040.f, Ph0 = 1136.f, OldS = S;
+	S = FMath::Min(FMath::Clamp(H/1080.f,.85f,1.4f),FMath::Min(W/(Pw0+40.f),H/(Ph0+40.f)));
+	ON_SCOPE_EXIT { S = OldS; };
+	TGuardValue<bool> ReadableSettings(bStatusText,true);
+	TGuardValue<float> FixedSettingsFont(HudTextScale,1.f);
+	DrawRect(FLinearColor(0.f,0.f,0.f,.45f),0.f,0.f,W,H);
+	const float Pw=Pw0*S, Ph=Ph0*S, Px=(W-Pw)*.5f, Py=(H-Ph)*.5f;
+	Panel(Px,Py,Pw,Ph,FLinearColor(.03f,.04f,.05f,.96f),FLinearColor(Accent.R,Accent.G,Accent.B,.6f));
+	Text(TEXT("AUTO AIM AND CONTROLS"),Px+24.f*S,Py+20.f*S,Ink,1.35f,0,true);
+	Text(TEXT("Click a key to reassign it. Changes are saved immediately."),Px+28.f*S,Py+70.f*S,Mute,.82f,0,false,Pw-56.f*S);
+	const float RowH=48.f*S, Top=Py+122.f*S, CellX=Px+20.f*S, CellW=Pw-40.f*S;
+	const float ValueX=Px+590.f*S, ValueW=Pw-618.f*S, ArrowW=38.f*S;
+	const bool Capturing=PC->bRebindingPartLock;
+	FString Hint;
+	for(int32 Row=0;Row<FRobotVideo::AimRowCount();++Row)
+	{
+		const float Y=Top+Row*RowH;
+		const bool Focus=PC->AimSettingsRow==Row, Hot=Hovered(CellX,Y,CellW,RowH-5.f*S);
+		const bool KeyRow=Row>0 && Row<=FRobotVideo::BindingCount();
+		const ERobotAimBinding Binding=ERobotAimBinding(Row-1);
+		const ERobotVideoRow Setting=Row==0 ? ERobotVideoRow::PartLock : ERobotVideoRow::PartLockSensitivity;
+		const FString Label=KeyRow ? FRobotVideo::BindingName(Binding) : FRobotVideo::RowName(Setting);
+		if(Focus||Hot) DrawRect(FLinearColor(1.f,1.f,1.f,Focus?.07f:.035f),CellX,Y,CellW,RowH-5.f*S);
+		if(Focus) DrawRect(Accent,CellX,Y,4.f*S,RowH-5.f*S);
+		Text(Label,CellX+8.f*S,Y+11.f*S,Focus?Ink:FLinearColor(.8f,.84f,.87f),.86f,0,false,ValueX-CellX-24.f*S);
+		if(KeyRow)
+		{
+			const bool Listening=Capturing && PC->PartLockRebindAction==int32(Binding);
+			const FString Value=Listening ? TEXT("Press a key... Esc cancels") : FRobotVideo::BindingKey(Binding).GetDisplayName().ToString();
+			DrawRect(Listening?FLinearColor(.12f,.30f,.35f,.98f):FLinearColor(.16f,.19f,.22f,.9f),ValueX,Y+4.f*S,ValueW,36.f*S);
+			Text(Value,ValueX+ValueW*.5f,Y+11.f*S,Listening?Accent:Ink,.92f,1,false,ValueW-16.f*S);
+			if(!Capturing) AddButton(ValueX,Y+4.f*S,ValueW,36.f*S,TEXT("vbind_partlock"),int32(Binding));
+		}
+		else
+		{
+			for(int32 Side=0;Side<2;++Side)
+			{
+				const float X=Side==0?ValueX:ValueX+ValueW-ArrowW;
+				const bool Hover=!Capturing && Hovered(X,Y+4.f*S,ArrowW,36.f*S);
+				DrawRect(Hover?FLinearColor(.3f,.35f,.4f,.95f):FLinearColor(.16f,.19f,.22f,.9f),X,Y+4.f*S,ArrowW,36.f*S);
+				Text(Side==0?TEXT("<"):TEXT(">"),X+ArrowW*.5f,Y+10.f*S,Ink,1.f,1);
+				if(!Capturing) AddButton(X,Y+4.f*S,ArrowW,36.f*S,TEXT("vset"),int32(Setting)*2+Side);
+			}
+			Text(FRobotVideo::RowValue(Setting),ValueX+ValueW*.5f,Y+11.f*S,Ink,.95f,1,false,ValueW-ArrowW*2.f-12.f*S);
+		}
+		if(Hot || (Focus&&Hint.IsEmpty())) Hint=KeyRow ? FRobotVideo::BindingHint(Binding) : FRobotVideo::RowHint(Setting);
+	}
+	if(Capturing) Hint=PC->PartLockBindMessage.IsEmpty() ? TEXT("Press an unused key or a mouse side button. Escape cancels. Movement, firing and menu keys stay reserved.") : PC->PartLockBindMessage;
+	else if(!PC->PartLockBindMessage.IsEmpty()) Hint=PC->PartLockBindMessage;
+	float HintY=Top+FRobotVideo::AimRowCount()*RowH+22.f*S;
+	int32 Lines=0;
+	for(const FString& Line:Wrap(Hint,.86f,Pw-56.f*S))
+	{
+		if(++Lines>4) break;
+		Text(FRobotDisplay::Ready(Line),Px+28.f*S,HintY,Mute,.86f);
+		HintY+=24.f*S;
+	}
+	const float By=Py+Ph-62.f*S, Bw=250.f*S, Bh=42.f*S, Bx=Px+Pw-24.f*S-Bw;
+	if(!Capturing) TextButton(Bx,By,Bw,Bh,TEXT("Back (Esc)"),TEXT("vaim_close"),0,FLinearColor(Accent.R,Accent.G,Accent.B,.95f),FLinearColor(.05f,.05f,.05f),.9f);
+	else
+	{
+		DrawRect(FLinearColor(.16f,.19f,.22f,.9f),Bx,By,Bw,Bh);
+		Text(TEXT("Esc cancels key change"),Bx+Bw*.5f,By+11.f*S,Mute,.82f,1,false,Bw-16.f*S);
+	}
 }
 
 void ARobotDuelHUD::DrawInspectionControls(ARobotDuelGameMode* G)
@@ -991,7 +1070,7 @@ void ARobotDuelHUD::DrawWar(ARobotDuelGameMode* G, ARobotWar* War)
 	}
 
 	// hint line above the controls
-	const FString Hint = G->IsWatchMode()?FString():A && A->bSafe ? FString(TEXT("Safe zone   B: shop   No income")) : War->PlayerHint();
+	const FString Hint = G->IsWatchMode()?FString():A && A->bSafe ? FRobotLocale::Source(TEXT("Safe zone   %s: shop   No income"),*RobotControlHints::Key(ERobotAimBinding::Shop)) : War->PlayerHint();
 	if (!Hint.IsEmpty() && !War->bShopOpen && !G->IsTeamBattle())
 	{
 		const FString Shown = FRobotLocale::Tr(Hint);
@@ -1241,7 +1320,7 @@ void ARobotDuelHUD::DrawHangar(ARobotWar* War)
 	DrawRect(Accent, X0, Y0, Pw * S, 4.f * S);
 	Text(TEXT("BASE HANGAR"), X0 + 20.f * S, Y0 + 14.f * S, Ink, 1.3f);
 	Text(FRobotLocale::Format(TEXT("%d credits"), FMath::FloorToInt(War->Economy(FMath::Max(0,War->LocalEconomyIndex())).Credits)), X0 + Pw * S * 0.5f, Y0 + 18.f * S, Warn, 1.1f, 1);
-	TextButton(X0 + (Pw - 150.f) * S, Y0 + 12.f * S, 130.f * S, 36.f * S, TEXT("Close (B)"), TEXT("closeshop"), 0, FLinearColor(0.16f, 0.19f, 0.22f, 0.95f), Ink, 0.9f);
+	TextButton(X0 + (Pw - 150.f) * S, Y0 + 12.f * S, 130.f * S, 36.f * S, FRobotLocale::Format(TEXT("Close (%s)"),*RobotControlHints::Key(ERobotAimBinding::Shop)), TEXT("closeshop"), 0, FLinearColor(0.16f, 0.19f, 0.22f, 0.95f), Ink, 0.9f);
 	float Y = Y0 + 64.f * S;
 	const float X = X0 + 20.f * S, Cw = (Pw - 40.f) * S;
 	FString Out;
@@ -1408,7 +1487,7 @@ void ARobotDuelHUD::DrawNetClient(ARobotNetGameState* GS)
 		Y += 26.f * S;
 		Text(GS->bPublicLobby ? TEXT("Public lobby: anyone can join from the lobby list") : TEXT("Friends-only lobby"), X, Y, Mute, 0.75f, 0, false, Cw);
 		Y += 26.f * S;
-		if (GS->bCockpitOnly) { Text(TEXT("Cockpit view only: everyone flies from the cabin, V is off"), X, Y, Warn, 0.75f, 0, false, Cw); Y += 26.f * S; }
+		if (GS->bCockpitOnly) { Text(FRobotLocale::Format(TEXT("Cockpit view only: everyone flies from the cabin, %s is off"),*RobotControlHints::Key(ERobotAimBinding::CockpitView)), X, Y, Warn, 0.75f, 0, false, Cw); Y += 26.f * S; }
 		Y += 8.f * S;
 		Y = DrawNetSlots(GS, nullptr, X, Y, Cw);
 		Text(GS->bBalanced ? TEXT("Pick your robot with < >. The host's game deals the seats.") : TEXT("Pick your robot with < >, or Take an AI slot to switch places."), X, Y, Mute, 0.75f, 0, false, Cw);
@@ -1505,7 +1584,7 @@ void ARobotDuelHUD::DrawNetBattle(ARobotNetGameState* GS)
 		if (!PC->AimLabel.IsEmpty()) Text(PC->AimLabel, Cx + 32.f * S, Cy + 12.f * S, FLinearColor(.92f,.95f,.97f,.9f), 0.85f);
 		RobotWeaponReticles::Draw(*this,*Canvas,*Mine,*PC,S,TextFontScale(.82f));
 		}
-		Text(RobotControlHints::Pilot(FRobotVideo::Get().bArcadeControls,GS->bTeamMode,true,GS->bCockpitOnly), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
+		Text(RobotControlHints::PilotDisplay(FRobotVideo::Get().bArcadeControls,GS->bTeamMode,true,GS->bCockpitOnly), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
 	}
 	else if (GS->MatchState != ERobotMatchState::Over)
 		Text(Mine ? TEXT("Your robot is out: watching your team") : TEXT("Watching: you play from the next match"), W * 0.5f, H - 34.f * S, Mute, 0.9f, 1, false, W - 40.f);

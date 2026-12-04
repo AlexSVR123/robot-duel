@@ -2,6 +2,7 @@
 
 #if WITH_DEV_AUTOMATION_TESTS
 #include "Misc/AutomationTest.h"
+#include <limits>
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotPartLockSelectionTest, "RobotDuel.PartLock.Selection",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -54,6 +55,19 @@ bool FRobotPartLockSelectionTest::RunTest(const FString&)
 		FRobotPartLock::NearestInView(SplitParts, FIntRect(960, 0, 1920, 1080), .22f), FName(TEXT("torso")));
 	TestTrue(TEXT("a candidate in the camera bar cannot become a target"),
 		FRobotPartLock::NearestInView({{TEXT("cockpit"), FVector2D(960, 50), FVector::ZeroVector}}, FIntRect(0, 140, 1920, 940), 1.f).IsNone());
+	const TArray<FVector2D> Targets = {{100, 300}, {400, 400}, {700, 200}, {900, 400}, {400, 450}};
+	TestEqual(TEXT("left chooses the closest horizontal neighbour, even when it is not closest to the crosshair"),
+		FRobotPartLock::DirectionalTarget(Targets, FVector2D(750, 400), -1), 2);
+	TestEqual(TEXT("a repeated left cycle advances farther from the newly selected robot"),
+		FRobotPartLock::DirectionalTarget(Targets, Targets[2], -1), 1);
+	TestEqual(TEXT("a further left cycle continues toward the viewport edge"),
+		FRobotPartLock::DirectionalTarget(Targets, Targets[1], -1), 0);
+	TestEqual(TEXT("left at the edge does not wrap to the right"),
+		FRobotPartLock::DirectionalTarget(Targets, Targets[0], -1), INDEX_NONE);
+	TestEqual(TEXT("right at the edge does not wrap to the left"),
+		FRobotPartLock::DirectionalTarget(Targets, Targets[3], 1), INDEX_NONE);
+	TestEqual(TEXT("targets on the same horizontal coordinate are not a side neighbour"),
+		FRobotPartLock::DirectionalTarget({{400, 700}}, FVector2D(400, 400), 1), INDEX_NONE);
 	return true;
 }
 
@@ -138,6 +152,105 @@ bool FRobotPartLockFlickTest::RunTest(const FString&)
 		FRobotPartLock::ConsumeFlick(Configured, FVector2D(100., 0.), .05f, 3000.f, 48.f, .08f));
 	TestTrue(TEXT("a subsequent intensive packet crosses the configurable speed and travel thresholds"),
 		FRobotPartLock::ConsumeFlick(Configured, FVector2D(200., 0.), .02f, 3000.f, 48.f, .08f));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotPartLockActivationTest, "RobotDuel.PartLock.Activation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotPartLockActivationTest::RunTest(const FString&)
+{
+	for (const int32 Hz : {30, 60, 144, 240})
+	{
+		const float Dt = 1.f / Hz;
+		FRobotPartLockState Idle;
+		int32 Attempts = 0;
+		for (int32 I = 0; I < Hz; ++I)
+		{
+			const bool Due = FRobotPartLock::AdvanceAutomatic(Idle, FVector2D::ZeroVector, Dt, false);
+			if (I == 0) TestTrue(TEXT("initial eligible automatic frame can acquire immediately"), Due);
+			Attempts += Due ? 1 : 0;
+		}
+		TestTrue(FString::Printf(TEXT("%d Hz: empty-space searches stay around 10 Hz, not render-frame rate"), Hz), Attempts >= 9 && Attempts <= 11);
+		for (int32 I = 0; I < Hz; ++I)
+			TestFalse(TEXT("a tracked robot is retained instead of scanning for a nearer enemy"),
+				FRobotPartLock::AdvanceAutomatic(Idle, FVector2D::ZeroVector, Dt, true));
+
+		FRobotPartLockState Escape;
+		Escape.Key = TEXT("torso"); Escape.bVisible = true;
+		TestTrue(TEXT("the actual flick path inhibits automatic reacquisition"),
+			FRobotPartLock::ConsumeFlick(Escape, FVector2D(180, 0), 1.f / 60.f));
+		TestTrue(TEXT("automatic escape has a quiet-input requirement"), Escape.bAutoNeedsQuiet);
+		FRobotPartLock::InhibitAutomatic(Escape); // deterministic default delay, independent of a user's console override
+		for (int32 I = 0; I < FMath::CeilToInt(.5f * Hz); ++I)
+			TestFalse(TEXT("turning cannot instantly regrab, even after the delay expires"),
+				FRobotPartLock::AdvanceAutomatic(Escape, FVector2D(300. * Dt, 0), Dt, false));
+		bool Rearmed = false;
+		float QuietAt = 0.f;
+		for (int32 I = 0; I < FMath::CeilToInt(.2f * Hz); ++I)
+			if (FRobotPartLock::AdvanceAutomatic(Escape, FVector2D::ZeroVector, Dt, false))
+			{
+				Rearmed = true; QuietAt = (I + 1) * Dt; break;
+			}
+		TestTrue(FString::Printf(TEXT("%d Hz: quiet input rearms after the configured real-time interval"), Hz),
+			Rearmed && QuietAt >= .119f && QuietAt <= .12f + Dt + .001f);
+		for (int32 I = 0; I < FMath::CeilToInt(.3f * Hz); ++I)
+			TestFalse(TEXT("a failed search still requires quiet if the player starts turning again"),
+				FRobotPartLock::AdvanceAutomatic(Escape, FVector2D(300. * Dt, 0), Dt, false));
+
+		FRobotPartLockState Delay;
+		FRobotPartLock::InhibitAutomatic(Delay);
+		bool TooEarly = false, AfterDelay = false;
+		for (int32 I = 0; I < FMath::CeilToInt(.45f * Hz); ++I)
+		{
+			const bool Due = FRobotPartLock::AdvanceAutomatic(Delay, FVector2D::ZeroVector, Dt, false);
+			if ((I + 1) * Dt < .349f) TooEarly |= Due;
+			else AfterDelay |= Due;
+		}
+		TestFalse(TEXT("quiet alone cannot bypass the minimum post-reset delay"), TooEarly);
+		TestTrue(TEXT("a settled camera can acquire again after handover"), AfterDelay);
+	}
+	FRobotPartLockState Hold;
+	TestTrue(TEXT("hold mode allows the first physical press"), FRobotPartLock::HoldAcquisitionAllowed(Hold, true, false));
+	TestFalse(TEXT("hold mode does not scan repeatedly while the key remains down"), FRobotPartLock::HoldAcquisitionAllowed(Hold, true, true));
+	Hold.bNeedsRelease = true;
+	TestFalse(TEXT("a lost or flicked held lock keeps its fresh-press barrier"), FRobotPartLock::HoldAcquisitionAllowed(Hold, true, false));
+	Hold.bNeedsRelease = false;
+	TestFalse(TEXT("hold mode never acquires without its activation key"), FRobotPartLock::HoldAcquisitionAllowed(Hold, false, false));
+	TestTrue(TEXT("a release followed by a fresh press restores hold acquisition"), FRobotPartLock::HoldAcquisitionAllowed(Hold, true, false));
+	FRobotPartLock::InhibitAutomatic(Hold);
+	TestFalse(TEXT("a window-resume hitch does not count as observed quiet input"),
+		FRobotPartLock::AdvanceAutomatic(Hold, FVector2D::ZeroVector, 2.f, false));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotPartLockGestureTimingTest, "RobotDuel.PartLock.GestureTiming",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotPartLockGestureTimingTest::RunTest(const FString&)
+{
+	TestEqual(TEXT("default part-switch sensitivity needs 16 raw counts"), FRobotPartLock::GestureThreshold(1.f), 16.f);
+	TestEqual(TEXT("twice the sensitivity halves deliberate travel"), FRobotPartLock::GestureThreshold(2.f), 8.f);
+	TestEqual(TEXT("minimum sensitivity is clamped"), FRobotPartLock::GestureThreshold(-1.f), 32.f);
+	TestEqual(TEXT("an explicit console threshold overrides the saved sensitivity"), FRobotPartLock::GestureThreshold(2.f, 28.f), 28.f);
+	TestEqual(TEXT("an invalid sensitivity safely falls back to default"),
+		FRobotPartLock::GestureThreshold(std::numeric_limits<float>::quiet_NaN()), 16.f);
+	for (const int32 Hz : {30, 60, 144})
+	{
+		const float RealDt = 1.f / Hz;
+		FRobotPartLockState State;
+		FVector2D Direction;
+		float First = -1.f, Last = -1.f;
+		int32 Switches = 0;
+		for (int32 I = 0; I < Hz; ++I)
+			if (FRobotPartLock::ConsumeGesture(State, FVector2D(0, -300. * RealDt), RealDt, Direction))
+			{
+				const float Now = (I + 1) * RealDt;
+				if (First < 0.f) First = Now;
+				if (Last >= 0.f) TestTrue(TEXT("one deliberate gesture cannot cascade inside the real-time repeat delay"), Now - Last >= .099f);
+				Last = Now; ++Switches;
+			}
+		TestTrue(FString::Printf(TEXT("%d Hz: moderate input switches promptly without a large physical drag"), Hz),
+			First >= 16.f / 300.f - .001f && First <= 16.f / 300.f + RealDt + .001f && Switches >= 5);
+	}
 	return true;
 }
 #endif

@@ -23,6 +23,7 @@
 #include "RobotPawn.h"
 #include "RobotOnline.h"
 #include "RobotVideoSettings.h"
+#include "RobotControlHints.h"
 #include "RobotWeaponRange.h"
 #include "RobotWeaponIcons.h"
 #include "Engine/Canvas.h"
@@ -392,18 +393,19 @@ void ARobotDuelHUD::DrawMenuHome(ARobotDuelGameMode* G)
 
 	// controls, matching the steering chosen in Settings
 	const bool bArcade = FRobotVideo::Get().bArcadeControls;
-	const TCHAR* Keys[] = { bArcade ? TEXT("W A S D") : TEXT("W S  /  A D"), bArcade ? TEXT("") : TEXT("Q E"), TEXT("Mouse"), TEXT("Shift"), TEXT("LMB / RMB"), TEXT("Space"), TEXT("F"), TEXT("Tab"), TEXT("Esc / O") };
-	const TCHAR* Does[] = { bArcade ? TEXT("move") : TEXT("drive / turn"), bArcade ? TEXT("") : TEXT("sidestep"), TEXT("aim"), TEXT("zoom"), TEXT("arm guns"), TEXT("shoulder guns"), TEXT("superpower"), TEXT("back to this menu"), TEXT("settings") };
+	const FString Keys[] = { bArcade ? TEXT("W A S D") : TEXT("W S  /  A D"), bArcade ? TEXT("") : TEXT("Z X"), TEXT("Mouse"), TEXT("Shift"), TEXT("LMB / RMB"), TEXT("Space"),
+		RobotControlHints::Key(ERobotAimBinding::Activate),RobotControlHints::Key(ERobotAimBinding::Power),RobotControlHints::Key(ERobotAimBinding::CockpitView),RobotControlHints::Key(ERobotAimBinding::FreeLook)+TEXT(" / MMB"),RobotControlHints::Key(ERobotAimBinding::Shop),TEXT("Tab"),TEXT("Esc / O") };
+	const TCHAR* Does[] = { bArcade ? TEXT("move") : TEXT("drive / turn"), bArcade ? TEXT("") : TEXT("sidestep"), TEXT("aim"), TEXT("zoom"), TEXT("arm guns"), TEXT("shoulder guns"),TEXT("auto aim"),TEXT("superpower"),TEXT("cockpit view"),TEXT("look around"),TEXT("shop / hangar"),TEXT("back to this menu"),TEXT("settings") };
 	int32 Rows = 0;
-	for (const TCHAR* K : Keys) if (K[0]) ++Rows;
+	for (const auto& K : Keys) if (!K.IsEmpty()) ++Rows;
 	const float Kw = 400.f, Kh = 52.f + Rows * MenuLine(17.f,25.f), Kx = MDW - 64.f - Kw, Ky = MDH - 56.f - Kh;
 	MenuPanel(Kx, Ky, Kw, Kh, MFill, MEdge);
 	MenuText(bArcade ? TEXT("CONTROLS  (arcade)") : TEXT("CONTROLS  (classic tank)"), Kx + 18.f, Ky + 14.f, MMute, 15.f);
 	float Ly = Ky + 42.f;
 	for (int32 i = 0; i < int32(UE_ARRAY_COUNT(Keys)); ++i)
 	{
-		if (!Keys[i][0]) continue;
-		MenuText(Keys[i], Kx + 18.f, Ly, MAccent, 17.f);
+		if (Keys[i].IsEmpty()) continue;
+		MenuText(FRobotDisplay::Ready(Keys[i]), Kx + 18.f, Ly, MAccent, 17.f,0,122.f);
 		MenuText(Does[i], Kx + 150.f, Ly, MInk, 17.f);
 		Ly += MenuLine(17.f,25.f);
 	}

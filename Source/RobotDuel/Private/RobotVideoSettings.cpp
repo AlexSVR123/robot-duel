@@ -8,6 +8,7 @@
 #include "Engine/PostProcessVolume.h"
 #include "GameFramework/GameUserSettings.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/InputSettings.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/ConfigCacheIni.h"
 #include "EngineUtils.h"
@@ -23,6 +24,54 @@ namespace
 	UGameUserSettings* Gus() { return GEngine ? GEngine->GetGameUserSettings() : nullptr; }
 
 	float StepF(float V, float Step, float Lo, float Hi, int32 Dir) { return FMath::Clamp(FMath::RoundToFloat((V + Step * Dir) / Step) * Step, Lo, Hi); }
+	struct FAimBindingInfo
+	{
+		FName FRobotVideo::* Field;
+		const TCHAR* ConfigKey;
+		const TCHAR* DefaultKey;
+		const TCHAR* Name;
+		const TCHAR* Hint;
+	};
+	const FAimBindingInfo AimBindings[] = {
+		{&FRobotVideo::PartLockKeyName,TEXT("PartLockKey"),TEXT("Y"),TEXT("Auto aim key"),TEXT("Hold to track a visible enemy near the crosshair. Not required in Always mode.")},
+		{&FRobotVideo::PartLockLeftKeyName,TEXT("PartLockLeftKey"),TEXT("Q"),TEXT("Previous target key"),TEXT("Each press selects the next visible enemy to the left. Hold mode still requires its activation key.")},
+		{&FRobotVideo::PartLockRightKeyName,TEXT("PartLockRightKey"),TEXT("E"),TEXT("Next target key"),TEXT("Each press selects the next visible enemy to the right. Hold mode still requires its activation key.")},
+		{&FRobotVideo::PartLockCockpitKeyName,TEXT("PartLockCockpitKey"),TEXT("R"),TEXT("Select head / cabin"),TEXT("Select the tracked enemy's head or cabin. Weapons and armour plates are not separate choices.")},
+		{&FRobotVideo::PartLockCoreKeyName,TEXT("PartLockCoreKey"),TEXT("T"),TEXT("Select core"),TEXT("Select the tracked enemy's core.")},
+		{&FRobotVideo::PartLockLeftArmKeyName,TEXT("PartLockLeftArmKey"),TEXT("F"),TEXT("Select left arm"),TEXT("Select the tracked enemy's left arm.")},
+		{&FRobotVideo::PartLockRightArmKeyName,TEXT("PartLockRightArmKey"),TEXT("G"),TEXT("Select right arm"),TEXT("Select the tracked enemy's right arm.")},
+		{&FRobotVideo::PartLockLeftLegKeyName,TEXT("PartLockLeftLegKey"),TEXT("C"),TEXT("Select left leg"),TEXT("Select the tracked enemy's left leg.")},
+		{&FRobotVideo::PartLockRightLegKeyName,TEXT("PartLockRightLegKey"),TEXT("V"),TEXT("Select right leg"),TEXT("Select the tracked enemy's right leg.")},
+		{&FRobotVideo::PowerKeyName,TEXT("PowerKey"),TEXT("J"),TEXT("Robot ability"),TEXT("Activate your robot's special ability.")},
+		{&FRobotVideo::CockpitViewKeyName,TEXT("CockpitViewKey"),TEXT("K"),TEXT("Switch pilot view"),TEXT("Switch between the cockpit and the camera behind your robot.")},
+		{&FRobotVideo::FreeLookKeyName,TEXT("FreeLookKey"),TEXT("N"),TEXT("Free look"),TEXT("Hold to look around without aiming the robot. The middle mouse button also works.")},
+		{&FRobotVideo::ShopKeyName,TEXT("ShopKey"),TEXT("B"),TEXT("Open / close shop"),TEXT("Open or close the shop. Number keys select the visible shop entries.")}
+	};
+	static_assert(UE_ARRAY_COUNT(AimBindings) == FRobotVideo::BindingCount(), "Every binding needs settings metadata");
+	bool ValidAimBinding(ERobotAimBinding Binding) { return int32(Binding) < FRobotVideo::BindingCount(); }
+	FKey DefaultAimKey(ERobotAimBinding Binding) { return ValidAimBinding(Binding) ? FKey(FName(AimBindings[int32(Binding)].DefaultKey)) : FKey(); }
+	FName& AimKeyName(FRobotVideo& Settings, ERobotAimBinding Binding) { return Settings.*AimBindings[int32(Binding)].Field; }
+	bool SupportedAimKey(const FKey& Key, ERobotAimBinding Binding)
+	{
+		if (!ValidAimBinding(Binding) || !Key.IsValid() || Key.IsAnalog()
+			|| Key.IsGamepadKey() || Key.IsTouch() || Key.IsModifierKey() || Key.IsVirtual() || Key == EKeys::AnyKey) return false;
+		const FKey Reserved[] = {EKeys::W,EKeys::S,EKeys::A,EKeys::D,EKeys::Z,EKeys::X,
+			EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::MiddleMouseButton,EKeys::MouseScrollUp,EKeys::MouseScrollDown,
+			EKeys::SpaceBar,EKeys::H,EKeys::I,EKeys::M,EKeys::O,EKeys::P,
+			EKeys::Escape,EKeys::Enter,EKeys::Tab,EKeys::BackSpace,EKeys::Tilde,EKeys::LeftBracket,EKeys::RightBracket,EKeys::Backslash,
+			EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Right,
+			EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine,
+			EKeys::NumPadZero,EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,
+			EKeys::NumPadFive,EKeys::NumPadSix,EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
+		for (const FKey& Used : Reserved) if (Key == Used) return false;
+		if (const auto* Input = GetDefault<UInputSettings>())
+		{
+			if (Input->ConsoleKeys.Contains(Key)) return false;
+			for (const auto& Map : Input->GetActionMappings()) if (Map.Key == Key) return false;
+			for (const auto& Map : Input->GetAxisMappings()) if (Map.Key == Key) return false;
+		}
+		return true;
+	}
 
 	/** Our own unbound volume, above the arena's (which keeps its look; we only add on top). */
 	APostProcessVolume* SettingsVolume(UWorld* World)
@@ -45,6 +94,59 @@ FRobotVideo& FRobotVideo::Get()
 {
 	static FRobotVideo V;
 	return V;
+}
+
+FKey FRobotVideo::BindingKey(ERobotAimBinding Binding)
+{
+	if (!ValidAimBinding(Binding)) return FKey();
+	const FKey Key(AimKeyName(Get(), Binding));
+	return SupportedAimKey(Key, Binding) ? Key : DefaultAimKey(Binding);
+}
+
+bool FRobotVideo::IsAllowedAimKey(const FKey& Key, ERobotAimBinding Binding)
+{
+	if (!SupportedAimKey(Key, Binding)) return false;
+	for (int32 Index = 0; Index < BindingCount(); ++Index)
+	{
+		const auto Other = ERobotAimBinding(Index);
+		if (Other != Binding && BindingKey(Other) == Key) return false;
+	}
+	return true;
+}
+
+bool FRobotVideo::SetAimKey(const FKey& Key, ERobotAimBinding Binding)
+{
+	if (!IsAllowedAimKey(Key, Binding)) return false;
+	AimKeyName(Get(), Binding) = Key.GetFName();
+	Save();
+	return true;
+}
+
+void FRobotVideo::SanitizeAimBindings(FRobotVideo& Settings)
+{
+	TSet<FKey> Seen;
+	for (int32 Index = 0; Index < BindingCount(); ++Index)
+	{
+		const auto Binding = ERobotAimBinding(Index);
+		const FKey Key(AimKeyName(Settings, Binding));
+		if (!SupportedAimKey(Key, Binding) || Seen.Contains(Key))
+		{
+			for (int32 DefaultIndex = 0; DefaultIndex < BindingCount(); ++DefaultIndex)
+				AimKeyName(Settings, ERobotAimBinding(DefaultIndex)) = DefaultAimKey(ERobotAimBinding(DefaultIndex)).GetFName();
+			return;
+		}
+		Seen.Add(Key);
+	}
+}
+
+FString FRobotVideo::BindingName(ERobotAimBinding Binding)
+{
+	return ValidAimBinding(Binding) ? AimBindings[int32(Binding)].Name : TEXT("");
+}
+
+FString FRobotVideo::BindingHint(ERobotAimBinding Binding)
+{
+	return ValidAimBinding(Binding) ? AimBindings[int32(Binding)].Hint : TEXT("");
 }
 
 TArray<FIntPoint> FRobotVideo::Resolutions()
@@ -79,6 +181,14 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 			GConfig->GetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
+			GConfig->GetBool(Section, TEXT("PartLockAlways"), V.bPartLockAlways, GGameUserSettingsIni);
+			GConfig->GetFloat(Section, TEXT("PartLockSensitivity"), V.PartLockSensitivity, GGameUserSettingsIni);
+			for (int32 Index = 0; Index < BindingCount(); ++Index)
+			{
+				FString KeyName;
+				if (GConfig->GetString(Section, AimBindings[Index].ConfigKey, KeyName, GGameUserSettingsIni))
+					AimKeyName(V, ERobotAimBinding(Index)) = FName(*KeyName);
+			}
 			GConfig->GetBool(Section, TEXT("CockpitView"), V.bCockpitView, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("CockpitMotion"), V.CockpitMotion, GGameUserSettingsIni);
 			FString SavedLang;
@@ -86,6 +196,9 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 				&& (SavedLang == TEXT("en") || SavedLang == TEXT("ru")))
 				V.Language = SavedLang;
 		}
+		SanitizeAimBindings(V);
+		V.PartLockSensitivity = FMath::IsFinite(V.PartLockSensitivity) ? FMath::Clamp(V.PartLockSensitivity, .5f, 2.f) : 1.f;
+		if (!V.bPartLock) V.bPartLockAlways = false;
 		if (V.Language.IsEmpty()) V.Language = FRobotLocale::DefaultLanguage();
 		FRobotLocale::SetLanguage(V.Language);
 		if (UGameUserSettings* S = Gus())
@@ -160,6 +273,10 @@ void FRobotVideo::Save()
 		GConfig->SetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
+		GConfig->SetBool(Section, TEXT("PartLockAlways"), V.bPartLockAlways, GGameUserSettingsIni);
+		GConfig->SetFloat(Section, TEXT("PartLockSensitivity"), V.PartLockSensitivity, GGameUserSettingsIni);
+		for (int32 Index = 0; Index < BindingCount(); ++Index)
+			GConfig->SetString(Section, AimBindings[Index].ConfigKey, *(V.*AimBindings[Index].Field).ToString(), GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("CockpitView"), V.bCockpitView, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("CockpitMotion"), V.CockpitMotion, GGameUserSettingsIni);
 		GConfig->SetString(Section, TEXT("Language"), *V.Language, GGameUserSettingsIni);
@@ -209,7 +326,11 @@ FString FRobotVideo::RowName(ERobotVideoRow Row)
 	case ERobotVideoRow::View: return TEXT("Pilot view");
 	case ERobotVideoRow::CockpitMotion: return TEXT("Cockpit motion");
 	case ERobotVideoRow::Language: return TEXT("Language");
-	case ERobotVideoRow::PartLock: return TEXT("Part targeting (prototype)");
+	case ERobotVideoRow::PartLock: return TEXT("Auto aim");
+	case ERobotVideoRow::PartLockKey: return TEXT("Auto aim key");
+	case ERobotVideoRow::PartLockLeftKey: return TEXT("Previous target key");
+	case ERobotVideoRow::PartLockRightKey: return TEXT("Next target key");
+	case ERobotVideoRow::PartLockSensitivity: return TEXT("Part switch sensitivity");
 	default: return FString();
 	}
 }
@@ -245,7 +366,11 @@ FString FRobotVideo::RowValue(ERobotVideoRow Row)
 	case ERobotVideoRow::View: return V.bCockpitView ? TEXT("Cockpit") : TEXT("Behind the robot");
 	case ERobotVideoRow::CockpitMotion: return V.CockpitMotion < 0.05f ? FString(TEXT("Steady")) : FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.CockpitMotion * 100.f));
 	case ERobotVideoRow::Language: return V.Language == TEXT("ru") ? TEXT("Russian") : TEXT("English");
-	case ERobotVideoRow::PartLock: return V.bPartLock ? TEXT("On") : TEXT("Off");
+	case ERobotVideoRow::PartLock: return !V.bPartLock ? TEXT("Off") : V.bPartLockAlways ? TEXT("Always") : TEXT("Hold key");
+	case ERobotVideoRow::PartLockKey: return PartLockKey().GetDisplayName().ToString();
+	case ERobotVideoRow::PartLockLeftKey: return BindingKey(ERobotAimBinding::LeftTarget).GetDisplayName().ToString();
+	case ERobotVideoRow::PartLockRightKey: return BindingKey(ERobotAimBinding::RightTarget).GetDisplayName().ToString();
+	case ERobotVideoRow::PartLockSensitivity: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.PartLockSensitivity * 100.f));
 	default: return FString();
 	}
 }
@@ -267,12 +392,16 @@ FString FRobotVideo::RowHint(ERobotVideoRow Row)
 	case ERobotVideoRow::Volume: return TEXT("Everything you hear. The music and the menu ambience have their own levels under it.");
 	case ERobotVideoRow::MusicVolume: return TEXT("The main menu theme.");
 	case ERobotVideoRow::AmbienceVolume: return TEXT("Hangar air, distant guns, machinery and radio in the main menu.");
-	case ERobotVideoRow::Controls: return TEXT("Arcade: W/S/A/D move where the camera looks and the legs turn by themselves; the mouse aims. Classic: A/D turn the legs, Q/E sidestep.");
+	case ERobotVideoRow::Controls: return TEXT("Arcade: W/S/A/D move where the camera looks and the legs turn by themselves; the mouse aims. Classic: A/D turn the legs, Z/X sidestep.");
 	case ERobotVideoRow::MouseSens: return TEXT("How fast the camera and the crosshair follow the mouse.");
-	case ERobotVideoRow::View: return TEXT("Cockpit: fly from inside the cabin, with the gun barrels in view. V switches during a fight.");
+	case ERobotVideoRow::View: return FString::Printf(TEXT("Cockpit: fly from inside the cabin, with the gun barrels in view. %s switches during a fight."), *BindingKey(ERobotAimBinding::CockpitView).GetDisplayName().ToString());
 	case ERobotVideoRow::CockpitMotion: return TEXT("How much steps, recoil and hits throw the cockpit view about. Steady keeps the picture still.");
 	case ERobotVideoRow::Language: return TEXT("Menus, battle text and gear names. Key labels such as WASD stay as printed on the keyboard.");
-	case ERobotVideoRow::PartLock: return TEXT("Hold T to track an enemy part. Slow mouse gestures select parts; a sharp flick releases tracking for free look. Release and press T to acquire again. Experimental.");
+	case ERobotVideoRow::PartLock: return TEXT("Hold key: track while the assigned key is held. Always: acquire a visible enemy near the crosshair. A sharp mouse flick releases tracking.");
+	case ERobotVideoRow::PartLockKey: return TEXT("Click to assign the hold key. Choose an unused key or a mouse side button. Escape cancels. This key is not required in Always mode.");
+	case ERobotVideoRow::PartLockLeftKey: return TEXT("Click to assign previous target. Each press selects the next visible enemy to the left. Hold mode still requires its activation key.");
+	case ERobotVideoRow::PartLockRightKey: return TEXT("Click to assign next target. Each press selects the next visible enemy to the right. Hold mode still requires its activation key.");
+	case ERobotVideoRow::PartLockSensitivity: return TEXT("Higher values need less mouse movement to select another part. Independent of camera sensitivity and game speed.");
 	default: return FString();
 	}
 }
@@ -318,7 +447,15 @@ void FRobotVideo::Step(UWorld* World, ERobotVideoRow Row, int32 Dir)
 	case ERobotVideoRow::AmbienceVolume: V.AmbienceVolume = StepF(V.AmbienceVolume, 0.1f, 0.f, 1.f, Dir); break;
 	case ERobotVideoRow::Controls: V.bArcadeControls = !V.bArcadeControls; break;
 	case ERobotVideoRow::MouseSens: V.MouseSens = StepF(V.MouseSens, 0.1f, 0.3f, 3.f, Dir); break;
-	case ERobotVideoRow::PartLock: V.bPartLock = !V.bPartLock; break;
+	case ERobotVideoRow::PartLockSensitivity: V.PartLockSensitivity = StepF(V.PartLockSensitivity, .25f, .5f, 2.f, Dir); break;
+	case ERobotVideoRow::PartLock:
+	{
+		const int32 Current = !V.bPartLock ? 0 : V.bPartLockAlways ? 2 : 1;
+		const int32 Next = (Current + (Dir < 0 ? -1 : 1) + 3) % 3;
+		V.bPartLock = Next != 0;
+		V.bPartLockAlways = Next == 2;
+		break;
+	}
 	case ERobotVideoRow::View: V.bCockpitView = !V.bCockpitView; break;
 	case ERobotVideoRow::CockpitMotion: V.CockpitMotion = StepF(V.CockpitMotion, 0.25f, 0.f, 1.5f, Dir); break;
 	case ERobotVideoRow::Language:

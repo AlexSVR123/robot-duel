@@ -4,6 +4,7 @@
 #include "RobotCodex.h"
 #include "RobotAimZoom.h"
 #include "RobotWar.h"
+#include "RobotShopKeyboard.h"
 #include "RobotWarAI.h"
 #include "RobotPlayerController.h"
 #include "RobotPawn.h"
@@ -228,6 +229,28 @@ void ARobotPlayerController::ServerShop_Implementation(uint8 Kind,const FString&
  FWarItem Item;Item.T=EWarItem(Kind);Item.Slot=Slot;Item.Id=Id;
  const FString Name=W->ItemName(Item,I);const auto Q=W->Buy(I,Item);
  ClientShopResult(Q.bOk,Q.bOk?FString::Printf(TEXT("Bought: %s (%d credits)"),*Name,Q.Cost):Q.Why);
+ if(auto* GS=ARobotNetGameState::Get(this))GS->ForceNetUpdate();
+}
+
+void ARobotPlayerController::ServerShopChecked_Implementation(uint8 Kind,const FString& Slot,const FString& Id,uint32 ExpectedLoadoutStamp,int32 ExpectedCost)
+{
+ auto* G=GetWorld()->GetAuthGameMode<ARobotDuelGameMode>();
+ auto* R=Cast<ARobotPawn>(GetPawn());auto* W=G?G->War.Get():nullptr;
+ const int32 I=W?W->EconomyIndex(R):INDEX_NONE;
+ if(!W || (G->State!=ERobotMatchState::Fight && !W->OpeningPurchasePhase()) || W->bOver || !W->CanUseArmory(R)
+  || I<0 || Kind>uint8(EWarItem::Fix) || Slot.Len()>48 || Id.Len()>96 || ExpectedCost<0)
+ {ClientShopResult(false,TEXT("Purchase requires a living robot inside a shop dome."));return;}
+ FWarItem Item;Item.T=EWarItem(Kind);Item.Slot=Slot;Item.Id=Id;
+ const auto& Data=URobotDuelDataSubsystem::D(this);
+ if((Item.T==EWarItem::Weapon && !Data.War.Prices.Weapons.Contains(Id))
+  || ((Item.T==EWarItem::Module || Item.T==EWarItem::Mk) && !Data.War.Prices.Modules.Contains(Id)))
+ {ClientShopResult(false,TEXT("Item is unavailable."));return;}
+ const auto Quote=W->Quote(I,Item);
+ if(FRobotShopKeyboardState::LoadoutStamp(W->Economy(I))!=ExpectedLoadoutStamp || Quote.Cost!=ExpectedCost)
+ {ClientShopResult(false,TEXT("Equipment or price changed. Review the item and try again."));return;}
+ if(!Quote.bOk){ClientShopResult(false,Quote.Why);return;}
+ const FString Name=W->ItemName(Item,I);const auto Bought=W->Buy(I,Item);
+ ClientShopResult(Bought.bOk,Bought.bOk?FString::Printf(TEXT("Bought: %s (%d credits)"),*Name,Bought.Cost):Bought.Why);
  if(auto* GS=ARobotNetGameState::Get(this))GS->ForceNetUpdate();
 }
 
