@@ -1238,13 +1238,7 @@ void ARobotPawn::PlayShotLook(const FRobotWeapon& W, const FVector& O, const FVe
 	const FWeaponDef& D = W.Fit.Def;
 	// a held beam (the Cutter) has a continuous sound of its own, fed from where its shot lands (FRobotSound::Beam)
 	if (!D.bHold) FRobotSound::Fire(this, D, W.Fit.Level, O, W.Muzzle.Get());
-	if (FRobotWeaponFx::Muzzle(this, D, O, Base)) {} // a tier II/III fusion gun's own muzzle effect
-	else if (D.Kind != TEXT("flame"))
-	{
-		const FLinearColor Fc = !D.Col.IsEmpty() ? Hex(D.Col) : D.Kind == TEXT("beam") ? FLinearColor(1.f, 0.48f, 0.42f) : D.Kind == TEXT("rail") ? FLinearColor(0.62f, 0.89f, 1.f) : FLinearColor(1.f, 0.81f, 0.48f);
-		if (D.bHold) FRobotFx::Beam(this, O, O + Base * 6.f, Fc, 0.12f, 0.08f, 0.8f, false); // the lens glows while it holds
-		else FRobotFx::Muzzle(this, O, Base, Fc, .8f + D.Damage * .004f, D.IsEnergy());
-	}
+	FRobotWeaponFx::ShotLook(this, D, O, Base); // the flash: the gun's own, or the generic one of its kind (RobotMuzzleFlash.cpp)
 }
 
 // ------------------------------------------------------------------ superpowers

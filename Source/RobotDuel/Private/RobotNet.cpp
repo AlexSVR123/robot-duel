@@ -576,7 +576,7 @@ void URobotNetSubsystem::ReplayOne(const FRobotNetEvent& E)
 		FRobotFx::BlastAt(Ctx, E.A, E.F[0], E.Col, b1 ? &H : nullptr, E.F[1]);
 		break;
 	}
-	case ERobotNetEv::Flash: FRobotFx::Flash(Ctx, E.A, E.Col, E.F[0], E.F[1]); break;
+	case ERobotNetEv::Flash: FRobotFx::Flash(Ctx, E.A, E.Col, E.F[0], E.F[1], !b1); break;
 	case ERobotNetEv::Fire:
 		if(E.F[1]>0.f){if(auto* Scars=ARobotScars::Get(Ctx))Scars->AddFire(E.A,E.N,E.F[0],E.F[1],E.F[2]);}
 		else FRobotFx::Fire(Ctx,E.A,E.F[0]);
