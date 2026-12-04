@@ -11,6 +11,7 @@
 #include "RobotBlastModel.h"
 
 #include "RobotPawn.h"
+#include "RobotLossFeedback.h"
 #include "RobotProjectile.h"
 #include "RobotArena.h"
 #include "RobotScars.h"
@@ -710,18 +711,30 @@ void URobotCombatSubsystem::DestroyPart(ARobotPawn* T, FName Key, ARobotPawn* Sr
 	if (Src && Src != T) Src->Tally.Parts++;
 	const FVector Pos = T->PartPos(Key);
 	FString Msg = FString::Printf(TEXT("%s: %s destroyed"), *T->RobotName, *Part->Label.ToLower());
+	// What this cost the robot in guns, for the attacker's notice (RobotLossFeedback.h).
+	FName LostGunKey; FString LostGun, LostArm;
 	if (Part->Kind == ERobotPartKind::Arm)
 	{
 		const FName WKey(*(TEXT("w_") + Key.ToString()));
 		if (FRobotPart* W = T->Part(WKey))
 		{
-			if (!W->bDestroyed) { W->bDestroyed = true; W->Hp = 0.f; Msg += FString::Printf(TEXT(", %s lost"), *W->Label.ToLower()); }
+			if (!W->bDestroyed)
+			{
+				W->bDestroyed = true; W->Hp = 0.f; Msg += FString::Printf(TEXT(", %s lost"), *W->Label.ToLower());
+				LostGunKey = WKey; LostGun = W->Label; LostArm = Part->Label;
+			}
 			// The failed shoulder carries its weapon in one constrained assembly.
 
 		}
 	}
 	else if (Part->Kind == ERobotPartKind::Leg) Msg += TEXT(", immobilised");
+	else if (Part->Kind == ERobotPartKind::Weapon) { LostGunKey = Key; LostGun = Part->Label; }
 	Log(Msg, T->TeamColor);
+	if (!LostGun.IsEmpty())
+	{
+		const int32 Main = T->MainGunIndex();
+		FRobotLossFeedback::Report(Src, T, LostGun, LostArm, T->Weapons.IsValidIndex(Main) && T->Weapons[Main].PartKey == LostGunKey);
+	}
 	FxBlast(Pos, 1.2f, FLinearColor(1.f, 0.6f, 0.25f));
 	FRobotSound::PartDestroyed(this, Pos);
 	T->DetachPart(Key);

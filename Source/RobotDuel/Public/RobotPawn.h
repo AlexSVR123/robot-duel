@@ -12,6 +12,7 @@
 #include "RobotRotary.h"
 #include "RobotGait.h"
 #include "RobotLegFit.h"
+#include "RobotHeatCue.h"
 #include "RobotPawn.generated.h"
 
 class UBoxComponent;
@@ -116,6 +117,10 @@ struct FRobotWeapon
 	/** Self-heating feedback: the overheat warning was given / the gun was locked last frame / emitter glow timer. */
 	bool bHeatWarned = false, bWasLocked = false;
 	float GlowFxT = 0.f;
+	/** What this gun's heat shows to anyone watching (RobotHeatCue.h), and the timer of its steady vent steam.
+	 *  Each machine keeps its own copy from the heat it has (online: the replicated heat and lock). */
+	FRobotHeatCue HeatCue;
+	float SteamT = 0.f;
 	/** 0..1: how hot the held spot is (HUD and effects). */
 	float DwellHeat() const;
 	FRobotThermalProfile ThermalProfile() const;
@@ -264,6 +269,13 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Robot") FRobotTally Tally;
 	UPROPERTY(BlueprintReadWrite, Category = "Robot") FRobotInput Input;
 
+	/** Heat and weapon loss shown in the world, for every robot on every machine (RobotHeatCues.cpp): steam and a
+	 *  hiss when a gun or the core locks, a chirp when a gun is ready again, sparks off a lost arm's mount.
+	 *  Looks and sound only; called after the weapons update (server, offline) and from the client cosmetics. */
+	void TickHeatCues(float Dt);
+	FRobotHeatCue CoreHeatCue;
+	float CoreSteamT = 0.f, StumpFxT = 0.f;
+
 	/** Crit effects: multipliers on cooling and turning. */
 	float FxCooling = 1.f, FxTurn = 1.f;
 	/** Radians. Hull = legs heading, torso = upper body (twists toward the aim). */
@@ -341,6 +353,10 @@ public:
 	float Health01() const;
 	/** Range (m) of the gun that does the most damage. */
 	float Reach() const;
+	/** The gun that does the most damage in the loadout, broken or not (the same measure as Reach), or INDEX_NONE. */
+	int32 MainGunIndex() const;
+	/** The gun and the arm or mount it sits on are both still there. */
+	bool GunIntact(const FRobotWeapon& W) const;
 	const FRulesDef& Rules() const;
 
 	// ---- reactions (called by URobotCombatSubsystem) ----

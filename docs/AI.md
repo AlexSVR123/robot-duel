@@ -167,7 +167,7 @@ or more) that holds its range or kites now fights from behind a block (`RobotCov
 
 It is limited to 1 v 1 arena duels: not the team battles, the war maps or the large maps, where the team brain and
 the war goals do the moving. A pilot that is fleeing, on a scripted move or on its way to a goal does not use it,
-nor one whose tactic is to rush in (short-range guns), to flank or to heal. Rookies never do. The tactical stand's `ai` policy is the
+nor one whose tactic is to rush in (short-range guns), to flank or to heal, nor one that has lost its main gun (below). Rookies never do. The tactical stand's `ai` policy is the
 pilot's own play, so its episodes use cover as well. `RobotDuel.AI.CoverPlan` checks the geometry on the real data:
 from the spawns and a sweep of enemy positions, at least three quarters of the `proving` cases and nine in ten of the
 classic arena's find a spot for a scout, a brawler and a juggernaut, and every spot found hides the body, sees the
@@ -175,6 +175,25 @@ enemy from the peek, stays inside the ring and clear of the blocks.
 
 `rd.AI.Cover 0` turns it off; `rd.BotMatch ... cover=2` gives it to blue only for an A/B run, and each `BOT_MATCH`
 line says the share of pilot time spent with a spot (`cover=blue/red`) and the number of peeks (`peeks=blue/red`).
+
+## After losing the main gun
+
+Before, a pilot noticed a lost gun only through its reach (`ARobotPawn::Reach` skips broken guns): with nothing
+left it rushed, with a short gun left it rushed, and with a longer gun left it went on as if nothing had happened.
+Now a pilot whose main gun (the one with the highest damage rate) is gone picks one of three tactics
+(`RobotDisarmPlan.h`), at the same twice-a-second re-think, whatever its level:
+
+- **close** while it still has a gun of 30 m or less, has at least 45% health and the enemy is within 45 m: it
+  closes in weaving, as rush does. It keeps to it down to 30% health and out to 60 m.
+- **guard** otherwise, when an ally is within 60 m: it stays some 9 m behind the nearest ally from the enemy, a
+  little to one side, and fires what it has left from there. It keeps to it out to 85 m.
+- **cover** otherwise: it backs off behind cover from the enemy, as a hurt pilot going to heal does.
+
+Covering and guarding pilots are not sent elsewhere by team orders, do not spread round the target and do not
+chase an enemy that hides. The log gets one `AI_DISARMED` line each time a pilot's plan changes. `rd.AI.DisarmPlan
+0` is the old behaviour. `rd.HeatLossReview disarm` plays each case in the arena with the switch on and off and
+writes what the pilot did every half second to `Saved/HeatLossReview/disarm.tsv`; `RobotDuel.AI.DisarmedPlan` tests
+the choice.
 
 ## Not covered
 

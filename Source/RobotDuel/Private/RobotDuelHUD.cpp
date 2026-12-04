@@ -24,6 +24,7 @@
 #include "RobotBallistics.h"
 #include "RobotAIController.h"
 #include "RobotHitFeedback.h"
+#include "RobotTargetPanel.h"
 #include "RobotAimZoom.h"
 #include "RobotControlHints.h"
 #include "RobotCockpit.h"
@@ -252,7 +253,7 @@ float ARobotDuelHUD::DrawRobotPanel(ARobotPawn* R, float X, float Y, float W)
 		static const TCHAR* DollKeys[] = { TEXT("cockpit"), TEXT("torso"), TEXT("armL"), TEXT("armR"), TEXT("legL"), TEXT("legR") };
 		for (const TCHAR* K : DollKeys)
 			if (const FRobotPart* P = R->Part(FName(K))) if (!P->bDetached && (!Worst || P->Hp / P->MaxHp < Worst->Hp / Worst->MaxHp)) Worst = P;
-		if (Worst && Worst->Hp < Worst->MaxHp * 0.999f)
+		if (Worst && Worst->Hp < Worst->MaxHp * 0.999f && !bPanelHidesExact)
 		{
 			const float F = Worst->bDestroyed ? 0.f : Worst->Hp / FMath::Max(1.f, Worst->MaxHp);
 			Text(TEXT("Weakest"), X + W - Pad, Y0 + 10.f * S, Mute, 0.75f, 2);
@@ -265,14 +266,23 @@ float ARobotDuelHUD::DrawRobotPanel(ARobotPawn* R, float X, float Y, float W)
 	int32 Alive = 0; for (const FArmorTile& T : R->Tiles) if (T.bAlive) ++Alive;
 	const float Half=(W-2.f*Pad-10.f*S)*.5f;
 	Text(R->Tiles.Num()?FString::Printf(TEXT("%s %d/%d"),*FRobotLocale::Tr(TEXT("Plates")),Alive,R->Tiles.Num()):TEXT("No plates"),X+Pad,Yy,Ink,.82f);
-	Text(FString::Printf(TEXT("%s %d"),*FRobotLocale::Tr(TEXT("Pilot")),FMath::RoundToInt(R->PilotHp)),X+W-Pad,Yy,Ink,.82f,2);
+	if(!bPanelHidesExact)Text(FString::Printf(TEXT("%s %d"),*FRobotLocale::Tr(TEXT("Pilot")),FMath::RoundToInt(R->PilotHp)),X+W-Pad,Yy,Ink,.82f,2);
 	Bar(X+Pad,Yy+Lh-4.f*S,Half,2.f*S,R->Tiles.Num()?float(Alive)/R->Tiles.Num():0.f,FLinearColor(.62f,.7f,.76f));
-	Bar(X+W-Pad-Half,Yy+Lh-4.f*S,Half,2.f*S,R->PilotHp/FMath::Max(1.f,R->PilotMax),FLinearColor(1.f,.88f,.54f));
+	if(!bPanelHidesExact)Bar(X+W-Pad-Half,Yy+Lh-4.f*S,Half,2.f*S,R->PilotHp/FMath::Max(1.f,R->PilotMax),FLinearColor(1.f,.88f,.54f));
 	Yy+=Lh;
 	const float Hf = R->Heat / FMath::Max(1.f, R->Stats.HeatCap);
-	Text(R->bOverheated ? TEXT("OVERHEAT") : TEXT("Heat"), X + Pad, Yy, R->bOverheated ? Warn : Ink, 0.82f, 0, false, Bx - X - Pad - 4.f * S);
-	Bar(Bx, Yy + 5.f * S, Bw, 9.f * S, Hf, R->bOverheated ? Warn : FLinearColor::LerpUsingHSV(FLinearColor(0.95f, 0.65f, 0.2f), FLinearColor(1.f, 0.25f, 0.1f), Hf));
-	Text(FString::Printf(TEXT("%d%%"), FMath::RoundToInt(Hf * 100.f)), X + W - Pad, Yy, Mute, 0.8f, 2);
+	if (bPanelHidesExact)
+	{
+		// world cues only (RobotTargetPanel.h): the enemy's heat is read off its steam and glowing guns
+		Text(TEXT("Heat"), X + Pad, Yy, Mute, 0.82f, 0, false, Bx - X - Pad - 4.f * S);
+		Text(TEXT("watch its guns"), X + W - Pad, Yy, Mute, 0.8f, 2, false, W - (Bx - X) - Pad);
+	}
+	else
+	{
+		Text(R->bOverheated ? TEXT("OVERHEAT") : TEXT("Heat"), X + Pad, Yy, R->bOverheated ? Warn : Ink, 0.82f, 0, false, Bx - X - Pad - 4.f * S);
+		Bar(Bx, Yy + 5.f * S, Bw, 9.f * S, Hf, R->bOverheated ? Warn : FLinearColor::LerpUsingHSV(FLinearColor(0.95f, 0.65f, 0.2f), FLinearColor(1.f, 0.25f, 0.1f), Hf));
+		Text(FString::Printf(TEXT("%d%%"), FMath::RoundToInt(Hf * 100.f)), X + W - Pad, Yy, Mute, 0.8f, 2);
+	}
 	Yy += Lh;
 	// energy shield and the other active modules
 	if (MC && MC->HasShield())
@@ -353,7 +363,11 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 		if(Observer){if(auto* Focus=G->ViewedRobot();Focus && Focus->Team==MyTeam)Left=Focus;}
 		else if(auto* Pilot=Cast<ARobotPawn>(GetOwningPlayerController()->GetPawn()))Left=Pilot;
 		LeftBottom=DrawRobotPanel(Left,8.f*S,8.f*S,Pw);
-		RightBottom=DrawRobotPanel(Right,W-Pw-8.f*S,8.f*S,Pw);
+		{
+			// rules.targetPanel / rd.TargetPanel "cues": an enemy's exact heat and part numbers stay off the panel
+			TGuardValue<bool> HideExact(bPanelHidesExact,Right && FRobotTargetPanel::HidesExact(FRobotTargetPanel::Mode(this),Right->Team!=MyTeam,Observer));
+			RightBottom=DrawRobotPanel(Right,W-Pw-8.f*S,8.f*S,Pw);
+		}
 		LeftTeam=Left?Left->Team:0;
 		if(!Right)
 		{
@@ -385,6 +399,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 	ARobotPlayerController* PC = Cast<ARobotPlayerController>(GetOwningPlayerController());
 	const bool bShop = G->War && G->War->bShopOpen;
 	const bool bPilot = PC && PC->GetPawn() && !G->IsWatchMode() && !bShop && !G->IsPlayerSpectating() && !G->IsSimulationPaused() && G->State != ERobotMatchState::Over;
+	if (bPilot) DrawLossNotice(Cast<ARobotPawn>(PC->GetPawn()), W, H); // your fire took out an enemy gun
 	if (bPilot)
 	{
 		if(!DrawLookAimMark(*this,*PC,W,H,S)) // crosshair and gun marks, unless the pilot's head is turned away from the guns
@@ -1423,9 +1438,13 @@ void ARobotDuelHUD::DrawNetBattle(ARobotNetGameState* GS)
 		S = RobotHudLayout::Scale(H,UiScale);
 		const float Pw = RobotHudLayout::ColumnWidth * S;
 		DrawRobotPanel(Left,8.f*S,8.f*S,Pw);
-		DrawRobotPanel(Right,W-Pw-8.f*S,8.f*S,Pw);
+		{
+			TGuardValue<bool> HideExact(bPanelHidesExact,Right && FRobotTargetPanel::HidesExact(FRobotTargetPanel::Mode(this),Right->Team!=MyTeam,!Mine || Mine->IsOut()));
+			DrawRobotPanel(Right,W-Pw-8.f*S,8.f*S,Pw);
+		}
 		S = S0;
 	}
+	if (Mine && !Mine->IsOut() && GS->MatchState != ERobotMatchState::Over) DrawLossNotice(Mine, W, H);
 	// team roster (3 vs 3): who is still up
 	if (GS->bTeamMode)
 	{

@@ -116,6 +116,8 @@ public:
 	void TickNetPerk(float Dt);
 	UFUNCTION(Server, Reliable) void ServerPickPerk(int32 Choice);
 	UFUNCTION(Client, Unreliable) void ClientConfirmedHit(ARobotPawn* Victim, float Amount, bool bShield);
+	/** Your fire destroyed an enemy's gun (RobotLossFeedback.h): the HUD names it. Gun and Arm are catalogue labels. */
+	UFUNCTION(Client, Reliable) void ClientPartLost(const FString& Victim, const FString& Gun, const FString& Arm, bool bMainGun);
 	/** Cosmetics (RobotCosmetics.h). A client tells the host which slots it wears; the host checks every id against
 	 *  its own data before any robot is dressed in them. Looks only: nothing here reaches a robot's numbers. */
 	UFUNCTION(Server, Reliable) void ServerSetCosmetics(const TArray<FString>& Slots, const TArray<FString>& Items);

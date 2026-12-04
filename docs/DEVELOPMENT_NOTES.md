@@ -103,8 +103,9 @@ measured in the struck part's own space so tracking a moving robot still counts)
 heat. The gun has its own heat store (`localHeatCapacity` 46, `localCoolingRate` 5), good for about 7 s of continuous fire.
 Damage numbers are shown as one running total every 0.4 s instead of per tick. The gun heats itself as it fires (the
 HUD's gun heat bar): every energy gun's emitter glows dull red, orange, then white-hot with its heat; a hot cutter loses
-up to 35% power and its beam spreads (thermal lensing); at 85% it warns "Overheating"; at 100% it shuts down, vents
-hot gas and stays locked until it has cooled to 35% (about 6 s).
+up to 35% power and its beam spreads (thermal lensing); at 85% it warns "Overheating"; at 100% it locks and vents
+steam. Like every gun, it is locked only until it has cooled by one pulse (see "Heat and weapon loss you can read at a
+distance" below), so held at its limit it keeps cutting at the rate it cools; `rules.overheatResume` is not read by the code.
 
 At the spot (RobotLaser.cpp, `HeldSpotFx`): a white-hot point and a glowing pool; droplets of melt blown out of the pool
 that arc down under gravity; melt running down walls; a light local smoke plume that leaves along the surface normal,
@@ -119,6 +120,53 @@ Scars (ARobotScars::AddMelt, decal M_RD_Melt from RobotScarArt.cpp, generated on
 - On concrete it is a dark glassy fused patch with soot above it, and it slowly wears down breakable blocks.
 
 Where to find it: the "Cutter" duel preset (cutting laser + autocannon), the war shop (850), and the war hangar offers.
+
+## Heat and weapon loss you can read at a distance
+
+Issue #80: what another robot's gun heat and a lost gun look like from 20 to 60 m (`RobotHeatCues.cpp`, the events in
+`RobotHeatCue.h`).
+
+- **A heat lock is a throttle.** A gun is locked only while its next pulse would not fit
+  (`bThermalLocked = !HasShotHeatRoom()`), and it unlocks as soon as it has cooled by one pulse. Held at its limit
+  it fires slower, it does not stop: an autocannon every 0.64 s instead of 0.42 (first lock after about 15 s), a
+  pulse laser every 1.12 s instead of 0.31 (after about 3 s). `rules.overheatResume` is not read by the code. The
+  cues show these stretches at the limit as they are; the rules were left alone.
+- **Hot:** the barrel glow follows heat from half heat up (`FRobotHeatCue::ReadGlow`), on top of the grey smoke a
+  gun gives off above 75%. A thin wisp of steam as it passes 85%.
+- **Locked:** white steam jets out of both sides of the barrel and up, with a hiss (`ERobotCabinShot::Vent`), once
+  when the gun reaches its limit. It keeps trailing steam while it stays there; re-locking after each shot counts
+  as staying there, so a held trigger gives one vent, not one per shot. A core that overheats (every gun locked)
+  vents the same way from the back of the torso, louder and lower.
+- **Ready:** once a gun has stayed unlocked a little longer than its own shot interval (at least 0.45 s,
+  `FRobotHeatCue::ReadyDelay`), a green flash at the muzzle and a two-note chirp. A gun whose heat store holds
+  less than two pulses (guided missile, heavy plasma cannon, heavy mortar, mass driver, thunder mortar,
+  earthshaker) locks after every shot as its normal cadence and shows none of this.
+- **A lost gun:** the empty mount throws sparks and a little smoke for the rest of the fight, so the missing side
+  reads from any angle. The attacker gets a notice under the crosshair for 2.8 s: "MAIN GUN DESTROYED", "ARM AND
+  GUN DESTROYED" or "GUN DESTROYED", with the robot and what it lost (`RobotLossFeedback.h`). The main gun is the
+  one with the highest damage rate (`ARobotPawn::MainGunIndex`).
+- **Online:** every machine draws the cues from the heat it already has (`FRobotNetHealth` carries each gun's heat
+  and lock and the core's heat and overheat), so nothing new is sent. The server sends the notice to the attacking
+  player (`ClientPartLost`).
+- **Cost:** cues are drawn only for robots within 150 m of the camera. The steam goes through the shared particle
+  pool (1,100 particles) and the sounds through the local cabin voices (at most 6 at once).
+
+Switches and tools:
+
+- `rd.HeatCues 0` turns the cues off (as before: the old lock smoke and sparks come back).
+- `rules.targetPanel` in the data (default `"full"`, as before) and `rd.TargetPanel` (-1 the data, 0 cues only,
+  1 full) choose what the target panel shows about an enemy. `"cues"` hides its core heat bar and percentage, its
+  guns' heat bars and percentages, its pilot's health and the weakest-part readout: its steam and glowing guns are
+  what you go by. Your own robot, allies and a spectator's view always show everything.
+- `rd.AI.DisarmPlan`: what an AI pilot does after losing its main gun (see `docs/AI.md`).
+- `rd.HeatLossReview [heat] [loss] [disarm] [perf] [capture] [quit]` makes the evidence and writes it to
+  `Saved/HeatLossReview`: an autocannon and a pulse laser from 20, 40 and 60 m, cold, hot, locked and ready; the
+  Skirmisher (Scout), Line holder (Brawler) and Siege tank (Juggernaut) from the front, the side and the rear before
+  and after losing the right arm, with the attacker's notice; AI pilots after losing their main gun with
+  `rd.AI.DisarmPlan` 1 and 0; 3v3 frame time with `rd.HeatCues` 1 and 0. It checks what it shows (`checks.txt`). Run
+  it in a rendered game, not with `-nullrhi`, for the pictures and the GPU time.
+- Tests: `RobotDuel.Readability.HeatCue`, `RobotDuel.Readability.HeatCueOnRealGuns` (the real heat code with the
+  trigger held, for every gun), `RobotDuel.AI.DisarmedPlan`, `RobotDuel.HUD.TargetPanelSetting`.
 
 ## City park map
 
