@@ -679,6 +679,12 @@ def load_catalog(text):
 # маяк for a capture point and Уровень for a fusion tier.
 STATIC_CASES = {
     "Elimination": "Уничтожение",
+    # Context terms (DUEL-003.4): the play menu lists every fitted weapon, the shop filter only guns;
+    # an EMP jams the guns for a few seconds and the robot panel has room for one short word.
+    "Guns fitted": "Орудия",
+    "Guns": "Пушки",
+    "JAMMED": "СБОЙ",
+    "Jammed": "Заклинило",
     "Elimination: no respawns. The last team standing wins.": "Уничтожение: без возрождений. Побеждает последняя команда.",
     "Team elimination": "Уничтожение команды",
     "Objective": "Цель боя",
@@ -1258,6 +1264,10 @@ DYNAMIC_CASES = [
     ("Base DPS", "Базовый урон/с"),
     ("Nominal DPS", "Номинальный урон/с"),
     ("Machine gun  MK2 / FUSION  II", "Пулемёт  MK2 / СЛИЯНИЕ  II"),
+    # Weapon lab (DUEL-008): an angle button and the stored status after a recorded run.
+    ("30 deg", "30°"),
+    ("Recorded: plate -12.5 | structure -3.0 | 7 rounds | mark aspect 1.25x",
+     "Записано: плита -12.5 | основа -3.0 | выстрелов: 7 | соотношение сторон следа 1.25"),
 ]
 
 
@@ -1348,6 +1358,12 @@ def main():
     check("hired by the red side", translate(table, prepared, "Red side hired Hound (250 credits)"), "Красные наняли робота «Пёс» (250 кр.)")
     check("hired, unknown call sign", translate(table, prepared, "You hired Zed (12 credits)"), "Вы наняли робота «Zed» (12 кр.)")
     check("hired format", format_display(table, "You hired %s (%d credits)", ["Drifter", "1"]), "Вы наняли робота «Бродяга» (1 кр.)")
+    lab = "%.0f deg | path %.2f cm, armour %.1f | %d cuts, %d rejected | removed %.2f kg | backer %.0f HP | cut %.1f / collision %.1f ms"
+    check("lab dynamic line", format_display(table, lab, ["75", "8.00", "20.0", "3", "0", "0.42", "1950", "1.3", "0.8"]),
+          "75° | путь 8.00 см, броня 20.0 | вырезов 3, отклонено 0 | снято 0.42 кг | прочность основы 1950 | вырез 1.3 / коллизия 0.8 мс")
+    check("lab suite line", format_display(table, "%s   case %d / %d   |   %s", ["0.25x", "3", "20", "Ручная стрельба"]),
+          "0.25x   испытание 3 / 20   |   Ручная стрельба")
+    check("lab english", format_display(table, "Ready | %d rounds fired", ["4"], "en"), "Ready | 4 rounds fired")
 
     for source, wanted in STATIC_CASES.items():
         check(f"static {source!r}", translate(table, prepared, source), wanted)

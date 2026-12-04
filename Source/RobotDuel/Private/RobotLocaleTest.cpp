@@ -359,6 +359,28 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 		FRobotLocale::SetLanguage(TEXT("ru"));
 	}
 
+	{
+		// Weapon lab (DUEL-008): every lab sentence is one literal. Numbers come
+		// through as printed, and the English screen keeps its own sentence.
+		TestEqual(TEXT("lab angle button"), FRobotLocale::Tr(TEXT("30 deg")), FString(TEXT("30°")));
+		TestEqual(TEXT("lab rounds fired"), FRobotLocale::Format(TEXT("Ready | %d rounds fired"), 0).Text, FString(TEXT("Готово | выстрелов: 0")));
+		TestEqual(TEXT("lab queued cooldown"), FRobotLocale::Format(TEXT("Shot queued | cooldown %.1f s at this speed | next trigger queued"), 2.5f).Text,
+			FString(TEXT("Выстрел в очереди | перезарядка 2.5 с на этой скорости | следующий выстрел в очереди")));
+		TestEqual(TEXT("lab suite line"), FRobotLocale::Format(TEXT("%s   case %d / %d   |   %s"), TEXT("0.25x"), 3, 20, TEXT("Ручная стрельба")).Text,
+			FString(TEXT("0.25x   испытание 3 / 20   |   Ручная стрельба")));
+		TestEqual(TEXT("lab weapon label"), FRobotLocale::Format(TEXT("%s  /  MK1 common"), *FRobotLocale::Tr(TEXT("Combined: mixed impact"))).Text,
+			FString(TEXT("Комбинация: смешанный урон  /  MK1 обычный")));
+		const FString LabRecorded = FRobotLocale::Source(TEXT("Recorded: plate -%.1f | structure -%.1f | %d rounds | mark aspect %.2fx"), 12.5f, 3.f, 7, 1.25f);
+		TestEqual(TEXT("lab recorded source"), LabRecorded, FString(TEXT("Recorded: plate -12.5 | structure -3.0 | 7 rounds | mark aspect 1.25x")));
+		TestEqual(TEXT("lab recorded drawn"), FRobotLocale::Tr(LabRecorded), FString(TEXT("Записано: плита -12.5 | основа -3.0 | выстрелов: 7 | соотношение сторон следа 1.25")));
+
+		FRobotLocale::SetLanguage(TEXT("en"));
+		TestEqual(TEXT("english lab rounds"), FRobotLocale::Format(TEXT("Ready | %d rounds fired"), 4).Text, FString(TEXT("Ready | 4 rounds fired")));
+		TestEqual(TEXT("english lab angle"), FRobotLocale::Tr(TEXT("30 deg")), FString(TEXT("30 deg")));
+		TestEqual(TEXT("english lab recorded"), FRobotLocale::Tr(LabRecorded), LabRecorded);
+		FRobotLocale::SetLanguage(TEXT("ru"));
+	}
+
 	FString Long;
 	for (int32 i = 0; i < 801; ++i) Long.AppendChar(TEXT('x'));
 	TestEqual(TEXT("overlong line is not searched"), FRobotLocale::Tr(Long), Long);
