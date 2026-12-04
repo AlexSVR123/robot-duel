@@ -464,7 +464,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		PilotKeysNeedPress.Add(EKeys::Gamepad_RightShoulder);
 		FRobotPartLock::Reset(*this,TEXT("free_look"));
 	}
-	else Locked=FRobotPartLock::Update(*this,Dt,Gesture,LockHeld);
+	else Locked=FRobotPartLock::Update(*this,Dt,Gesture,LockHeld,float(FApp::GetDeltaTime()));
 	bPartLockUpdated=true;
 	FRotator R = GetControlRotation();
 	const float Look = MouseSensitivity * 10.f * FRobotVideo::Get().MouseSens * ZoomLook;

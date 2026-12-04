@@ -16,13 +16,18 @@ decide where a shot goes. There is no weapon-range cutoff on selection.
 3. Aim near a visible enemy and hold **T**. The visible major part nearest the
    crosshair is selected. The selectable parts are core, cabin, arms and legs;
    separate guns and armour plates are not additional gesture stops.
-4. Move the mouse deliberately in a part's direction on the screen to move the
-   selection. Up from a leg leads to the core, then the cabin; a diagonal from
-   the core selects a visible arm. Small movements are ignored. One deliberate
-   movement causes one transition, rather than running through the whole robot.
+4. Move the mouse slowly or moderately in a part's direction on the screen to
+   move the selection. Up from a leg leads to the core, then the cabin; a diagonal
+   from the core selects a visible arm. Small movements are ignored. One
+   deliberate movement causes one transition, rather than running through the
+   whole robot.
 5. The thin red outline shows the selected part. The existing two-hand diamond
    shows the real guns' aim/readiness. Left/right mouse still fire the two hands.
-6. Release **T** for normal mouse aiming. The enemy does not get a new indicator
+6. A fast, forceful mouse flick breaks the lock and applies that same movement
+   to normal camera look immediately, even while **T** remains held. The part
+   outline disappears and the diamond returns to free aim. Release T and press
+   it again when looking at the next enemy to acquire that enemy deliberately.
+7. Release **T** at any time for normal mouse aiming. The enemy does not get a new indicator
    saying which part is selected.
 
 The prototype outline is a contour of the projected mesh bounds, with individual
@@ -42,6 +47,9 @@ These are prototype settings, not validated balance targets:
 | --- | --- |
 | `rd.PartLock` | `-1`: saved setting, `0`: off, `1`: on |
 | `rd.PartLock.GesturePixels` | Deliberate gesture threshold in sensitivity-scaled relative mouse travel |
+| `rd.PartLock.FlickSpeed` | Minimum net mouse speed for breaking lock, relative counts per real second |
+| `rd.PartLock.FlickTravel` | Minimum net travel in the detection window, rejecting small fast jitter |
+| `rd.PartLock.FlickWindow` | Short detection window in real seconds, independent of simulation speed |
 | `rd.PartLock.FollowSpeed` | Camera follow ceiling in degrees/second, also bounded by the robot's existing traverse rate |
 | `rd.PartLock.Grace` | Seconds of lost visibility before release |
 | `rd.PartLock.AcquireRadius` | Acquisition radius relative to the smaller screen dimension |
@@ -97,7 +105,10 @@ Scenarios include disabled baseline, a scripted T press through the engine's
 real key state, initial leg selection, deliberate up and
 diagonal gestures, jitter, retained identity through movement and turns, close
 approach, a real obstruction, grace recovery and expiry, destroyed part, release,
-focus-loss key flushing and fresh-press requirements. Camera/weapon limits are checked in the native
+focus-loss key flushing, a fast flick with immediate free-camera turning, and
+fresh-press requirements after that flick. The flick fixture contrasts distributed
+300-count/second selection motion with a rapid 180-count input packet.
+Camera/weapon limits are checked in the native
 runtime where possible. Read the recorded outcomes; this list is a test plan,
 not a statement that a build has passed.
 
@@ -116,6 +127,9 @@ scripted screenshots. Record the exact build and outcome when trying them:
 - **Physical mouse:** acquire while moving and firing; select a leg, core,
   cabin and either arm; make tiny corrections; reverse a gesture quickly; check
   that the view is comfortable and the game does not switch parts by accident.
+  Make a rapid turn while holding T: the lock should break immediately, leaving
+  you free to look at another enemy; a release and fresh press must acquire it.
+  Check that moderate selection motion does not cause an unwanted release.
 - **Field of view and zoom:** repeat in cockpit and chase views, unzoomed and
   at the supported zoom levels. Check small distant robots, 1280x720 and
   1920x1080, and non-default Windows scaling.

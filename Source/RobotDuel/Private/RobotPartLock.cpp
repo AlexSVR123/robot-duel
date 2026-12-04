@@ -26,6 +26,12 @@ namespace
 		TEXT("Seconds of hidden selected part before release. Hidden movement is never followed during grace."));
 	TAutoConsoleVariable<float> CVarAcquire(TEXT("rd.PartLock.AcquireRadius"), .22f,
 		TEXT("Acquisition radius as a fraction of the smaller viewport dimension, not a weapon range."));
+	TAutoConsoleVariable<float> CVarFlickSpeed(TEXT("rd.PartLock.FlickSpeed"), 1200.f,
+		TEXT("Directional mouse speed in sensitivity-scaled relative counts/real second that releases lock."));
+	TAutoConsoleVariable<float> CVarFlickTravel(TEXT("rd.PartLock.FlickTravel"), 48.f,
+		TEXT("Minimum net directional travel in the real-time flick window; rejects small fast mouse jitter."));
+	TAutoConsoleVariable<float> CVarFlickWindow(TEXT("rd.PartLock.FlickWindow"), .08f,
+		TEXT("Real seconds used for directional flick detection; independent of game speed and frame rate."));
 	const FName Torso(TEXT("torso")), Cockpit(TEXT("cockpit"));
 	const FName ArmL(TEXT("armL")), ArmR(TEXT("armR")), LegL(TEXT("legL")), LegR(TEXT("legR"));
 
@@ -110,6 +116,7 @@ namespace
 		S.Target.Reset(); S.Key = NAME_None; S.bVisible = false;
 		S.bNeedsRelease = true; S.ReleaseReason = FName(Why);
 		S.Gesture = FVector2D::ZeroVector; S.ObservedVelocity = FVector::ZeroVector; S.LastObservedAt = -1.;
+		S.FlickSamples.Reset();
 	}
 	bool Acquire(ARobotPlayerController& PC, ARobotPawn& Pilot)
 	{
@@ -156,6 +163,7 @@ namespace
 		S.LastObservedPoint = S.LastVisibleTorso;
 		S.LastObservedAt = PC.GetWorld()->GetTimeSeconds(); S.ObservedVelocity = FVector::ZeroVector;
 		S.HiddenSeconds = 0.f; S.Gesture = FVector2D::ZeroVector; S.GestureCooldown = S.GestureQuiet = 0.f;
+		S.FlickSamples.Reset();
 		S.ReleaseReason = NAME_None;
 		return true;
 	}
@@ -272,6 +280,43 @@ bool FRobotPartLock::ConsumeGesture(FRobotPartLockState& S, const FVector2D& Del
 	return true;
 }
 
+bool FRobotPartLock::ConsumeFlick(FRobotPartLockState& S, const FVector2D& Delta, float RealDt,
+	float Speed, float MinTravel, float WindowSeconds)
+{
+	if (!FMath::IsFinite(RealDt) || Delta.ContainsNaN()) { S.FlickSamples.Reset(); return false; }
+	const float Dt = FMath::Max(.0001f, RealDt);
+	const float Window = FMath::Clamp(WindowSeconds, .02f, .3f);
+	S.FlickSamples.Add({Delta, Dt});
+	// At 240 Hz the default window is fewer than twenty samples. This extra cap
+	// bounds storage even when a caller reports thousands of zero-time packets.
+	if (S.FlickSamples.Num() > 128) S.FlickSamples.RemoveAt(0, S.FlickSamples.Num() - 128, EAllowShrinking::No);
+	float Seconds = 0.f;
+	for (const auto& Sample : S.FlickSamples) Seconds += Sample.Seconds;
+	while (S.FlickSamples.Num() > 0 && Seconds > Window)
+	{
+		auto& Oldest = S.FlickSamples[0];
+		const float Excess = Seconds - Window;
+		if (Oldest.Seconds <= Excess + .000001f)
+		{
+			Seconds -= Oldest.Seconds;
+			S.FlickSamples.RemoveAt(0, 1, EAllowShrinking::No);
+		}
+		else
+		{
+			const float Kept = Oldest.Seconds - Excess;
+			Oldest.Delta *= Kept / Oldest.Seconds;
+			Oldest.Seconds = Kept;
+			Seconds = Window;
+		}
+	}
+	FVector2D Travel = FVector2D::ZeroVector;
+	for (const auto& Sample : S.FlickSamples) Travel += Sample.Delta;
+	const double Distance = Travel.Size();
+	if (Distance < FMath::Max(4.f, MinTravel) || Distance / FMath::Max(.0001f, Seconds) < FMath::Max(1.f, Speed)) return false;
+	Release(S, TEXT("mouse_flick"));
+	return true;
+}
+
 bool FRobotPartLock::AdvanceVisibility(FRobotPartLockState& S, bool Visible, float Dt, float Grace)
 {
 	S.bVisible = Visible;
@@ -281,15 +326,17 @@ bool FRobotPartLock::AdvanceVisibility(FRobotPartLockState& S, bool Visible, flo
 	return S.HiddenSeconds >= FMath::Max(0.f, Grace);
 }
 
-bool FRobotPartLock::Update(ARobotPlayerController& PC, float Dt, const FVector2D& Gesture, bool Held)
+bool FRobotPartLock::Update(ARobotPlayerController& PC, float Dt, const FVector2D& Gesture, bool Held, float RealInputDt)
 {
 	auto& S = PC.PartLock;
+	const float InputDt = RealInputDt >= 0.f ? RealInputDt : Dt;
 	Dt = FMath::Clamp(Dt, 0.f, .1f);
 	const bool WasHeld = S.bWasHeld;
 	S.bWasHeld = Held;
 	if (!Held)
 	{
 		if (S.Active()) Reset(PC, TEXT("released"));
+		S.FlickSamples.Reset();
 		S.bWasHeld = S.bNeedsRelease = false;
 		return false;
 	}
@@ -302,6 +349,15 @@ bool FRobotPartLock::Update(ARobotPlayerController& PC, float Dt, const FVector2
 	{
 		if (S.bNeedsRelease || WasHeld) return false;
 		if (!Acquire(PC, *Pilot)) { S.bNeedsRelease = true; S.ReleaseReason = TEXT("no_visible_target"); return false; }
+	}
+	// Test before gesture switching or camera following. Returning false preserves
+	// the parent's complete mouse delta for an immediate free camera turn this frame.
+	if (ConsumeFlick(S, Gesture, InputDt, CVarFlickSpeed.GetValueOnGameThread(),
+		CVarFlickTravel.GetValueOnGameThread(), CVarFlickWindow.GetValueOnGameThread()))
+	{
+		Pilot->Input.bPartLock = false; Pilot->Input.PartLockVelocity = FVector::ZeroVector;
+		Pilot->AimTarget = FRobotAimTarget();
+		return false;
 	}
 	ARobotPawn* Target = S.Target.Get();
 	if (!Hostile(Pilot, Target)) { Release(S, TEXT("target_lost")); return true; }

@@ -14,6 +14,12 @@ struct ROBOTDUEL_API FRobotPartLockCandidate
 	FVector Point = FVector::ZeroVector;
 };
 
+struct FRobotPartLockMotionSample
+{
+	FVector2D Delta = FVector2D::ZeroVector;
+	float Seconds = 0.f;
+};
+
 /** Kept by the owning controller. No target transform is copied into this state unless it is visible. */
 struct ROBOTDUEL_API FRobotPartLockState
 {
@@ -32,6 +38,8 @@ struct ROBOTDUEL_API FRobotPartLockState
 	FVector2D Gesture = FVector2D::ZeroVector;
 	float GestureQuiet = 0.f;
 	float GestureCooldown = 0.f;
+	/** Short real-time input window; independent of slow motion and the game's tick rate. */
+	TArray<FRobotPartLockMotionSample> FlickSamples;
 	float HiddenSeconds = 0.f;
 	float TrackingSeconds = 0.f;
 	int32 Switches = 0;
@@ -44,7 +52,7 @@ struct ROBOTDUEL_API FRobotPartLock
 	/** rd.PartLock -1 uses the saved setting (off by default), 0 forces off, 1 forces on. */
 	static bool Enabled();
 	/** ScreenGesture is sensitivity-scaled relative mouse travel, positive Y down. Returns whether look was consumed. */
-	static bool Update(ARobotPlayerController& PC, float GameDt, const FVector2D& ScreenGesture, bool Held);
+	static bool Update(ARobotPlayerController& PC, float GameDt, const FVector2D& ScreenGesture, bool Held, float RealInputDt = -1.f);
 	/** Apply after the normal camera ray. Hidden/grace frames never receive an assisted aim or homing target. */
 	static bool ApplyAim(ARobotPlayerController& PC, ARobotPawn& Pilot);
 	static void Reset(ARobotPlayerController& PC, const TCHAR* Reason);
@@ -60,6 +68,9 @@ struct ROBOTDUEL_API FRobotPartLock
 	static FName Neighbour(const TArray<FRobotPartLockCandidate>& Parts, FName Current, const FVector2D& Direction);
 	static bool ConsumeGesture(FRobotPartLockState& State, const FVector2D& Delta, float Dt,
 		FVector2D& Direction, float ThresholdPixels = 28.f, float RepeatDelay = .14f);
+	/** A strong directional flick releases selection and requires a fresh press. Small reversing jitter does not. */
+	static bool ConsumeFlick(FRobotPartLockState& State, const FVector2D& Delta, float RealDt,
+		float Speed = 1200.f, float MinTravel = 48.f, float WindowSeconds = .08f);
 	/** Updates visibility age only; true means the grace period expired. */
 	static bool AdvanceVisibility(FRobotPartLockState& State, bool Visible, float Dt, float Grace);
 };

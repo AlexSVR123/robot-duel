@@ -3,6 +3,7 @@
 #include "RobotPartLock.h"
 #include "RobotPartLockTelemetry.h"
 #include "RobotWeaponAim.h"
+#include "RobotAimZoom.h"
 #include "RobotPlayerController.h"
 #include "RobotDuelGameMode.h"
 #include "RobotPawn.h"
@@ -121,19 +122,29 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 		PC()->PlayerInput->ProcessInputStack(TArray<UInputComponent*>(), 1.f / 60.f, W()->IsPaused());
 	}
 	/** The real pilot path: ordinary camera ray, runtime lock update, runtime aim override, actual pawn pose. */
-	bool Step(bool bHeld, FVector2D Gesture = FVector2D::ZeroVector, float Dt = 1.f / 60.f)
+	bool Step(bool bHeld, FVector2D Gesture = FVector2D::ZeroVector, float Dt = 1.f / 60.f, float RealInputDt = -1.f)
 	{
 		Key(bHeld);
+		Camera->SetActorRotation(PC()->GetControlRotation()); Manager()->UpdateCamera(Dt);
+		PC()->CrosshairRobot.Reset(); PC()->AimLabel.Reset(); PC()->bAimOnEnemy = false;
+		Pilot->AimTarget = FRobotAimTarget(); Pilot->Input = FRobotInput();
+		const bool bConsumed = FRobotPartLock::Update(*PC(), Dt, Gesture, PC()->IsPilotKeyDown(EKeys::T), RealInputDt);
+		if (!bConsumed && !Gesture.IsNearlyZero())
+		{
+			// The same ordinary look branch used by PlayerTick: Update returning false
+			// leaves the complete original delta available on this very frame.
+			FRotator Rotation = PC()->GetControlRotation();
+			const float LookScale = PC()->MouseSensitivity * 10.f * FRobotAimZoom::MouseScale(*PC());
+			Rotation.Yaw += float(Gesture.X) * LookScale;
+			Rotation.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Rotation.Pitch - float(Gesture.Y) * LookScale), -55.f, 30.f);
+			PC()->SetControlRotation(Rotation);
+		}
 		Camera->SetActorRotation(PC()->GetControlRotation()); Manager()->UpdateCamera(Dt);
 		const FVector From = Manager()->GetCameraLocation(), Direction = Manager()->GetCameraRotation().Vector();
 		FHitResult Hit;
 		FCollisionQueryParams Query(SCENE_QUERY_STAT(PartLockReviewRay), false, Pilot.Get());
 		const FVector Far = From + Direction * 1000000.f;
 		PC()->AimPoint = W()->LineTraceSingleByChannel(Hit, From + Direction * 300.f, Far, ECC_Visibility, Query) ? Hit.ImpactPoint : Far;
-		PC()->CrosshairRobot.Reset(); PC()->AimLabel.Reset(); PC()->bAimOnEnemy = false;
-		Pilot->AimTarget = FRobotAimTarget(); Pilot->Input = FRobotInput();
-		const bool bConsumed = FRobotPartLock::Update(*PC(), Dt, Gesture, PC()->IsPilotKeyDown(EKeys::T));
-		Camera->SetActorRotation(PC()->GetControlRotation()); Manager()->UpdateCamera(Dt);
 		FRobotPartLock::ApplyAim(*PC(), *Pilot.Get());
 		const auto& Lock = PC()->PartLock;
 		FRobotPartLockTelemetry::Observe(*PC(), Dt, Lock.Target.Get(), Lock.Key, Lock.bVisible);
@@ -144,6 +155,13 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 	void Frames(int32 Count, bool bHeld = true)
 	{
 		for (int32 I = 0; I < Count; ++I) Step(bHeld);
+	}
+	void SlowGesture(const FVector2D& Direction)
+	{
+		// Eight moderate input packets are a deliberate part-selection gesture,
+		// rather than the rapid head-turn that releases the new lock.
+		Frames(12);
+		for (int32 I = 0; I < 8; ++I) Step(true, Direction.GetSafeNormal() * 5.f, 1.f / 60.f, 1.f / 60.f);
 	}
 	void Acquire(FName Key)
 	{
@@ -198,7 +216,7 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 		FVector2D ArmScreen, CoreScreen;
 		const bool bProjected = PC()->ProjectWorldLocationToScreen(Point(TEXT("armL")), ArmScreen) &&
 			PC()->ProjectWorldLocationToScreen(Point(TEXT("torso")), CoreScreen);
-		Step(true, (CoreScreen - ArmScreen).GetSafeNormal() * 80.f);
+		SlowGesture(CoreScreen - ArmScreen);
 		Check(bProjected && Locked(TEXT("torso")), TEXT("player switches from arm to core before the MG round is allowed to impact"));
 		for (const auto& Weak : Rounds) if (auto* Round = Weak.Get())
 		{
@@ -270,6 +288,9 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 		Line(FString::Printf(TEXT("SETUP map=%s viewport=%dx%d FOV=70 quality=%d actual_robots=2 offline=1 scripted_input=1"), *W()->GetMapName(), X, Y, FRobotVideo::Get().Quality));
 		Check(X > 0 && Y > 0, TEXT("rendered viewport is available"));
 		return Variable(TEXT("rd.PartLock.GesturePixels"), TEXT("28")) &&
+			Variable(TEXT("rd.PartLock.FlickSpeed"), TEXT("1200")) &&
+			Variable(TEXT("rd.PartLock.FlickTravel"), TEXT("48")) &&
+			Variable(TEXT("rd.PartLock.FlickWindow"), TEXT("0.08")) &&
 			Variable(TEXT("rd.PartLock.FollowSpeed"), TEXT("90")) &&
 			Variable(TEXT("rd.PartLock.Grace"), TEXT("0.25")) &&
 			Variable(TEXT("rd.PartLock.AcquireRadius"), TEXT("0.22"));
@@ -300,13 +321,13 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 		});
 		Add(TEXT("04-up-to-core"), [this]
 		{
-			Step(true, FVector2D(0.f, -80.f));
+			SlowGesture(FVector2D(0.f, -1.f));
 			Check(Locked(TEXT("torso")), TEXT("one deliberate upward gesture goes from leg to core"));
 			Frames(30); Check(Locked(TEXT("torso")), TEXT("a completed gesture does not repeat without new movement"));
 		});
 		Add(TEXT("05-up-to-cabin"), [this]
 		{
-			Step(true, FVector2D(0.f, -80.f));
+			SlowGesture(FVector2D(0.f, -1.f));
 			Check(Locked(TEXT("cockpit")), TEXT("next upward gesture selects the cabin"));
 		});
 		Add(TEXT("06-diagonal-to-arm"), [this]
@@ -314,7 +335,7 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 			Acquire(TEXT("torso"));
 			FVector2D CoreScreen, ArmScreen;
 			const bool bProjected = PC()->ProjectWorldLocationToScreen(Point(TEXT("torso")), CoreScreen) && PC()->ProjectWorldLocationToScreen(Point(TEXT("armL")), ArmScreen);
-			Step(true, (ArmScreen - CoreScreen).GetSafeNormal() * 80.f);
+			SlowGesture(ArmScreen - CoreScreen);
 			ChosenArm = TEXT("armL");
 			Check(bProjected && Locked(ChosenArm), TEXT("diagonal gesture selects the arm in that screen direction, not a gun or plate"));
 		});
@@ -400,7 +421,28 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 			Acquire(TEXT("torso")); Check(Locked(TEXT("torso")), TEXT("fresh engine key press recovers after focus-loss flush"));
 			Step(false);
 		});
-		Add(TEXT("18-off-again"), [this]
+		Add(TEXT("18-fast-flick-release"), [this]
+		{
+			Acquire(TEXT("torso")); Frames(30);
+			const FRotator Before = PC()->GetControlRotation();
+			const bool bConsumed = Step(true, FVector2D(180.f, 0.f), 1.f / 60.f, 1.f / 60.f);
+			Check(!bConsumed && !PC()->PartLock.Target.IsValid() && PC()->PartLock.bNeedsRelease &&
+				PC()->PartLock.ReleaseReason == TEXT("mouse_flick"),
+				TEXT("fast intense mouse flick releases the lock and yields the complete delta on that frame"));
+			Check(FMath::Abs(FMath::FindDeltaAngleDegrees(Before.Yaw, PC()->GetControlRotation().Yaw)) > 20.f,
+				TEXT("the ordinary free-look branch turns the camera immediately on the flick frame"));
+			Frames(15);
+			Check(!PC()->PartLock.Target.IsValid(), TEXT("continuing to hold T after a flick cannot acquire another enemy"));
+		});
+		Add(TEXT("19-flick-fresh-press"), [this]
+		{
+			Look(Point(TEXT("torso"))); Frames(15);
+			Check(!PC()->PartLock.Target.IsValid(), TEXT("looking back at an enemy still requires a fresh lock press after a flick"));
+			Acquire(TEXT("torso"));
+			Check(Locked(TEXT("torso")), TEXT("release and a fresh T press acquires the desired enemy after free look"));
+			Line(TEXT("FLICK_FIXTURE slow_gesture_counts_per_s=300 fast_packet_counts=180 fast_packet_real_s=0.016667 same_frame_free_look=1"));
+		});
+		Add(TEXT("20-off-again"), [this]
 		{
 			Variable(TEXT("rd.PartLock"), TEXT("0"));
 			Check(!Step(true) && !PC()->PartLock.Target.IsValid(), TEXT("switching the prototype off restores the baseline after a full sequence"));

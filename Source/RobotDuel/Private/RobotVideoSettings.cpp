@@ -272,7 +272,7 @@ FString FRobotVideo::RowHint(ERobotVideoRow Row)
 	case ERobotVideoRow::View: return TEXT("Cockpit: fly from inside the cabin, with the gun barrels in view. V switches during a fight.");
 	case ERobotVideoRow::CockpitMotion: return TEXT("How much steps, recoil and hits throw the cockpit view about. Steady keeps the picture still.");
 	case ERobotVideoRow::Language: return TEXT("Menus, battle text and gear names. Key labels such as WASD stay as printed on the keyboard.");
-	case ERobotVideoRow::PartLock: return TEXT("Hold T to track a visible enemy part. Move the mouse to select another part; release T for free aim. Experimental.");
+	case ERobotVideoRow::PartLock: return TEXT("Hold T to track an enemy part. Slow mouse gestures select parts; a sharp flick releases tracking for free look. Release and press T to acquire again. Experimental.");
 	default: return FString();
 	}
 }

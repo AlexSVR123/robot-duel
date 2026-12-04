@@ -88,4 +88,56 @@ bool FRobotPartLockGestureTest::RunTest(const FString&)
 	TestEqual(TEXT("visibility age resets"), State.HiddenSeconds, 0.f);
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotPartLockFlickTest, "RobotDuel.PartLock.FlickEscape",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotPartLockFlickTest::RunTest(const FString&)
+{
+	float Earliest = 1.f, Latest = 0.f;
+	for (const int32 Hz : {30, 60, 144, 240})
+	{
+		const float Dt = 1.f / Hz;
+		FRobotPartLockState Slow;
+		FVector2D Direction;
+		int32 Changes = 0;
+		bool SlowBroke = false;
+		for (int32 I = 0; I < Hz; ++I)
+		{
+			const FVector2D Motion(0., -300. * Dt);
+			SlowBroke |= FRobotPartLock::ConsumeFlick(Slow, Motion, Dt);
+			Changes += FRobotPartLock::ConsumeGesture(Slow, Motion, Dt, Direction) ? 1 : 0;
+		}
+		TestFalse(FString::Printf(TEXT("%d Hz: deliberate 300 counts/s travel preserves lock"), Hz), SlowBroke);
+		TestTrue(FString::Printf(TEXT("%d Hz: that deliberate movement still produces part-selection gestures"), Hz), Changes > 0 && Direction.Y < -.99);
+
+		FRobotPartLockState Jitter;
+		bool JitterBroke = false;
+		for (int32 I = 0; I < Hz; ++I)
+			JitterBroke |= FRobotPartLock::ConsumeFlick(Jitter, FVector2D((I % 2) ? 8. : -8., (I % 2) ? -3. : 3.), Dt);
+		TestFalse(FString::Printf(TEXT("%d Hz: small fast reversing jitter has no directional travel to escape"), Hz), JitterBroke);
+
+		FRobotPartLockState Fast;
+		Fast.Key = TEXT("armL"); Fast.bVisible = true; Fast.bWasHeld = true;
+		// Identical physical trajectory at all frame rates: rest, then 2400 counts/s right.
+		for (int32 I = 0; I < FMath::CeilToInt(.16f * Hz); ++I)
+			FRobotPartLock::ConsumeFlick(Fast, FVector2D::ZeroVector, Dt);
+		float EscapedAt = -1.f;
+		for (int32 I = 0; I < FMath::CeilToInt(.12f * Hz); ++I)
+			if (FRobotPartLock::ConsumeFlick(Fast, FVector2D(2400. * Dt, 0.), Dt)) { EscapedAt = (I + 1) * Dt; break; }
+		TestTrue(FString::Printf(TEXT("%d Hz: the same intensive flick escapes promptly"), Hz), EscapedAt > 0.f && EscapedAt <= .08f);
+		if (EscapedAt > 0.f) { Earliest = FMath::Min(Earliest, EscapedAt); Latest = FMath::Max(Latest, EscapedAt); }
+		TestTrue(TEXT("escape clears selected identity and visible lead immediately"), Fast.Key.IsNone() && !Fast.bVisible && Fast.ObservedVelocity.IsZero());
+		TestTrue(TEXT("the fresh-press barrier remains latched while the key is still held"), Fast.bNeedsRelease && Fast.bWasHeld);
+		TestEqual(TEXT("the escape reason is explicit"), Fast.ReleaseReason, FName(TEXT("mouse_flick")));
+		TestTrue(TEXT("a completed flick leaves no stale input-window motion"), Fast.FlickSamples.IsEmpty());
+	}
+	TestTrue(TEXT("detection of an identical trajectory differs by at most one 30 Hz input frame"), Latest - Earliest <= 1.f / 30.f + .005f);
+
+	FRobotPartLockState Configured;
+	TestFalse(TEXT("speed below a raised threshold preserves lock despite a large packet"),
+		FRobotPartLock::ConsumeFlick(Configured, FVector2D(100., 0.), .05f, 3000.f, 48.f, .08f));
+	TestTrue(TEXT("a subsequent intensive packet crosses the configurable speed and travel thresholds"),
+		FRobotPartLock::ConsumeFlick(Configured, FVector2D(200., 0.), .02f, 3000.f, 48.f, .08f));
+	return true;
+}
 #endif
