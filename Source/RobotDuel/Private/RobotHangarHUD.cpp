@@ -137,16 +137,7 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 	};
 
 	FString HotName; float HotX = 0.f, HotY = 0.f;
-	// Same scale as MenuText, so a measured width matches the glyphs that will be drawn.
-	auto MenuMeasure = [&](const FRobotDisplay& Line, float Px) -> float
-	{
-		UFont* F = GEngine->GetMediumFont();
-		float Bw = 0.f, Bh = 0.f, Tw = 0.f, Th = 0.f;
-		GetTextSize(TEXT("Ag"), Bw, Bh, F, 1.f);
-		const float FontPx = Px * (Px >= 32.f ? 1.f : FMath::Clamp(FRobotVideo::Get().HudTextScale, .8f, 1.4f));
-		GetTextSize(FRobotLocale::Shown(Line), Tw, Th, F, FontPx * MU / FMath::Max(Bh, 1.f));
-		return Tw / FMath::Max(MU, 0.001f);
-	};
+	// Widths use ARobotDuelHUD::MenuMeasure, the same scale MenuText draws with.
 	if (HangarTab == TabFrames)
 	{
 		const float RowH = FMath::Clamp((Bottom - Top - 16.f) / FMath::Max(1, Frames.Num()), 40.f, 62.f);

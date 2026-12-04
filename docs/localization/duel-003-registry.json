@@ -22315,5 +22315,36 @@
   "visual_check": "NOT RUN. В запущенной игре не проверялось.",
   "teamcity": "NOT RUN. Сборку не запускали.",
   "not_changed": ["координаты магазинов и точек", "радиус и положение мини-карты", "ключ SHOP", "формулы", "TeamCity", "перевод VIS-053"]
+ },
+ "duel_007_5": {
+  "title": "DUEL-007.5 — ревью ветки перед отправкой",
+  "branch": "feature/duel-007-localization-ui",
+  "base": "81bfcee",
+  "origin_main": "c84f4f4",
+  "merge_base": "2d13eb4",
+  "merged": false,
+  "scope": "Ревью всех изменений DUEL-007. Слияние с origin/main не делалось. Единственная правка кода: ангар измеряет текст через MenuMeasure, вторая копия убрана.",
+  "code_fix": "RobotHangarHUD.cpp больше не держит свою копию MenuMeasure. Ширина считается той же функцией, которой рисует MenuText.",
+  "visual_check": "NOT RUN. В запущенной игре не проверялось. Чеклист: docs/localization/duel-007-visual-check.md, раздел «Единый чеклист DUEL-007».",
+  "teamcity": "NOT RUN. Сборку не запускали.",
+  "remaining_localization": {
+   "VIS-053": [
+    "deg",
+    "distance 8 m",
+    "plate armour",
+    "HP",
+    "backer HP",
+    "MK1 common",
+    "case %d / %d",
+    "kinetic",
+    "thermal",
+    "mixed impact",
+    "Crossfire: -45 / 0 / +45 deg",
+    "Clean steel fixture. Space fires; arrows select weapon / angle.",
+    "строки состояния ручного огня",
+    "строка динамической плиты целиком"
+   ]
+  },
+  "not_changed": ["игровые формулы и баланс", "английские исходные строки", "координаты и маркеры", "TeamCity", "перевод VIS-053", "слияние с origin/main"]
  }
 }

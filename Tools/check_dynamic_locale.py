@@ -1358,6 +1358,55 @@ def main():
     check("overlong", translate(table, prepared, "x" * 801), "x" * 801)
     check("empty", translate(table, prepared, ""), "")
 
+    # DUEL-007. The elision loop in Text() is a binary search: Hi falls, so it cannot spin.
+    def elision_steps(length, fits):
+        lo, hi, steps = 0, length, 0
+        while lo < hi:
+            steps += 1
+            if steps > length + 2:
+                return steps
+            mid = (lo + hi + 1) // 2
+            if fits(mid):
+                lo = mid
+            else:
+                hi = mid - 1
+        return steps
+
+    for length in (0, 1, 2, 17, 200):
+        for limit in (0, 1, length // 2, length):
+            steps = elision_steps(length, lambda mid, limit=limit: mid <= limit)
+            if steps > length.bit_length() + 2:
+                errors.append(f"text elision search did not finish: length {length} limit {limit} steps {steps}")
+    hud = sources.get("RobotDuelHUD.cpp", "")
+    if "while(Lo<Hi)" not in hud.replace(" ", ""):
+        errors.append("hud: the elision search must stay the bounded binary search while(Lo<Hi)")
+    if "Step < 12" not in hud and "Step<12" not in hud.replace(" ", ""):
+        errors.append("minimap: a label may move toward the centre for at most 12 steps")
+    weapon = sources.get("RobotWeaponRange.cpp", "")
+    if "while" in weapon.split("void ARobotWeaponRange::Draw", 1)[-1].split("void ARobotWeaponRange::EndPlay", 1)[0]:
+        errors.append("weapon lab draw must not add an open while loop")
+    if "auto MenuMeasure" in sources.get("RobotHangarHUD.cpp", ""):
+        errors.append("hangar: measure with MenuMeasure, do not keep a second copy of it")
+    captions = {
+        "SHOP": "МАГАЗИН",
+        "Shop mark": "МАГ.",
+        "Single": "Одиночный",
+        "Lab single": "Одиночный",
+        "Lab oblique": "Наискось",
+        "Lab next": "Следующий",
+        "Lab shot": "В очереди",
+        "Lab resume": "Продолжить",
+        "Kinetic": "Кинетический урон",
+        "Kinetic chip": "Кинетика",
+        "Click to wear": "Надеть",
+    }
+    for key, value in captions.items():
+        check(f"duel-007 caption {key}", table.get(key), value)
+    check("WORKSHOP is not the shop mark", translate(table, prepared, "WORKSHOP"), table["WORKSHOP"])
+    check("a sentence is not rewritten by the shop mark",
+          translate(table, prepared, "Shops are under the blue domes (nearest %d m)"),
+          table["Shops are under the blue domes (nearest %d m)"])
+
     if errors:
         print("\n".join(errors))
         return 1
