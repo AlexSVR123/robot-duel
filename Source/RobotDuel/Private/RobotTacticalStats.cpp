@@ -214,6 +214,7 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 			if (FRobotArenaLayout::KitIndex(Data, X.SubjectKit) == INDEX_NONE) E.Add(FString::Printf(TEXT("%s: no kit robot %s"), *Sw, *X.SubjectKit));
 			if (FRobotArenaLayout::KitIndex(Data, X.EnemyKit) == INDEX_NONE) E.Add(FString::Printf(TEXT("%s: no kit robot %s"), *Sw, *X.EnemyKit));
 			if (X.EnemyCore <= 0.f || X.EnemyCore > 1.f) E.Add(FString::Printf(TEXT("%s: enemyCore must be in (0, 1]"), *Sw));
+			if (X.SubjectCore <= 0.f || X.SubjectCore > 1.f) E.Add(FString::Printf(TEXT("%s: subjectCore must be in (0, 1]"), *Sw));
 			// both sides: the subject plays blue in half of the episodes and red (everything mirrored) in the other half
 			for (const bool bMirror : { false, true })
 				if (!InArena(Map, Solids, X.Subject, bMirror) || !InArena(Map, Solids, X.Enemy, bMirror))
