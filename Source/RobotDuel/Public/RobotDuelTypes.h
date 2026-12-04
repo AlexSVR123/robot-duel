@@ -1065,6 +1065,34 @@ struct FContractsDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FContractMilestone> WeeklyMilestones;
 };
 
+/** One fight of a bot campaign (RobotCampaign.h), in the contract rung's format. Campaign fights are wars on the
+ *  large maps, so EnemyGear here is a floor under every item the bots' side buys during the fight. Experience and
+ *  Rewards are paid when the run ends, for each fight the run won. */
+USTRUCT(BlueprintType)
+struct FCampaignFight : public FContractRung
+{
+	GENERATED_BODY()
+	/** Run credits paid for winning this fight, on top of what the robot still holds. They live only in the run. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Credits = 0;
+};
+
+/** A bot campaign: a run of fights in which the robot keeps what it earned. Rewards are experience and looks only. */
+USTRUCT(BlueprintType)
+struct FCampaignDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Id;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Name;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString Desc;
+	/** In order; a run plays them one after another and ends at the first loss. 5 to 7 of them. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCampaignFight> Fights;
+	/** Repair between fights costs the war's own repair price times this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RepairPrice = 1.f;
+	/** Pilot experience and cosmetic ids (unlock type "grant") for a run that wins every fight. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Experience = 0;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> Rewards;
+};
+
 USTRUCT(BlueprintType)
 struct FRobotDuelData
 {
@@ -1110,6 +1138,8 @@ struct FRobotDuelData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMasteryRules Mastery;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCosmeticsDef Cosmetics;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FContractsDef Contracts;
+	/** Bot campaigns (RobotCampaign.h, docs/CAMPAIGN.md). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCampaignDef> Campaigns;
 };
 
 // ---------------------------------------------------------------- computed stats

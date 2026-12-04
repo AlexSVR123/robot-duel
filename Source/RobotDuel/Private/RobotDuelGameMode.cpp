@@ -467,6 +467,7 @@ void ARobotDuelGameMode::EnterMenu()
 	FRobotDiagnostics::Event(this,TEXT("menu_begin"),TEXT("retiring match actors"));
 	if (bClientPresentation) return;
 	EndContract(); // a contract fight borrowed the match setup: put the person's own choices back
+	EndCampaign(); // so did a campaign fight; one left before its end is lost
 	EndTestDuel(); // so did a test duel
 	const bool bReturnFromTraining=RobotMenuSession::Restore(this);
 	ResetSimulationClock(false);
@@ -599,6 +600,7 @@ void ARobotDuelGameMode::StartMatch()
 	FRobotDiagnostics::Event(this,TEXT("match_begin"),MapName(MapChoice())+TEXT(" / ")+ModeName(Mode));
 	if (bClientPresentation) return;
 	if (IsOnlineHost()) { StartOnlineMatch(); return; }
+	if (CampaignFight != INDEX_NONE && !bCampaignBoarding) { EnterMenu(); return; } // a campaign fight is fought once: the run goes on from its page
 	ResetSimulationClock(true);
 	ClearBattle();
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
@@ -634,6 +636,7 @@ void ARobotDuelGameMode::StartMatch()
 		FActorSpawnParameters WP;
 		WP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		War = GetWorld()->SpawnActor<ARobotWar>(ARobotWar::StaticClass(), FTransform::Identity, WP);
+		CampaignBeforeWar(); // a bot campaign fight: the robot the run carries, and the bots' gear step
 		if (War) War->Begin(this, bWatch, LoA, LoB, BlueDifficulty, Difficulty, NameA, NameB);
 	}
 	ARobotPawn* A = bWar ? (Robots.Num() > 0 ? Robots[0].Get() : nullptr) : SpawnRobot(0, LoA, NameA, TeamPosition(0,0), TeamYaw);
@@ -676,6 +679,7 @@ void ARobotDuelGameMode::StartMatch()
 	}
 
 	if(IsTeamBattle() && Robots.Num()!=TeamSize()*2){UE_LOG(LogTemp,Error,TEXT("TEAM_BATTLE could not spawn all %d robots"),TeamSize()*2);EnterMenu();return;}
+	CampaignAfterWar(); // the carried robot's damage
 	State = ERobotMatchState::Countdown;
 	// The existing countdown keeps movement and firing inactive while everyone
 	// spends the same opening budget. Ordinary fixed-loadout duels still use 3s.
@@ -988,4 +992,5 @@ void ARobotDuelGameMode::EndMatch(ARobotPawn* Loser, const FString& Reason)
 	}
 	// pilot experience for the person at this PC (offline or host); online clients award themselves from the replicated result
 	AwardLocalPlayer();
+	FinishCampaignFight(); // after the match's own reward: the run takes the robot on, or ends and pays
 }

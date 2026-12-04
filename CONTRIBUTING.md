@@ -30,6 +30,12 @@ The **Issue status** workflow (`.github/workflows/issue-status.yml`) keeps the l
 - When the PR is merged and the issue stays open, the issue moves to `status: needs verification`. When the PR is closed without merging, `status: in progress` is removed. Either way, nothing changes while another open PR still references the issue.
 - Closing an issue removes both `status:` labels.
 
+## Power stays inside the match
+
+A project rule that every change keeps: **everything that changes a robot's numbers resets, and everything that is stored never changes them.** In a match against people every robot starts on basic gear and `startCredits`, and nothing saved in the profile and nothing sold may change its numbers. Before you add anything that is stored between matches or sold, ask: would a veteran be stronger than a newcomer in the first second of a match against people? If yes, it goes into the bot campaign or is rejected.
+
+[docs/PROFILE.md](docs/PROFILE.md) has the table of what is stored and what resets, and how to add a file that reads the profile. `python Tools/check_repository.py` fails when a file outside its list names the profile, or when combat, shop, AI, projectile, heat or match-rule code starts to read it.
+
 ## Source guide
 
 | Area | Starting points |
@@ -40,6 +46,7 @@ The **Issue status** workflow (`.github/workflows/issue-status.yml`) keeps the l
 | Damage and weapons | `RobotCombat`, `RobotProjectile`, `RobotWeaponFx`, `RobotCoreArmor` |
 | AI and purchases | `RobotAIController`, `RobotWar` |
 | Match/menu/HUD | `RobotDuelGameMode`, `RobotDuelHUD`, other `RobotHud*` / `RobotMenu*` files |
+| Profile, contracts, bot campaign | `RobotProfile`, `RobotContracts`, `RobotCampaign`; [docs/PROFILE.md](docs/PROFILE.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/CAMPAIGN.md](docs/CAMPAIGN.md) |
 | Online state | `RobotNet`, `RobotNetPawn` |
 | Maps and art | `RobotArena`, map-specific `RobotVillage*`, `RobotWinter*`, `RobotTropical*`, `RobotMars*`, and `Tools/` |
 | Factory Assault prototype | `RobotFactoryLane`, `RobotMule`, `RobotMuleArt`, `RobotInfantryRewards` |
