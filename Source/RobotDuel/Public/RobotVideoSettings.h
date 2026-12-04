@@ -5,14 +5,22 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "InputCoreTypes.h"
 
 class UWorld;
+
+enum class ERobotAimBinding : uint8
+{
+	Activate, LeftTarget, RightTarget, Cockpit, Core, LeftArm, RightArm, LeftLeg, RightLeg,
+	Power, CockpitView, FreeLook, Shop, Count
+};
 
 enum class ERobotVideoRow : uint8
 {
 	Brightness, Gamma, Contrast, Bloom, MotionBlur,
 	Quality, Resolution, WindowMode, RenderScale, VSync, FrameLimit,
 	UiSize, HudText, Volume, MusicVolume, AmbienceVolume, Controls, MouseSens, View, CockpitMotion, Language, PartLock,
+	PartLockKey, PartLockLeftKey, PartLockRightKey, PartLockSensitivity,
 	Count
 };
 
@@ -41,9 +49,25 @@ struct ROBOTDUEL_API FRobotVideo
 	/** Arcade: W/A/S/D move relative to the camera and the legs turn by themselves. Off = classic tank steering. */
 	bool bArcadeControls = true;
 	float MouseSens = 1.f;    // multiplier on the mouse look speed
-	/** Experimental hold-T target/part selection; CVar rd.PartLock can override this. */
+	/** Local target/part selection; CVar rd.PartLock can override the enabled flag. */
 	bool bPartLock = false;
-	/** Fly from inside the cabin (RobotCockpit.h). V switches in a fight. Off = the camera behind the robot. */
+	bool bPartLockAlways = false;
+	FName PartLockKeyName = FName(TEXT("Y"));
+	FName PartLockLeftKeyName = FName(TEXT("Q"));
+	FName PartLockRightKeyName = FName(TEXT("E"));
+	FName PartLockCockpitKeyName = FName(TEXT("R"));
+	FName PartLockCoreKeyName = FName(TEXT("T"));
+	FName PartLockLeftArmKeyName = FName(TEXT("F"));
+	FName PartLockRightArmKeyName = FName(TEXT("G"));
+	FName PartLockLeftLegKeyName = FName(TEXT("C"));
+	FName PartLockRightLegKeyName = FName(TEXT("V"));
+	FName PowerKeyName = FName(TEXT("J"));
+	FName CockpitViewKeyName = FName(TEXT("K"));
+	FName FreeLookKeyName = FName(TEXT("N"));
+	FName ShopKeyName = FName(TEXT("B"));
+	/** Mouse gesture gain for choosing another part, independent of camera sensitivity. */
+	float PartLockSensitivity = 1.f;
+	/** Fly from inside the cabin (RobotCockpit.h). CockpitView binding switches in a fight. */
 	bool bCockpitView = false;
 	/** How much the cabin throws the pilot's head about: 0 = a steady picture, 1 = as designed, up to 1.5. */
 	float CockpitMotion = 1.f;
@@ -59,6 +83,19 @@ struct ROBOTDUEL_API FRobotVideo
 	static void ApplyDisplay();
 	static void Save();
 	static void ResetDefaults(UWorld* World);
+	static FKey BindingKey(ERobotAimBinding Binding);
+	static FKey PartLockKey() { return BindingKey(ERobotAimBinding::Activate); }
+	static constexpr int32 BindingCount() { return int32(ERobotAimBinding::Count); }
+	static constexpr int32 MainRowCount() { return int32(ERobotVideoRow::PartLock) + 1; }
+	static constexpr int32 AimRowCount() { return BindingCount() + 2; }
+	static FString BindingName(ERobotAimBinding Binding);
+	static FString BindingHint(ERobotAimBinding Binding);
+	/** Reject existing gameplay/menu controls and duplicate aim bindings. */
+	static bool IsAllowedAimKey(const FKey& Key, ERobotAimBinding Binding);
+	/** Save immediately if accepted. Invalid/conflicting assignments leave the old binding intact. */
+	static bool SetAimKey(const FKey& Key, ERobotAimBinding Binding);
+	/** Saved input is untrusted: invalid or conflicting sets revert to the safe defaults. No I/O. */
+	static void SanitizeAimBindings(FRobotVideo& Settings);
 
 	static FString RowName(ERobotVideoRow Row);
 	static FString RowValue(ERobotVideoRow Row);
