@@ -371,7 +371,8 @@ namespace
 		}
 
 		/** With a fixed step every tick advances exactly 1/TickRate s of game time and the engine does not wait for the
-		 *  wall clock, so the machine's load changes how long a run takes, never what the robots do in it. */
+		 *  wall clock, so the machine's load no longer changes the tick. It does not make a run repeatable: results
+		 *  from other threads (the core armor's mesh rebuild) still land on whichever frame they are ready. */
 		void FixStep()
 		{
 			if (TickRate <= 0 || bFixedStepSet) return;
