@@ -2,6 +2,7 @@
 #include "RobotTeamBrain.h"
 #include "RobotMenuSession.h"
 #include "RobotCodex.h"
+#include "RobotCosmetics.h"
 #include "RobotDiagnostics.h"
 #include "RobotAimZoom.h"
 #include "RobotPartLockTelemetry.h"
@@ -206,7 +207,7 @@ void ARobotDuelGameMode::StartPlay()
 			if (On->Setup.bSet)
 			{
 				const FRobotHostSetup& U = On->Setup;
-				Mode = U.Mode; PlayerPreset = U.PlayerPreset; EnemyPreset = U.EnemyPreset;
+				Mode = U.Mode; PlayerPreset = U.PlayerPreset; PlayerGarage = U.PlayerGarage; EnemyPreset = U.EnemyPreset;
 				BlueGear = U.BlueGear; RedGear = U.RedGear; BlueFusion = U.BlueFusion; RedFusion = U.RedFusion;
 				Difficulty = U.Difficulty; BlueDifficulty = U.BlueDifficulty; bLargeMap=U.Map!=0; bCityMap=U.Map==2; bVillageMap=U.Map==3; bWinterMap=U.Map==4; bDesertMap=U.Map==5; bTropicalMap=U.Map==6; bMarsMap=U.Map==7; WarRounds=U.Rounds; BattleRule=U.BattleRule;
 				// online lobbies seat six: 5 vs 5 is single player only
@@ -567,15 +568,7 @@ void ARobotDuelGameMode::MenuStep(ERobotMenuRow Row, int32 Dir)
 		WarRounds = GWarRoundSteps[FMath::Clamp(I + Dir, 0, RoundCount - 1)];
 		break;
 	}
-	case ERobotMenuRow::BlueRobot:
-	{
-		PlayerPreset = Wrap(PlayerPreset + 1 + Dir, N + 1) - 1; // -1 = random
-		const int32 KeepB = ShownB;
-		ResolvePresets();
-		ShownB = KeepB;
-		if (State == ERobotMatchState::Menu) SpawnPreview();
-		break;
-	}
+	case ERobotMenuRow::BlueRobot: StepPlayerRobot(Dir); break; // the garage robots, Random, then the presets
 	case ERobotMenuRow::RedRobot:
 	{
 		EnemyPreset = Wrap(EnemyPreset + 1 + Dir, N + 1) - 1;
@@ -593,6 +586,45 @@ void ARobotDuelGameMode::MenuStep(ERobotMenuRow Row, int32 Dir)
 	case ERobotMenuRow::RedSkill: StepSkill(Difficulty); break;
 	default: break;
 	}
+}
+
+const FRobotGaragePick* ARobotDuelGameMode::PlayerGaragePick() const
+{
+	if (PlayerGarage.IsEmpty() || bTestDuel || bUseCustomLoadouts) return nullptr;
+	const FRobotGaragePick* Pick = GaragePicks.FindByPredicate([this](const FRobotGaragePick& P) { return P.Id == PlayerGarage; });
+	if (!Pick || Pick->Preset != PlayerPreset) return nullptr;
+	// in a match the robot flown is ShownA: another robot picked for a rematch on the results screen (RobotRematch.cpp)
+	// is a preset, and the garage robot sits that match out
+	return State == ERobotMatchState::Menu || ShownA == Pick->Preset ? Pick : nullptr;
+}
+
+void ARobotDuelGameMode::PickPlayerRobot(int32 Preset, const FString& Garage)
+{
+	if (bClientPresentation) return;
+	const int32 N = URobotDuelDataSubsystem::D(this).Presets.Num();
+	Preset = FMath::Clamp(Preset, -1, N - 1);
+	const FString NewGarage = Preset >= 0 ? Garage : FString();
+	if (Preset == PlayerPreset && NewGarage == PlayerGarage) return;
+	const bool bSamePreset = Preset == PlayerPreset;
+	PlayerPreset = Preset;
+	PlayerGarage = NewGarage;
+	++FRobotCosmetics::Revision; // another robot, another look: the preview and an online session follow
+	const int32 KeepB = ShownB;
+	ResolvePresets();
+	ShownB = KeepB;
+	if (State != ERobotMatchState::Menu) return;
+	if (bSamePreset) RefreshPreviewLook(); // the same robot, dressed as the other one
+	else SpawnPreview();
+}
+
+void ARobotDuelGameMode::StepPlayerRobot(int32 Dir)
+{
+	const int32 N = URobotDuelDataSubsystem::D(this).Presets.Num();
+	const FRobotGaragePick* Now = PlayerGaragePick();
+	int32 Preset = PlayerPreset;
+	FString Garage;
+	FRobotGarage::ChoiceAt(GaragePicks, N, FRobotGarage::ChoiceIndex(GaragePicks, N, Now ? Now->Id : FString(), PlayerPreset) + Dir, Preset, Garage);
+	PickPlayerRobot(Preset, Garage);
 }
 
 void ARobotDuelGameMode::StartMatch()
@@ -904,6 +936,7 @@ void ARobotDuelGameMode::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	FRobotCodex::Observe(this); // the local player's own fused guns, for their own profile
+	FRobotGarage::Observe(this); // the garage robot in play: its record and the shop steps taken, for the same profile
 	if (IsOnlineHost()) SyncNetState();
 	const float CameraDt = FMath::Clamp(float(FApp::GetDeltaTime()), 0.f, 0.1f);
 	const bool bPaused = IsSimulationPaused();
