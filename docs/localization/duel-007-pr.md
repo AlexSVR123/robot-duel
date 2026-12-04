@@ -18,7 +18,7 @@ Russian shop, hangar, codex, contract, weapon-lab, and minimap text now fits the
 
 - VIS-053 weapon-lab fragments are still untranslated: `deg`, distances, `plate armour`, `HP`, `backer HP`, `MK1 common`, `case %d / %d`, impact names, `Crossfire`, the fixture sentence, manual-fire status, and the dynamic-plate line.
 - No gameplay, balance, or TeamCity changes.
-- Not merged with `origin/main` (`c84f4f4`, menu audio). The merge-base is `2d13eb4`. A merge-tree of the two sides shows no conflict markers. Merge separately when this branch is ready.
+- The branch contains `origin/main` at `c84f4f4` (menu audio). The settings panel stays 1136 tall, and the five Russian audio strings stay. `main` itself was not moved.
 
 ## Checks
 
