@@ -28,6 +28,7 @@ public:
 	virtual void Tick(float Dt) override;
 	static ARobotMarsWeather* Find(const UObject* Context);
 	FString Label() const;
+	float TemperatureC() const { return FMath::Lerp(-38.f, -41.f, Density); }
 	/** metres at which a robot can be picked out (AI and enemy HUD) */
 	float Sight() const { return FMath::Lerp(460.f, 150.f, Density); }
 	/** 0..1 now; a forced value holds until Auto() */
