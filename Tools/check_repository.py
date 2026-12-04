@@ -25,6 +25,35 @@ SECRETS = [
     re.compile(r'(?im)^\s*(?:SecurityToken|ApiKey|ClientSecret|Password)\s*=\s*[^\s;#\r\n]+'),
 ]
 
+# The tactical stand's fair-information rule (docs/TACTICS.md): a policy sees the fight only through the view the stand
+# hands it. Its files include nothing but CoreMinimal.h and each other and name nothing that reaches the robots, the world
+# or the data. RobotDuel.Tactics.FairInformation checks the same inside the editor.
+POLICY_FILES = ['Source/RobotDuel/Public/RobotTacticalPolicy.h', 'Source/RobotDuel/Private/RobotTacticalPolicy.cpp']
+POLICY_INCLUDES = {'CoreMinimal.h', 'RobotTacticalPolicy.h'}
+POLICY_FORBIDDEN = re.compile(r'ARobotPawn|ARobotAIController|ARobotDuelGameMode|URobotCombatSubsystem|URobotDuelDataSubsystem|'
+                              r'FRobotDuelData|FRobotTacticalTruth|RobotPerception|UWorld|GetWorld|TActorIterator|UGameplayStatics|'
+                              r'GEngine|GWorld|FindObject|PilotHp|Health01')
+
+
+def code_only(text):
+    """The source without comments and string literals."""
+    return re.sub(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"', ' ', text, flags=re.S)
+
+
+def check_fair_information(errors):
+    for name in POLICY_FILES:
+        path = ROOT / name
+        if not path.is_file():
+            errors.append(f'{name}: tactical policy file missing')
+            continue
+        text = path.read_text(encoding='utf-8-sig')
+        for include in re.findall(r'^\s*#\s*include\s*[<"]([^>"]+)[>"]', text, flags=re.M):
+            if include not in POLICY_INCLUDES:
+                errors.append(f'{name}: a tactical policy may include only CoreMinimal.h and RobotTacticalPolicy.h, not {include}')
+        for hit in sorted(set(POLICY_FORBIDDEN.findall(code_only(text)))):
+            errors.append(f'{name}: a tactical policy may not reach {hit}; it sees the fight only through FRobotTacticalView')
+
+
 def main():
     tracked_only = '--tracked-only' in sys.argv
     args = ['git', 'ls-files', '-z']
@@ -66,6 +95,7 @@ def main():
     for required in ['RobotDuel.uproject', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'Content/Maps/Arena.umap', 'Content/Data/RobotDuelData.json']:
         if required not in names:
             errors.append(f'{required}: required project file not versioned')
+    check_fair_information(errors)
     if errors:
         print('\n'.join(errors))
         return 1

@@ -35,6 +35,7 @@ void RobotFrostPackageReview(UWorld* World);
 void RobotFrostNetPackageReview(UWorld* World);
 void RobotMenuFlowPackageReview(UWorld* World);
 bool RobotBotMatchPackageRun(UWorld* World);
+bool RobotTacticalLabPackageRun(UWorld* World);
 
 namespace
 {
@@ -56,6 +57,7 @@ namespace
 	void PackageCheck(UWorld* W)
 	{
 		if(RobotBotMatchPackageRun(W))return; // -RDBotMatch=: unattended AI matches with behaviour counters (RobotBotMatch.cpp)
+		if(RobotTacticalLabPackageRun(W))return; // -RDTacticalLab=: the tactical stand's A/B scenarios (RobotTacticalLab.cpp)
 		if(FParse::Param(FCommandLine::Get(),TEXT("RDFrostReview"))){RobotFrostPackageReview(W);return;}
 		if(FParse::Param(FCommandLine::Get(),TEXT("RDFrostNetReview"))){RobotFrostNetPackageReview(W);return;}
 		if(FParse::Param(FCommandLine::Get(),TEXT("RDMenuFlowReview"))){RobotMenuFlowPackageReview(W);return;}
