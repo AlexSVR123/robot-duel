@@ -35,7 +35,8 @@ void ARobotMule::BuildMule(int32 InTeam,bool bTrainingTarget)
 {
 	Team=InTeam;TeamColor=Team?FLinearColor(.7f,.12f,.06f):FLinearColor(.05f,.35f,.7f);RobotName=TEXT("MULE-01");bDummy=bTrainingTarget;
 	Loadout.Chassis=TEXT("mule01");Loadout.Legs=TEXT("biped");
-	Stats.Mass=1.6f;Stats.Speed=3.5f;Stats.Accel=5.f;Stats.HeatCap=100.f;Stats.Cooling=20.f;Stats.PilotHp=100;Stats.Hp.Torso=bDummy?1200.f:160.f;
+	// Match the 30% locomotion reduction of the main frames; firing still uses the ordinary clock.
+	Stats.Mass=1.6f;Stats.Speed=2.45f;Stats.Accel=3.5f;Stats.HeatCap=100.f;Stats.Cooling=20.f;Stats.PilotHp=100;Stats.Hp.Torso=bDummy?1200.f:160.f;
 	// The reused combat proxy has a pilot field. An autonomous soldier must be defeated by its core, never by a human-pilot critical.
 	PilotHp=PilotMax=1.e9f;
 	FRobotPart P;P.Key=TEXT("torso");P.Kind=ERobotPartKind::Torso;P.Label=TEXT("Infantry core");P.Hp=P.MaxHp=Stats.Hp.Torso;P.Armor=0.f;P.Ric=0.f;P.Aim=TorsoPivot;Parts.Add(P.Key,P);
@@ -195,7 +196,7 @@ void ARobotMule::Simulate(float Dt,bool bApplyPose)
 	const float WantYaw=Shooting?(FireTarget->GetActorLocation()-GetActorLocation()).Rotation().Yaw:bLaneMode?MoveDirection.Rotation().Yaw:(WalkDirection>0?0.f:180.f);const float Yaw=FMath::FixedTurn(GetActorRotation().Yaw,WantYaw,180.f*Dt);
 	if(bMarch || Shooting)SetActorRotation(FRotator(0,Yaw,0));
 	const bool Facing=FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,WantYaw))<10;
-	const float Desired=bMarch && !bDummy && Facing && !Shooting && !bLaneStopped?(bLaneMode?3.5f:1.6f):0.f;WalkSpeed=FMath::FInterpTo(WalkSpeed,Desired,Dt,3.f);
+	const float Desired=bMarch && !bDummy && Facing && !Shooting && !bLaneStopped?Stats.Speed*(bLaneMode?1.f:1.6f/3.5f):0.f;WalkSpeed=FMath::FInterpTo(WalkSpeed,Desired,Dt,3.f);
 	if(WalkSpeed>.01f)
 	{
 		AddActorWorldOffset(GetActorForwardVector()*WalkSpeed*100*Dt,true);Gait+=WalkSpeed*Dt/.90f;
