@@ -1033,16 +1033,16 @@ void ARobotDuelHUD::DrawWar(ARobotDuelGameMode* G, ARobotWar* War)
 					if (Pg < 0.f) DrawRect(Blue, Cx0 + 4.f * S + (Cw2 - 8.f * S) * 0.5f - Bw2, Yy + 25.f * S, Bw2, 3.f * S);
 					else if (Pg > 0.f) DrawRect(Red, Cx0 + 4.f * S + (Cw2 - 8.f * S) * 0.5f, Yy + 25.f * S, Bw2, 3.f * S);
 					const bool bFight = Nc.X > 0 && Nc.Y > 0;
-					Text(bFight ? Z.Name + TEXT(" !") : Z.Name, Cx0 + Cw2 * 0.5f, Yy + 4.f * S, bFight ? Warn : Ink, 0.62f, 1, false, Cw2 - 6.f * S);
+					Text(bFight ? Z.Name + TEXT(" !") : Z.Name, Cx0 + Cw2 * 0.5f, Yy + 4.f * S, bFight ? Warn : Ink, 0.62f, 1, false, Cw2 - 6.f * S, true);
 				}
 				Yy += 34.f * S;
 			}
-			if (Wx) Text(Wx->Label(), Px0 + Pw * 0.5f, Yy, FLinearColor(0.78f, 0.9f, 1.f), 0.72f, 1, false, Pw - 10.f * S);
+			if (Wx) Text(Wx->Label(), Px0 + Pw * 0.5f, Yy, FLinearColor(0.78f, 0.9f, 1.f), 0.72f, 1, false, Pw - 10.f * S, true);
 			// the whiteout's compact warning, top centre under the score
 			if (Wx) { FString Storm; FLinearColor StormCol; if (Wx->Banner(Storm, StormCol)) { const float Bw = 330.f * S; Panel(W * .5f - Bw * .5f, 96.f * S, Bw, 26.f * S, FLinearColor(.02f, .03f, .04f, .7f), FLinearColor(StormCol.R, StormCol.G, StormCol.B, .7f)); Text(Storm, W * .5f, 100.f * S, StormCol, .8f, 1, false, Bw - 16.f * S); } }
-			else if(Sand) Text(Sand->Label(), Px0+Pw*.5f,Yy,FLinearColor(1.f,.8f,.5f),.72f,1,false,Pw-10.f*S);
-			else if (Sea) Text(Sea->Label(), Px0 + Pw * .5f, Yy, FLinearColor(.6f, .95f, .92f), .72f, 1, false, Pw - 10.f * S);
-			else if (Dust) Text(Dust->Label(), Px0 + Pw * .5f, Yy, FLinearColor(1.f, .74f, .52f), .72f, 1, false, Pw - 10.f * S);
+			else if(Sand) Text(Sand->Label(), Px0+Pw*.5f,Yy,FLinearColor(1.f,.8f,.5f),.72f,1,false,Pw-10.f*S,true);
+			else if (Sea) Text(Sea->Label(), Px0 + Pw * .5f, Yy, FLinearColor(.6f, .95f, .92f), .72f, 1, false, Pw - 10.f * S, true);
+			else if (Dust) Text(Dust->Label(), Px0 + Pw * .5f, Yy, FLinearColor(1.f, .74f, .52f), .72f, 1, false, Pw - 10.f * S, true);
 		}
 	}
 
@@ -1055,6 +1055,34 @@ void ARobotDuelHUD::DrawMinimap(ARobotDuelGameMode* G, ARobotWar* War, float Cx,
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	const float Rcm = G->WarMapDef().Radius * RD_M;
 	const float K = (Rpx - 6.f * S) / FMath::Max(1.f, Rcm);
+	const float LabelDisc = Rpx - 7.f * S;
+	// A label stays on its marker. It moves only when a corner would cross the ring.
+	auto PlaceLabel = [&](float& X, float& Y, float W, float H)
+	{
+		auto Outside = [&](float Cx0, float Top) -> bool
+		{
+			const float Left = Cx0 - W * 0.5f, Right = Cx0 + W * 0.5f, Bottom = Top + H;
+			const FVector2D Corners[4] = { FVector2D(Left, Top), FVector2D(Right, Top), FVector2D(Left, Bottom), FVector2D(Right, Bottom) };
+			for (const FVector2D& C : Corners)
+				if (FVector2D::DistSquared(C, FVector2D(Cx, Cy)) > LabelDisc * LabelDisc) return true;
+			return false;
+		};
+		if (!Outside(X, Y)) return;
+		const FVector2D Mid(Cx, Cy);
+		if (Outside(Mid.X, Mid.Y - H * 0.5f)) return;
+		const FVector2D Delta(X - Cx, Y + H * 0.5f - Cy);
+		float Lo = 0.f, Hi = 1.f;
+		for (int32 Step = 0; Step < 12; ++Step)
+		{
+			const float T = (Lo + Hi) * 0.5f;
+			const FVector2D At = Mid + Delta * T;
+			if (Outside(At.X, At.Y - H * 0.5f)) Hi = T;
+			else Lo = T;
+		}
+		const FVector2D At = Mid + Delta * Lo;
+		X = At.X;
+		Y = At.Y - H * 0.5f;
+	};
 	// seen from your base: the enemy base is at the top, your right is the map's +Y
 	auto Px = [&](const FVector2D& P) { return FVector2D(Cx + P.Y * K, Cy - P.X * K); };
 	Panel(Cx - Rpx - 4.f * S, Cy - Rpx - 4.f * S, Rpx * 2.f + 8.f * S, Rpx * 2.f + 8.f * S, FLinearColor(0.03f, 0.04f, 0.05f, 0.75f), PanelEdge);
@@ -1075,7 +1103,15 @@ void ARobotDuelHUD::DrawMinimap(ARobotDuelGameMode* G, ARobotWar* War, float Cx,
 				const int32 Own = War->PointOwner[Pi];
 				Zc = Own == 0 ? FLinearColor(0.3f, 0.62f, 1.f, 0.95f) : Own == 1 ? FLinearColor(1.f, 0.4f, 0.26f, 0.95f) : FLinearColor(0.85f, 0.9f, 0.95f, 0.85f);
 				Circle(Zp.X, Zp.Y, Z.R * RD_M * K, Zc, 2.5f * S, 32);
-				if(!G->IsSectorControl())Text(War->PointLetter(Pi), Zp.X, Zp.Y - 8.f * S, Zc, 0.7f, 1);
+				if(!G->IsSectorControl())
+				{
+					const FString Letter = War->PointLetter(Pi);
+					float Lw = 0.f, Lh = 0.f;
+					GetTextSize(Letter, Lw, Lh, GEngine->GetMediumFont(), TextFontScale(0.7f, false));
+					float Lx = Zp.X, Ly = Zp.Y - 8.f * S;
+					PlaceLabel(Lx, Ly, Lw, Lh);
+					Text(Letter, Lx, Ly, Zc, 0.7f, 1);
+				}
 				continue;
 			}
 			Circle(Zp.X, Zp.Y, Z.R * RD_M * K, Zc, 1.5f * S, 48);
@@ -1120,7 +1156,14 @@ void ARobotDuelHUD::DrawMinimap(ARobotDuelGameMode* G, ARobotWar* War, float Cx,
 	{
 		const FVector2D P = Px(Sp);
 		Circle(P.X, P.Y, ShopR, FLinearColor(0.35f, 0.85f, 1.f), 2.f * S, 24);
-		Text(TEXT("SHOP"), P.X, P.Y - 8.f * S, FLinearColor(0.75f, 0.95f, 1.f), 0.6f, 1);
+		// "МАГАЗИН" is wider than the marker and leaves the ring. The short mark
+		// stays inside the width of the English word. The circle is not moved.
+		const FString ShopWord = FRobotLocale::IsRussian() ? FRobotLocale::Tr(TEXT("Shop mark")) : FString(TEXT("SHOP"));
+		float Tw = 0.f, Th = 0.f;
+		GetTextSize(ShopWord, Tw, Th, GEngine->GetMediumFont(), TextFontScale(0.6f, false));
+		float Lx = P.X, Ly = P.Y - 8.f * S;
+		PlaceLabel(Lx, Ly, Tw, Th);
+		Text(FRobotDisplay::Ready(ShopWord), Lx, Ly, FLinearColor(0.75f, 0.95f, 1.f), 0.6f, 1);
 	}
 	for (int32 i = 0; i < 2; ++i)
 	{
