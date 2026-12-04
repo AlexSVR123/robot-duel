@@ -1,10 +1,12 @@
 # Saved pilot profile
 
-The game keeps one profile per player: experience and rank, codex entries, mastery counts, contract progress and equipped cosmetics. Code: `RobotProfile.h` / `RobotProfile.cpp`; test: `RobotDuel.Profile.SaveLoad`.
+The game keeps one profile per player: experience and rank, codex entries, mastery counts, contract progress, the bot campaign run and records, and equipped cosmetics. Code: `RobotProfile.h` / `RobotProfile.cpp`; test: `RobotDuel.Profile.SaveLoad`.
 
 The profile is loaded and saved only on the player's own PC, is never replicated, and a host cannot write a client's profile.
 
 Mastery (`gunMastery`, `frameMastery`, `gunKills`, `frameKills`), equipped cosmetics (`cosmetics`) and granted items (`unlocked`) are described in [COSMETICS.md](COSMETICS.md). The profile never decides whether a paid cosmetic is owned: Steam does.
+
+The bot campaign's run in progress (`campaignRun`) and its records (`campaigns`) are described in [CAMPAIGN.md](CAMPAIGN.md). A run is the one thing in the profile that holds a robot's state, and only the campaign reads it: a fight gets a copy when it starts, and the run is removed when it ends.
 
 ## Power stays inside the match
 
@@ -33,7 +35,7 @@ All 13 frames are open from the start ([#13](https://github.com/AlexSVR123/robot
 
 1. A file that is not in `PROFILE_USERS` names `RobotProfile.h` or one of its types (`FRobotProfile`, `FRobotProfileStore`, `URobotProfileSubsystem`, `ERobotProfileLoad`). Comments and strings do not count. The list holds the files that use the profile for progress and display today: the profile itself, rewards and rank, mastery, codex, contracts, cosmetics, gun wear, the hangar page and lobby seats by rank, with their tests.
 2. A file that decides a fight is put into `PROFILE_USERS`. `FIGHT_FILES` names them: damage, armour and guns; aiming, range and heat; shop and economy; AI; robots, input and network state; match rules (`RobotDuelGameMode`, `RobotDuelData`, `RobotWar`, `RobotCombat`, `RobotProjectile`, `RobotAIController`, `RobotWeaponThermal` and the rest).
-3. A file that decides a fight calls a function of a `PROFILE_USERS` file that reads the profile, directly or through helpers in the listed files, unless the function is a bridge in `PROFILE_BRIDGES`. Each bridge says what it hands over. Today there are four: `ARobotDuelGameMode::AwardLocalPlayer` adds a finished match to the profile; `ARobotPlayerController::PilotRank` gives the rank shown beside a name and used to seat players; `FRobotCodex::Observe` notes the guns the local robot built; `FRobotCosmetics::LocalWorn` gives the cosmetic slots this PC wears.
+3. A file that decides a fight calls a function of a `PROFILE_USERS` file that reads the profile, directly or through helpers in the listed files, unless the function is a bridge in `PROFILE_BRIDGES`. Each bridge says what it hands over. Today there are six: `ARobotDuelGameMode::AwardLocalPlayer` adds a finished match to the profile; `ARobotPlayerController::PilotRank` gives the rank shown beside a name and used to seat players; `FRobotCodex::Observe` notes the guns the local robot built; `FRobotCosmetics::LocalWorn` gives the cosmetic slots this PC wears; and, for bot campaign fights only, `ARobotDuelGameMode::FinishCampaignFight` gives the run the robot a won fight left, or ends and pays the run, and `ARobotDuelGameMode::EndCampaign` settles a campaign fight left before its end as lost. A campaign fight starts from a copy of the run taken on the campaign page (`ARobotDuelGameMode::StartCampaignFight`), so the war itself never reads the profile.
 
 To add something that is stored:
 

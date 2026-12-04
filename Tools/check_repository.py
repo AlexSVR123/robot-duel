@@ -78,6 +78,10 @@ PROFILE_USERS = {
     'Private/RobotContracts.cpp': 'contract progress, and which rung against bots the menu may open',
     'Private/RobotContractsHUD.cpp': 'the contracts page',
     'Private/RobotContractsTest.cpp': 'test of contracts',
+    'Public/RobotCampaign.h': 'the bot campaign run: its robot between fights, records and rewards at the end (#132)',
+    'Private/RobotCampaign.cpp': 'the bot campaign run: its robot between fights, records and rewards at the end (#132)',
+    'Private/RobotCampaignHUD.cpp': 'the campaign page',
+    'Private/RobotCampaignTest.cpp': 'test of the bot campaign',
     'Public/RobotCosmetics.h': 'worn and earned looks',
     'Private/RobotCosmetics.cpp': 'worn and earned looks',
     'Private/RobotCosmeticsTest.cpp': 'test of cosmetics',
@@ -98,6 +102,11 @@ PROFILE_BRIDGES = {
     'ARobotPlayerController::PilotRank': 'the rank shown beside a name and used to seat players in a lobby',
     'FRobotCodex::Observe': 'notes the guns the local robot built, for the codex; hands nothing back',
     'FRobotCosmetics::LocalWorn': 'the cosmetic slots this PC wears: looks only',
+    'ARobotDuelGameMode::EndCampaign': 'runs only for bot campaign fights, when the menu opens: puts the match setup back and '
+                                       'settles a campaign fight left before its end as lost; hands nothing to a fight',
+    'ARobotDuelGameMode::FinishCampaignFight': 'runs only for bot campaign fights against bots, once the result is decided: '
+                                               'gives the run the robot as the fight left it, or ends and pays the run; '
+                                               'hands nothing back to the fight',
 }
 NOT_A_TYPE = {'return', 'else', 'do', 'throw', 'co_return', 'case'}
 

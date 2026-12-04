@@ -1,4 +1,5 @@
 #include "RobotDuelData.h"
+#include "RobotCampaign.h"
 #include "RobotContracts.h"
 
 #include "Engine/GameInstance.h"
@@ -110,6 +111,7 @@ bool URobotDuelDataSubsystem::ReloadData()
 	Data.MarsMap = MakeMarsMap(Data);
 	bLoaded = true;
 	if (FString Why; !FRobotContracts::Validate(Data, &Why)) UE_LOG(LogRobotData, Warning, TEXT("Contracts data: %s"), *Why);
+	if (FString Why; !FRobotCampaign::Validate(Data, &Why)) UE_LOG(LogRobotData, Warning, TEXT("Campaign data: %s"), *Why);
 	UE_LOG(LogRobotData, Log, TEXT("Robot Duel data v%d: %d frames, %d legs, %d weapons, %d modules, %d fusions"),
 		Data.Version, Data.Chassis.Num(), Data.Legs.Num(), Data.Weapons.Num(), Data.Modules.Num(), Data.Fusions.Num());
 	return true;

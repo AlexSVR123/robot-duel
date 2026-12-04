@@ -7475,7 +7475,11 @@
    { "id": "title.headhunter", "kind": "title", "name": "Headhunter", "unlock": { "type": "grant" }, "text": "Headhunter" },
    { "id": "title.giantslayer", "kind": "title", "name": "Giant slayer", "unlock": { "type": "grant" }, "text": "Giant slayer" },
    { "id": "title.legendbreaker", "kind": "title", "name": "Legend breaker", "unlock": { "type": "grant" }, "text": "Legend breaker" },
-   { "id": "title.regular", "kind": "title", "name": "Regular", "unlock": { "type": "grant" }, "text": "Regular" }
+   { "id": "title.regular", "kind": "title", "name": "Regular", "unlock": { "type": "grant" }, "text": "Regular" },
+   { "id": "banner.circuit", "kind": "banner", "name": "Circuit chevrons", "unlock": { "type": "grant" }, "color": "#1d1a16", "color2": "#d98a3a", "pattern": "chevron" },
+   { "id": "title.circuit", "kind": "title", "name": "Circuit runner", "unlock": { "type": "grant" }, "text": "Circuit runner" },
+   { "id": "banner.circuitgold", "kind": "banner", "name": "Circuit gold", "unlock": { "type": "grant" }, "color": "#17150f", "color2": "#e2b93b", "pattern": "bars" },
+   { "id": "title.circuitchampion", "kind": "title", "name": "Circuit champion", "unlock": { "type": "grant" }, "text": "Circuit champion" }
   ]
  },
  "contracts": {
@@ -7514,5 +7518,23 @@
    { "count": 9, "reward": "banner.weekly" },
    { "count": 24, "reward": "gun.weekly" }
   ]
- }
+ },
+ "campaigns": [
+  {
+   "id": "circuit",
+   "name": "Scrap Circuit",
+   "desc": "Six wars in a row across the large maps. What you buy, salvage and fuse stays on your robot until the run ends, and so does the damage. Lose once and the run is over.",
+   "repairPrice": 1,
+   "experience": 800,
+   "rewards": ["title.circuitchampion"],
+   "fights": [
+    { "id": "yard", "name": "Yard opener", "desc": "Slow bots in the yard. Buy early: everything you buy comes with you.", "map": 1, "rule": "salvageWar", "teamSize": 1, "skill": "easy", "enemy": "Skirmisher", "rounds": 5, "experience": 150, "credits": 250 },
+    { "id": "village", "name": "Village toll", "desc": "A steadier pilot among the houses. Credits you keep pay for repairs.", "map": 3, "rule": "salvageWar", "teamSize": 1, "skill": "normal", "enemy": "Line holder", "rounds": 5, "experience": 200, "credits": 300, "rewards": ["banner.circuit"] },
+    { "id": "city", "name": "City blocks", "desc": "From here the bots' gear is never below Common +5.", "map": 2, "rule": "salvageWar", "teamSize": 1, "skill": "normal", "enemyGear": 1, "enemy": "Duelist", "rounds": 5, "experience": 250, "credits": 350 },
+    { "id": "cove", "name": "Cove run", "desc": "An ace bot on Uncommon gear, among the beaches and the sluices.", "map": 6, "rule": "salvageWar", "teamSize": 1, "skill": "hard", "enemyGear": 2, "enemy": "Bastion", "rounds": 5, "experience": 300, "credits": 400, "rewards": ["title.circuit"] },
+    { "id": "pass", "name": "Pass patrol", "desc": "Three against three in the snow. Your wingmen start on bare frames; you do not.", "map": 4, "rule": "salvageWar", "teamSize": 3, "skill": "hard", "allySkill": "normal", "enemyGear": 3, "enemy": "Storm", "rounds": 8, "experience": 400, "credits": 450 },
+    { "id": "crater", "name": "Crater final", "desc": "The last war, in the crater: an ace on Rare +5 gear. Win it and the circuit is yours.", "map": 7, "rule": "salvageWar", "teamSize": 1, "skill": "hard", "enemyGear": 5, "enemy": "Aegis", "rounds": 8, "experience": 600, "rewards": ["banner.circuitgold"] }
+   ]
+  }
+ ]
 }

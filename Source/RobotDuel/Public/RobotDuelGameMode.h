@@ -244,6 +244,30 @@ public:
 	bool ContractIntact() const;
 	/** The menu should open on the contracts page: the last match was a contract. Cleared by the HUD. */
 	bool bMenuOpenContracts = false;
+	// ---- bot campaign (RobotCampaign.h, RobotCampaign.cpp) ----
+	/** The campaign fight being fought (an index into its campaign's fights), or INDEX_NONE. */
+	int32 CampaignFight = INDEX_NONE;
+	/** Set up and start the open run's next fight from the menu. Offline only. EnterMenu puts the menu's setup back. */
+	bool StartCampaignFight();
+	/** EnterMenu: put the menu's setup back, and count a campaign fight that did not reach its end as lost. */
+	void EndCampaign();
+	/** The running match still has the campaign fight's settings (console commands did not change them). */
+	bool CampaignIntact() const;
+	/** In a campaign fight, leaving for the menu loses the fight: true on the second ask within a few seconds, or
+	 *  whenever no campaign fight is under way. */
+	bool AskLeaveCampaign();
+	/** StartMatch hooks: before the war begins (carried economy, the bots' gear) and once its robots exist (damage). */
+	void CampaignBeforeWar();
+	void CampaignAfterWar();
+	/** EndMatch hook: what the war left the robot goes back to the run; a loss ends the run. */
+	void FinishCampaignFight();
+	/** StartCampaignFight is starting the match (StartMatch would otherwise send a campaign fight back to the menu). */
+	bool bCampaignBoarding = false;
+	/** The menu should open on the campaign page: the last match was a campaign fight. Cleared by the HUD. */
+	bool bMenuOpenCampaign = false;
+	/** What the last run's end paid, for the campaign page (English; translated when drawn). */
+	TArray<FString> CampaignNotice;
+	double CampaignLeaveAsk = -100.;
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") float MatchTime = 0.f;
 	/** The Salvage war rules while a match runs on the large map (null in the arena). */
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") TObjectPtr<ARobotWar> War;

@@ -46,6 +46,12 @@ struct ROBOTDUEL_API FRobotProfile
 	TMap<FString, FString> Cosmetics;
 	/** Earned cosmetic ids granted outright (contracts, events). Never lists a paid item: those are asked of Steam. */
 	TArray<FString> Unlocked;
+	/** The bot campaign run in progress, as the campaign wrote it (RobotCampaign.h); null when no run is open. Only the
+	    campaign reads it, and only for its own fights against bots; it is cleared when the run ends. The campaign
+	    replaces the object and never changes it in place, so a copy of the profile keeps the run it was copied with. */
+	TSharedPtr<FJsonObject> CampaignRun;
+	/** Campaign records that outlive a run: "runs:<id>" runs started, "best:<id>" most fights won, "done:<id>" runs won. */
+	TMap<FString, int32> Campaigns;
 	/** ISO 8601 UTC, for support only. */
 	FString Created, Saved;
 	/** Top-level fields this build does not know; written back as they were. */
