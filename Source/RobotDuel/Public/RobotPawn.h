@@ -23,6 +23,9 @@ class UPrimitiveComponent;
 class UStaticMesh;
 class UDecalComponent;
 class URobotCoreArmor;
+class UAudioComponent;
+class USpotLightComponent;
+struct FRobotHullCooling;
 
 UENUM(BlueprintType)
 enum class ERobotPartKind : uint8 { Cockpit, Torso, Arm, Leg, Weapon };
@@ -324,6 +327,10 @@ public:
 	const FRobotPart* Part(FName Key) const { return Parts.Find(Key); }
 	FRobotPart& Torso() { return Parts.FindChecked(TEXT("torso")); }
 	const FRobotPart& Torso() const { return Parts.FindChecked(TEXT("torso")); }
+	/** Cosmetic cooling hardware diagnostics; no effect on gameplay heat or cooling. */
+	float HullFanRpm() const;
+	float HullAmbientC() const;
+	int32 HullFanCount() const;
 	const FHitZoneRef* ZoneOf(const UPrimitiveComponent* C) const { return HitZones.Find(C); }
 	int32 NearestTile(FName Key, const FVector& Pos, float RadiusCm) const;
 	/** Leg damage: speed and turn multipliers. */
@@ -471,6 +478,13 @@ protected:
 	/** Sculpted frames (Corvid, Anvil, Heron; RobotCoreArt.cpp): builds torso, cockpit, arms, plates and gun mounts. False for other frames. */
 	bool BuildSculptedCore();
 	static bool IsSculptedCore(const FString& ChassisId);
+	void BuildHullDetails();
+	void TickHullDetails(float Dt);
+	void ClearHullDetails();
+	TSharedPtr<FRobotHullCooling> HullCooling;
+	TArray<TWeakObjectPtr<UStaticMeshComponent>> HullFans;
+	UPROPERTY() TObjectPtr<UAudioComponent> HullFanSound;
+	UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> HullHeadlights;
 	void SetMeshColor(UStaticMeshComponent* M, const FLinearColor& C);
 
 	TMap<const UPrimitiveComponent*, FHitZoneRef> HitZones;

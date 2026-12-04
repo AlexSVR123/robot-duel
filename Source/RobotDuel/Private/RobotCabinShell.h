@@ -39,6 +39,18 @@ namespace RDCab
 		K.F = RDCore::Frame();
 		if (Mat == EMat::Panel)
 		{
+			// Instrument housings are removable assemblies, not featureless cubes: four captive hex fasteners
+			// sit in each front face. They add no separate components or materials to the merged cabin mesh.
+			for (const Piece& P : MakeCabin(F))
+			{
+				if (P.Mat != EMat::Panel || P.Pitch != 0 || P.Yaw != 0 || P.Size.X > 0.12 || P.Loc.X < 0.35 || P.Size.Y < 0.05 || P.Size.Z < 0.045) continue;
+				for (double Sy : { -1.0, 1.0 })
+					for (double Sz : { -1.0, 1.0 })
+					{
+						const P3 A(P.Loc.X - P.Size.X * 0.5 - 0.001, P.Loc.Y + Sy * (P.Size.Y * 0.5 - 0.009), P.Loc.Z + Sz * (P.Size.Z * 0.5 - 0.009));
+						K.Tube(A, A - P3(0.004, 0, 0), 0.0035, 0.0035, 6, true, false);
+					}
+			}
 			// bolt heads along the brow, a hand apart
 			const double Z = std::min(Roof - 0.02, (F.BrowV + 0.07) * D * TanV), Reach = F.PillarU * D * TanH * 0.92;
 			const int N = std::max(4, int(2.0 * Reach / 0.11));
@@ -88,6 +100,73 @@ namespace RDCab
 			for (double S : { -1.0, 1.0 })
 				K.Tube(P3(0.231, S * 0.30, -0.425), P3(0.236, S * 0.30, -0.408), 0.0135, 0.0135, 10);
 		}
+
+		// Continuous compression seals follow the actual hull's window opening. They sit on the metal, outside
+		// the pane, rather than floating across the view. Small couplings break the long service runs into things
+		// that could be removed and maintained.
+		if (Mat == EMat::Frame)
+		{
+			const double SealZ = (F.BrowV + 0.028) * D * TanV;
+			K.Tube(P3(D - 0.046, -F.PillarU * D, SealZ), P3(D - 0.046, F.PillarU * D, SealZ), 0.007, 0.007, 10);
+			for (double S : { -1.0, 1.0 })
+			{
+				K.Tube(P3(D - 0.039, S * (F.PillarU + 0.035) * D, F.BrowV * D * TanV),
+					P3(D - 0.039, S * (F.PillarU + F.PillarLean + 0.035) * D, F.RailV * D * TanV), 0.006, 0.006, 10);
+				for (double X : { -0.65 * D, 0.45 * D })
+					K.Block(P3(X, S * (Wall - 0.019), F.SideSill - 0.095), P3(0.024, 0.026, 0.045), 0.006);
+			}
+		}
+
+		// Each frame's service equipment follows its role. Housings are bolted below the side windows: a pilot
+		// sees them while checking a side console, with no extra silhouette over an enemy or a gun muzzle.
+		const bool Heavy = F.Chassis == "juggernaut" || F.Chassis == "titan" || F.Chassis == "anvil" || F.Chassis == "aegis";
+		const bool Electronic = F.Chassis == "hornet" || F.Chassis == "specter" || F.Chassis == "heron";
+		const bool Service = F.Chassis == "warden";
+		const double CabinetX = Electronic ? 0.12 * D : Heavy ? -0.18 * D : 0.32 * D;
+		const double CabinetTop = F.SideSill - 0.075;
+		const double CabinetH = Heavy ? 0.30 : Electronic ? 0.22 : 0.18;
+		const double CabinetL = Service ? 0.60 : Electronic ? 0.36 : Heavy ? 0.48 : 0.28;
+		for (double S : { -1.0, 1.0 })
+		{
+			const double FaceY = S * (Wall - 0.052);
+			if (Mat == EMat::Frame)
+			{
+				K.Block(P3(CabinetX, S * (Wall - 0.025), CabinetTop - CabinetH * 0.5), P3(CabinetL * 0.5, 0.027, CabinetH * 0.5), 0.012);
+				// Removable cover gasket inside the raised rim.
+				for (double Xs : { -1.0, 1.0 })
+					K.Block(P3(CabinetX + Xs * (CabinetL * 0.5 - 0.016), FaceY, CabinetTop - CabinetH * 0.5), P3(0.004, 0.005, CabinetH * 0.5 - 0.018), 0.002);
+			}
+			if (Mat == EMat::Panel)
+			{
+				K.Block(P3(CabinetX, FaceY, CabinetTop - CabinetH * 0.5), P3(CabinetL * 0.5 - 0.024, 0.007, CabinetH * 0.5 - 0.024), 0.006);
+				for (double Xs : { -1.0, 1.0 })
+					for (double Zs : { -1.0, 1.0 })
+					{
+						const P3 A(CabinetX + Xs * (CabinetL * 0.5 - 0.015), FaceY - S * 0.008, CabinetTop - CabinetH * 0.5 + Zs * (CabinetH * 0.5 - 0.015));
+						K.Tube(A, A + P3(0, -S * 0.006, 0), 0.005, 0.005, 6, true, false);
+					}
+				const int Rows = Electronic ? 5 : Heavy ? 4 : 3;
+				for (int I = 0; I < Rows; ++I)
+				{
+					const double X = CabinetX + (double(I) / double(Rows - 1) - 0.5) * (CabinetL - 0.10);
+					// Guarded connectors on EW/optics cabinets, louvres on heat/power cabinets.
+					if (Electronic)
+					{
+						K.Tube(P3(X, FaceY - S * 0.009, CabinetTop - 0.08), P3(X, FaceY - S * 0.023, CabinetTop - 0.08), 0.014, 0.012, 10, true, false);
+						K.Tube(P3(X, FaceY - S * 0.021, CabinetTop - 0.08), P3(X, FaceY - S * 0.021, CabinetTop - CabinetH + 0.02), 0.005, 0.005, 8);
+					}
+					else K.Block(P3(X, FaceY - S * 0.010, CabinetTop - CabinetH * 0.5), P3(0.010, 0.010, CabinetH * 0.5 - 0.055), 0.003);
+				}
+			}
+			if (Mat == EMat::Paint)
+			{
+				// Identification strip is inset behind its protective frame; the medical/service frame gets a
+				// broad cross, the military frames a short serial-bar group. No luminous decorative screen.
+				const double X = CabinetX - CabinetL * 0.30, Z = CabinetTop - CabinetH * 0.5;
+				K.Block(P3(X, FaceY - S * 0.017, Z), P3(0.021, 0.003, 0.005), 0.001);
+				if (Service) K.Block(P3(X, FaceY - S * 0.018, Z), P3(0.005, 0.003, 0.021), 0.001);
+			}
+		}
 	}
 
 	/** Everything of one material in the cabin as one solid (m, cabin space). Lamps and cracks are not part of it:
@@ -100,6 +179,16 @@ namespace RDCab
 		for (const Piece& P : MakeCabin(F))
 			if (P.Mat == Mat) AddBevelled(K, P);
 		if (bFittings) AddFittings(K, F, Mat);
+		return K;
+	}
+
+	/** All diffuser segments of one lighting circuit share one owner-only solid and material. */
+	inline RDCore::Kit MakeLightingShell(const Fit& F, int Role)
+	{
+		RDCore::Kit K;
+		K.bCollide = false;
+		for (const Piece& P : MakeCabin(F))
+			if (P.Mat == EMat::Lamp && P.Lamp == Role) AddBevelled(K, P);
 		return K;
 	}
 }
