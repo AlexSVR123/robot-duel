@@ -1818,7 +1818,10 @@ void ARobotWar::Tick(float Dt)
 			Economy(i).RespawnAt = -1.f;
 			if (i == LocalEconomyIndex() && bHangar) bShopOpen = false;
 			if (ARobotPawn* R = SwapRobot(i, true))
+			{
 				if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Log(FString::Printf(TEXT("%s respawned"), *R->RobotName), R->TeamColor, R->Team, true);
+				GM->NetSeatWaitingGuests(); // a guest who joined while this seat's robot was out takes it now (the AI respawned it)
+			}
 		}
 
 	// the player's shop closes when you leave the dome / base

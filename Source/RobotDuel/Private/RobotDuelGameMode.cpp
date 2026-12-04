@@ -885,7 +885,7 @@ void ARobotDuelGameMode::Tick(float Dt)
 	if (!bPaused && State == ERobotMatchState::Countdown && !(IsOnlineHost() ? OnlinePerksPending() : (Perk.bOpen && !Perk.bWar))) // the countdown waits for the battle-start pick
 	{
 		Countdown -= CameraDt;
-		if (Countdown <= 0.f) { State = ERobotMatchState::Fight; C->bFighting = true; C->Log(TEXT("Fight!"), FLinearColor(1.f, 0.88f, 0.54f)); }
+		if (Countdown <= 0.f) { State = ERobotMatchState::Fight; C->bFighting = true; C->Log(TEXT("Fight!"), FLinearColor(1.f, 0.88f, 0.54f)); NetSeatWaitingGuests(); } // a guest who joined during the countdown flies from the first second
 	}
 	else if (!bPaused && State == ERobotMatchState::Fight)
 	{

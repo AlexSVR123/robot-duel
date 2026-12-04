@@ -416,6 +416,14 @@ public:
 	/** Server: the friend's name on the robot. */
 	void SetNetPilot(const FString& PilotName) { NetSpawn.Pilot = PilotName; }
 	void RefreshNetLoadout() { NetWriteSpawn(); ForceNetUpdate(); }
+	/** Server: a new pilot (or none) takes this robot. A friend's game numbers its moves from 1 again, so the last
+	 *  pilot's acknowledgement, held buttons and lock target must not carry over (PossessedBy / UnPossessed). */
+	void NetResetPilot();
+	/** Server: a friend whose moves stopped arriving (a frozen game, a dropped link) lets go of the controls until
+	 *  they arrive again, instead of firing on until the connection times out. */
+	void NetDropStaleInput();
+	/** Server: seconds without moves from the friend flying this robot before its controls are let go. */
+	static constexpr float NetStaleInputSeconds = 0.5f;
 
 	// ---- mastery tallies (RobotMastery.h): this match's damage and kills per gun, and per frame flown ----
 	/** "gun:<id>" for every gun, and "frame:<id>" for frames flown earlier in the match (a war refit). */
@@ -587,6 +595,8 @@ protected:
 	int32 NetUnsent = 0;
 	uint16 NetSeq = 0, NetLastAck = 0;
 	float NetSendT = 0.f, NetBudget = 0.f, NetBudgetT = -1.f, NetMoveT = 0.f;
+	/** Server: when this robot last ran a dash or pounce. Its pilot's game sends no moves during one (NetMove.bForced). */
+	float NetForcedT = -1.f;
 	TArray<FRobotNetMove> NetBuffer;
 	TArray<FRobotNetGunPose> NetVisualGuns;
 	FVector NetSmooth = FVector::ZeroVector, NetSmoothApplied = FVector::ZeroVector;
