@@ -66,6 +66,8 @@ public:
 	const FHudButton* ButtonAt(const FVector2D& P) const;
 	/** Read the pointer in the coordinate space of the last rendered buttons. */
 	bool CanvasMousePosition(FVector2D& P) const;
+	/** A preview button of the hidden hit feedback page (RobotHitCalloutsHUD.cpp). */
+	void HitsPreview(int32 Index);
 	/** Catalog navigation and ingredient purchases; all transactions use War::Quote/Buy. */
 	void ShopAction(FName Action,int32 Arg);
 	/** Numbered category -> item navigation. A true return consumes the key. */
@@ -210,6 +212,22 @@ private:
 	bool bPanelHidesExact = false;
 	/** "Gun destroyed" under the crosshair for the pilot whose fire took it out (RobotLossFeedback.h, RobotHeatCues.cpp). */
 	void DrawLossNotice(const class ARobotPawn* Pilot, float W, float H);
+	// ---- hit feedback (RobotHitCallouts.h, RobotHitCalloutsHUD.cpp) ----
+	/** Pilot's damage counts (over each enemy or above Sight, the crosshair), their stamps and the banners of match
+	 *  moments centred on BannerX. Null Pilot: the preview of the hidden settings page, counts at FixedAnchor. */
+	void DrawHitCallouts(const class ARobotPawn* Pilot, const FVector2D& Sight, float BannerX, const FVector2D* FixedAnchor = nullptr);
+	void DrawHitCounter(struct FRobotHitCounter& C, const FVector2D& At, float Size, float Alpha, bool bName, double Now, const struct FRobotHitTuning& T);
+	/** Text of Px pixels' height centred on Y, with a glow (0 none). Returns the height; OutWidth the width. */
+	float HitsText(const FString& Shown, float X, float Y, const FLinearColor& Col, float Px, int32 Align, float Glow, float* OutWidth = nullptr);
+	/** A world point on screen, held inside Margin of the edge when it is off screen or behind (bEdge). */
+	FVector2D HitsScreenPoint(const FVector& World, float Margin, bool& bEdge);
+	/** The announcer's "Engage!", "Victory!" and "Defeat!" as the match moves on (LocalTeam: INDEX_NONE when nobody here fights). */
+	void HitsMatchCue(uint8 State, int32 LocalTeam, int32 WinningTeam);
+	/** The hidden developer page of the settings screen (Ctrl+Shift+H there): every rd.Hits.* row and a preview stage. */
+	void DrawHitsDev(class ARobotPlayerController* PC);
+	uint8 HitsLastState = 0;
+	double HitsDrawnAt = 0., HitsDemoStart = -100.;
+	int32 HitsDemoStep = 0;
 	void DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& Gun, float X, float Y, float W, float Height);
 	/** The robot picture of the damage panel, Height pixels square and centred on Cx (RobotBodyDoll.cpp). */
 	void DrawBodyDoll(const ARobotPawn& R, float Cx, float Top, float Height);

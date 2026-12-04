@@ -405,6 +405,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 
 	DrawIncomingArcs(G); // where incoming fire comes from
 	const auto* Local=G->LocalRobot();
+	HitsMatchCue(uint8(G->State),Local && !G->IsWatchMode()?Local->Team:INDEX_NONE,G->WinningTeam); // "Engage!", "Victory!", "Defeat!"
 	const int32 FeedTeam=Local?Local->Team:G->IsWatchMode() && G->ViewedRobot()?G->ViewedRobot()->Team:0;
 	DrawSuperSignals(G->LocalRobot(),FeedTeam);
 	DrawCombatFeed(G,FeedTeam);
@@ -444,6 +445,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 		}
 
 		Text(RobotControlHints::PilotDisplay(FRobotVideo::Get().bArcadeControls,G->War!=nullptr,false), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
+		DrawHitCallouts(Cast<ARobotPawn>(PC->GetPawn()),RobotPartLockHUD::AimScreen(*Canvas,*PC),W*.5f); // damage counts, stamps and banners (RobotHitCallouts.h)
 	}
 	else if (!bShop)
 	{
@@ -798,6 +800,7 @@ void ARobotDuelHUD::DrawHUD()
 
 void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* PC)
 {
+	if (PC->bHitsDevOpen) { DrawHitsDev(PC); return; }
 	if (PC->bAimSettingsOpen) { DrawAimSettings(G, PC); return; }
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const int32 N = FRobotVideo::MainRowCount();
@@ -1631,6 +1634,7 @@ void ARobotDuelHUD::DrawNetBattle(ARobotNetGameState* GS)
 		S = S0;
 	}
 	if (Mine && !Mine->IsOut() && GS->MatchState != ERobotMatchState::Over) DrawLossNotice(Mine, W, H);
+	HitsMatchCue(uint8(GS->MatchState), Mine ? Mine->Team : INDEX_NONE, GS->WinningTeam);
 	// team roster (3 vs 3): who is still up
 	if (GS->bTeamMode)
 	{
@@ -1677,6 +1681,7 @@ void ARobotDuelHUD::DrawNetBattle(ARobotNetGameState* GS)
 		RobotWeaponReticles::Draw(*this,*Canvas,*Mine,*PC,S,TextFontScale(.82f));
 		}
 		Text(RobotControlHints::PilotDisplay(FRobotVideo::Get().bArcadeControls,GS->bTeamMode,true,GS->bCockpitOnly), W * 0.5f, H - 34.f * S, Mute, 0.82f, 1, false, W - 40.f);
+		DrawHitCallouts(Mine,RobotPartLockHUD::AimScreen(*Canvas,*PC),W*.5f);
 	}
 	else if (GS->MatchState != ERobotMatchState::Over)
 		Text(Mine ? TEXT("Your robot is out: watching your team") : TEXT("Watching: you play from the next match"), W * 0.5f, H - 34.f * S, Mute, 0.9f, 1, false, W - 40.f);

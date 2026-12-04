@@ -1,5 +1,6 @@
 #include "RobotDuelGameMode.h"
 #include "RobotTeamBrain.h"
+#include "RobotHitCallouts.h"
 #include "RobotMenuSession.h"
 #include "RobotCodex.h"
 #include "RobotCosmetics.h"
@@ -237,6 +238,7 @@ void ARobotDuelGameMode::ClearBattle()
 			FRobotPartLock::Reset(*PC,TEXT("battle_cleared"));
 		}
 	FRobotTeamBrain::Reset(); // both sides start the next match with no sightings and no plan
+	FRobotHitCallouts::Reset(GetWorld()); // kill chains, streaks, counts and banners start again
 	RobotCoreDemo::Close(GetWorld());
 	if (War) { War->Destroy(); War = nullptr; } // takes its hired robots and AI pilots with it
 	for (ARobotAIController* A : AIs) if (A) { A->UnPossess(); A->Destroy(); }
