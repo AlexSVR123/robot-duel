@@ -7,6 +7,7 @@
 #include "RobotPlayerController.h"
 #include "RobotArt.h"
 #include "RobotProjectile.h"
+#include "RobotCockpit.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
@@ -70,6 +71,7 @@ void ARobotDuelHUD::DrawObserverMarkers(ARobotDuelGameMode* G)
 	if(IsHidden())SetActorHiddenInGame(false);
 	const bool Observer=G->IsWatchMode() || G->IsPlayerSpectating() || G->IsSimulationPaused() || G->State==ERobotMatchState::Over;
 	const auto* Pilot=Cast<ARobotPawn>(PC->GetPawn());const auto* Target=PC->TargetedEnemy();
+	const ARobotPawn* Seat=FRobotCockpit::Watching(*PC)?G->WatchedCabin():nullptr; // the robot a spectator sits in shows no pin over its own cabin
 	FVector Eye;FRotator View;PC->GetPlayerViewPoint(Eye,View);
 	const float Fov=PC->PlayerCameraManager?PC->PlayerCameraManager->GetFOVAngle():70.f;
 	const float PixelToWorld=2.f*FMath::Tan(FMath::DegreesToRadians(Fov*.5f))/FMath::Max(1.f,Canvas->ClipX);
@@ -78,6 +80,7 @@ void ARobotDuelHUD::DrawObserverMarkers(ARobotDuelGameMode* G)
 	{
 		if(!IsValid(Robot) || Robot->IsActorBeingDestroyed() || Robot->IsOut())continue;
 		if(!Observer && (!Pilot || Robot==Pilot || (Robot->Team!=Pilot->Team && Robot!=Target)))continue;
+		if(Robot==Seat)continue;
 		int32 Slot=PinRobots.IndexOfByPredicate([Robot](const TWeakObjectPtr<const ARobotPawn>& W){return W.Get()==Robot;});
 		if(Slot==INDEX_NONE)Slot=PinRobots.IndexOfByPredicate([](const TWeakObjectPtr<const ARobotPawn>& W){return !W.IsValid();});
 		if(Slot==INDEX_NONE)

@@ -374,6 +374,7 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	if (B.Action == TEXT("pause")) { G->ToggleSimulationPause(); return; }
 	if (B.Action == TEXT("speed")) { if (ARobotDuelGameMode::SimulationSpeeds().IsValidIndex(B.Arg)) G->SetSimulationSpeed(ARobotDuelGameMode::SimulationSpeeds()[B.Arg]); return; }
 	if (B.Action == TEXT("camera")) { G->SetWatchCam(ERobotWatchCam(B.Arg)); return; }
+	if (B.Action == TEXT("watchcabin")) { G->ToggleWatchCockpit(); return; }
 	if (B.Action == TEXT("robotcamera")) { G->CycleInspectionRobot(B.Arg); return; }
 	if (B.Action == TEXT("inspect")) { bInspectResults = !bInspectResults; return; }
 	if (B.Action == TEXT("controls")) { RdControls(); return; }
@@ -423,11 +424,20 @@ void ARobotPlayerController::TickWatch(ARobotDuelGameMode* G, float Dt)
 	if (WasInputKeyJustPressed(EKeys::Three)) G->SetWatchCam(ERobotWatchCam::Overview);
 	if (WasInputKeyJustPressed(EKeys::Four)) G->SetWatchCam(ERobotWatchCam::Free);
 	if (WasInputKeyJustPressed(EKeys::C)) G->SetWatchCam(ERobotWatchCam((int32(G->WatchCam) + 1) % 4));
+	if (WasInputKeyJustPressed(EKeys::Five)) G->ToggleWatchCockpit(); // into the cabin of the robot followed, and out again
 	if (WasInputKeyJustPressed(EKeys::N)) G->CycleInspectionRobot(1);
 	if (WasInputKeyJustPressed(EKeys::V)) G->CycleInspectionRobot(-1);
 	float Mx = 0.f, My = 0.f;
 	GetInputMouseDelta(Mx, My);
 	const float ZoomLook=FRobotAimZoom::MouseScale(*this);
+	if (FRobotCockpit::Watching(*this))
+	{
+		// in a robot's cabin the right mouse button (or the wheel button) turns the spectator's head, as C does for a
+		// pilot; let go and it swings back to where the robot aims
+		const float Look = MouseSensitivity * 10.f * FRobotVideo::Get().MouseSens * ZoomLook;
+		FRobotCockpit::LookAround(*this, IsPilotKeyDown(EKeys::RightMouseButton) || IsPilotKeyDown(EKeys::MiddleMouseButton), Mx * Look, My * Look);
+		return;
+	}
 	if (G->WatchCam == ERobotWatchCam::Free)
 	{
 		if (ACameraActor* Camera = G->FreeInspectionCamera())
@@ -467,6 +477,14 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	// and its pilot rank, for the lobby: once after joining, and again when a match raises it
 	if (GetNetMode() == NM_Client)
 		if (const int32 Rank = PilotRank(); Rank != SentRank) { SentRank = Rank; ServerSetPilotRank(Rank); }
+	// and, while it watches, which robot it follows: the host then sends the fight round that robot
+	if (GetNetMode() == NM_Client)
+	{
+		const ARobotDuelGameMode* View = GM();
+		const bool bWatching = View && (View->State == ERobotMatchState::Countdown || View->State == ERobotMatchState::Fight) && (View->IsWatchMode() || View->IsPlayerSpectating());
+		ARobotPawn* Follow = bWatching ? View->ViewedRobot() : nullptr;
+		if (!bSentWatched || Follow != NetWatched.Get()) { bSentWatched = true; NetWatched = Follow; ServerWatchRobot(Follow); }
+	}
 	RefreshPilotInputContext();
 	ON_SCOPE_EXIT { RefreshPilotInputContext(); }; // actions can change context during this frame
 	// Include every early-return path: menu, inspection, focus/UI handover and
@@ -814,6 +832,7 @@ void ARobotPlayerController::RdCamera(const FString& Mode)
 		else if (Mode.Equals(TEXT("red"), ESearchCase::IgnoreCase)) G->SetWatchCam(ERobotWatchCam::FollowRed);
 		else if (Mode.Equals(TEXT("next"), ESearchCase::IgnoreCase)) G->CycleInspectionRobot(1);
 		else if (Mode.Equals(TEXT("previous"), ESearchCase::IgnoreCase)) G->CycleInspectionRobot(-1);
+		else if (Mode.Equals(TEXT("cabin"), ESearchCase::IgnoreCase)) { if (!G->bWatchCockpit) G->ToggleWatchCockpit(); }
 		else G->SetWatchCam(ERobotWatchCam::Overview);
 	}
 }
