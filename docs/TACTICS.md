@@ -218,9 +218,11 @@ log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
 |---|---|---|---|---|---|
 | TC01 v2 | peek: out of cover past the container's end when its biggest single round (the railgun) is ready, back after firing | stand at the same spot and trade | kit_brawler_gun holding its ground 32 m away | kit_jugg_close closing in | a trade won: alive at 20 s with at least 15% of the enemy core (torso and its plates) taken and more of it than of its own, or the enemy out |
 | TC03 v2 | disarm: the arm carrying the enemy's main gun (most damage per second in reach), then the core | core only | a mirror match, kit_brawler_rail against kit_brawler_rail, 36 m in the open lane | the same with the enemy's core at 30% | the enemy out, the subject not, within 60 s |
-| TC04 v2 | bait: show itself until the enemy runs hot, then push it in the open from 12 m | push at once: walk at the enemy and fight it in the open from 12 m | kit_brawler_laser firing past its heat limit | kit_brawler_gun (ballistic, barely heats) firing the same way | as TC03 |
+| TC04 v3 | bait: show itself until the enemy runs hot, then push it in the open from 12 m | push at once: walk at the enemy and fight it in the open from 12 m | kit_brawler_laser firing past its heat limit, the subject's own core already at 25% | kit_brawler_gun (ballistic, barely heats) firing the same way, the subject at full health | as TC03 |
 
-TC04 is judged twice: reading the target panel and reading world cues only. The sweeps: TC01 `a.exposure` (seconds
+TC04 is judged twice: reading the target panel and reading world cues only. TC04 v3 starts the subject handicapped in
+its own situation (`subjectCore` 0.25): in v2 both plays won 96-97% of it at Veteran, so the bait had no room to show
+anything, while a push lost a median 23% of its own core there (the bait 13%). The sweeps: TC01 `a.exposure` (seconds
 in sight before stepping back), `ai.normal.peekReaction` (the prepared shot, 1 = off) and `ai.normal.settleAmp` (aim
 settling after a sighting, 0 = off; [AI.md](AI.md), "Aim"); TC03 `chassis.brawler.hp.arm` and `a.aimAt` (the arm or
 the gun itself); TC04 `weapons.laser.localHeatCapacity` (the derived store is 52) and `rules.overheatResume` (the
@@ -273,7 +275,8 @@ it. Episodes cut short by `stop` are written down but not counted.
 2. Add it to `scenarios` in `TacticalStand.json`: `id`, `version` (raise it whenever its meaning changes), `metric`
    (`alive_core`, `trade` or `won_alive`), `window`, `coreShare`, `observe`, the `a` and `b` policies with their parameters,
    the two `situations` (`role` own / opposing, kit robots, places in the subject-on-blue frame, `enemyPolicy`,
-   `enemyCore`), and a sweep. Places must be 3.1 m clear of every block (closer, the AI's wall nudge pushes the
+   `enemyCore`, and `subjectCore` to start the subject handicapped when both plays would otherwise win nearly every
+   fight), and a sweep. Places must be 3.1 m clear of every block (closer, the AI's wall nudge pushes the
    robot off its mark) and inside the ring; the stand checks this and much else before it runs.
 3. If it needs a new policy, add it to `RobotTacticalPolicy.cpp` (and its parameter names to `ParamNames`). It reads
    only `FRobotTacticalView`. Until then the scenario reports NOT_IMPLEMENTED.
