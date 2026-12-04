@@ -6,6 +6,7 @@
 #include "CoreMinimal.h"
 #include "AIController.h"
 #include "RobotDuelTypes.h"
+#include "RobotDisarmPlan.h"
 #include "RobotAIController.generated.h"
 
 class ARobotPawn;
@@ -94,6 +95,11 @@ public:
 	float HitChance(const FRobotWeapon& Weapon, const ARobotPawn* Target, float DistM) const;
 	/** Long shots (rd.AI.LongShots) apply to this pilot's side. */
 	bool LongShots() const;
+	/** What this pilot does since it lost its main gun (RobotDisarmPlan.h); None while the main gun works or with
+	 *  rd.AI.DisarmPlan 0. Chosen with the tactic, twice a second; the tactic is then "cover", "guard" or "close". */
+	ERobotDisarmPlan DisarmPlan = ERobotDisarmPlan::None;
+	/** The facts the plan is chosen from. EnemyDistM: to the enemy as this pilot knows it. */
+	FRobotDisarmFacts DisarmFacts(float EnemyDistM) const;
 
 protected:
 	FName PickZone() const;

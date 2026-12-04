@@ -100,6 +100,50 @@ namespace
 		}
 	}
 
+	/** A hot gun venting as it locks: a burst of steam through a valve, bright at first, then duller as the pressure
+	 *  falls. Band-limited noise only, so it never sounds like a gun or an impact. */
+	void MakeVent(TArray<int16>& Out)
+	{
+		const float Dur = 0.85f;
+		const int32 N = int32(Dur * SampleRate);
+		Out.SetNumUninitialized(N);
+		FNoise Noise(0x3C6EF372u);
+		float Low = 0.f, Lower = 0.f, Body = 0.f;
+		for (int32 I = 0; I < N; ++I)
+		{
+			const float T = float(I) / SampleRate;
+			const float Wn = Noise.Next();
+			const float Cut = FMath::Lerp(0.55f, 0.22f, FMath::Min(1.f, T / Dur));
+			Low += (Wn - Low) * Cut;
+			Lower += (Low - Lower) * 0.06f; // the low part is taken out: a hiss, not a roar
+			Body += (Wn - Body) * 0.02f;    // the thud of the valve opening
+			const float Env = (1.f - FMath::Exp(-T * 160.f)) * (0.35f + 0.65f * FMath::Exp(-T * 2.6f)) * FMath::Exp(-FMath::Max(0.f, T - 0.45f) * 6.f);
+			const float S = (Low - Lower) * Env * 0.9f + Body * FMath::Exp(-T * 18.f) * 1.4f;
+			Out[I] = ToPcm(S * FMath::Min(1.f, float(N - I) / 600.f));
+		}
+	}
+
+	/** A gun ready to fire at its full rate again: the latch, then two rising notes. */
+	void MakeReady(TArray<int16>& Out)
+	{
+		const int32 N = int32(0.24f * SampleRate);
+		Out.SetNumUninitialized(N);
+		FNoise Noise(0x1B873593u);
+		for (int32 I = 0; I < N; ++I)
+		{
+			const float T = float(I) / SampleRate;
+			float S = Noise.Next() * FMath::Exp(-T * 600.f) * 0.5f;
+			for (int32 K = 0; K < 2; ++K)
+			{
+				const float Tk = T - (0.02f + K * 0.085f);
+				if (Tk < 0.f) continue;
+				const float F = K ? 1980.f : 1320.f;
+				S += (FMath::Sin(TwoPi * F * Tk) + 0.3f * FMath::Sin(TwoPi * F * 2.01f * Tk)) * FMath::Exp(-Tk * 28.f) * (1.f - FMath::Exp(-Tk * 2000.f)) * 0.45f;
+			}
+			Out[I] = ToPcm(S * FMath::Min(1.f, float(N - I) / 400.f));
+		}
+	}
+
 	struct FShots
 	{
 		TArray<int16> Clip[int32(ERobotCabinShot::Count)];
@@ -114,6 +158,8 @@ namespace
 			MakeRing(Clip[int32(ERobotCabinShot::Glass)], 0.17f, GlassF, GlassD, 5, 0.35f);
 			MakeThump(Clip[int32(ERobotCabinShot::Step)], 0.22f, 74.f, 36.f, 0.25f);
 			MakeClack(Clip[int32(ERobotCabinShot::Breech)]);
+			MakeVent(Clip[int32(ERobotCabinShot::Vent)]);
+			MakeReady(Clip[int32(ERobotCabinShot::Ready)]);
 		}
 	};
 
