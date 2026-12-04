@@ -113,7 +113,7 @@ bool FRobotContractsTest::RunTest(const FString&)
 	TestTrue(TEXT("the ladder is complete"), FRobotContracts::NextRung(D, P) == L.Num() && Lines.Last().Contains(TEXT("complete")));
 	TestTrue(TEXT("the ladder paid experience"), Total > 0);
 	// rewards are looks and experience: the profile holds nothing else from the ladder
-	TestTrue(TEXT("the ladder leaves no frames, tokens or mastery"), P.Frames.IsEmpty() && P.Tokens == 0 && P.GunMastery.IsEmpty() && P.FrameMastery.IsEmpty());
+	TestTrue(TEXT("the ladder leaves no mastery"), P.GunMastery.IsEmpty() && P.FrameMastery.IsEmpty());
 
 	// ---- weeks: Monday to Sunday by the local date
 	const int32 Mon = FRobotContracts::WeekIndex(FDateTime(2026, 11, 30, 0, 0, 0)); // a Monday

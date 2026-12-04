@@ -66,11 +66,6 @@ struct FRobotPerkPick
 	UPROPERTY() int32 Picked = -1;
 };
 
-class ARobotDuelGameMode;
-struct FRobotProfile;
-/** Runs on the local player's PC after their experience is added and before the profile is saved. */
-DECLARE_MULTICAST_DELEGATE_ThreeParams(FRobotMatchRewardHook, ARobotDuelGameMode*, FRobotProfile&, FRobotMatchSummary&);
-
 UCLASS()
 class ROBOTDUEL_API ARobotDuelGameMode : public AGameModeBase
 {
