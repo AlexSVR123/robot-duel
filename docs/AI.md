@@ -87,6 +87,11 @@ pilots walking back and forth between two beacons.
 - The packaged Shipping game has no console. Start it with `-RDBotMatch=map=2+5,size=3,time=240` for the same
   matches: the lines go to `Saved/Diagnostics` (`event=bot_match`), a picture of each match to `Saved/BotMatch`,
   and the game quits when they are done.
+- A pilot can be steered by a script (`ARobotAIController::Script`, `IRobotPilotScript`): each frame it may give a
+  place to walk to and how close to stop, where to look until the target has first been seen, the part to aim at,
+  hold fire, or fire past the level's heat limit. The pilot's own perception, aim error, reaction and steering still
+  fly the robot; a pilot without a script behaves exactly as before. Only the tactical stand uses it
+  ([TACTICS.md](TACTICS.md), "The tactical stand").
 
 ## What the measurements say
 

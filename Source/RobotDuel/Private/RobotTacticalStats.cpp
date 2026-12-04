@@ -1,0 +1,363 @@
+// The tactical stand's data and judgement (RobotTacticalLab.h): loading and checking Content/Data/Tactics/TacticalStand.json,
+// the bootstrap over blocks, the verdict, and the data knobs that sweeps and overrides turn for one run.
+#include "RobotTacticalLab.h"
+#include "RobotArenaLayout.h"
+#include "RobotTacticalPolicy.h"
+#include "RobotTacticalSight.h"
+#include "Dom/JsonObject.h"
+#include "JsonObjectConverter.h"
+#include "Math/RandomStream.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "UObject/UnrealType.h"
+
+namespace
+{
+	/** Every key of the stand's JSON must be a field of the struct it fills: a misspelt key would otherwise be dropped
+	 *  without a word and the run would use the default. */
+	void CheckKeys(const FJsonObject& Obj, const UStruct* Type, const FString& Where, TArray<FString>& Out);
+
+	void CheckValue(const FProperty* P, const TSharedPtr<FJsonValue>& V, const FString& Where, TArray<FString>& Out)
+	{
+		if (!P || !V.IsValid()) return;
+		if (const FStructProperty* S = CastField<FStructProperty>(P))
+		{
+			const TSharedPtr<FJsonObject>* O = nullptr;
+			if (V->TryGetObject(O) && O && O->IsValid()) CheckKeys(**O, S->Struct, Where + TEXT("."), Out);
+		}
+		else if (const FArrayProperty* A = CastField<FArrayProperty>(P))
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+			if (V->TryGetArray(Items) && Items)
+				for (int32 I = 0; I < Items->Num(); ++I) CheckValue(A->Inner, (*Items)[I], FString::Printf(TEXT("%s[%d]"), *Where, I), Out);
+		}
+		else if (const FMapProperty* M = CastField<FMapProperty>(P))
+		{
+			const TSharedPtr<FJsonObject>* O = nullptr;
+			if (V->TryGetObject(O) && O && O->IsValid())
+				for (const TPair<FString, TSharedPtr<FJsonValue>>& Item : (*O)->Values) CheckValue(M->ValueProp, Item.Value, Where + TEXT(".") + Item.Key, Out);
+		}
+	}
+
+	void CheckKeys(const FJsonObject& Obj, const UStruct* Type, const FString& Where, TArray<FString>& Out)
+	{
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& Item : Obj.Values)
+		{
+			const FProperty* P = Type ? Type->FindPropertyByName(FName(*Item.Key)) : nullptr; // FName ignores case, as the loader does
+			if (!P) { Out.Add(FString::Printf(TEXT("%s%s: unknown key"), *Where, *Item.Key)); continue; }
+			CheckValue(P, Item.Value, Where + Item.Key, Out);
+		}
+	}
+
+	bool InArena(const FMapDef& M, const TArray<FRobotArenaLayout::FBlock>& Solids, const FTacticalStandPoint& P, bool bMirror)
+	{
+		const FVector2D At(P.X, bMirror ? -P.Z : P.Z);
+		return At.Size() < M.Radius - 3.f && !FRobotArenaLayout::NearBlock(Solids, At, 1.5f);
+	}
+
+	void CheckPolicy(const FTacticalStandPolicy& P, const FString& Where, TArray<FString>& Out)
+	{
+		if (!RobotTacticalPolicies::Exists(P.Policy)) return; // NOT_IMPLEMENTED at run time, not a data error
+		const TArray<FString> Known = RobotTacticalPolicies::ParamNames(P.Policy);
+		for (const TPair<FString, float>& Param : P.Params)
+			if (!Known.Contains(Param.Key)) Out.Add(FString::Printf(TEXT("%s: policy %s has no parameter %s"), *Where, *P.Policy, *Param.Key));
+		for (const FString& Need : RobotTacticalPolicies::RequiredParams(P.Policy))
+			if (!P.Params.Contains(Need)) Out.Add(FString::Printf(TEXT("%s: policy %s needs %s"), *Where, *P.Policy, *Need));
+	}
+
+	/** Follows a JSON path through the data: struct fields, then map entries by key. The leaf is a number or a bool. */
+	bool ResolveKnob(FRobotDuelData& Data, const FString& Path, FProperty*& OutLeaf, void*& OutPtr, FString& Error)
+	{
+		TArray<FString> Parts;
+		Path.ParseIntoArray(Parts, TEXT("."), true);
+		if (Parts.IsEmpty()) { Error = TEXT("empty knob"); return false; }
+		const UStruct* Type = FRobotDuelData::StaticStruct();
+		void* Obj = &Data;
+		OutLeaf = nullptr; OutPtr = nullptr;
+		for (int32 I = 0; I < Parts.Num(); ++I)
+		{
+			if (!Type) { Error = FString::Printf(TEXT("%s: %s is a value, not a group"), *Path, *Parts[I - 1]); return false; }
+			FProperty* P = Type->FindPropertyByName(FName(*Parts[I]));
+			if (!P) { Error = FString::Printf(TEXT("%s: no field %s"), *Path, *Parts[I]); return false; }
+			void* V = P->ContainerPtrToValuePtr<void>(Obj);
+			while (const FMapProperty* M = CastField<FMapProperty>(P))
+			{
+				if (!CastField<FStrProperty>(M->KeyProp)) { Error = FString::Printf(TEXT("%s: %s is not keyed by text"), *Path, *Parts[I]); return false; }
+				if (++I >= Parts.Num()) { Error = FString::Printf(TEXT("%s: %s needs a key"), *Path, *Parts[I - 1]); return false; }
+				FScriptMapHelper Map(M, V);
+				FString Key = Parts[I];
+				uint8* Found = Map.FindValueFromHash(&Key);
+				if (!Found) { Error = FString::Printf(TEXT("%s: no %s in %s"), *Path, *Key, *Parts[I - 1]); return false; }
+				P = M->ValueProp;
+				V = Found;
+			}
+			if (const FStructProperty* S = CastField<FStructProperty>(P)) { Type = S->Struct; Obj = V; continue; }
+			if (I != Parts.Num() - 1) { Error = FString::Printf(TEXT("%s: %s is a value, not a group"), *Path, *Parts[I]); return false; }
+			const FNumericProperty* Num = CastField<FNumericProperty>(P);
+			if (!CastField<FBoolProperty>(P) && (!Num || Num->IsEnum())) { Error = FString::Printf(TEXT("%s: not a number"), *Path); return false; }
+			OutLeaf = P; OutPtr = V;
+			return true;
+		}
+		Error = FString::Printf(TEXT("%s: a group, not a number"), *Path);
+		return false;
+	}
+}
+
+float FRobotTacticalBlock::Diff() const
+{
+	if (RunsA <= 0 || RunsB <= 0) return 0.f;
+	return float(WinsA) / RunsA - float(WinsB) / RunsB;
+}
+
+FString FRobotTacticalLab::DataPath()
+{
+	return FPaths::ProjectContentDir() / TEXT("Data/Tactics/TacticalStand.json");
+}
+
+bool FRobotTacticalLab::Parse(const FString& Json, FTacticalStandDef& Out, FString& Error)
+{
+	TSharedPtr<FJsonObject> Root;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
+	if (!FJsonSerializer::Deserialize(Reader, Root) || !Root.IsValid()) { Error = TEXT("not valid JSON"); return false; }
+	TArray<FString> Unknown;
+	CheckKeys(*Root, FTacticalStandDef::StaticStruct(), FString(), Unknown);
+	if (!Unknown.IsEmpty()) { Error = FString::Join(Unknown, TEXT("; ")); return false; }
+	Out = FTacticalStandDef();
+	if (!FJsonObjectConverter::JsonObjectToUStruct(Root.ToSharedRef(), &Out, 0, 0)) { Error = TEXT("does not fit the stand's format"); return false; }
+	return true;
+}
+
+bool FRobotTacticalLab::Load(const FString& Path, FTacticalStandDef& Out, FString& Error)
+{
+	FString Json;
+	if (!FFileHelper::LoadFileToString(Json, *Path)) { Error = FString::Printf(TEXT("cannot read %s"), *Path); return false; }
+	return Parse(Json, Out, Error);
+}
+
+const FTacticalStandScenario* FRobotTacticalLab::FindScenario(const FTacticalStandDef& Def, const FString& Id)
+{
+	return Def.Scenarios.FindByPredicate([&](const FTacticalStandScenario& S) { return S.Id.Equals(Id, ESearchCase::IgnoreCase); });
+}
+
+const FTacticalStandSituation* FRobotTacticalLab::FindSituation(const FTacticalStandScenario& S, const TCHAR* Role)
+{
+	return S.Situations.FindByPredicate([&](const FTacticalStandSituation& X) { return X.Role.Equals(Role, ESearchCase::IgnoreCase); });
+}
+
+bool FRobotTacticalLab::Implemented(const FTacticalStandScenario& S, FString& Missing)
+{
+	TArray<FString> Ids = { S.A.Policy, S.B.Policy };
+	for (const FTacticalStandSituation& X : S.Situations) Ids.Add(X.EnemyPolicy.Policy);
+	for (const FString& Id : Ids)
+		if (!RobotTacticalPolicies::Exists(Id)) { Missing = Id.IsEmpty() ? FString(TEXT("(none)")) : Id; return false; }
+	return true;
+}
+
+TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const FRobotDuelData& Data)
+{
+	TArray<FString> E;
+	FRobotDuelData& Mutable = const_cast<FRobotDuelData&>(Data); // only read: ResolveKnob walks a mutable path
+	if (Def.Version <= 0) E.Add(TEXT("version must be 1 or more"));
+	if (FRobotArenaLayout::IsClassic(Def.Layout) || !FRobotArenaLayout::Has(Data, Def.Layout)) E.Add(FString::Printf(TEXT("layout %s is not in DATA.arenaLayouts"), *Def.Layout));
+	for (const TPair<FString, FString>& L : Def.Levels)
+		if (!Data.Ai.Contains(L.Value)) E.Add(FString::Printf(TEXT("level %s: DATA.ai has no %s"), *L.Key, *L.Value));
+	for (const TCHAR* Need : { TEXT("rookie"), TEXT("veteran"), TEXT("ace") })
+		if (!Def.Levels.Contains(Need)) E.Add(FString::Printf(TEXT("levels: %s is missing"), Need));
+	if (!Def.Levels.Contains(Def.DecideLevel)) E.Add(FString::Printf(TEXT("decideLevel %s is not a level"), *Def.DecideLevel));
+	if (!Def.EnemyLevel.IsEmpty() && !Def.Levels.Contains(Def.EnemyLevel)) E.Add(FString::Printf(TEXT("enemyLevel %s is not a level"), *Def.EnemyLevel));
+	for (const TCHAR* Need : { TEXT("smoke"), TEXT("decide") })
+	{
+		const FTacticalStandSuite* S = Def.Suites.Find(Need);
+		if (!S) E.Add(FString::Printf(TEXT("suites: %s is missing"), Need));
+		else if (S->Blocks < 1) E.Add(FString::Printf(TEXT("suites.%s: blocks must be 1 or more"), Need));
+	}
+	const FTacticalStandVerdict& V = Def.Verdict;
+	if (V.Margin <= 0.f || V.Margin > 1.f) E.Add(TEXT("verdict.margin must be in (0, 1]"));
+	if (V.Interval <= 0.5f || V.Interval >= 1.f) E.Add(TEXT("verdict.interval must be in (0.5, 1)"));
+	if (V.Resamples < 200) E.Add(TEXT("verdict.resamples must be 200 or more"));
+	if (V.MinBlocks < 2) E.Add(TEXT("verdict.minBlocks must be 2 or more"));
+	if (V.EqualTolerance < 0.f || V.EqualTolerance >= V.Margin) E.Add(TEXT("verdict.equalTolerance must be in [0, margin)"));
+	if (Def.Speed < 1.f || Def.Speed > 16.f) E.Add(TEXT("speed must be in [1, 16]"));
+	for (const TPair<FString, float>& O : Def.Overrides)
+	{
+		FProperty* Leaf = nullptr; void* Ptr = nullptr; FString Why;
+		if (!ResolveKnob(Mutable, O.Key, Leaf, Ptr, Why)) E.Add(FString::Printf(TEXT("overrides: %s"), *Why));
+	}
+	if (Def.Scenarios.IsEmpty()) E.Add(TEXT("no scenarios"));
+
+	const FMapDef& Map = FRobotArenaLayout::Find(Data, Def.Layout);
+	const TArray<FRobotArenaLayout::FBlock> Solids = FRobotArenaLayout::Blocks(Map);
+	TSet<FString> Ids;
+	for (const FTacticalStandScenario& S : Def.Scenarios)
+	{
+		const FString W = S.Id.IsEmpty() ? FString(TEXT("(scenario without id)")) : S.Id;
+		bool bDup = false;
+		Ids.Add(S.Id.ToUpper(), &bDup);
+		if (S.Id.IsEmpty() || bDup) E.Add(FString::Printf(TEXT("%s: every scenario needs its own id"), *W));
+		if (S.Version < 1) E.Add(FString::Printf(TEXT("%s: version must be 1 or more"), *W));
+		if (S.Metric != TEXT("alive_core") && S.Metric != TEXT("won_alive")) E.Add(FString::Printf(TEXT("%s: metric must be alive_core or won_alive"), *W));
+		if (S.Window <= 0.f || S.Window > 300.f) E.Add(FString::Printf(TEXT("%s: window must be in (0, 300] s"), *W));
+		if (S.Metric == TEXT("alive_core") && (S.CoreShare <= 0.f || S.CoreShare > 1.f)) E.Add(FString::Printf(TEXT("%s: coreShare must be in (0, 1]"), *W));
+		if (S.Observe.IsEmpty()) E.Add(FString::Printf(TEXT("%s: observe needs panel and/or cues"), *W));
+		for (const FString& O : S.Observe) { ERobotObserve Mode; if (!RobotTacticalSight::ParseObserve(O, Mode)) E.Add(FString::Printf(TEXT("%s: observe %s is not panel or cues"), *W, *O)); }
+		CheckPolicy(S.A, W + TEXT(".a"), E);
+		CheckPolicy(S.B, W + TEXT(".b"), E);
+		for (const TCHAR* Role : { TEXT("own"), TEXT("opposing") })
+			if (S.Situations.FilterByPredicate([&](const FTacticalStandSituation& X) { return X.Role.Equals(Role, ESearchCase::IgnoreCase); }).Num() != 1)
+				E.Add(FString::Printf(TEXT("%s: needs exactly one %s situation"), *W, Role));
+		for (const FTacticalStandSituation& X : S.Situations)
+		{
+			const FString Sw = W + TEXT(".") + X.Role;
+			if (FRobotArenaLayout::KitIndex(Data, X.SubjectKit) == INDEX_NONE) E.Add(FString::Printf(TEXT("%s: no kit robot %s"), *Sw, *X.SubjectKit));
+			if (FRobotArenaLayout::KitIndex(Data, X.EnemyKit) == INDEX_NONE) E.Add(FString::Printf(TEXT("%s: no kit robot %s"), *Sw, *X.EnemyKit));
+			if (X.EnemyCore <= 0.f || X.EnemyCore > 1.f) E.Add(FString::Printf(TEXT("%s: enemyCore must be in (0, 1]"), *Sw));
+			// both sides: the subject plays blue in half of the episodes and red (everything mirrored) in the other half
+			for (const bool bMirror : { false, true })
+				if (!InArena(Map, Solids, X.Subject, bMirror) || !InArena(Map, Solids, X.Enemy, bMirror))
+					E.Add(FString::Printf(TEXT("%s: a start is outside the ring or within 1.5 m of a block%s"), *Sw, bMirror ? TEXT(" (mirrored)") : TEXT("")));
+			if (FVector2D::Distance(FVector2D(X.Subject.X, X.Subject.Z), FVector2D(X.Enemy.X, X.Enemy.Z)) < 8.f)
+				E.Add(FString::Printf(TEXT("%s: the robots start less than 8 m apart"), *Sw));
+			CheckPolicy(X.EnemyPolicy, Sw + TEXT(".enemyPolicy"), E);
+		}
+		for (const FTacticalStandSweep& Sw : S.Sweeps)
+		{
+			const FString Where = W + TEXT(".sweeps.") + Sw.Name;
+			if (Sw.Name.IsEmpty()) E.Add(FString::Printf(TEXT("%s: a sweep needs a name"), *W));
+			if (Sw.Values.IsEmpty()) E.Add(FString::Printf(TEXT("%s: no values"), *Where));
+			if (Sw.Blocks < 1) E.Add(FString::Printf(TEXT("%s: blocks must be 1 or more"), *Where));
+			if (!Def.Levels.Contains(Sw.Level)) E.Add(FString::Printf(TEXT("%s: level %s is not a level"), *Where, *Sw.Level));
+			FString Who, Param;
+			if (SplitPolicyKnob(Sw.Knob, Who, Param))
+			{
+				TArray<const FTacticalStandPolicy*> Targets;
+				if (Who == TEXT("a")) Targets.Add(&S.A);
+				else if (Who == TEXT("b")) Targets.Add(&S.B);
+				else for (const FTacticalStandSituation& X : S.Situations) Targets.Add(&X.EnemyPolicy);
+				for (const FTacticalStandPolicy* T : Targets)
+					if (RobotTacticalPolicies::Exists(T->Policy) && !RobotTacticalPolicies::ParamNames(T->Policy).Contains(Param))
+						E.Add(FString::Printf(TEXT("%s: policy %s has no parameter %s"), *Where, *T->Policy, *Param));
+			}
+			else
+			{
+				FProperty* Leaf = nullptr; void* Ptr = nullptr; FString Why;
+				if (!ResolveKnob(Mutable, Sw.Knob, Leaf, Ptr, Why)) E.Add(FString::Printf(TEXT("%s: %s"), *Where, *Why));
+			}
+		}
+	}
+	return E;
+}
+
+FRobotTacticalCompare FRobotTacticalLab::Compare(const TArray<FRobotTacticalBlock>& Blocks, const FTacticalStandVerdict& Rule, uint32 Seed)
+{
+	FRobotTacticalCompare C;
+	int32 WinsA = 0, WinsB = 0;
+	TArray<float> Diffs;
+	for (const FRobotTacticalBlock& B : Blocks)
+	{
+		WinsA += B.WinsA; WinsB += B.WinsB; C.RunsA += B.RunsA; C.RunsB += B.RunsB;
+		if (B.RunsA > 0 && B.RunsB > 0) Diffs.Add(B.Diff());
+	}
+	C.Blocks = Diffs.Num();
+	C.RateA = C.RunsA ? float(WinsA) / C.RunsA : 0.f;
+	C.RateB = C.RunsB ? float(WinsB) / C.RunsB : 0.f;
+	if (Diffs.IsEmpty()) return C;
+	double Sum = 0.;
+	for (const float D : Diffs) Sum += D;
+	C.Diff = float(Sum / Diffs.Num());
+	// percentile bootstrap over blocks: a block (one seed, A and B from both sides) is the unit that is resampled
+	const int32 R = FMath::Max(200, Rule.Resamples), N = Diffs.Num();
+	FRandomStream Stream(static_cast<int32>(Seed));
+	TArray<float> Means;
+	Means.SetNumUninitialized(R);
+	for (int32 K = 0; K < R; ++K)
+	{
+		double S = 0.;
+		for (int32 J = 0; J < N; ++J) S += Diffs[Stream.RandRange(0, N - 1)];
+		Means[K] = float(S / N);
+	}
+	Means.Sort();
+	const float Tail = (1.f - FMath::Clamp(Rule.Interval, 0.5f, 0.999f)) * 0.5f;
+	C.Lo = Means[FMath::Clamp(FMath::FloorToInt(Tail * R), 0, R - 1)];
+	C.Hi = Means[FMath::Clamp(FMath::CeilToInt((1.f - Tail) * R) - 1, 0, R - 1)];
+	return C;
+}
+
+FRobotTacticalJudgement FRobotTacticalLab::Judge(const FRobotTacticalCompare& Own, const FRobotTacticalCompare& Opp, const FTacticalStandVerdict& Rule)
+{
+	FRobotTacticalJudgement J;
+	const float M = Rule.Margin, Tol = Rule.EqualTolerance;
+	const FString Nums = FString::Printf(TEXT("own: A %.0f%% vs B %.0f%%, diff %+.2f [%+.2f, %+.2f]; opposing: A %.0f%% vs B %.0f%%, diff %+.2f [%+.2f, %+.2f]"),
+		Own.RateA * 100.f, Own.RateB * 100.f, Own.Diff, Own.Lo, Own.Hi, Opp.RateA * 100.f, Opp.RateB * 100.f, Opp.Diff, Opp.Lo, Opp.Hi);
+	if (Own.Blocks < Rule.MinBlocks || Opp.Blocks < Rule.MinBlocks)
+	{
+		J.Verdict = ERobotTacticalVerdict::Inconclusive;
+		J.Cause = FString::Printf(TEXT("only %d / %d blocks, %d needed (%s)"), Own.Blocks, Opp.Blocks, Rule.MinBlocks, *Nums);
+		return J;
+	}
+	const bool bOwn = Own.Diff >= M && Own.Lo > 0.f;
+	const bool bOpp = Opp.Diff <= Tol && Opp.Hi < M;
+	if (bOwn && bOpp)
+	{
+		J.Verdict = ERobotTacticalVerdict::Pass;
+		J.Cause = FString::Printf(TEXT("A is %.0f points ahead where it should be and B holds where it should (%s)"), Own.Diff * 100.f, *Nums);
+		return J;
+	}
+	TArray<FString> Why;
+	if (Own.Hi < M) Why.Add(FString::Printf(TEXT("A is not %.0f points ahead in its own situation: even the top of the interval is %+.2f"), M * 100.f, Own.Hi));
+	if (Opp.Lo > Tol) Why.Add(FString::Printf(TEXT("A is better in the opposing situation too, where B should be as good: interval from %+.2f"), Opp.Lo));
+	if (!Why.IsEmpty())
+	{
+		J.Verdict = ERobotTacticalVerdict::Fail;
+		J.Cause = FString::Join(Why, TEXT("; ")) + TEXT(" (") + Nums + TEXT(")");
+		return J;
+	}
+	if (!bOwn) Why.Add(Own.Diff < M ? FString::Printf(TEXT("A is %+.0f points ahead, %.0f needed"), Own.Diff * 100.f, M * 100.f) : FString(TEXT("the interval in A's situation reaches zero")));
+	if (!bOpp) Why.Add(Opp.Diff > Tol ? FString::Printf(TEXT("in the opposing situation A is %+.0f points ahead, at most %.0f allowed"), Opp.Diff * 100.f, Tol * 100.f) : FString(TEXT("the interval in the opposing situation does not rule out A being far ahead")));
+	J.Verdict = ERobotTacticalVerdict::Inconclusive;
+	J.Cause = FString::Join(Why, TEXT("; ")) + TEXT(" (") + Nums + TEXT(")");
+	return J;
+}
+
+const TCHAR* FRobotTacticalLab::VerdictName(ERobotTacticalVerdict Verdict)
+{
+	switch (Verdict)
+	{
+	case ERobotTacticalVerdict::Pass: return TEXT("PASS");
+	case ERobotTacticalVerdict::Fail: return TEXT("FAIL");
+	case ERobotTacticalVerdict::NotImplemented: return TEXT("NOT_IMPLEMENTED");
+	default: return TEXT("INCONCLUSIVE");
+	}
+}
+
+bool FRobotTacticalLab::SplitPolicyKnob(const FString& Knob, FString& Who, FString& Param)
+{
+	FString Head, Tail;
+	if (!Knob.Split(TEXT("."), &Head, &Tail) || Tail.IsEmpty() || Tail.Contains(TEXT("."))) return false;
+	Head.ToLowerInline();
+	if (Head != TEXT("a") && Head != TEXT("b") && Head != TEXT("enemy")) return false;
+	Who = Head; Param = Tail;
+	return true;
+}
+
+bool FRobotTacticalLab::GetKnob(const FRobotDuelData& Data, const FString& Path, double& Out, FString& Error)
+{
+	FProperty* Leaf = nullptr; void* Ptr = nullptr;
+	if (!ResolveKnob(const_cast<FRobotDuelData&>(Data), Path, Leaf, Ptr, Error)) return false;
+	if (const FBoolProperty* B = CastField<FBoolProperty>(Leaf)) { Out = B->GetPropertyValue(Ptr) ? 1. : 0.; return true; }
+	const FNumericProperty* N = CastField<FNumericProperty>(Leaf);
+	Out = N->IsFloatingPoint() ? N->GetFloatingPointPropertyValue(Ptr) : double(N->GetSignedIntPropertyValue(Ptr));
+	return true;
+}
+
+bool FRobotTacticalLab::SetKnob(FRobotDuelData& Data, const FString& Path, double Value, FString& Error)
+{
+	FProperty* Leaf = nullptr; void* Ptr = nullptr;
+	if (!ResolveKnob(Data, Path, Leaf, Ptr, Error)) return false;
+	if (const FBoolProperty* B = CastField<FBoolProperty>(Leaf)) { B->SetPropertyValue(Ptr, Value > 0.5); return true; }
+	const FNumericProperty* N = CastField<FNumericProperty>(Leaf);
+	if (N->IsFloatingPoint()) N->SetFloatingPointPropertyValue(Ptr, Value);
+	else N->SetIntPropertyValue(Ptr, int64(FMath::RoundToDouble(Value)));
+	return true;
+}

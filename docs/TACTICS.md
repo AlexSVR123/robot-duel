@@ -3,7 +3,7 @@
 Playtests and the tactical stand need one small, mirrored place to fight and a narrow set of robots with nothing that
 changes them during a match, so that a result says something about decisions rather than loadout luck or map size.
 This page covers the three pieces that give that: named layouts of the duel arena, the core kit of fixed robots, and
-the test duel that puts them together. Code: `RobotArenaLayout.h/.cpp`, `RobotTestDuel.cpp`, the Workshop page in
+the test duel that puts them together; and the tactical stand that runs A/B experiments on them. Code: `RobotArenaLayout.h/.cpp`, `RobotTestDuel.cpp`, the Workshop page in
 `RobotMenuHUD.cpp`, and the `layout=` / `bluekit=` / `redkit=` arguments of `rd.BotMatch` (`RobotBotMatch.cpp`).
 
 ## Arena layouts
@@ -137,6 +137,125 @@ rd.BotMatch map=0 layout=proving size=1 bluekit=kit_brawler_gun redkit=kit_brawl
 ```
 
 A packaged build takes the same with commas: `-RDBotMatch=map=0,layout=proving,size=1,skill=normal,repeat=10`.
+
+## The tactical stand
+
+The stand asks whether one way of playing a situation beats another: policy A against policy B, flown by the same AI
+pilot, with the real combat code, the `proving` layout and the core kit. It measures the game and never changes it. No
+balance number, AI default or data file is edited by a run: a sweep or an override changes a loaded value for the run
+and puts it back, test duels pay nothing, and the command-line form refuses to start without `-RDProfileDir=`. A
+scenario that does not pass is a valid result, reported with its cause; it is never tuned until it passes.
+
+Code: `RobotTacticalLab.cpp` (the runner), `RobotTacticalStats.cpp` (data, bootstrap, verdict, knobs),
+`RobotTacticalPolicy.h/.cpp` (the policies), `RobotTacticalSight.h/.cpp` (what a policy may know), the pilot script
+hook in `RobotAIController.h` ([AI.md](AI.md)) and `RestartTestDuel` in `RobotTestDuel.cpp`. Data:
+`Content/Data/Tactics/TacticalStand.json`. Tests: `RobotDuel.Tactics.*` in `RobotTacticalLabTest.cpp`.
+
+### Running it
+
+Editor and development builds, console:
+
+```
+rd.TacticalLab scenario=all suite=smoke                       (16 blocks per scenario at Veteran)
+rd.TacticalLab scenario=TC01+TC04 suite=decide level=all      (50 blocks at Rookie, Veteran and Ace)
+rd.TacticalLab scenario=TC03 sweep=arm_hp                     (each swept value, 16 blocks at the sweep's level)
+rd.TacticalLab scenario=all suite=smoke control               (A against A: the stand's own noise)
+rd.TacticalLab stop                                           (ends a run; what was measured is still written)
+```
+
+Other arguments: `observe=panel|cues` (TC04 only one way), `blocks=N` (fewer or more blocks than the suite),
+`out=<folder>`, `commit=<sha>` (recorded in the manifest; otherwise read from `.git`), `speed=N` (time dilation,
+default from the data) and `quit` (leave the game when the run is done). Lists take `+`.
+
+Any build, including the packaged Shipping game on the ASUS PC (the game quits when the run is done):
+
+```
+RobotDuel.exe -RDTacticalLab=scenario=all,suite=smoke,commit=<sha> -RDProfileDir=D:/Builds/RobotDuel/Tactics/profile -nullrhi -unattended
+```
+
+Results go to `D:/Builds/RobotDuel/Tactics/<run id>/` on Windows (`Saved/Tactics/` elsewhere, or `out=`). The run id
+is the UTC start time and the suite, sweep or `control`. Each episode is also a `TACTICAL_LAB_EPISODE` line in the
+log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
+
+### What a run does
+
+- **Blocks.** One seed is one block of four episodes: A with the subject on blue, B on blue, A on red, B on red (red
+  mirrors every place across the centre line). Both situations of a scenario get the same seeds. The suites are
+  `smoke` (16 blocks) and `decide` (50 blocks); a sweep has its own block count and seeds.
+- **Levels.** `rookie`, `veteran` and `ace` are DATA.ai `easy`, `normal` and `hard`: the subject's pilot (aim error,
+  reaction, heat limit). The enemy always flies at `enemyLevel` (Veteran), so that only the executor changes.
+- **Episode.** A test duel in watch mode with both kit robots on their marks, the enemy's core lowered when the
+  situation says so, no countdown, and the fight run at `speed`. It ends at the scenario's window, or when either
+  robot is out.
+- **Overrides.** `overrides` in the data (now `rules.critChance = 0`, so a lucky crit does not decide a 12 s window)
+  are set for the run and put back after it; the manifest records them.
+- **Fair information.** A policy is told its own robot as its own HUD shows it and the enemy through
+  `RobotTacticalSight::Gate` only: nothing of the enemy while it is out of sight except its public kit and gunfire
+  heard within 100 m; in sight, its place, the parts seen gone, and either the target panel (core heat, OVERHEAT,
+  gun heat and lock, the damage doll) or only the world cues (smoke above 75% gun heat, an energy gun's glow and the
+  gas it vents when locked). The policy files may include nothing but `CoreMinimal.h` and each other and may not name
+  the robot, the pilot, the world or the data; `Tools/check_repository.py` and `RobotDuel.Tactics.FairInformation`
+  check that. The pilot that carries a policy out still has its own perception, aim and heat limit, and before it
+  has ever seen the enemy it looks toward where the enemy started (both robots are on show before a test duel).
+
+### The scenarios
+
+| Id | A | B | Own situation | Opposing situation | Success |
+|---|---|---|---|---|---|
+| TC01 | peek: out of cover past the container's end when its heaviest gun is ready, back after firing | stand at the same spot and trade | kit_brawler_gun holding its ground 32 m away | kit_jugg_close closing in | alive at 12 s with 20% of the enemy core (torso and its plates) taken |
+| TC03 | disarm: the arm carrying the enemy's main gun (most damage per second in reach), then the core | core only | a healthy kit_brawler_rail, 36 m in the open lane | the same robot with its core at 30% | the enemy out, the subject not, within 30 s |
+| TC04 | bait: show itself until the enemy runs hot, then push | push at once | kit_brawler_laser firing past its heat limit | kit_brawler_gun (ballistic, barely heats) firing the same way | as TC03 |
+
+TC04 is judged twice: reading the target panel and reading world cues only. Each scenario has one sweep:
+TC01 `a.exposure` (seconds in sight before stepping back), TC03 `chassis.brawler.hp.arm`, TC04
+`weapons.laser.localHeatCapacity` (the derived store is 52).
+
+### Reading the report
+
+A run folder holds:
+
+- `manifest.json`: commit, build, engine, data and stand versions (with a checksum of the stand file), arguments,
+  overrides, levels, the seeds of each scenario and sweep value, episode counts and wall times. It is written at the
+  start with `"status": "running"` and again at the end (`complete` or `stopped`).
+- `episodes.csv`: one row per episode, written as it ends: scenario, sweep value, level, observation, situation,
+  block, seed, arm (A or B), side, kits, whether it counted, success, alive, enemy out, share of the enemy core
+  taken, duration, how it ended (`window`, `enemy_out`, `subject_out`, `over`, `no_start`, `stopped`), damage dealt and
+  taken, shots and hits, and each policy's own notes (peeks, the gun it chose to disarm, when and why it pushed).
+- `summary.csv`: per scenario, sweep value, level, observation and situation: blocks, rates of A and B, the mean
+  block difference A - B with its bootstrap interval, mean core taken and duration, and the verdict with its cause.
+- `report.md`: the same for people, with each sweep's table, where the answer flips and the range of values where A
+  is the better play (a proposal in words; nothing is changed).
+
+The verdict is taken at `decideLevel` (Veteran) for each observation:
+
+- **PASS**: in the own situation A is at least 20 points ahead (`verdict.margin`) and the lower end of the 95%
+  percentile bootstrap interval over blocks is above zero; in the opposing situation B is as good or better (A at
+  most 5 points ahead, `verdict.equalTolerance`, and the interval's top below 20).
+- **FAIL**: the interval rules out a 20-point lead in the own situation, or shows A clearly ahead in the opposing one.
+- **INCONCLUSIVE**: neither, or fewer than `verdict.minBlocks` (10) blocks.
+- **NOT_IMPLEMENTED**: the scenario names a policy the code does not have; nothing is run.
+
+Other levels get the same verdict for reading, not for deciding. A control run (`control`) plays A in both arms: its
+differences show how far two runs of the same play land apart, and should sit near zero with an interval that holds
+it. Episodes cut short by `stop` are written down but not counted.
+
+### Adding a scenario
+
+1. Write the question as A against B in two situations: the one A is for, and an opposing one where A should not help.
+2. Add it to `scenarios` in `TacticalStand.json`: `id`, `version` (raise it whenever its meaning changes), `metric`
+   (`alive_core` or `won_alive`), `window`, `coreShare`, `observe`, the `a` and `b` policies with their parameters,
+   the two `situations` (`role` own / opposing, kit robots, places in the subject-on-blue frame, `enemyPolicy`,
+   `enemyCore`), and a sweep. Places must be 3.1 m clear of every block (closer, the AI's wall nudge pushes the
+   robot off its mark) and inside the ring; the stand checks this and much else before it runs.
+3. If it needs a new policy, add it to `RobotTacticalPolicy.cpp` (and its parameter names to `ParamNames`). It reads
+   only `FRobotTacticalView`. Until then the scenario reports NOT_IMPLEMENTED.
+4. Run `RobotDuel.Tactics.*` and `python Tools/check_repository.py`, then a smoke run with `blocks=4` to see it work,
+   and raise the stand's `version`.
+
+### Not covered
+
+Latency matrices, hidden seed sets, tick-exact reproducibility (the same seed gives the same start, not the same
+frames), the other nine scenarios of spec 0.2, and any balance change.
 
 ## What needs the PC that runs Unreal
 

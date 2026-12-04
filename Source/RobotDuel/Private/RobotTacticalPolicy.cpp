@@ -1,0 +1,299 @@
+// The tactical stand's policies (RobotTacticalPolicy.h, docs/TACTICS.md). Each one reads only the view it is given.
+// Keep this file to CoreMinimal.h and RobotTacticalPolicy.h: Tools/check_repository.py refuses anything else here.
+#include "RobotTacticalPolicy.h"
+
+namespace
+{
+	float Param(const TMap<FString, float>& Params, const TCHAR* Name, float Default)
+	{
+		const float* Value = Params.Find(Name);
+		return Value ? *Value : Default;
+	}
+
+	FVector2D Point(const TMap<FString, float>& Params, const TCHAR* X, const TCHAR* Z)
+	{
+		return FVector2D(Param(Params, X, 0.f), Param(Params, Z, 0.f));
+	}
+
+	bool Within(const FVector2D& A, const FVector2D& B, float Metres) { return FVector2D::Distance(A, B) <= Metres; }
+
+	/** The own gun with the biggest single pull: the one a peek is timed for. */
+	const FRobotTacticalOwnGun* MainOwnGun(const FRobotTacticalSelf& Self)
+	{
+		const FRobotTacticalOwnGun* Best = nullptr;
+		for (const FRobotTacticalOwnGun& Gun : Self.Guns)
+			if (Gun.bAlive && (!Best || Gun.Alpha > Best->Alpha)) Best = &Gun;
+		return Best;
+	}
+
+	/** ai, push: no orders at all. The plain AI of its level flies it, exactly as in a test duel. */
+	struct FPlainPolicy : public IRobotTacticalPolicy
+	{
+		virtual void Think(const FRobotTacticalView&, FRobotTacticalOrder&) override {}
+	};
+
+	/** anchor: stays within Leash metres of (x, z) and fights from there; it never goes round a wall after its enemy.
+	 *  wasteful = 1: it also fires past its level's heat limit, in long bursts until the guns lock. */
+	struct FAnchorPolicy : public IRobotTacticalPolicy
+	{
+		FVector2D At;
+		float Leash = 1.5f;
+		bool bWasteful = false;
+		explicit FAnchorPolicy(const TMap<FString, float>& P)
+			: At(Point(P, TEXT("x"), TEXT("z"))), Leash(FMath::Max(0.5f, Param(P, TEXT("leash"), 1.5f))), bWasteful(Param(P, TEXT("wasteful"), 0.f) > 0.5f) {}
+		virtual void Think(const FRobotTacticalView&, FRobotTacticalOrder& Out) override
+		{
+			Out.MoveTo = At;
+			Out.Arrive = Leash;
+			Out.bIgnoreHeatLimit = bWasteful;
+		}
+	};
+
+	/** stand (TC01 B): stands at (x, z) in the open and trades fire from there. */
+	struct FStandPolicy : public IRobotTacticalPolicy
+	{
+		FVector2D At;
+		float Arrive = 1.f;
+		float Exposed = 0.f;
+		explicit FStandPolicy(const TMap<FString, float>& P) : At(Point(P, TEXT("x"), TEXT("z"))), Arrive(FMath::Max(0.3f, Param(P, TEXT("arrive"), 1.f))) {}
+		virtual void Think(const FRobotTacticalView& View, FRobotTacticalOrder& Out) override
+		{
+			if (View.Enemy.bVisible) Exposed += View.Dt;
+			Out.MoveTo = At;
+			Out.Arrive = Arrive;
+		}
+		virtual FString Notes() const override { return FString::Printf(TEXT("exposed_s=%.1f"), Exposed); }
+	};
+
+	/** peek (TC01 A): waits behind the wall at (coverX, coverZ) until its main gun is ready, steps out to (peekX, peekZ)
+	 *  past the wall's end, fires and steps back before the reply: Linger seconds after the main gun has fired, or once
+	 *  it has been in the enemy's sight for Exposure seconds, or after Timeout seconds out. Then it rests in cover for
+	 *  at least Rest seconds. It fires whenever the enemy is in sight, as the plain AI does. */
+	struct FPeekPolicy : public IRobotTacticalPolicy
+	{
+		enum class EPhase : uint8 { Hide, Out, Back };
+		FVector2D Cover, Out;
+		float Exposure = 1.5f, Rest = 0.4f, Arrive = 1.f, Linger = 0.25f, Timeout = 5.f;
+		EPhase Phase = EPhase::Hide;
+		float PhaseAt = 0.f, Exposed = 0.f, FiredAt = -1.f;
+		int32 Peeks = 0, Fired = 0;
+		float FirstPeek = -1.f, ExposedTotal = 0.f;
+		explicit FPeekPolicy(const TMap<FString, float>& P)
+			: Cover(Point(P, TEXT("coverX"), TEXT("coverZ"))), Out(Point(P, TEXT("peekX"), TEXT("peekZ"))),
+			  Exposure(FMath::Max(0.1f, Param(P, TEXT("exposure"), 1.5f))), Rest(FMath::Max(0.f, Param(P, TEXT("rest"), 0.4f))),
+			  Arrive(FMath::Max(0.3f, Param(P, TEXT("arrive"), 1.f))), Linger(FMath::Max(0.f, Param(P, TEXT("linger"), 0.25f))),
+			  Timeout(FMath::Max(1.f, Param(P, TEXT("timeout"), 5.f))) {}
+		virtual void Think(const FRobotTacticalView& View, FRobotTacticalOrder& Order) override
+		{
+			const FRobotTacticalOwnGun* Main = MainOwnGun(View.Self);
+			// line of sight runs both ways: while it sees the enemy, the enemy can see it
+			const bool bSeen = View.Enemy.bVisible;
+			if (bSeen) ExposedTotal += View.Dt;
+			switch (Phase)
+			{
+			case EPhase::Hide:
+				if (Within(View.Self.Pos, Cover, Arrive + 0.3f) && View.Time - PhaseAt >= Rest && (!Main || Main->bReady))
+				{
+					Phase = EPhase::Out; PhaseAt = View.Time; Exposed = 0.f; FiredAt = -1.f; ++Peeks;
+					if (FirstPeek < 0.f) FirstPeek = View.Time;
+				}
+				break;
+			case EPhase::Out:
+				if (bSeen) Exposed += View.Dt;
+				if (FiredAt < 0.f && Main && Main->LastShot >= PhaseAt) { FiredAt = View.Time; ++Fired; }
+				if ((FiredAt >= 0.f && View.Time - FiredAt >= Linger) || Exposed >= Exposure || View.Time - PhaseAt >= Timeout)
+				{
+					Phase = EPhase::Back; PhaseAt = View.Time;
+				}
+				break;
+			case EPhase::Back:
+				if (Within(View.Self.Pos, Cover, Arrive + 0.3f)) { Phase = EPhase::Hide; PhaseAt = View.Time; }
+				break;
+			}
+			// where the phase it is in now wants it
+			Order.MoveTo = Phase == EPhase::Out ? Out : Cover;
+			Order.Arrive = Arrive;
+		}
+		virtual FString Notes() const override
+		{
+			return FString::Printf(TEXT("peeks=%d peek_shots=%d first_peek_s=%.1f exposed_s=%.1f"), Peeks, Fired, FirstPeek, ExposedTotal);
+		}
+	};
+
+	/** core (TC03 B): every gun at the enemy's core (torso), nothing else. */
+	struct FCorePolicy : public IRobotTacticalPolicy
+	{
+		virtual void Think(const FRobotTacticalView&, FRobotTacticalOrder& Out) override { Out.Zone = FName(TEXT("torso")); }
+	};
+
+	/** disarm (TC03 A): takes away the enemy's main gun, then goes for the core. The main gun is picked when the enemy
+	 *  is first in sight: the most damage per second (codex numbers) among its guns that are still there and reach
+	 *  this far, else among all its guns. aimAt = 0 shoots the arm that carries it (a gun on a shoulder: the gun),
+	 *  1 the gun itself. guns = how many guns to take before the core. */
+	struct FDisarmPolicy : public IRobotTacticalPolicy
+	{
+		bool bGunItself = false;
+		int32 Want = 1;
+		int32 Target = INDEX_NONE, Taken = 0;
+		TSet<FName> Gone;
+		float ChosenAt = -1.f, TakenAt = -1.f, Share = 0.f;
+		FString Chosen;
+		explicit FDisarmPolicy(const TMap<FString, float>& P)
+			: bGunItself(Param(P, TEXT("aimAt"), 0.f) > 0.5f), Want(FMath::Max(1, FMath::RoundToInt(Param(P, TEXT("guns"), 1.f)))) {}
+		virtual void Think(const FRobotTacticalView& View, FRobotTacticalOrder& Out) override
+		{
+			const FRobotTacticalEnemy& E = View.Enemy;
+			for (const FRobotTacticalGun& Gun : E.Guns) if (Gun.bLost) Gone.Add(Gun.Slot);
+			if (E.Guns.IsValidIndex(Target) && Gone.Contains(E.Guns[Target].Slot))
+			{
+				++Taken; TakenAt = View.Time; Target = INDEX_NONE;
+			}
+			if (Target == INDEX_NONE && Taken < Want && E.bVisible)
+			{
+				float Total = 0.f, Best = -1.f, BestInReach = -1.f;
+				int32 Any = INDEX_NONE, InReach = INDEX_NONE;
+				for (int32 I = 0; I < E.Guns.Num(); ++I)
+				{
+					const FRobotTacticalGun& Gun = E.Guns[I];
+					Total += Gun.Dps;
+					if (Gone.Contains(Gun.Slot)) continue;
+					if (Gun.Dps > Best) { Best = Gun.Dps; Any = I; }
+					if (Gun.Range >= E.Dist && Gun.Dps > BestInReach) { BestInReach = Gun.Dps; InReach = I; }
+				}
+				Target = InReach != INDEX_NONE ? InReach : Any;
+				if (E.Guns.IsValidIndex(Target))
+				{
+					const FRobotTacticalGun& Gun = E.Guns[Target];
+					if (ChosenAt < 0.f) { ChosenAt = View.Time; Share = Total > 0.f ? Gun.Dps / Total : 0.f; }
+					Chosen += FString::Printf(TEXT("%s%s:%s"), Chosen.IsEmpty() ? TEXT("") : TEXT(","), *Gun.Slot.ToString(), *Gun.Id);
+				}
+			}
+			if (E.Guns.IsValidIndex(Target)) Out.Zone = bGunItself ? E.Guns[Target].Part : E.Guns[Target].Mount;
+			else Out.Zone = FName(TEXT("torso"));
+		}
+		virtual FString Notes() const override
+		{
+			return FString::Printf(TEXT("target=%s target_share=%.2f chosen_s=%.1f taken=%d taken_s=%.1f"), Chosen.IsEmpty() ? TEXT("none") : *Chosen, Share, ChosenAt, Taken, TakenAt);
+		}
+	};
+
+	/** bait (TC04 A): shows itself past the wall's end to draw fire and goes back behind it (as peek, but out until it
+	 *  is shot at or has been in sight Exposure seconds), until it sees the enemy run hot; then it pushes: no more
+	 *  orders, the plain AI fights from there. Hot, by what this observation shows:
+	 *   - the target panel: OVERHEAT or core heat at 90%, or guns with hotShare of its damage per second at 90% heat
+	 *     or locked;
+	 *   - world cues only: guns with hotShare of its damage per second smoking, glowing white or venting, or a pause in
+	 *     its fire: it fired in the last two seconds, it can see this robot, and it has not fired for Pause seconds.
+	 *  After Limit seconds it pushes anyway. holdFire = 1: no shots of its own before the push. */
+	struct FBaitPolicy : public IRobotTacticalPolicy
+	{
+		enum class EPhase : uint8 { Hide, Out, Back, Push };
+		FVector2D Cover, Out;
+		float Exposure = 1.2f, Rest = 1.f, Arrive = 1.f, HotShare = 0.5f, Limit = 15.f, Pause = 1.f, Timeout = 5.f;
+		bool bHoldFire = false;
+		EPhase Phase = EPhase::Hide;
+		float PhaseAt = 0.f, Shown = 0.f, LastFire = -1.e6f, PushAt = -1.f;
+		int32 Shows = 0;
+		FString Cue = TEXT("none");
+		explicit FBaitPolicy(const TMap<FString, float>& P)
+			: Cover(Point(P, TEXT("coverX"), TEXT("coverZ"))), Out(Point(P, TEXT("peekX"), TEXT("peekZ"))),
+			  Exposure(FMath::Max(0.1f, Param(P, TEXT("exposure"), 1.2f))), Rest(FMath::Max(0.f, Param(P, TEXT("rest"), 1.f))),
+			  Arrive(FMath::Max(0.3f, Param(P, TEXT("arrive"), 1.f))), HotShare(FMath::Clamp(Param(P, TEXT("hotShare"), 0.5f), 0.05f, 1.f)),
+			  Limit(FMath::Max(0.f, Param(P, TEXT("limit"), 15.f))), Pause(FMath::Max(0.f, Param(P, TEXT("pause"), 1.f))),
+			  Timeout(FMath::Max(1.f, Param(P, TEXT("timeout"), 5.f))), bHoldFire(Param(P, TEXT("holdFire"), 0.f) > 0.5f) {}
+
+		bool Hot(const FRobotTacticalView& View, const TCHAR*& Why) const
+		{
+			const FRobotTacticalEnemy& E = View.Enemy;
+			if (!E.bVisible) return false;
+			if (E.bPanel && (E.bOverheated || E.CoreHeat >= 0.9f)) { Why = TEXT("panel_core"); return true; }
+			float Live = 0.f, HotDps = 0.f;
+			for (const FRobotTacticalGun& Gun : E.Guns)
+			{
+				if (Gun.bLost) continue;
+				Live += Gun.Dps;
+				const bool bHotGun = E.bPanel ? (Gun.bLocked || Gun.Heat >= 0.9f) : (Gun.bSmoke || Gun.Glow >= 3 || Gun.bVent);
+				if (bHotGun) HotDps += Gun.Dps;
+			}
+			if (Live > 0.f && HotDps / Live >= HotShare) { Why = E.bPanel ? TEXT("panel_guns") : TEXT("cue_guns"); return true; }
+			if (!E.bPanel && Pause > 0.f && Phase == EPhase::Out && Shown >= Pause && View.Time - LastFire >= Pause && View.Time - LastFire <= Pause + 2.f)
+			{
+				Why = TEXT("cue_pause");
+				return true;
+			}
+			return false;
+		}
+
+		virtual void Think(const FRobotTacticalView& View, FRobotTacticalOrder& Order) override
+		{
+			if (Phase == EPhase::Push) return;
+			if (View.Enemy.bFiringSeen || View.Enemy.bFiringHeard) LastFire = View.Time;
+			const TCHAR* Why = nullptr;
+			const bool bHot = Hot(View, Why);
+			if (bHot || View.Time >= Limit)
+			{
+				Phase = EPhase::Push; PushAt = View.Time;
+				Cue = bHot ? FString(Why) : FString(TEXT("limit"));
+				return;
+			}
+			switch (Phase)
+			{
+			case EPhase::Hide:
+				if (Within(View.Self.Pos, Cover, Arrive + 0.3f) && View.Time - PhaseAt >= Rest) { Phase = EPhase::Out; PhaseAt = View.Time; Shown = 0.f; ++Shows; }
+				break;
+			case EPhase::Out:
+				if (View.Enemy.bVisible) Shown += View.Dt;
+				if (Shown >= Exposure || (Shown > 0.f && View.Self.UnderFireAge < 0.25f) || View.Time - PhaseAt >= Timeout) { Phase = EPhase::Back; PhaseAt = View.Time; }
+				break;
+			case EPhase::Back:
+				if (Within(View.Self.Pos, Cover, Arrive + 0.3f)) { Phase = EPhase::Hide; PhaseAt = View.Time; }
+				break;
+			case EPhase::Push:
+				break;
+			}
+			Order.MoveTo = Phase == EPhase::Out ? Out : Cover;
+			Order.Arrive = Arrive;
+			Order.bHoldFire = bHoldFire;
+		}
+		virtual FString Notes() const override { return FString::Printf(TEXT("shows=%d push_s=%.1f cue=%s"), Shows, PushAt, *Cue); }
+	};
+}
+
+TArray<FString> RobotTacticalPolicies::Ids()
+{
+	return { TEXT("ai"), TEXT("push"), TEXT("anchor"), TEXT("stand"), TEXT("peek"), TEXT("core"), TEXT("disarm"), TEXT("bait") };
+}
+
+bool RobotTacticalPolicies::Exists(const FString& Id)
+{
+	return Ids().Contains(Id);
+}
+
+TArray<FString> RobotTacticalPolicies::ParamNames(const FString& Id)
+{
+	if (Id == TEXT("anchor")) return { TEXT("x"), TEXT("z"), TEXT("leash"), TEXT("wasteful") };
+	if (Id == TEXT("stand")) return { TEXT("x"), TEXT("z"), TEXT("arrive") };
+	if (Id == TEXT("peek")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ"), TEXT("exposure"), TEXT("rest"), TEXT("arrive"), TEXT("linger"), TEXT("timeout") };
+	if (Id == TEXT("disarm")) return { TEXT("aimAt"), TEXT("guns") };
+	if (Id == TEXT("bait")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ"), TEXT("exposure"), TEXT("rest"), TEXT("arrive"), TEXT("hotShare"), TEXT("limit"), TEXT("pause"), TEXT("timeout"), TEXT("holdFire") };
+	return {};
+}
+
+TArray<FString> RobotTacticalPolicies::RequiredParams(const FString& Id)
+{
+	if (Id == TEXT("anchor") || Id == TEXT("stand")) return { TEXT("x"), TEXT("z") };
+	if (Id == TEXT("peek") || Id == TEXT("bait")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ") };
+	return {};
+}
+
+TSharedPtr<IRobotTacticalPolicy> RobotTacticalPolicies::Make(const FString& Id, const TMap<FString, float>& Params)
+{
+	if (Id == TEXT("ai") || Id == TEXT("push")) return MakeShared<FPlainPolicy>();
+	if (Id == TEXT("anchor")) return MakeShared<FAnchorPolicy>(Params);
+	if (Id == TEXT("stand")) return MakeShared<FStandPolicy>(Params);
+	if (Id == TEXT("peek")) return MakeShared<FPeekPolicy>(Params);
+	if (Id == TEXT("core")) return MakeShared<FCorePolicy>();
+	if (Id == TEXT("disarm")) return MakeShared<FDisarmPolicy>(Params);
+	if (Id == TEXT("bait")) return MakeShared<FBaitPolicy>(Params);
+	return nullptr;
+}
