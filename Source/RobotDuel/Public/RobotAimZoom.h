@@ -1,4 +1,6 @@
 // Local optical zoom. The camera pose, weapon simulation and HUD scale are untouched.
+// The pilot's real arm/gun meshes are mirrored through an unzoomed owner-only
+// projection so they remain a visual reference in cockpit and chase zoom.
 #pragma once
 #include "CoreMinimal.h"
 class ARobotPlayerController;

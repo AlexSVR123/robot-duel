@@ -12,6 +12,7 @@
 #include "RobotCoreArmor.h"
 #include "RobotProjectile.h"
 #include "RobotCosmetics.h"
+#include "RobotHullDetail.h"
 #include "RobotFx.h"
 #include "RobotAtmosphere.h"
 #include "RobotModules.h"
@@ -162,6 +163,7 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 		for (int32 I = OldModel.Num() - 1; I >= 0; --I)
 			if (IsValid(OldModel[I]) && OldModel[I]->ComponentHasTag(TEXT("RobotModel"))) OldModel[I]->DestroyComponent();
 	}
+	ClearHullDetails();
 	Weapons.Reset(); Parts.Reset(); Tiles.Reset(); Mounts.Reset(); HitZones.Reset(); BaseColors.Reset(); CockpitGlass.Reset();
 	GunGlows.Reset(); GunSpinners.Reset(); GunBarrelMuzzles.Reset(); DamageMarks.Reset();
 	NetGunCd.Reset(); NetGunSalvo.Reset(); NetGunSalvoT.Reset(); NetRotaryT = 0.f;
@@ -172,7 +174,7 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 	Stats = URobotDuelDataSubsystem::ComputeStats(D, Loadout, StateFn);
 
 	// The body colours come from one place, so the cosmetics' readability rules judge the colours robots really have.
-	const FRobotPaintColors Plain = FRobotCosmetics::TeamColors(Team);
+	const FRobotPaintColors Plain = RobotHullDetail::FactoryPaint(Loadout.Chassis, Team);
 	Pal = FRobotPalette{ Plain.Primary, Plain.Dark, Plain.Accent, Team == 0 ? Hex(TEXT("#7fe6ff")) : Hex(TEXT("#ffd27a")), Plain.Tile };
 	TeamPal = Pal;
 	AppliedLook = FRobotNetLook();
@@ -212,6 +214,7 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 		Mk(FName(*(TEXT("w_") + W.Slot)), ERobotPartKind::Weapon, W.Hp, Stats.WeaponArmor, W.Def.Name, W.Slot);
 
 	BuildModel();
+	BuildHullDetails();
 	for (const FPreservedAttachment& Attachment : PreservedAttachments)
 		if (USceneComponent* Component = Attachment.Component.Get())
 			if (const auto* NewParent = Mounts.Find(Attachment.Parent))
@@ -304,6 +307,7 @@ void ARobotPawn::Place(const FVector2D& XY, float Yaw)
 
 void ARobotPawn::EndPlay(const EEndPlayReason::Type Reason)
 {
+	ClearHullDetails();
 	StopWeaponMotion();
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->UnregisterRobot(this);
 	if (URobotNetSubsystem* Net = URobotNetSubsystem::Get(this)) Net->Unregister(this);
@@ -1943,6 +1947,7 @@ void ARobotPawn::UpdateGait(float Dt)
 
 void ARobotPawn::SyncVisual(float Dt)
 {
+	TickHullDetails(Dt);
 	if (TorsoPivot) TorsoPivot->SetRelativeRotation(FRotator(0.f, FMath::RadiansToDegrees(WrapAng(TorsoYaw - HullYaw)), 0.f));
 		for (const auto& Entry : Parts)
 		if (Entry.Value.Kind == ERobotPartKind::Arm && Entry.Value.Aim && !Entry.Value.bDetached)
