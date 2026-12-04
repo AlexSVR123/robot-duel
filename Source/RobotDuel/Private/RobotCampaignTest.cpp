@@ -188,7 +188,12 @@ bool FRobotCampaignTest::RunTest(const FString&)
 		FRobotCampaign::Write(P, Run);
 		TestEqual(TEXT("short of the price, every credit goes"), FRobotCampaign::Repair(D, P), 100);
 		FRobotCampaign::Read(D, P, Run);
-		TestTrue(TEXT("and buys back that share of the damage"), Run.Robot.Credits == 0 && Run.Robot.Repair == 300 && FMath::IsNearlyEqual(Run.Robot.Parts.FindRef(TEXT("armL")), 0.625f) && FMath::IsNearlyEqual(Run.Robot.Plates[2], 0.25f) && FMath::IsNearlyEqual(Run.Robot.Pilot, 0.7f));
+		// a quarter of the price buys back a quarter of what is missing; float sums are compared with a tolerance
+		TestEqual(TEXT("the credits are spent"), Run.Robot.Credits, 0);
+		TestEqual(TEXT("three quarters of the price is left"), Run.Robot.Repair, 300);
+		TestEqual(TEXT("a part gets a quarter of its missing health back"), Run.Robot.Parts.FindRef(TEXT("armL")), 0.625f, 1.e-4f);
+		TestTrue(TEXT("a lost plate gets a quarter back"), Run.Robot.Plates.IsValidIndex(2) && FMath::IsNearlyEqual(Run.Robot.Plates[2], 0.25f, 1.e-4f));
+		TestEqual(TEXT("the pilot gets a quarter of the missing health back"), Run.Robot.Pilot, 0.7f, 1.e-4f);
 		TestEqual(TEXT("no credits, no repair"), FRobotCampaign::Repair(D, P), 0);
 	}
 
@@ -297,7 +302,7 @@ bool FRobotCampaignTest::RunTest(const FString&)
 	{
 		FRobotRunRobot M = Robot;
 		FRobotCampaign::Mend(M, 0.5f);
-		TestTrue(TEXT("half a repair mends half of each missing bit"), FMath::IsNearlyEqual(M.Parts.FindRef(TEXT("armL")), 0.75f) && FMath::IsNearlyEqual(M.Plates[2], 0.5f) && FMath::IsNearlyEqual(M.Pilot, 0.8f) && M.Repair == 150);
+		TestTrue(TEXT("half a repair mends half of each missing bit"), FMath::IsNearlyEqual(M.Parts.FindRef(TEXT("armL")), 0.75f, 1.e-4f) && M.Plates.IsValidIndex(2) && FMath::IsNearlyEqual(M.Plates[2], 0.5f, 1.e-4f) && FMath::IsNearlyEqual(M.Pilot, 0.8f, 1.e-4f) && M.Repair == 150);
 		FRobotCampaign::Mend(M, 1.f);
 		TestTrue(TEXT("a full repair leaves nothing to mend"), M.Parts.IsEmpty() && M.Plates.IsEmpty() && M.Pilot == 1.f && M.Repair == 0);
 	}
