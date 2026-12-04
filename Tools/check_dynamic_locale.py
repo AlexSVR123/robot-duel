@@ -1408,6 +1408,43 @@ def main():
           translate(table, prepared, "Shops are under the blue domes (nearest %d m)"),
           table["Shops are under the blue domes (nearest %d m)"])
 
+    # DUEL-003.4.1: lines built by contracts, mastery, weather and the module status.
+    # A %s there is a name of the game and is shown in Russian; numbers are copied.
+    composed = {
+        "Contract 3 cleared: Wing work": "Контракт 3 выполнен: Работа крыла",
+        "Contract 12 not cleared: Legend breaker. It stays open.": "Контракт 12 не выполнен: Сокрушитель легенды. Он остаётся открытым.",
+        "Contract 1: Shakedown. Your robot is on basic gear.": "Контракт 1: Обкатка. Ваш робот на базовом снаряжении.",
+        "Next contract: Yard rights": "Следующий контракт: Права на Свалку",
+        "Weekly: Win 3 matches   2 / 3": "Неделя: Выиграть 3 матча   2 / 3",
+        "Weekly contract done: Win 3 matches": "Недельный контракт выполнен: Выиграть 3 матча",
+        "Arena   |   1 vs 1 Duel   |   Rookie bots": "Арена   |   1 на 1, Дуэль   |   Боты: Новичок",
+        "Arena   |   3 vs 3 Team elimination   |   Ace bots   |   enemy gear Rare +5":
+            "Арена   |   3 на 3, Уничтожение команды   |   Боты: Ас   |   Снаряжение врага: Редкий +5",
+        "Machine gun mastery 3: Veteran": "Пулемёт: мастерство 3 — Ветеран",
+        "Aegis mastery +1240   (level 2, 9000 / 20000)": "Эгида: мастерство +1240   (уровень 2, 9000 / 20000)",
+        "Aegis mastery +1240   (level 5, top)": "Эгида: мастерство +1240   (уровень 5, максимум)",
+        "Unranked": "Без уровня",
+        "Level 6": "Уровень 6",
+        "Overcast  -12 C  breeze": "Пасмурно  -12 °C  ветер",
+        "Clear  -3 C  gale  |  whiteout 4:05": "Ясно  -3 °C  сильный ветер  |  пурга через 4:05",
+        "Sunset 18:40 / squall": "Закат 18:40 / шквал",
+        "Morning 07:30 / sea breeze": "Утро 07:30 / морской бриз",
+        "Laser x2": "Лазерные x2",
+        "Smoke 4s": "Дым через 4 с",
+        "Drone rebuild 40% / 12s (2 queued)": "Сборка дрона 40% / 12 с (в очереди: 2)",
+        "Online 3 vs 3 / Frostpeak Pass: 2 humans, 4 AI": "Сеть 3 на 3 / Ледяной перевал: людей 2, ИИ 4",
+        "TIER II   |   Fire line": "УРОВЕНЬ II   |   Огненная ветвь",
+        "Fire line complete: Phoenix emblem": "Огненная ветвь завершена: Эмблема «Феникс»",
+        "Arc line complete": "Дуговая ветвь завершена",
+    }
+    for source, wanted in composed.items():
+        check(f"duel-003.4.1 {source!r}", translate(table, prepared, source), wanted)
+        check(f"duel-003.4.1 english {source!r}", translate(table, prepared, source, "en"), source)
+    # a name a person typed is not a catalog entry and stays as typed
+    check("duel-003.4.1 typed name", translate(table, prepared, "Unlocked: My own paint"), "Открыто: My own paint")
+    # the module pieces are translated one by one; a sentence around a weather word is not rewritten
+    check("duel-003.4.1 sentence keeps its words", translate(table, prepared, "Clear the contracts before it"), "Clear the contracts before it")
+
     if errors:
         print("\n".join(errors))
         return 1
