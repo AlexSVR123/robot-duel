@@ -23,15 +23,17 @@ namespace
 	{
 		TWeakObjectPtr<UWorld> W;FTimerHandle Timer;int32 Phase=-20,Pass=0,Fail=0,CapturedPhase=0;bool Quit=false,Capture=false;double Ready=0.;FString Dir;float TextBefore=1.f;
 		FString LanguageBefore;float OpeningWallet=0.f;FRobotLoadout OpeningLoadout;int32 Choice=0,AllCards=0;TArray<int32> ChoiceTokens;
+		TArray<FString> Images;
 		FFusionRecipe FusionSteps[3];
 		void Check(bool Good,const TCHAR* Label){Good?++Pass:++Fail;UE_LOG(LogTemp,Display,TEXT("SHOP_UI_TEST %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),Label);}
+		void Picture(const TCHAR* Name){const FString File=Dir/(FString(Name)+TEXT(".png"));Images.Add(File);FScreenshotRequest::RequestScreenshot(File,false,false);}
 		void Snap(const TCHAR*){} // the pre-action capture below is kept stable for a rendered frame
 		void Step()
 		{
 			if(!W.IsValid() || W->GetRealTimeSeconds()<Ready)return;auto* G=W->GetAuthGameMode<ARobotDuelGameMode>();auto* PC=Cast<ARobotPlayerController>(W->GetFirstPlayerController());auto* H=PC?Cast<ARobotDuelHUD>(PC->GetHUD()):nullptr;if(!G || !PC || !H)return;
 			if(Capture && (Phase==-19 || Phase==-18 || Phase==-13) && CapturedPhase!=Phase)
 			{
-				const TCHAR* Name=Phase==-19?TEXT("00-start-english"):Phase==-18?TEXT("00-start-russian"):TEXT("00-affordable-filter");FScreenshotRequest::RequestScreenshot(Dir/(FString(Name)+TEXT(".png")),false,false);CapturedPhase=Phase;Ready=W->GetRealTimeSeconds()+.2;return;
+				const TCHAR* Name=Phase==-19?TEXT("00-start-english"):Phase==-18?TEXT("00-start-russian"):TEXT("00-affordable-filter");Picture(Name);CapturedPhase=Phase;Ready=W->GetRealTimeSeconds()+.2;return;
 			}
 			if(Phase==-20)
 			{
@@ -87,10 +89,10 @@ namespace
 				int32 Cards=0;for(const auto& B:H->ReviewButtons())Cards+=B.Action==TEXT("shop_select");Check(Cards==AllCards,TEXT("turning the budget filter off restores the same catalog page"));
 				G->War->Sides[0].Credits=OpeningWallet;H->HudTextScale=TextBefore;FRobotLocale::SetLanguage(LanguageBefore);Phase=0;Ready=W->GetRealTimeSeconds()+.2;return;
 			}
-			if(Capture && Phase>=11 && Phase<=14 && CapturedPhase!=Phase){const TCHAR* Names[]={TEXT("10-fusion-tier-I"),TEXT("11-free-hand-after-fusion"),TEXT("12-fusion-tier-II"),TEXT("13-fusion-tier-III")};FScreenshotRequest::RequestScreenshot(Dir/(FString(Names[Phase-11])+TEXT(".png")),false,false);CapturedPhase=Phase;Ready=W->GetRealTimeSeconds()+.2;return;}
+			if(Capture && Phase>=11 && Phase<=14 && CapturedPhase!=Phase){const TCHAR* Names[]={TEXT("10-fusion-tier-I"),TEXT("11-free-hand-after-fusion"),TEXT("12-fusion-tier-II"),TEXT("13-fusion-tier-III")};Picture(Names[Phase-11]);CapturedPhase=Phase;Ready=W->GetRealTimeSeconds()+.2;return;}
 			if(Capture && Phase>=1 && Phase<=9 && CapturedPhase!=Phase)
 			{
-				const TCHAR* Names[]={TEXT("01-weapons"),TEXT("02-energy"),TEXT("03-modules"),TEXT("04-service"),TEXT("05-salvage"),TEXT("06-settings"),TEXT("07-hangar"),TEXT("08-battle-text-120"),TEXT("09-shop-text-120")};FScreenshotRequest::RequestScreenshot(Dir/(FString(Names[Phase-1])+TEXT(".png")),false,false);CapturedPhase=Phase;Ready=W->GetRealTimeSeconds()+.2;return;
+				const TCHAR* Names[]={TEXT("01-weapons"),TEXT("02-energy"),TEXT("03-modules"),TEXT("04-service"),TEXT("05-salvage"),TEXT("06-settings"),TEXT("07-hangar"),TEXT("08-battle-text-120"),TEXT("09-shop-text-120")};Picture(Names[Phase-1]);CapturedPhase=Phase;Ready=W->GetRealTimeSeconds()+.2;return;
 			}
 			if(Phase==0)
 			{
@@ -134,7 +136,8 @@ namespace
 			if(Phase==12){auto* War=G->War.Get();Check(!War->ShopItems.IsEmpty() && War->ShopItems[0].Slot==TEXT("armL"),TEXT("after fusion the catalogue automatically selects the newly freed left hand"));H->ShopAction(TEXT("shop_slot"),1);Phase=120;Ready=W->GetRealTimeSeconds()+.4;return;}
 			if(Phase==120){auto* War=G->War.Get();Check(!War->ShopItems.IsEmpty() && War->ShopItems[0].Slot==TEXT("armR") && !War->Sides[0].Lo.Weapons.FindRef(TEXT("armR")).IsEmpty(),TEXT("an explicit occupied-hand selection overrides automatic empty-hand selection"));const auto& Next=FusionSteps[1];const FString Partner=Next.A==FusionSteps[0].Result?Next.B:Next.A;Check(War->Buy(0,FWarItem::Gun(TEXT("armL"),Partner)).bOk,TEXT("the tier-II partner can be bought without replacing the fused right-hand gun"));G->Robots[0]->SetActorTickEnabled(false);H->ShopAction(TEXT("shop_tab"),4);Ready=W->GetRealTimeSeconds()+.4;Phase=13;return;}
 			if(Phase==15)Check(!G->War->ShopItems.IsEmpty() && G->War->ShopItems.Last().T==EWarItem::Fuse && G->War->ShopItems.Last().Slot==TEXT("armL"),TEXT("clicking an empty hand in Fusion keeps the tree open for that assembly target"));
-			W->GetTimerManager().ClearTimer(Timer);FRobotLocale::SetLanguage(LanguageBefore);UE_LOG(LogTemp,Display,TEXT("SHOP_UI_TEST_COMPLETE passed=%d failed=%d"),Pass,Fail);if(Quit)FPlatformMisc::RequestExit(false);
+			for(const auto& File:Images)Check(IFileManager::Get().FileExists(*File),TEXT("requested screenshot exists in this unique review run"));
+			W->GetTimerManager().ClearTimer(Timer);FRobotLocale::SetLanguage(LanguageBefore);UE_LOG(LogTemp,Display,TEXT("SHOP_UI_TEST_COMPLETE passed=%d failed=%d images=%d"),Pass,Fail,Images.Num());if(Quit)FPlatformMisc::RequestExit(false);
 		}
 	};
 	TSharedPtr<FShopReview> Active;
