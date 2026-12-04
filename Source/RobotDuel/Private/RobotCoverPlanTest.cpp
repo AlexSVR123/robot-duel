@@ -47,7 +47,7 @@ namespace
 		for (int32 Ex = -30; Ex <= 30; Ex += 6)
 			for (int32 Ez = 6; Ez < int32(R) - 3; Ez += 6)
 			{
-				const FVector2D Enemy(float(Ex), float(Ez));
+				const FVector2D Enemy = FVector2D(float(Ex), float(Ez));
 				if (!Open(Enemy)) continue;
 				for (const FVector2D& Me : { FVector2D(0.f, -S), FVector2D(Ex * 0.5f, -10.f), FVector2D(float(-Ex), float(-Ez)) })
 				{
