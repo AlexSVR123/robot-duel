@@ -152,6 +152,9 @@ struct FRobotInput
 	UPROPERTY(BlueprintReadWrite) bool bHasAim = false;
 	/** World-space aim point (cm). */
 	UPROPERTY(BlueprintReadWrite) FVector Aim = FVector::ZeroVector;
+	/** Experimental assisted aim is currently visible. Velocity is observed target motion in m/s. */
+	bool bPartLock = false;
+	FVector PartLockVelocity = FVector::ZeroVector;
 	UPROPERTY(BlueprintReadWrite) bool bFireL = false;
 	UPROPERTY(BlueprintReadWrite) bool bFireR = false;
 	UPROPERTY(BlueprintReadWrite) bool bFireS = false;

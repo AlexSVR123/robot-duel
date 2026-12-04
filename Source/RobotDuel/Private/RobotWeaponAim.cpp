@@ -2,6 +2,20 @@
 #include "RobotPawn.h"
 #include "RobotAIController.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+
+FVector RobotWeaponAim::PartPoint(const ARobotPawn& Robot,FName Key)
+{
+ const auto* Part=Robot.Part(Key);
+ if(Part && Part->Kind==ERobotPartKind::Leg && !Part->bDetached)
+ {
+  FBox Bounds(ForceInit);
+  for(const auto& Mesh:Part->Meshes)
+   if(IsValid(Mesh) && Mesh->IsVisible() && Mesh->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)Bounds+=Mesh->Bounds.GetBox();
+  if(Bounds.IsValid)return Bounds.GetCenter();
+ }
+ return Robot.PartPos(Key);
+}
 
 RobotWeaponAim::FSolution RobotWeaponAim::Solve(const ARobotPawn& Robot,const FRobotWeapon& Gun,const FVector& Target)
 {
@@ -13,7 +27,11 @@ RobotWeaponAim::FSolution RobotWeaponAim::Solve(const ARobotPawn& Robot,const FR
  const auto& Def=Gun.Fit.Def;
  float Flight=0;
  S.Solved=Def.Kind==TEXT("rocket") && Def.bGuided;
- if(!S.Solved)S.Solved=ARobotAIController::SolveIntercept(Origin,Target,FVector::ZeroVector,Def,0,S.Point,Flight);
+ // The lock estimates motion only from consecutive visible observations. Free
+ // aim keeps the original static-point solution; each muzzle solves its own arc.
+ const FVector Velocity=Robot.Input.bPartLock?Robot.Input.PartLockVelocity:FVector::ZeroVector;
+ if(!S.Solved)S.Solved=ARobotAIController::SolveIntercept(Origin,Target,Velocity,Def,Robot.Input.bPartLock?1.f:0.f,S.Point,Flight);
+ S.FlightSeconds=Flight;
  if(!S.Solved)S.Point=Target; // Preserve the existing direct fallback if no trajectory exists.
  const FVector Dir=(S.Point-Origin).GetSafeNormal();
  const auto* Parent=Mount->GetAttachParent();

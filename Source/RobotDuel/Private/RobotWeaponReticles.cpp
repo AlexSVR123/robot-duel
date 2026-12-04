@@ -1,4 +1,5 @@
 #include "RobotWeaponReticles.h"
+#include "RobotPartLockHUD.h"
 #include "RobotLocale.h"
 #include "RobotWeaponAim.h"
 #include "RobotWeaponHeatBudget.h"
@@ -40,7 +41,7 @@ namespace RobotWeaponReticles
 	struct FMarker { const FRobotWeapon* Gun=nullptr;FReadiness State;float Distance=0;bool Blocked=false,Solved=true,Limited=false,Converging=false; };
 	void Draw(AHUD& Hud,UCanvas& Canvas,ARobotPawn& R,ARobotPlayerController& PC,float S,float FontScale)
 	{
-		const FVector2D Centre(Canvas.ClipX*.5f,Canvas.ClipY*.5f);FMarker Marks[2];
+		const FVector2D Centre=RobotPartLockHUD::AimScreen(Canvas,PC);FMarker Marks[2];
 		auto* Combat=URobotCombatSubsystem::Get(&R);
 		for(int32 I=0;I<2;++I)
 		{
@@ -51,12 +52,11 @@ namespace RobotWeaponReticles
 				const auto& D=M.Gun->Fit.Def;const FVector Origin=M.Gun->Muzzle->GetComponentLocation(),Forward=M.Gun->Muzzle->GetForwardVector();
 				M.Distance=FVector::Dist(Origin,PC.AimPoint)/RD_M;
 				const auto Aim=RobotWeaponAim::Solve(R,*M.Gun,PC.AimPoint);M.Solved=Aim.Solved;M.Limited=Aim.Limited;M.Converging=Aim.Converging();
-				FVector Solved;float Flight=0;ARobotAIController::SolveIntercept(Origin,PC.AimPoint,FVector::ZeroVector,D,0,Solved,Flight);
 				const bool Ballistic=!D.IsHitscan() && D.Speed>0;
 				const float AimDistance=FRobotBallistics::Unlimited(D)?M.Distance:FMath::Min(M.Distance,D.Range);
 				FVector End=Origin+Forward*AimDistance*RD_M,Previous=Origin;
 				const int32 Segments=Ballistic?12:1;
-				const float Duration=M.Solved?Flight:M.Distance/FMath::Max(1.f,D.Speed);
+				const float Duration=M.Solved && Aim.FlightSeconds>0.f?Aim.FlightSeconds:M.Distance/FMath::Max(1.f,D.Speed);
 				for(int32 K=1;K<=Segments;++K)
 				{
 					if(Ballistic){float Travel=0,Drop=0;FRobotBallistics::Trajectory(D,Duration*K/Segments,Travel,Drop);End=Origin+Forward*Travel*RD_M-FVector(0,0,Drop*RD_M);}
@@ -87,6 +87,7 @@ namespace RobotWeaponReticles
 			}
 		}
 		const int32 ActiveIndex=R.Input.bFireR?1:R.Input.bFireL?0:Marks[0].Gun && !Marks[0].State.Broken?0:1;
+		RobotPartLockHUD::Draw(Hud,Canvas,PC,S,FontScale);
 		const auto& Active=Marks[ActiveIndex];
 		if(Active.Gun && !Active.State.Broken)
 		{

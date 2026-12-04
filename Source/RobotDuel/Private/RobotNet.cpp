@@ -126,6 +126,11 @@ int32 FRobotNetEvent::WireBytes() const
 	return Bytes;
 }
 
+FVector FRobotNetInput::BoundedPartLockVelocity(const FVector& Velocity)
+{
+	return Velocity.ContainsNaN() ? FVector::ZeroVector : Velocity.GetClampedToMaxSize(100.);
+}
+
 bool FRobotNetInput::NetSerialize(FArchive& Ar, UPackageMap* Map, bool& bOutSuccess)
 {
 	bOutSuccess = true;
@@ -137,6 +142,13 @@ bool FRobotNetInput::NetSerialize(FArchive& Ar, UPackageMap* Map, bool& bOutSucc
 	if (Buttons & 1) bOutSuccess &= SerializePackedVector<1, 24>(Aim, Ar);
 	Ar << ViewTime;
 	if (Buttons & 32) { Ar << TargetId; Ar << TargetPart; }
+	if (Buttons & 64)
+	{
+		FVector Motion = Ar.IsSaving() ? BoundedPartLockVelocity(PartLockVelocity) : FVector::ZeroVector;
+		bOutSuccess &= SerializePackedVector<100, 20>(Motion, Ar);
+		if (Ar.IsLoading()) PartLockVelocity = BoundedPartLockVelocity(Motion);
+	}
+	else if (Ar.IsLoading()) PartLockVelocity = FVector::ZeroVector;
 	return true;
 }
 

@@ -4,6 +4,7 @@
 #include "RobotCodex.h"
 #include "RobotDiagnostics.h"
 #include "RobotAimZoom.h"
+#include "RobotPartLockTelemetry.h"
 
 #include "RobotPawn.h"
 #include "Components/BoxComponent.h"
@@ -224,6 +225,15 @@ void ARobotDuelGameMode::StartPlay()
 
 void ARobotDuelGameMode::ClearBattle()
 {
+	// Include remote human controllers: their authority counters are collected
+	// from received input, not from a local player's camera tick.
+	for(FConstPlayerControllerIterator It=GetWorld()->GetPlayerControllerIterator();It;++It)
+		if(auto* PC=Cast<ARobotPlayerController>(It->Get()))
+		{
+			FRobotPartLockTelemetry::Report(*PC,TEXT("battle_cleared"));
+			FRobotPartLockTelemetry::Clear(*PC);
+			FRobotPartLock::Reset(*PC,TEXT("battle_cleared"));
+		}
 	FRobotTeamBrain::Reset(); // both sides start the next match with no sightings and no plan
 	RobotCoreDemo::Close(GetWorld());
 	if (War) { War->Destroy(); War = nullptr; } // takes its hired robots and AI pilots with it
@@ -925,6 +935,8 @@ void ARobotDuelGameMode::EndMatch(ARobotPawn* Loser, const FString& Reason)
 	if (State == ERobotMatchState::Over || State == ERobotMatchState::Menu) return;
 	if(IsTeamBattle() && !War && Loser && AliveOnTeam(Loser->Team)>0)return;
 	State = ERobotMatchState::Over;
+	for(FConstPlayerControllerIterator It=GetWorld()->GetPlayerControllerIterator();It;++It)
+		if(auto* PC=Cast<ARobotPlayerController>(It->Get()))FRobotPartLockTelemetry::ReportMatchEnd(*PC);
 	EndReason = Reason;
 	Winner = Robots.Num() == 2 ? (Robots[0] == Loser ? Robots[1] : Robots[0]) : nullptr;
 	if(War) { WinningTeam=Loser?1-Loser->Team:WinningTeam;Winner=TeamRobot(WinningTeam); }
