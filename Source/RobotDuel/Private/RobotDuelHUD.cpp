@@ -125,7 +125,7 @@ float ARobotDuelHUD::TextFontScale(float Scale, bool bBig)
 	return Scale*S*1.08f;
 }
 
-float ARobotDuelHUD::Text(const FRobotDisplay& Line, float X, float Y, const FLinearColor& Col, float Scale, int32 Align, bool bBig, float MaxW)
+float ARobotDuelHUD::Text(const FRobotDisplay& Line, float X, float Y, const FLinearColor& Col, float Scale, int32 Align, bool bBig, float MaxW, bool bShrink)
 {
 	const FString Full = FRobotLocale::Shown(Line);
 	// The large engine font is a bitmap and has no Cyrillic, so Russian titles use the medium font at the same scale.
@@ -137,8 +137,14 @@ float ARobotDuelHUD::Text(const FRobotDisplay& Line, float X, float Y, const FLi
 	FString Shown=Full;GetTextSize(Shown, Tw, Th, F, Sc);
 	if (MaxW > 0.f && Tw > MaxW)
 	{
-		if(bBig){Sc*=MaxW/Tw;GetTextSize(Shown,Tw,Th,F,Sc);}
-		else
+		if (bBig || bShrink)
+		{
+			// A label may shrink to fit its own control. 0.72 keeps it readable; past that, the line elides and the hover tooltip has the rest.
+			const float Floor = bBig ? 0.f : Sc * 0.72f;
+			Sc = FMath::Max(Floor, Sc * MaxW / FMath::Max(Tw, 1.f));
+			GetTextSize(Shown, Tw, Th, F, Sc);
+		}
+		if (!bBig && Tw > MaxW + 1.f)
 		{
 			int32 Lo=0,Hi=Full.Len();while(Lo<Hi){const int32 Mid=(Lo+Hi+1)/2;float TestW=0,TestH=0;GetTextSize(Full.Left(Mid)+TEXT("..."),TestW,TestH,F,Sc);if(TestW<=MaxW)Lo=Mid;else Hi=Mid-1;}Shown=Full.Left(Lo)+TEXT("...");GetTextSize(Shown,Tw,Th,F,Sc);
 		}
@@ -186,8 +192,16 @@ void ARobotDuelHUD::TextButton(float X, float Y, float W, float H, const FRobotD
 	DrawRect(F, X, Y, W, H);
 	Outline(X, Y, W, H, bHot ? FLinearColor(1.f, 1.f, 1.f, 0.6f) : FLinearColor(1.f, 1.f, 1.f, 0.12f));
 	const FString Shown = FRobotLocale::Shown(Label);
-	float Tw=0,Th=0;GetTextSize(Shown,Tw,Th,GEngine->GetMediumFont(),TextFontScale(TextScale));
-	Text(FRobotDisplay::Ready(Shown),X+W*.5f,Y+(H-Th)*.5f,TextCol,TextScale,1,false,W-8.f*S);
+	// The same inset as before: a label that already fits is drawn at the same size and place.
+	const float Limit = FMath::Max(8.f, W - 8.f * S);
+	float Sc = TextFontScale(TextScale), Tw = 0.f, Th = 0.f;
+	GetTextSize(Shown, Tw, Th, GEngine->GetMediumFont(), Sc);
+	if (Tw > Limit && Tw > 1.f)
+	{
+		const float Fitted = FMath::Max(Sc * 0.72f, Sc * Limit / Tw);
+		GetTextSize(Shown, Tw, Th, GEngine->GetMediumFont(), Fitted);
+	}
+	Text(FRobotDisplay::Ready(Shown), X + W * .5f, Y + (H - Th) * .5f, TextCol, TextScale, 1, false, Limit, true);
 	AddButton(X, Y, W, H, Action, Arg);
 }
 
@@ -736,13 +750,25 @@ void ARobotDuelHUD::DrawHUD()
 	if (!ItemTooltip.IsEmpty())
 	{
 		TGuardValue<bool> ReadableTooltip(bStatusText, true);
-		const float Width = FMath::Min(420.f, W - 32.f), Padding = 12.f;
+		const float Padding = 12.f;
 		// The tooltip is kept as the English source and translated here, where the robots' names in it are known.
+		// The box stays the original width. Its row height follows the measured glyphs, so a taller font does not clip.
 		const FRobotDisplay TooltipText = ItemTooltip.bReady ? ItemTooltip : FRobotDisplay::Ready(RobotNames::Tooltip(GetWorld(), ItemTooltip.Text));
-		const auto Lines = Wrap(TooltipText, 0.82f, Width - Padding * 2.f);
-		const float RowHeight = 18.f * FMath::Clamp(H / 1080.f, 0.85f, 1.4f) * FMath::Clamp(HudTextScale, 0.8f, 1.4f) + 7.f;
-		const float Height = Lines.Num() * RowHeight + Padding * 2.f;
-		const float X = FMath::Clamp(float(Mouse.X + 18.f), 8.f, W - Width - 8.f), Y = FMath::Clamp(float(Mouse.Y + 20.f), 8.f, FMath::Max(8.f, H - Height - 8.f));
+		const float Width = FMath::Min(420.f, W - 32.f);
+		const auto Lines = Wrap(TooltipText, 0.82f, FMath::Max(40.f, Width - Padding * 2.f));
+		UFont* TipFont = GEngine->GetMediumFont();
+		const float TipScale = TextFontScale(0.82f);
+		float LineH = 0.f;
+		for (const FString& Line : Lines)
+		{
+			float Lw = 0.f, Lh = 0.f;
+			GetTextSize(Line, Lw, Lh, TipFont, TipScale);
+			LineH = FMath::Max(LineH, Lh);
+		}
+		if (LineH < 1.f) LineH = 16.f;
+		const float RowHeight = LineH + 4.f;
+		const float Height = FMath::Max(1, Lines.Num()) * RowHeight + Padding * 2.f;
+		const float X = FMath::Clamp(float(Mouse.X + 18.f), 8.f, FMath::Max(8.f, W - Width - 8.f)), Y = FMath::Clamp(float(Mouse.Y + 20.f), 8.f, FMath::Max(8.f, H - Height - 8.f));
 		Panel(X, Y, Width, Height, FLinearColor(0.025f, 0.035f, 0.045f, 0.98f), PanelEdge);
 		float Ty = Y + Padding;
 		for (const FString& Line : Lines) { Text(FRobotDisplay::Ready(Line), X + Padding, Ty, Ink, 0.82f); Ty += RowHeight; }
@@ -1116,16 +1142,16 @@ void ARobotDuelHUD::DrawWar(ARobotDuelGameMode* G, ARobotWar* War)
 					if (Pg < 0.f) DrawRect(Blue, Cx0 + 4.f * S + (Cw2 - 8.f * S) * 0.5f - Bw2, Yy + 25.f * S, Bw2, 3.f * S);
 					else if (Pg > 0.f) DrawRect(Red, Cx0 + 4.f * S + (Cw2 - 8.f * S) * 0.5f, Yy + 25.f * S, Bw2, 3.f * S);
 					const bool bFight = Nc.X > 0 && Nc.Y > 0;
-					Text(bFight ? Z.Name + TEXT(" !") : Z.Name, Cx0 + Cw2 * 0.5f, Yy + 4.f * S, bFight ? Warn : Ink, 0.62f, 1, false, Cw2 - 6.f * S);
+					Text(bFight ? Z.Name + TEXT(" !") : Z.Name, Cx0 + Cw2 * 0.5f, Yy + 4.f * S, bFight ? Warn : Ink, 0.62f, 1, false, Cw2 - 6.f * S, true);
 				}
 				Yy += 34.f * S;
 			}
-			if (Wx) Text(Wx->Label(), Px0 + Pw * 0.5f, Yy, FLinearColor(0.78f, 0.9f, 1.f), 0.72f, 1, false, Pw - 10.f * S);
+			if (Wx) Text(Wx->Label(), Px0 + Pw * 0.5f, Yy, FLinearColor(0.78f, 0.9f, 1.f), 0.72f, 1, false, Pw - 10.f * S, true);
 			// the whiteout's compact warning, top centre under the score
 			if (Wx) { FString Storm; FLinearColor StormCol; if (Wx->Banner(Storm, StormCol)) { const float Bw = 330.f * S; Panel(W * .5f - Bw * .5f, 96.f * S, Bw, 26.f * S, FLinearColor(.02f, .03f, .04f, .7f), FLinearColor(StormCol.R, StormCol.G, StormCol.B, .7f)); Text(Storm, W * .5f, 100.f * S, StormCol, .8f, 1, false, Bw - 16.f * S); } }
-			else if(Sand) Text(Sand->Label(), Px0+Pw*.5f,Yy,FLinearColor(1.f,.8f,.5f),.72f,1,false,Pw-10.f*S);
-			else if (Sea) Text(Sea->Label(), Px0 + Pw * .5f, Yy, FLinearColor(.6f, .95f, .92f), .72f, 1, false, Pw - 10.f * S);
-			else if (Dust) Text(Dust->Label(), Px0 + Pw * .5f, Yy, FLinearColor(1.f, .74f, .52f), .72f, 1, false, Pw - 10.f * S);
+			else if(Sand) Text(Sand->Label(), Px0+Pw*.5f,Yy,FLinearColor(1.f,.8f,.5f),.72f,1,false,Pw-10.f*S,true);
+			else if (Sea) Text(Sea->Label(), Px0 + Pw * .5f, Yy, FLinearColor(.6f, .95f, .92f), .72f, 1, false, Pw - 10.f * S, true);
+			else if (Dust) Text(Dust->Label(), Px0 + Pw * .5f, Yy, FLinearColor(1.f, .74f, .52f), .72f, 1, false, Pw - 10.f * S, true);
 		}
 	}
 
@@ -1138,6 +1164,34 @@ void ARobotDuelHUD::DrawMinimap(ARobotDuelGameMode* G, ARobotWar* War, float Cx,
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	const float Rcm = G->WarMapDef().Radius * RD_M;
 	const float K = (Rpx - 6.f * S) / FMath::Max(1.f, Rcm);
+	const float LabelDisc = Rpx - 7.f * S;
+	// A label stays on its marker. It moves only when a corner would cross the ring.
+	auto PlaceLabel = [&](float& X, float& Y, float W, float H)
+	{
+		auto Outside = [&](float Cx0, float Top) -> bool
+		{
+			const float Left = Cx0 - W * 0.5f, Right = Cx0 + W * 0.5f, Bottom = Top + H;
+			const FVector2D Corners[4] = { FVector2D(Left, Top), FVector2D(Right, Top), FVector2D(Left, Bottom), FVector2D(Right, Bottom) };
+			for (const FVector2D& C : Corners)
+				if (FVector2D::DistSquared(C, FVector2D(Cx, Cy)) > LabelDisc * LabelDisc) return true;
+			return false;
+		};
+		if (!Outside(X, Y)) return;
+		const FVector2D Mid(Cx, Cy);
+		if (Outside(Mid.X, Mid.Y - H * 0.5f)) return;
+		const FVector2D Delta(X - Cx, Y + H * 0.5f - Cy);
+		float Lo = 0.f, Hi = 1.f;
+		for (int32 Step = 0; Step < 12; ++Step)
+		{
+			const float T = (Lo + Hi) * 0.5f;
+			const FVector2D At = Mid + Delta * T;
+			if (Outside(At.X, At.Y - H * 0.5f)) Hi = T;
+			else Lo = T;
+		}
+		const FVector2D At = Mid + Delta * Lo;
+		X = At.X;
+		Y = At.Y - H * 0.5f;
+	};
 	// seen from your base: the enemy base is at the top, your right is the map's +Y
 	auto Px = [&](const FVector2D& P) { return FVector2D(Cx + P.Y * K, Cy - P.X * K); };
 	Panel(Cx - Rpx - 4.f * S, Cy - Rpx - 4.f * S, Rpx * 2.f + 8.f * S, Rpx * 2.f + 8.f * S, FLinearColor(0.03f, 0.04f, 0.05f, 0.75f), PanelEdge);
@@ -1158,7 +1212,15 @@ void ARobotDuelHUD::DrawMinimap(ARobotDuelGameMode* G, ARobotWar* War, float Cx,
 				const int32 Own = War->PointOwner[Pi];
 				Zc = Own == 0 ? FLinearColor(0.3f, 0.62f, 1.f, 0.95f) : Own == 1 ? FLinearColor(1.f, 0.4f, 0.26f, 0.95f) : FLinearColor(0.85f, 0.9f, 0.95f, 0.85f);
 				Circle(Zp.X, Zp.Y, Z.R * RD_M * K, Zc, 2.5f * S, 32);
-				if(!G->IsSectorControl())Text(War->PointLetter(Pi), Zp.X, Zp.Y - 8.f * S, Zc, 0.7f, 1);
+				if(!G->IsSectorControl())
+				{
+					const FString Letter = War->PointLetter(Pi);
+					float Lw = 0.f, Lh = 0.f;
+					GetTextSize(Letter, Lw, Lh, GEngine->GetMediumFont(), TextFontScale(0.7f, false));
+					float Lx = Zp.X, Ly = Zp.Y - 8.f * S;
+					PlaceLabel(Lx, Ly, Lw, Lh);
+					Text(Letter, Lx, Ly, Zc, 0.7f, 1);
+				}
 				continue;
 			}
 			Circle(Zp.X, Zp.Y, Z.R * RD_M * K, Zc, 1.5f * S, 48);
@@ -1203,7 +1265,14 @@ void ARobotDuelHUD::DrawMinimap(ARobotDuelGameMode* G, ARobotWar* War, float Cx,
 	{
 		const FVector2D P = Px(Sp);
 		Circle(P.X, P.Y, ShopR, FLinearColor(0.35f, 0.85f, 1.f), 2.f * S, 24);
-		Text(TEXT("SHOP"), P.X, P.Y - 8.f * S, FLinearColor(0.75f, 0.95f, 1.f), 0.6f, 1);
+		// "МАГАЗИН" is wider than the marker and leaves the ring. The short mark
+		// stays inside the width of the English word. The circle is not moved.
+		const FString ShopWord = FRobotLocale::IsRussian() ? FRobotLocale::Tr(TEXT("Shop mark")) : FString(TEXT("SHOP"));
+		float Tw = 0.f, Th = 0.f;
+		GetTextSize(ShopWord, Tw, Th, GEngine->GetMediumFont(), TextFontScale(0.6f, false));
+		float Lx = P.X, Ly = P.Y - 8.f * S;
+		PlaceLabel(Lx, Ly, Tw, Th);
+		Text(FRobotDisplay::Ready(ShopWord), Lx, Ly, FLinearColor(0.75f, 0.95f, 1.f), 0.6f, 1);
 	}
 	for (int32 i = 0; i < 2; ++i)
 	{
