@@ -169,8 +169,9 @@ rd.TacticalLab stop                                           (ends a run; what 
 ```
 
 Other arguments: `observe=panel|cues` (TC04 only one way), `blocks=N` (fewer or more blocks than the suite),
-`out=<folder>`, `commit=<sha>` (recorded in the manifest; otherwise read from `.git`), `speed=N` (time dilation,
-default from the data) and `quit` (leave the game when the run is done). Lists take `+`.
+`out=<folder>`, `commit=<sha>` (recorded in the manifest; otherwise read from `.git`), `tick=N` (game ticks per game
+second, default `tickRate` from the data; `tick=0` goes back to real time times `speed`), `speed=N` (time dilation,
+used only with `tick=0`) and `quit` (leave the game when the run is done). Lists take `+`.
 
 Any build, including the packaged Shipping game on the ASUS PC (the game quits when the run is done):
 
@@ -190,8 +191,14 @@ log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
 - **Levels.** `rookie`, `veteran` and `ace` are DATA.ai `easy`, `normal` and `hard`: the subject's pilot (aim error,
   reaction, heat limit). The enemy always flies at `enemyLevel` (Veteran), so that only the executor changes.
 - **Episode.** A test duel in watch mode with both kit robots on their marks, the enemy's core lowered when the
-  situation says so, no countdown, and the fight run at `speed`. It ends at the scenario's window, or when either
-  robot is out.
+  situation says so, no countdown, and the fight run with a fixed step. It ends at the scenario's window, or when
+  either robot is out.
+- **Fixed step.** With `tickRate` (60 since stand file version 3) every tick advances exactly 1/60 s of game time,
+  as a player at 60 fps sees it, and the engine does not wait for the wall clock. A build beside the run, or a faster
+  or slower PC, changes how long the run takes but not what the robots do, so a run needs no build lock and can go
+  on any machine; only the wall times move. Before version 3 the stand ran real frame time times `speed` (4), so
+  every tick covered four frames of game time and a busy machine coarsened the fight; those results are not
+  comparable with fixed-step ones. The manifest records `tickRate`.
 - **Overrides.** `overrides` in the data (now `rules.critChance = 0`, so a lucky crit does not decide a 12 s window)
   are set for the run and put back after it; the manifest records them.
 - **Fair information.** A policy is told its own robot as its own HUD shows it and the enemy through

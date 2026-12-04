@@ -131,8 +131,12 @@ struct FTacticalStandDef
 	UPROPERTY() FString EnemyLevel;
 	UPROPERTY() TMap<FString, FTacticalStandSuite> Suites;
 	UPROPERTY() FTacticalStandVerdict Verdict;
-	/** Time dilation while a fight runs. */
+	/** Time dilation while a fight runs; used only when TickRate is 0. */
 	UPROPERTY() float Speed = 4.f;
+	/** Game ticks per game second during a run. Every tick then advances exactly 1/TickRate s of game time however
+	 *  busy the machine is, and the run goes as fast as the CPU allows, so a build beside it (or a faster PC) changes
+	 *  how long a run takes but not what it measures. 0: the old way, real frame time times Speed. */
+	UPROPERTY() int32 TickRate = 0;
 	/** Data knobs set for every run (and put back after it), recorded in the manifest. */
 	UPROPERTY() TMap<FString, float> Overrides;
 	UPROPERTY() TArray<FTacticalStandScenario> Scenarios;
