@@ -350,6 +350,11 @@ private:
 	/** Which map the arena actor was built for (MapChoice), -1 = none yet, and with which arena layout. */
 	int32 ArenaBuiltFor = -1;
 	FString ArenaBuiltLayout;
+	int32 ArenaVillageLayer = -1;
+	// Plain value data only: comparison cache has no UObject references to retain.
+	mutable FMapDef VillageReviewMap;
+	mutable bool bVillageReviewMapReady = false;
+	mutable bool bVillageReviewTactics = true;
 
 	// hard references so the engine shapes used by the placeholder art get cooked into packaged builds
 	UPROPERTY() TObjectPtr<UStaticMesh> CubeRef;

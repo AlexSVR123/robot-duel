@@ -31,6 +31,7 @@
 #include "RobotNet.h"
 #include "RobotOnline.h"
 #include "RobotVillageScenery.h"
+#include "RobotVillageBattle.h"
 #include "RobotMenuPreview.h"
 #include "RobotArenaLayout.h"
 
@@ -110,6 +111,20 @@ FString ARobotDuelGameMode::MapInfo(int32 Choice) const
 const FMapDef& ARobotDuelGameMode::WarMapDef() const
 {
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
+	// Dev comparison can switch the battle layer after the data subsystem loaded.
+	// Keep an owned map value; never mutate the shared catalogue or its live references.
+#if !UE_BUILD_SHIPPING
+	if (bVillageMap)
+	{
+		const bool Active = RobotAlesino::Battle::Enabled();
+		if (!bVillageReviewMapReady || bVillageReviewTactics != Active)
+		{
+			VillageReviewMap = URobotDuelDataSubsystem::MakeVillageMap(D);
+			bVillageReviewMapReady = true; bVillageReviewTactics = Active;
+		}
+		return VillageReviewMap;
+	}
+#endif
 	return bMarsMap ? D.MarsMap : bTropicalMap ? D.TropicalMap : bDesertMap ? D.DesertMap : bWinterMap ? D.WinterMap : bVillageMap ? D.VillageMap : bCityMap ? D.CityMap : D.WarMap;
 }
 
@@ -241,7 +256,8 @@ void ARobotDuelGameMode::EnsureArena()
 	const bool bWar = bLargeMap;
 	// the arena layout counts only on map 0: the war maps ignore it
 	const FString Layout = bLargeMap || FRobotArenaLayout::IsClassic(ArenaLayout) || &ArenaDef() == &D.Arena ? FString() : ArenaLayout;
-	if (!Arena || ArenaBuiltFor != MapChoice() || Arena->bWarMap != bWar || ArenaBuiltLayout != Layout)
+	const int32 VillageLayer = bVillageMap && RobotAlesino::Battle::Enabled() ? 1 : 0;
+	if (!Arena || ArenaBuiltFor != MapChoice() || Arena->bWarMap != bWar || ArenaBuiltLayout != Layout || (bVillageMap && ArenaVillageLayer != VillageLayer))
 	{
 		if (Arena) Arena->Destroy();
 		FActorSpawnParameters P;
@@ -250,6 +266,7 @@ void ARobotDuelGameMode::EnsureArena()
 		Arena->Build(MapDefInPlay(), bWar);
 		ArenaBuiltFor = MapChoice();
 		ArenaBuiltLayout = Layout;
+		ArenaVillageLayer = VillageLayer;
 	}
 	else Arena->ResetProps();
 }

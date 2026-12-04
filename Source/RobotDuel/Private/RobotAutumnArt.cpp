@@ -1,5 +1,6 @@
 #include "RobotAutumnArt.h"
 #include "Components/MeshComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
@@ -50,6 +51,19 @@ void FRobotAutumnArt::Slot(UMeshComponent* C, const TCHAR* SlotName, UMaterialIn
 	if (!C || !M) return;
 	const int32 I = C->GetMaterialIndex(FName(SlotName));
 	if (I != INDEX_NONE) C->SetMaterial(I, M);
+}
+
+void FRobotAutumnArt::Weathering(UMeshComponent* C, float BaseZcm, float EaveZcm, float Seed01, int32 InstanceIndex)
+{
+	if (!C || !FMath::IsFinite(BaseZcm) || !FMath::IsFinite(EaveZcm) || EaveZcm <= BaseZcm) return;
+	const float Values[] = { BaseZcm, EaveZcm, FMath::IsFinite(Seed01) ? FMath::Clamp(Seed01, 0.f, 1.f) : 0.5f, 1.f };
+	if (UInstancedStaticMeshComponent* I = Cast<UInstancedStaticMeshComponent>(C))
+	{
+		if (InstanceIndex < 0 || InstanceIndex >= I->GetInstanceCount()) return;
+		if (I->NumCustomDataFloats < 4) I->SetNumCustomDataFloats(4);
+		for (int32 N = 0; N < 4; ++N) I->SetCustomDataValue(InstanceIndex, N, Values[N], N == 3);
+	}
+	else for (int32 N = 0; N < 4; ++N) C->SetCustomPrimitiveDataFloat(N, Values[N]);
 }
 
 void FRobotAutumnArt::SetWind(const UObject* World, const FWind& Wd)

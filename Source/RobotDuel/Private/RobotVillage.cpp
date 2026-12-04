@@ -31,6 +31,7 @@
 #include "RobotFx.h"
 #include "RobotProjectile.h"
 #include "RobotDuelData.h"
+#include "RobotDuelGameMode.h"
 #include "RobotVillageScenery.h"
 #include "RobotVillageLayout.h"
 #include "Components/StaticMeshComponent.h"
@@ -38,6 +39,21 @@
 #include "Engine/CollisionProfile.h"
 #include "Engine/StaticMesh.h"
 #include "Math/RandomStream.h"
+#include "HAL/IConsoleManager.h"
+
+#if !UE_BUILD_SHIPPING
+static TAutoConsoleVariable<int32> CVarVillageTactics(TEXT("rd.VillageTactics"), 1,
+	TEXT("Authored Village battle yards, shops, tower and sheltered sector beacons. 0 = surveyed legacy baseline; rebuild the map after changing."));
+#endif
+
+bool RobotAlesino::Battle::Enabled()
+{
+#if UE_BUILD_SHIPPING
+	return true;
+#else
+	return CVarVillageTactics.GetValueOnAnyThread() != 0;
+#endif
+}
 
 namespace
 {
@@ -101,8 +117,18 @@ FMapDef URobotDuelDataSubsystem::MakeVillageMap(const FRobotDuelData& Data)
 	M.WallHeight = 2.f;
 	M.SpawnDistance = Spawn;
 	M.Barrel = Data.WarMap.Barrel;
-	// shops on the verges by the street's two junctions, one nearer each base
-	M.Shops = { FVector2D(GAlShopX[0], GAlShopZ[0]), FVector2D(GAlShopX[1], GAlShopZ[1]) };
+	// A returning robot shops in its own sheltered respawn courtyard, across all five starting lanes.
+	M.Shops = Battle::Enabled() ? TArray<FVector2D>{ Battle::BaseCourt(0), Battle::BaseCourt(1) }
+		: TArray<FVector2D>{ FVector2D(GAlShopX[0], GAlShopZ[0]), FVector2D(GAlShopX[1], GAlShopZ[1]) };
+	if (Battle::Enabled())
+	{
+		M.SectorPoints = UE_ARRAY_COUNT(Battle::BeaconSpecs);
+		for (const Battle::FBeaconSpec& B : Battle::BeaconSpecs)
+		{
+			FWarZone Z; Z.Name = B.Name; Z.CX = B.C.X; Z.CZ = B.C.Y; Z.R = B.R; Z.bCapture = true; Z.Color = TEXT("#ffc53d");
+			M.SectorBeacons.Add(Z);
+		}
+	}
 	auto Zone = [&](const TCHAR* Name, float Rate, float Hx, float Hz, const TCHAR* Col)
 	{
 		FWarZone Z; Z.Name = Name; Z.Rate = Rate; Z.HalfX = Hx; Z.HalfZ = Hz; Z.R = 0.f; Z.Color = Col;
@@ -183,6 +209,12 @@ FVillageGroundSpec VillageGroundSpec(const FMapDef& Map)
 	for (float Sg : { -1.f, 1.f })
 		for (float X : { -14.f, 0.f, 14.f }) S.Discs.Add(FVector(X, Sg * (Map.SpawnDistance + 1.f), 13.f));
 	for (const FVector2D& Sp : Map.Shops) S.Discs.Add(FVector(Sp.X, Sp.Y, 7.f));
+	if (Battle::Enabled())
+	{
+		for (const Battle::FCoverSpec& C : Battle::CoverSpecs) Pad(C.C, C.Deg, C.L * .5f + .8f, C.W * .5f + .8f);
+		for (const Battle::FBeaconSpec& B : Battle::BeaconSpecs) S.Discs.Add(FVector(B.C.X, B.C.Y, B.R + 2.f));
+		S.Discs.Add(FVector(Battle::TowerCenter().X, Battle::TowerCenter().Y, Battle::TowerPadRadius));
+	}
 	return S;
 }
 
@@ -204,6 +236,13 @@ void ARobotArena::BuildVillage(const FMapDef& Map, bool bWar)
 	auto MI = [](const TCHAR* N) { return FRobotAutumnArt::Mat(N); };
 	auto SM = [](const TCHAR* N) { return FRobotAutumnArt::Mesh(N); };
 	using FSlots = TArray<FAlSlot>;
+	struct FWeatherContext { bool Active = false; float Base = 0.f, Eave = 0.f, Seed = 0.f; } Weather;
+	struct FWeatherScope
+	{
+		FWeatherContext& Ref; FWeatherContext Previous;
+		FWeatherScope(FWeatherContext& In, float Base, float Eave, float Seed) : Ref(In), Previous(In) { Ref = { true, Base, Eave, Seed }; }
+		~FWeatherScope() { Ref = Previous; }
+	};
 
 	// what a shot does to a piece is read from its surface tag: say what it is made of
 	auto Retag = [](UPrimitiveComponent* C, const TCHAR* Hint)
@@ -218,6 +257,7 @@ void ARobotArena::BuildVillage(const FMapDef& Map, bool bWar)
 		if (!Mesh) return nullptr;
 		UStaticMeshComponent* C = Piece(Mesh, nullptr, Loc, Rot, Size, Sl.Num() ? Sl[0].Value : nullptr, bCollide, bShadow);
 		for (const FAlSlot& P : Sl) A::Slot(C, P.Key, P.Value);
+		if (Weather.Active) A::Weathering(C, Weather.Base, Weather.Eave, Weather.Seed);
 		Retag(C, Hint);
 		return C;
 	};
@@ -231,7 +271,8 @@ void ARobotArena::BuildVillage(const FMapDef& Map, bool bWar)
 		if (bCollide) K += TEXT("|c");
 		if (!bShadow) K += TEXT("|n");
 		const FName Key(*K);
-		S->Add(Key, Mesh, Sl[0].Value, FTransform(Rot, Loc, Size), bCollide, bShadow, CullM);
+		const int32 Instance = S->Add(Key, Mesh, Sl[0].Value, FTransform(Rot, Loc, Size), bCollide, bShadow, CullM);
+		if (Weather.Active) A::Weathering(S->Batch(Key), Weather.Base, Weather.Eave, Weather.Seed, Instance);
 		if (Dressed.Contains(Key)) return;
 		Dressed.Add(Key);
 		if (UInstancedStaticMeshComponent* C = S->Batch(Key)) for (const FAlSlot& P : Sl) A::Slot(C, P.Key, P.Value);
@@ -305,6 +346,39 @@ void ARobotArena::BuildVillage(const FMapDef& Map, bool bWar)
 	UStaticMesh* Chimney[2] = { SM(TEXT("U_Chimney")), SM(TEXT("U_ChimneyB")) };
 	UStaticMesh* PorchCanopy = SM(TEXT("U_PorchCanopy"));
 	UStaticMesh* Steps = SM(TEXT("U_Steps"));
+
+	// ================================================================== enduring battle-yard masonry
+	// Reinforced stock bays and old brick yard walls fit the village without relying on a house surviving the match.
+	// Only the rectangular core collides; coping and recessed piers do not quietly narrow the authored portals.
+	if (Battle::Enabled())
+	{
+		for (const Battle::FCoverSpec& C : Battle::CoverSpecs)
+		{
+			const FVector2D Along = Dir(C.Deg);
+			const float G = Gnd(C.C), Seed = Hash01(C.C, 383);
+			const FWeatherScope Context(Weather, G * RD_M, (G + C.H) * RD_M, Seed);
+			UStaticMeshComponent* Body = Solid(VAt(C.C, G + C.H * .5f - .2f), FVector(C.W, C.L, C.H + .4f), -C.Deg, MBrickRed);
+			if (Body)
+			{
+				Retag(Body, TEXT("brick masonry"));
+				Body->ComponentTags.Add(TEXT("VillagePermanentCover"));
+				Body->ComponentTags.Add(TEXT("VillageTacticalCover"));
+				Body->ComponentTags.Add(C.Role == Battle::ECoverRole::Base ? TEXT("VillageBaseCover") : TEXT("VillagePocketCover"));
+				A::Weathering(Body, G * RD_M, (G + C.H) * RD_M, Seed);
+				Pillars.Add(FVector2D(Body->GetComponentLocation()));
+				Footprints.Add(Blocks.Last());
+			}
+			Static(Cube, VAt(C.C, G + C.H - .02f), YawY(C.Deg), FVector(C.W + .14f, C.L, .18f), { { TEXT(""), MConcrete } });
+			Static(Cube, VAt(C.C, G + .28f), YawY(C.Deg), FVector(C.W + .04f, C.L, .56f), { { TEXT(""), MPlinth } });
+			const int32 Bays = FMath::Max(1, FMath::RoundToInt(C.L / 4.f));
+			for (int32 i = 0; i <= Bays; ++i)
+			{
+				const FVector2D P = C.C + Along * FMath::Clamp(-C.L * .5f + C.L * i / Bays, -C.L * .5f + .24f, C.L * .5f - .24f);
+				Static(Cube, VAt(P, G + C.H * .5f), YawY(C.Deg), FVector(C.W + .08f, .42f, C.H), { { TEXT(""), MConcrete } });
+			}
+		}
+		BuildVillageTower();
+	}
 
 	// ================================================================== roads
 	// Draped strips with ragged edges; where two meet the higher one lies over the other's faded end, and the surface
@@ -429,6 +503,7 @@ void ARobotArena::BuildVillage(const FMapDef& Map, bool bWar)
 		const FVector2D C(Hs.X, Hs.Z), Ax = Dir(Ang), Ac = Dir(Ang + 90.f);
 		const float Z0 = Gnd(C);
 		const int32 Seed = int32(Hash01(C, 3) * 9973.f);
+		const FWeatherScope Context(Weather, Z0 * RD_M, (Z0 + Hs.WallH) * RD_M, Hash01(C, 3));
 		const int32 Fam = FMath::Clamp(Hs.Family, 0, 5), Wi = FMath::Clamp(Hs.Wall, 0, 8), Ri = FMath::Clamp(Hs.Roof, 0, 9);
 		// ---- what kind of house it is
 		const bool bWood = Fam == 2, bShed = Fam == 3, bGarage = Fam == 4, bBig = Fam == 5;
@@ -554,6 +629,7 @@ void ARobotArena::BuildVillage(const FMapDef& Map, bool bWar)
 		const float XW = -650.f, XE = 450.f, HY = 460.f, PLINTH = 90.f, WALL = 540.f, XC = -100.f, RB = 320.f, CT = 50.f;
 		const FVector2D Cm(GAlChurchX, GAlChurchZ), O = Cm - Dir(GAlChurchDeg) * 0.5f;
 		const float Z0 = Gnd(Cm);
+		const FWeatherScope Context(Weather, Z0 * RD_M, Z0 * RD_M + WALL, Hash01(Cm, 3));
 		const FRotator Rot = YawX(GAlChurchDeg);
 		const FVector Org = VAt(O, Z0);
 		auto CAt = [&](float Lx, float Ly, float Lz) { return Org + Rot.RotateVector(FVector(Lx, Ly, Lz)); };
@@ -978,6 +1054,16 @@ void ARobotArena::BuildVillage(const FMapDef& Map, bool bWar)
 		const FVector2D Loop(GAlLoopX, GAlLoopZ);
 		auto Ground = [&](const FVector2D& P) -> int32
 		{
+			if (Battle::Enabled())
+			{
+				if (FVector2D::Distance(P, Battle::TowerCenter()) < Battle::TowerPadRadius) return 0;
+				for (const Battle::FCoverSpec& C : Battle::CoverSpecs)
+					if (InRect(P, C.C, C.Deg, C.L * .5f + .5f, C.W * .5f + .5f)) return 0;
+				for (int32 Team = 0; Team < 2; ++Team)
+					if (InRect(P, Battle::BaseCourt(Team), 0.f, Battle::BaseHalf().X, Battle::BaseHalf().Y)) return 1;
+				for (const Battle::FBeaconSpec& B : Battle::BeaconSpecs)
+					if (FVector2D::Distance(P, B.C) < B.R + 1.f) return 1;
+			}
 			if (InBuilding(P, 0.35f)) return 0;
 			if (FMath::Abs(P.Size() - R - 1.2f) < 0.9f) return 1;
 			for (const FVector2D& O : FarHouses) if (FVector2D::Distance(O, P) < 8.5f) return 0;
@@ -1002,14 +1088,34 @@ void ARobotArena::BuildVillage(const FMapDef& Map, bool bWar)
 			for (UStaticMesh* M : { B.Broken.Get(), B.Whole.Get(), B.Chunk.Get() }) if (M) Wind->Keep.AddUnique(M);
 	}
 
-	// the paying strip is marked by a thin gold glow along the road edges and across the road at its ends
-	if (bWar)
+	// Sector Control shows only its actual beacons. The income-strip edging in other war modes follows the relief.
+	const ARobotDuelGameMode* Match = ARobotDuelGameMode::View(this);
+	if (bWar && !(Match && Match->IsSectorControl()))
 	{
 		const FLinearColor Gold = VHex(TEXT("#ffc53d"));
-		for (float Sg : { 1.f, -1.f })
+		if (Battle::Enabled())
 		{
-			GlowShape(Cube, VAt(0.f, Sg * 4.4f, Gnd(FVector2D(0.f, Sg * 4.4f)) + 0.1f), FVector(0.1f, 124.f, 0.02f), Gold, 0.8f);
-			GlowShape(Cube, VAt(Sg * 62.f, 0.f, Gnd(FVector2D(Sg * 62.f, 0.f)) + 0.11f), FVector(9.f, 0.16f, 0.02f), Gold, 1.1f);
+			auto Edge = [&](const FVector2D& A0, const FVector2D& B0, float Width, float Bright)
+			{
+				const int32 N = FMath::CeilToInt(FVector2D::Distance(A0, B0) / 2.f);
+				for (int32 i = 0; i < N; ++i)
+				{
+					const FVector2D A1 = FMath::Lerp(A0, B0, float(i) / N), B1 = FMath::Lerp(A0, B0, float(i + 1) / N);
+					const FVector A2 = VAt(A1, Gnd(A1) + .1f), B2 = VAt(B1, Gnd(B1) + .1f), D = B2 - A2;
+					if (UStaticMeshComponent* Line = GlowShape(Cube, (A2 + B2) * .5f, FVector(Width, D.Size() / RD_M + .015f, .02f), Gold, Bright))
+						Line->SetWorldRotation(FQuat::FindBetweenNormals(FVector::RightVector, D.GetSafeNormal()));
+				}
+			};
+			for (float Sg : { 1.f, -1.f })
+			{
+				Edge(FVector2D(-62.f, Sg * 4.4f), FVector2D(62.f, Sg * 4.4f), .1f, .8f);
+				Edge(FVector2D(Sg * 62.f, -4.5f), FVector2D(Sg * 62.f, 4.5f), .16f, 1.1f);
+			}
+		}
+		else for (float Sg : { 1.f, -1.f })
+		{
+			GlowShape(Cube, VAt(0.f, Sg * 4.4f, Gnd(FVector2D(0.f, Sg * 4.4f)) + .1f), FVector(.1f, 124.f, .02f), Gold, .8f);
+			GlowShape(Cube, VAt(Sg * 62.f, 0.f, Gnd(FVector2D(Sg * 62.f, 0.f)) + .11f), FVector(9.f, .16f, .02f), Gold, 1.1f);
 		}
 	}
 }
