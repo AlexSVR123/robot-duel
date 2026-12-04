@@ -279,6 +279,38 @@ bool FRobotTacticalPoliciesTest::RunTest(const FString&)
 		TestTrue(TEXT("peek: shortly after its shot it goes back"), O.MoveTo.IsSet() && O.MoveTo->Equals(Cover));
 		TestTrue(TEXT("peek: notes count the peek and the shot"), P->Notes().Contains(TEXT("peeks=1 peek_shots=1")));
 	}
+	// peek timeTo = 1: timed to the biggest single round (the railgun), not the biggest pull (the rocket pod)
+	{
+		auto StepsOut = [&](float TimeTo)
+		{
+			TMap<FString, float> Params = Corner;
+			Params.Add(TEXT("timeTo"), TimeTo);
+			TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("peek"), Params);
+			FRobotTacticalView V = View(1.f, Cover);
+			V.Self.Guns[0].bReady = false; V.Self.Guns[0].Shot = 30.f;
+			FRobotTacticalOwnGun& Rail = V.Self.Guns.AddDefaulted_GetRef();
+			Rail.Id = TEXT("railgun"); Rail.Slot = TEXT("armL"); Rail.bReady = true; Rail.Alpha = 95.f; Rail.Shot = 95.f; Rail.Dps = 38.f;
+			FRobotTacticalOrder O;
+			P->Think(V, O);
+			return O.MoveTo.IsSet() && O.MoveTo->Equals(Peek);
+		};
+		TestFalse(TEXT("peek timeTo=0: waits for the rocket pod"), StepsOut(0.f));
+		TestTrue(TEXT("peek timeTo=1: steps out with the railgun ready"), StepsOut(1.f));
+	}
+	// push: at the enemy's start until it is seen, then at the enemy, stopping range metres short
+	{
+		TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("push"), { { TEXT("x"), -10.f }, { TEXT("z"), 11.5f }, { TEXT("range"), 12.f } });
+		FRobotTacticalView V = View(0.5f, Cover);
+		FRobotTacticalOrder O;
+		P->Think(V, O);
+		TestTrue(TEXT("push: unseen, it heads for where the enemy starts"), O.MoveTo.IsSet() && O.MoveTo->Equals(FVector2D(-10.f, 11.5f)) && FMath::IsNearlyEqual(O.Arrive, 12.f));
+		V.Enemy.bVisible = true; V.Enemy.Pos = FVector2D(-6.f, 4.f); V.Enemy.Dist = 25.f;
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		TestTrue(TEXT("push: in sight, it walks at the enemy"), O.MoveTo.IsSet() && O.MoveTo->Equals(FVector2D(-6.f, 4.f)) && !O.bHoldFire);
+		V.Enemy.bVisible = false;
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		TestTrue(TEXT("push: out of sight again, it goes where it last saw it"), O.MoveTo.IsSet() && O.MoveTo->Equals(FVector2D(-6.f, 4.f)));
+	}
 	// disarm: the main gun by damage per second in reach, through its arm; the core once it is gone
 	{
 		TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("disarm"), {});
@@ -327,6 +359,17 @@ bool FRobotTacticalPoliciesTest::RunTest(const FString&)
 		TestTrue(TEXT("bait (cues): OVERHEAT is not on the robot itself, it keeps baiting"), Baits(ERobotObserve::Cues, 0.2f, true, 2.f));
 		TestFalse(TEXT("bait (cues): guns smoking and glowing white, it pushes"), Baits(ERobotObserve::Cues, 0.95f, false, 2.f));
 		TestFalse(TEXT("bait: after its time limit it pushes anyway"), Baits(ERobotObserve::Panel, 0.2f, false, 15.5f));
+		// range > 0: the push walks at the enemy and fights it in the open
+		TMap<FString, float> Ranged = Corner;
+		Ranged.Add(TEXT("range"), 12.f);
+		TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("bait"), Ranged);
+		FRobotTacticalTruth Hot = Laser;
+		Hot.CoreHeat = 1.f; Hot.bOverheated = true; Hot.bSees = true; Hot.Pos = FVector2D(-10.f, 11.5f);
+		FRobotTacticalView V = View(2.f, Cover);
+		V.Enemy = RobotTacticalSight::Gate(Hot, ERobotObserve::Panel);
+		FRobotTacticalOrder O;
+		P->Think(V, O);
+		TestTrue(TEXT("bait range=12: OVERHEAT on the panel, it walks at the enemy"), O.MoveTo.IsSet() && O.MoveTo->Equals(FVector2D(-10.f, 11.5f)) && FMath::IsNearlyEqual(O.Arrive, 12.f));
 	}
 	// the same views give the same orders: a policy has nothing but its view and its own memory
 	for (const FString& Id : RobotTacticalPolicies::Ids())

@@ -106,6 +106,11 @@ struct FRobotWeapon
 	UPROPERTY(BlueprintReadOnly) float LocalHeat = 0.f;
 	UPROPERTY(BlueprintReadOnly) float RecoveryLeft = 0.f;
 	UPROPERTY(BlueprintReadOnly) bool bThermalLocked = false;
+	/** Overheat latch (rules.overheatResume, copied here each tick as HeatResume): a shot that leaves no room for the
+	 *  next pulse locks the gun until it has cooled to that share of its capacity, not just by one pulse. 0 = the
+	 *  old throttle. A gun whose store holds little more than one pulse unlocks at the same heat either way. */
+	UPROPERTY(BlueprintReadOnly) bool bHeatLatched = false;
+	float HeatResume = 0.f;
 	UPROPERTY(BlueprintReadOnly) float LastBeamEfficiency = 1.f;
 	UPROPERTY(BlueprintReadOnly) float LastDustTransmission = 1.f;
 	float HeatFxTime = 0.f;
@@ -126,6 +131,10 @@ struct FRobotWeapon
 	FRobotThermalProfile ThermalProfile() const;
 	float HeatFraction() const;
 	bool HasShotHeatRoom(float Tolerance = KINDA_SMALL_NUMBER) const;
+	/** The heat at which a latched gun unlocks: HeatResume of its capacity, but never above the one-pulse room. */
+	float LatchHeat() const;
+	/** The latch costs more than the throttle would: the gun waits below the one-pulse room. */
+	bool LatchBites() const;
 	float HeatWaitSeconds() const;
 	void CoolWeapon(float Dt, float CoolingScale = 1.f);
 	void AddShotHeat();
@@ -264,6 +273,9 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Robot") float PilotMax = 100.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Robot") float Heat = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Robot") bool bOverheated = false;
+	/** rules.overheatResume, copied each tick. Above 0 an overheated core is a latch: every gun that costs core heat
+	 *  stays locked until the core has cooled to this share of its cap (RobotWeaponHeatBudget::CoreRoom). */
+	float HeatResume = 0.f;
 	UPROPERTY(BlueprintReadOnly, Category = "Robot") bool bDead = false;
 	/** Pilot knocked out. */
 	UPROPERTY(BlueprintReadOnly, Category = "Robot") bool bKO = false;

@@ -197,9 +197,9 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 		Ids.Add(S.Id.ToUpper(), &bDup);
 		if (S.Id.IsEmpty() || bDup) E.Add(FString::Printf(TEXT("%s: every scenario needs its own id"), *W));
 		if (S.Version < 1) E.Add(FString::Printf(TEXT("%s: version must be 1 or more"), *W));
-		if (S.Metric != TEXT("alive_core") && S.Metric != TEXT("won_alive")) E.Add(FString::Printf(TEXT("%s: metric must be alive_core or won_alive"), *W));
+		if (S.Metric != TEXT("alive_core") && S.Metric != TEXT("trade") && S.Metric != TEXT("won_alive")) E.Add(FString::Printf(TEXT("%s: metric must be alive_core, trade or won_alive"), *W));
 		if (S.Window <= 0.f || S.Window > 300.f) E.Add(FString::Printf(TEXT("%s: window must be in (0, 300] s"), *W));
-		if (S.Metric == TEXT("alive_core") && (S.CoreShare <= 0.f || S.CoreShare > 1.f)) E.Add(FString::Printf(TEXT("%s: coreShare must be in (0, 1]"), *W));
+		if ((S.Metric == TEXT("alive_core") || S.Metric == TEXT("trade")) && (S.CoreShare <= 0.f || S.CoreShare > 1.f)) E.Add(FString::Printf(TEXT("%s: coreShare must be in (0, 1]"), *W));
 		if (S.Observe.IsEmpty()) E.Add(FString::Printf(TEXT("%s: observe needs panel and/or cues"), *W));
 		for (const FString& O : S.Observe) { ERobotObserve Mode; if (!RobotTacticalSight::ParseObserve(O, Mode)) E.Add(FString::Printf(TEXT("%s: observe %s is not panel or cues"), *W, *O)); }
 		CheckPolicy(S.A, W + TEXT(".a"), E);

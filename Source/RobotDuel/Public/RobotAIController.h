@@ -97,6 +97,17 @@ public:
 	/** The share of this gun's rounds expected to hit Target at DistM metres: its spread, this pilot's aim error,
 	 *  the lead it misses on a moving target and the target's size. 0..1, an estimate for deciding, not a roll. */
 	float HitChance(const FRobotWeapon& Weapon, const ARobotPawn* Target, float DistM) const;
+	/** Heat discipline (heatLimit below 1, unless the stand's script ignores the limit): a gun is held instead of
+	 *  taking the shot that would latch it or the core (rules.overheatResume). Always true inside a salvo. */
+	bool WeaponHeatOk(const FRobotWeapon& Weapon) const;
+	/** This pilot's aim error multiplier now: settling after a sighting and moving (FAIDef settleAmp, settleTime,
+	 *  moveBloom). 1 for a settled pilot standing still. */
+	float AimSpreadScale() const;
+	/** The same for any pilot: SeenS seconds into a sighting whose aim jump gave Weight (0..1), moving at Speed01 of
+	 *  its top speed. */
+	static float AimSpreadScale(const FAIDef& Level, float SeenS, float Weight, float Speed01);
+	/** The current sighting is a prepared shot (FAIDef peekReaction). */
+	bool PreparedShot() const { return bPrepared; }
 	/** Long shots (rd.AI.LongShots) apply to this pilot's side. */
 	bool LongShots() const;
 	/** What this pilot does since it lost its main gun (RobotDisarmPlan.h); None while the main gun works or with
@@ -120,6 +131,11 @@ protected:
 	FVector AimPt = FVector::ZeroVector;
 	FVector Err = FVector::ZeroVector, ErrWant = FVector::ZeroVector; // m
 	float ErrT = 0.f;
+	/** Set when the target comes into sight: a prepared shot, and how much of the settle penalty applies (0..1). */
+	bool bPrepared = false;
+	float SettleW = 0.f;
+	/** The stand's script lets this pilot ignore its heat limit (and the heat discipline). */
+	bool bIgnoreHeat = false;
 	float OrbitDir = 1.f, OrbitT = 3.f;
 	FName Zone = TEXT("torso");
 	float ZoneT = 0.f, Seen = 0.f, Stuck = 0.f, Unstick = 0.f, Hid = 0.f;

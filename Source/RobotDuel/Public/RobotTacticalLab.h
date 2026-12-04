@@ -74,6 +74,7 @@ struct FTacticalStandScenario
 	UPROPERTY() FString Name;
 	UPROPERTY() FString Question;
 	/** alive_core: alive at the end of the window having taken at least CoreShare of the enemy core's hit points.
+	 *  trade: as alive_core, and the share of the enemy core taken is larger than the share of its own core lost.
 	 *  won_alive: the enemy is out within the window and the subject is not. */
 	UPROPERTY() FString Metric;
 	/** Seconds of fight. */
