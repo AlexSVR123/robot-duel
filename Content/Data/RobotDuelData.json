@@ -5037,7 +5037,7 @@
  "ai": {
   "easy": {
    "name": "Rookie",
-   "aimError": 2.6,
+   "aimError": 3.4,
    "lead": 0,
    "reaction": 0.7,
    "heatLimit": 1,
@@ -5046,9 +5046,11 @@
    "shootDrones": 0.25,
    "tactics": 0.3,
    "peekReaction": 0.5,
-   "settleAmp": 2.5,
-   "settleTime": 0.9,
-   "moveBloom": 0.6
+   "settleAmp": 3.5,
+   "settleTime": 1.3,
+   "moveBloom": 1,
+   "goalThink": 2,
+   "goalPace": 0.8
   },
   "normal": {
    "name": "Veteran",
@@ -5063,7 +5065,9 @@
    "peekReaction": 0.3,
    "settleAmp": 2,
    "settleTime": 0.7,
-   "moveBloom": 0.5
+   "moveBloom": 0.5,
+   "goalThink": 0.5,
+   "goalPace": 1
   },
   "hard": {
    "name": "Ace",
@@ -5078,7 +5082,9 @@
    "peekReaction": 0.2,
    "settleAmp": 1.5,
    "settleTime": 0.5,
-   "moveBloom": 0.35
+   "moveBloom": 0.35,
+   "goalThink": 0.5,
+   "goalPace": 1
   }
  },
  "presets": [

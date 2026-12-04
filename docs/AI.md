@@ -127,6 +127,39 @@ A pilot used to react to any enemy in line of sight, all round, even one straigh
 A radar or minimap contact can make a pilot turn towards it; it fires only at what it actually sees. A pilot
 with nothing to go on sweeps its view left and right of the way it walks. Line of sight is still what decides
 whether a shot can be made. `rd.AI.Vision 0` is the old all-round sight, `2` and `3` one side only.
+## Levels
+
+A bot flies at one of three levels, DATA.ai `easy`, `normal` and `hard`: **Rookie**, **Veteran** and **Ace**. The menu,
+test duels, contracts and the campaign pick one; the campaign and the contract ladder start at Rookie and climb.
+
+| | Rookie | Veteran | Ace |
+| --- | --- | --- | --- |
+| aim error, metres per 30 m (`aimError`) | 3.4 | 1.3 | 0.55 |
+| lead on a moving target (`lead`) | none | 0.6 | full |
+| reaction (`reaction`, s) | 0.7 | 0.35 | 0.15 |
+| aims at weak zones (`zoneSmart`) | never, the torso only | half the time | always |
+| heat discipline (`heatLimit`) | none, rides into the latch | 0.85 | 0.8 |
+| plans and cover (`tactics`) | advance, focus, regroup; no cover | all | all |
+| settling after a sighting, bloom on the move | 4.5x, 1.3 s; 2x | 3x, 0.7 s; 1.5x | 2.5x, 0.5 s; 1.35x |
+| decisions about the map (`goalThink`) | every 2 s | every 0.5 s | every 0.5 s |
+| walking to a map goal (`goalPace`) | 80% throttle | full | full |
+
+Since issue #145 Rookie is meant to lose: above all it cannot aim, and it is slow to the map's goals. Its aim error is
+about two and a half times Veteran's, it settles longer after a sighting and its spread doubles at a run. By the aim
+model alone, before the gun's own scatter, a settled Rookie standing still at 30 m puts about a third of its aim points
+within 1.5 m to either side of the part it aims at, against three quarters for Veteran.
+
+- **`goalThink`**: the seconds between a war pilot's decisions about the map (`ARobotWarAI::Think`): which beacon to go
+  for, salvage, a supply drop, a shop trip, repair or retreat. A Rookie notices a beacon it lost or a new crate up to two
+  seconds late. The code's default is 0.5 s, the pace every level had before (0.5 to 4 s).
+- **`goalPace`**: the throttle while walking to a map goal with no enemy in sight: a war goal (beacon, crate, salvage,
+  shop) or the team's order (search point, closing in on a reported enemy). It never slows a fight, a retreat or a
+  stand script's own moves (0.6 to 1; `ARobotAIController::PaceFor`).
+
+The tactical stand's level ladder `TL01` checks the result: a Rookie flying the same robot as a Veteran should win at
+most about one duel in ten ([TACTICS.md](TACTICS.md), "Level ladder"). `RobotDuel.AI.Levels` checks the ordering and the
+pacing arithmetic.
+
 ## Long shots
 
 A gun's authored range is where it is meant to be used, not where its rounds stop: bullets, shells, rockets
@@ -154,9 +187,9 @@ change it (`ARobotAIController::AimSpreadScale`, the numbers per level in DATA.a
 
 - **Settling after a sighting.** When the target comes into sight the aim has to jump to it from where it was (the
   memory of where the target was, a guess, or the scan). A jump of 1 m or less costs nothing; from 4 m on the spread
-  starts `1 + settleAmp` times larger (Rookie 3.5, Veteran 3, Ace 2.5) and settles back with time constant
-  `settleTime` (0.9, 0.7, 0.5 s). A pilot whose memory points where the enemy steps out is already settled.
-- **Moving.** At full speed the spread is `1 + moveBloom` times larger (1.6, 1.5, 1.35), in proportion to speed.
+  starts `1 + settleAmp` times larger (Rookie 4.5, Veteran 3, Ace 2.5) and settles back with time constant
+  `settleTime` (1.3, 0.7, 0.5 s). A pilot whose memory points where the enemy steps out is already settled.
+- **Moving.** At full speed the spread is `1 + moveBloom` times larger (2, 1.5, 1.35), in proportion to speed.
 - **The prepared shot.** The pilot who makes the sighting, stepping into the line (it moves, the target hardly does)
   to a target still within 3 m of where it remembered it, reacts in `reaction x peekReaction` (0.5, 0.3, 0.2 of its
   reaction time); the one who only sees it appear reacts in full. This is what makes a peek from cover pay against a
