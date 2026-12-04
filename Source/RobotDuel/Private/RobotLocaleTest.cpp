@@ -95,6 +95,13 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("contested capture point"), FRobotLocale::Tr(TEXT("West relay !")), FString(TEXT("Западный маяк !")));
 	TestEqual(TEXT("winter capture point"), FRobotLocale::Tr(TEXT("Avalanche Relay")), FString(TEXT("Лавинный маяк")));
 	TestEqual(TEXT("city beacon"), FRobotLocale::Tr(TEXT("West yard")), FString(TEXT("Западный двор")));
+	// The battle log stores the English line; the point's name is drawn in Russian (DUEL-003.3.4).
+	TestEqual(TEXT("log: point captured"), FRobotLocale::Tr(TEXT("Red captured West relay")), FString(TEXT("Красные захватили точку «Западный маяк»")));
+	TestEqual(TEXT("log: point lost"), FRobotLocale::Tr(TEXT("Blue team lost Water tower")), FString(TEXT("Синие потеряли точку «Водонапорная башня»")));
+	TestEqual(TEXT("log: unknown point is copied"), FRobotLocale::Tr(TEXT("Red team lost Point 9")), FString(TEXT("Красные потеряли точку «Point 9»")));
+	TestEqual(TEXT("log: robot hired"), FRobotLocale::Tr(TEXT("You hired Scrapper (300 credits)")), FString(TEXT("Вы наняли робота «Утильщик» (300 кр.)")));
+	TestEqual(TEXT("log: squad of hired robots"), FRobotLocale::Tr(TEXT("Your hired robots attacks together (2 robots)")), FString(TEXT("Ваши нанятые роботы атакуют единым строем (роботов: 2)")));
+	TestEqual(TEXT("log: team plan"), FRobotLocale::Tr(TEXT("Red team moves up")), FString(TEXT("Команда красных выдвигается вперёд")));
 	TestEqual(TEXT("city beacon in the capture panel"), FRobotLocale::Format(TEXT("%s  /  %s"), TEXT("B"), *FRobotLocale::Tr(TEXT("Skybridge crossing"))).Text, FString(TEXT("B  /  Переход по надземному мосту")));
 	TestEqual(TEXT("city beacon in the badge tooltip"), FRobotLocale::Format(TEXT("%s - %s\n%s%s"), TEXT("A"), *FRobotLocale::Tr(TEXT("East yard")), *FRobotLocale::Tr(TEXT("Blue control")), TEXT("")).Text, FString(TEXT("A — Восточный двор\nКонтроль синих")));
 	TestEqual(TEXT("the frame"), FRobotLocale::Tr(TEXT("Bastion")), FString(TEXT("Бастион")));
@@ -105,7 +112,7 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("sector result"), FRobotLocale::Tr(TEXT("Sector Control: enemy reserves exhausted")), FString(TEXT("Контроль секторов: резерв врага исчерпан")));
 	TestEqual(TEXT("duel result"), FRobotLocale::Tr(TEXT("Core destroyed")), FString(TEXT("Ядро уничтожено")));
 	TestEqual(TEXT("timed result keeps both scores"), FRobotLocale::Tr(TEXT("Time up: 5 kills to 3")), FString(TEXT("Время вышло: счёт убийств 5:3")));
-	TestEqual(TEXT("winner line keeps the name"), FRobotLocale::Tr(TEXT("Scout wins: Core destroyed")), FString(TEXT("Scout побеждает: ядро уничтожено")));
+	TestEqual(TEXT("winner line keeps the name"), FRobotLocale::Tr(TEXT("Scout wins: Core destroyed")), FString(TEXT("Победитель: Scout (ядро уничтожено)")));
 	TestEqual(TEXT("a name that is a catalog word is copied"), FRobotLocale::Tr(TEXT("Core: core destroyed")), FString(TEXT("Core: ядро уничтожено")));
 	TestEqual(TEXT("shop button keeps the price"), FRobotLocale::Tr(TEXT("Buy / 120 cr")), FString(TEXT("Купить / 120 кр.")));
 
@@ -211,7 +218,7 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	// a rank, a part of the robot, a mastery grade. A label of the game is translated.
 	{
 		const TArray<FString> People = {TEXT("Major"), TEXT("General"), TEXT("Core"), TEXT("Commander"), TEXT("Recruit"), TEXT("Иван Петров"), TEXT("Ann Lee")};
-		const TArray<FString> Labels = {TEXT("You"), TEXT("Red 2"), TEXT("Blue AI 1"), TEXT("Red 3")};
+		const TArray<FString> Labels = {TEXT("You"), TEXT("Red 2"), TEXT("Blue AI 1"), TEXT("Red 3"), TEXT("Your Scrapper"), TEXT("Enemy Hound")};
 		const TArray<FString> Nobody;
 		for (const FString& Person : People)
 		{
@@ -249,15 +256,42 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 		TestEqual(TEXT("kill feed: bot and person"), Line(TEXT("Red 2 > Major")), FString(TEXT("Красный 2 > Major")));
 		TestEqual(TEXT("kill feed: person and bot"), Line(TEXT("Major > Red 2")), FString(TEXT("Major > Красный 2")));
 		TestEqual(TEXT("kill feed: two bots"), Line(TEXT("Blue AI 1 > Red 3")), FString(TEXT("Синий ИИ 1 > Красный 3")));
-		TestEqual(TEXT("duel line: labels"), Line(TEXT("You (Bastion) vs Red 3 (Bastion)")), FString(TEXT("Вы (Бастион) vs Красный 3 (Бастион)")));
-		TestEqual(TEXT("duel line: people"), Line(TEXT("Major (Bastion) vs General (Bastion)")), FString(TEXT("Major (Бастион) vs General (Бастион)")));
-		TestEqual(TEXT("result line"), Line(TEXT("Major wins: Core destroyed")), FString(TEXT("Major побеждает: ядро уничтожено")));
+		TestEqual(TEXT("duel line: labels"), Line(TEXT("You (Bastion) vs Red 3 (Bastion)")), FString(TEXT("Вы (Бастион) — Красный 3 (Бастион)")));
+		TestEqual(TEXT("duel line: people"), Line(TEXT("Major (Bastion) vs General (Bastion)")), FString(TEXT("Major (Бастион) — General (Бастион)")));
+		TestEqual(TEXT("result line"), Line(TEXT("Major wins: Core destroyed")), FString(TEXT("Победитель: Major (ядро уничтожено)")));
+		TestEqual(TEXT("result line of the local robot"), Line(TEXT("You wins: Time up: 5 kills to 3")), FString(TEXT("Победитель: Вы (время вышло, счёт убийств 5:3)")));
 		TestEqual(TEXT("item tooltip"), Line(TEXT("Core: Rotary cannon MK2")), FString(TEXT("Core: Роторная пушка MK2")));
 		TestEqual(TEXT("a bot that left the match"), Line(TEXT("Red 7 respawned")), FString(TEXT("Красный 7: возрождение")));
 		TestEqual(TEXT("a line that is only a name"), Line(TEXT("Core")), FString(TEXT("Core")));
 		TestEqual(TEXT("a sentence of the game"), Line(TEXT("Time up: 5 kills to 3")), FString(TEXT("Время вышло: счёт убийств 5:3")));
 		TestEqual(TEXT("a name is not found inside a longer word"), Line(TEXT("Majority secured")), FString(TEXT("Majority secured")));
 		TestEqual(TEXT("the same line twice"), Line(TEXT("Recruit: Pilot knocked out")), FString(TEXT("Recruit: Пилот выведен из строя")));
+
+		// DUEL-003.3.4: the battle log. A part's name comes in lower case, a
+		// gun's name too; a list after the colon is translated item by item.
+		TestEqual(TEXT("log: arm"), Line(TEXT("Red 2: left arm destroyed")), FString(TEXT("Красный 2: левая рука уничтожена")));
+		TestEqual(TEXT("log: arm and its gun"), Line(TEXT("Red 2: left arm destroyed, machine gun lost")), FString(TEXT("Красный 2: левая рука уничтожена, потеряно орудие «Пулемёт»")));
+		TestEqual(TEXT("log: a person's arm and its gun"), Line(TEXT("Major: right arm destroyed, rotary cannon lost")), FString(TEXT("Major: правая рука уничтожена, потеряно орудие «Роторная пушка»")));
+		TestEqual(TEXT("log: legs"), Line(TEXT("Red 2: right legs destroyed, immobilised")), FString(TEXT("Красный 2: правые ноги уничтожены, робот обездвижен")));
+		TestEqual(TEXT("log: track"), Line(TEXT("Red 2: left track destroyed, immobilised")), FString(TEXT("Красный 2: левая гусеница уничтожена, робот обездвижен")));
+		TestEqual(TEXT("log: gun"), Line(TEXT("Red 2: machine gun destroyed")), FString(TEXT("Красный 2: орудие «Пулемёт» уничтожено")));
+		TestEqual(TEXT("log: unknown gun is copied"), Line(TEXT("General: unknown thing destroyed")), FString(TEXT("General: орудие «unknown thing» уничтожено")));
+		TestEqual(TEXT("log: perk"), Line(TEXT("Red 2 took the perk: Coolant pump")), FString(TEXT("Красный 2: выбран перк «Насос охлаждения»")));
+		TestEqual(TEXT("log: perk with its MK"), Line(TEXT("Major took the perk: Coolant pump MK2")), FString(TEXT("Major: выбран перк «Насос охлаждения» MK2")));
+		TestEqual(TEXT("log: beam overheated"), Line(TEXT("Red 2: Beam lance overheated, emitter shut down to cool")), FString(TEXT("Красный 2: перегрев орудия «Лучевое копьё», излучатель отключён для охлаждения")));
+		TestEqual(TEXT("log: the local robot launches a drone"), Line(TEXT("You launched a kamikaze drone")), FString(TEXT("Вы: запуск дрона-камикадзе")));
+		TestEqual(TEXT("log: the local robot pops smoke"), Line(TEXT("You pops smoke")), FString(TEXT("Вы: дымовая завеса")));
+		TestEqual(TEXT("log: purchases"), Line(TEXT("Red 2 bought repairs, Machine gun, Coolant pump MK2")), FString(TEXT("Красный 2: куплено — ремонт, Пулемёт, Насос охлаждения MK2")));
+		TestEqual(TEXT("log: salvage"), Line(TEXT("Red 2: Machine gun salvage 2/3")), FString(TEXT("Красный 2: Пулемёт — утиль 2/3")));
+		TestEqual(TEXT("log: salvage list"), Line(TEXT("Red 2: Machine gun salvage 2/3, Brawler arm salvage 1/3")), FString(TEXT("Красный 2: Пулемёт — утиль 2/3, Рука рамы «Боец» — утиль 1/3")));
+		TestEqual(TEXT("log: level and salvage"), Line(TEXT("Red 2: Machine gun is now MK3, Autocannon salvage 1/3")), FString(TEXT("Красный 2: Пулемёт теперь MK3, Автопушка — утиль 1/3")));
+		TestEqual(TEXT("log: salvage at the top MK"), Line(TEXT("Red 2: Machine gun (already MK6), Autocannon salvage 2/3")), FString(TEXT("Красный 2: Пулемёт (уже MK6), Автопушка — утиль 2/3")));
+		TestEqual(TEXT("log: zone crit"), Line(TEXT("Red 2: Reactor breach (rear hull hit)")), FString(TEXT("Красный 2: пробой реактора (попадание в корму)")));
+		TestEqual(TEXT("kill feed: a hired robot"), Line(TEXT("Red 2 > Your Scrapper")), FString(TEXT("Красный 2 > Ваш Утильщик")));
+		TestEqual(TEXT("kill feed: two hired robots"), Line(TEXT("Your Scrapper > Enemy Hound")), FString(TEXT("Ваш Утильщик > Вражеский Пёс")));
+		TestEqual(TEXT("log without the names: duel line"), FRobotLocale::TrLine(TEXT("Major (Scout frame) vs General (Raider frame)"), Nobody, Nobody), FString(TEXT("Major (Рама «Разведчик») — General (Рама «Рейдер»)")));
+		TestEqual(TEXT("log without the names: perk"), FRobotLocale::Tr(TEXT("Major took the perk: Coolant pump")), FString(TEXT("Major: выбран перк «Насос охлаждения»")));
+		TestEqual(TEXT("log without the names: purchase"), FRobotLocale::Tr(TEXT("Major bought Machine gun, repairs")), FString(TEXT("Major: куплено — Пулемёт, ремонт")));
 
 		TestTrue(TEXT("a line led by a person"), FRobotLocale::LedByName(TEXT("Core / Left arm"), People, Labels));
 		TestTrue(TEXT("a line led by a team tag"), FRobotLocale::LedByName(TEXT("Red 9 respawned"), Nobody, Nobody));

@@ -428,12 +428,32 @@ namespace
 		});
 	}
 
+	// Catalog entries without a format token, keyed without case. A plain
+	// TMap<FString, ...> compares and hashes FString without case, which is
+	// what this lookup wants. A key that meets another one here ("Damage",
+	// "damage") is left out: the folded name would not say which one it is.
+	TMap<FString, FString> GFolded;
+
+	void PrepareFolded()
+	{
+		GFolded.Reset();
+		TSet<FString> Twice;
+		for (const TPair<FString, FString>& Pair : GTable)
+		{
+			if (Pair.Key.Contains(TEXT("%"))) continue;
+			if (GFolded.Contains(Pair.Key)) Twice.Add(Pair.Key);
+			else GFolded.Add(Pair.Key, Pair.Value);
+		}
+		for (const FString& Key : Twice) GFolded.Remove(Key);
+	}
+
 	void EnsureTemplates()
 	{
 		Load();
 		if (bTemplates) return;
 		bTemplates = true;
 		PrepareTemplates();
+		PrepareFolded();
 	}
 
 	// bNotNameLed leaves out the templates that begin with %s, which is where
@@ -466,6 +486,17 @@ namespace
 			TEXT("Campaign fight %d of %d: %s"),
 			TEXT("Campaign won: %s"),
 			TEXT("Next fight: %s"),
+			// battle log: a capture point (RobotWar.cpp) and a hired robot's call sign
+			TEXT("Red captured %s"),
+			TEXT("Blue captured %s"),
+			TEXT("Red team lost %s"),
+			TEXT("Blue team lost %s"),
+			TEXT("You hired %s (%d credits)"),
+			TEXT("Red side hired %s (%d credits)"),
+			TEXT("Blue side hired %s (%d credits)"),
+			// one item of a salvage line: "Machine gun salvage 2/3", "Machine gun (already MK6)"
+			TEXT("%s salvage %d/%d"),
+			TEXT("%s (already MK%d)"),
 		};
 		for (const TCHAR* Item : GearTemplates) if (Key.Equals(Item, ESearchCase::CaseSensitive)) return true;
 		return false;
@@ -489,6 +520,45 @@ namespace
 		return false;
 	}
 
+	// Battle-log sentences that begin with a robot's name (RobotCombat.cpp,
+	// RobotPerks.cpp, RobotPawn.cpp, RobotWar.cpp, RobotDuelGameMode.cpp).
+	// Robots: bit i set means the i-th argument is a robot's name. TrLine has
+	// already put a translated label or a typed name there, and Tr without the
+	// names of the match must not look a typed name up, so it is copied.
+	// Every other %s is a name of the game:
+	//   Exact  - an exact catalog entry is shown in Russian;
+	//   Folded - the code wrote the name in lower case ("machine gun"), so it is
+	//            looked up without case, among entries that differ only by case
+	//            from no other entry;
+	//   List   - names joined with ", " ("Machine gun, Coolant pump MK2"); each
+	//            one is translated on its own.
+	enum class EGameArg : uint8 { Exact, Folded, List };
+
+	struct FLogArgs
+	{
+		const TCHAR* Key;
+		uint32 Robots;
+		EGameArg Kind;
+	};
+
+	const FLogArgs LogTemplates[] = {
+		{TEXT("%s took the perk: %s"), 0x1, EGameArg::Exact},
+		{TEXT("%s took the perk: %s MK%d"), 0x1, EGameArg::Exact},
+		{TEXT("%s: %s overheated, emitter shut down to cool"), 0x1, EGameArg::Exact},
+		{TEXT("%s (%s) vs %s (%s)"), 0x5, EGameArg::Exact},
+		{TEXT("%s: %s destroyed"), 0x1, EGameArg::Folded},
+		{TEXT("%s: left arm destroyed, %s lost"), 0x1, EGameArg::Folded},
+		{TEXT("%s: right arm destroyed, %s lost"), 0x1, EGameArg::Folded},
+		{TEXT("%s bought %s"), 0x1, EGameArg::List},
+	};
+
+	const FLogArgs* LogArgsOf(const FString& Key)
+	{
+		for (const FLogArgs& Entry : LogTemplates)
+			if (Key.Equals(Entry.Key, ESearchCase::CaseSensitive)) return &Entry;
+		return nullptr;
+	}
+
 	FString LowerStart(const FString& Text)
 	{
 		if (Text.IsEmpty()) return Text;
@@ -505,35 +575,63 @@ namespace
 
 	// Only a %s that is an exact catalog entry is a system name. A number, a
 	// tier ("II"), a composed reason and a name a person typed are copied.
+	// A list item is a name of the game too, so it goes through Tr.
 	void LocalizeGear(const FString& Key, const TArray<FTok>& Src, TArray<FString>& Caps)
 	{
-		if (!GearCapture(Key)) return;
+		const FLogArgs* Entry = LogArgsOf(Key);
+		if (!Entry && !GearCapture(Key)) return;
 		const bool bLower = GearLower(Key);
 		int32 i = 0;
 		for (const FTok& T : Src)
 		{
 			if (!T.bArg) continue;
-			if (Caps.IsValidIndex(i) && T.Text.EndsWith(TEXT("s")))
+			const bool bRobot = Entry && i < 32 && (Entry->Robots & (1u << i)) != 0;
+			if (Caps.IsValidIndex(i) && T.Text.EndsWith(TEXT("s")) && !bRobot)
 			{
-				if (const FString* Hit = GTable.Find(Caps[i]))
-					Caps[i] = bLower ? LowerStart(*Hit) : *Hit;
+				if (Entry && Entry->Kind == EGameArg::List)
+				{
+					TArray<FString> Items;
+					Caps[i].ParseIntoArray(Items, TEXT(", "), false);
+					if (Items.Num() <= SplitCap)
+					{
+						FString Joined;
+						for (int32 Item = 0; Item < Items.Num(); ++Item)
+						{
+							if (Item > 0) Joined += TEXT(", ");
+							Joined += FRobotLocale::Tr(Items[Item]);
+						}
+						Caps[i] = Joined;
+					}
+				}
+				else
+				{
+					const FString* Hit = GTable.Find(Caps[i]);
+					if (!Hit && Entry && Entry->Kind == EGameArg::Folded) Hit = GFolded.Find(Caps[i]);
+					if (Hit) Caps[i] = bLower ? LowerStart(*Hit) : *Hit;
+				}
 			}
 			++i;
 		}
 	}
 
-	bool ApplyTemplate(const FString& Source, FString& Out, bool bNotNameLed = false)
+	// LeadMark: the line begins with a robot's name that TrLine replaced by
+	// this one character. A template that begins with %s then has to capture
+	// that character alone: "%s salvage %d/%d" is one item of a list and must
+	// not take "<name>: Machine gun" as its first argument.
+	bool ApplyTemplate(const FString& Source, FString& Out, bool bNotNameLed = false, TCHAR LeadMark = 0)
 	{
 		if (Source.Len() > SearchMax) return false;
 		EnsureTemplates();
 		for (const FPrepared& Item : GTemplates)
 		{
-			if (bNotNameLed && Item.Src.Num() > 0 && Item.Src[0].bArg && Item.Src[0].Text.EndsWith(TEXT("s"))) continue;
+			const bool bNameLed = Item.Src.Num() > 0 && Item.Src[0].bArg && Item.Src[0].Text.EndsWith(TEXT("s"));
+			if (bNotNameLed && bNameLed) continue;
 			if (Item.LiteralChars > Source.Len()) continue;
 			if (!Item.Anchor.IsEmpty() && !Source.Contains(Item.Anchor, ESearchCase::CaseSensitive)) continue;
 			TArray<FString> Caps;
 			int32 Tries = 0;
 			if (!MatchTokens(Item.Src, 0, Source, 0, Caps, Tries)) continue;
+			if (LeadMark != 0 && bNameLed && !(Caps.Num() > 0 && Caps[0].Len() == 1 && Caps[0][0] == LeadMark)) continue;
 			LocalizeGear(Item.Key, Item.Src, Caps);
 			if (Fill(Item.Dst, Caps, Out)) return true;
 		}
@@ -765,7 +863,31 @@ FString FRobotLocale::TrLine(const FString& Source, const TArray<FString>& Peopl
 	}
 	Masked += Source.Mid(Cursor);
 
-	const FString Translated = Tr(Masked);
+	// "Red 2: Machine gun salvage 2/3, Autocannon salvage 1/3": after the
+	// robot's name and a colon the game may join several things with ", ".
+	// When no sentence of the catalog covers the whole line, each of them is
+	// translated on its own.
+	FString Translated;
+	const FString ListHead = FString::Chr(Marks[0]) + TEXT(": ");
+	FString Covered;
+	if (GTable.Contains(Masked)) Translated = Tr(Masked);
+	else if (Spots[0].At == 0 && ApplyTemplate(Masked, Covered, false, Marks[0])) Translated = Covered;
+	else if (Spots[0].At == 0 && Masked.StartsWith(ListHead, ESearchCase::CaseSensitive))
+	{
+		TArray<FString> Items;
+		Masked.Mid(ListHead.Len()).ParseIntoArray(Items, TEXT(", "), false);
+		if (Items.Num() > SplitCap) Translated = Tr(Masked);
+		else
+		{
+			Translated = ListHead;
+			for (int32 Item = 0; Item < Items.Num(); ++Item)
+			{
+				if (Item > 0) Translated += TEXT(", ");
+				Translated += Tr(Items[Item]);
+			}
+		}
+	}
+	else Translated = Tr(Masked);
 	FString Out;
 	int32 Restored = 0;
 	for (const TCHAR C : Translated)
