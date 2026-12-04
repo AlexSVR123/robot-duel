@@ -96,7 +96,12 @@ void RobotPartLockHUD::Draw(AHUD& HUD,UCanvas& Canvas,ARobotPlayerController& PC
 				const float T0=float(K)/Segments,T1=float(K+1)/Segments;
 				const FVector Mid=FMath::Lerp(A.World,B.World,(T0+T1)*.5f);
 				FHitResult Hit;
-				if(PC.GetWorld()->LineTraceSingleByChannel(Hit,Eye,Mid,ECC_Visibility,Query) && Hit.GetActor()!=Target)continue;
+				if(PC.GetWorld()->LineTraceSingleByChannel(Hit,Eye,Mid,ECC_Visibility,Query))
+				{
+					if(Hit.GetActor()!=Target)continue;
+					const auto* Zone=Target->ZoneOf(Hit.GetComponent());
+					if(!Zone || FRobotPartLock::MajorPart(Zone->Zone)!=Lock.Key)continue;
+				}
 				const auto P=FMath::Lerp(A.Screen,B.Screen,T0),Q=FMath::Lerp(A.Screen,B.Screen,T1);
 				if(P.X<0 || P.Y<0 || Q.X<0 || Q.Y<0 || P.X>Canvas.ClipX || Q.X>Canvas.ClipX || P.Y>Canvas.ClipY || Q.Y>Canvas.ClipY)continue;
 				HUD.DrawLine(P.X,P.Y,Q.X,Q.Y,FLinearColor(0,0,0,.55f),3.f*S);

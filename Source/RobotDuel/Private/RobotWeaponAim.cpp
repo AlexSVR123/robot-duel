@@ -2,6 +2,20 @@
 #include "RobotPawn.h"
 #include "RobotAIController.h"
 #include "Components/SceneComponent.h"
+#include "Components/StaticMeshComponent.h"
+
+FVector RobotWeaponAim::PartPoint(const ARobotPawn& Robot,FName Key)
+{
+ const auto* Part=Robot.Part(Key);
+ if(Part && Part->Kind==ERobotPartKind::Leg && !Part->bDetached)
+ {
+  FBox Bounds(ForceInit);
+  for(const auto& Mesh:Part->Meshes)
+   if(IsValid(Mesh) && Mesh->IsVisible() && Mesh->GetCollisionEnabled()!=ECollisionEnabled::NoCollision)Bounds+=Mesh->Bounds.GetBox();
+  if(Bounds.IsValid)return Bounds.GetCenter();
+ }
+ return Robot.PartPos(Key);
+}
 
 RobotWeaponAim::FSolution RobotWeaponAim::Solve(const ARobotPawn& Robot,const FRobotWeapon& Gun,const FVector& Target)
 {

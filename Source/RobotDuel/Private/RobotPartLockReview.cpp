@@ -2,6 +2,7 @@
 #if !UE_BUILD_SHIPPING
 #include "RobotPartLock.h"
 #include "RobotPartLockTelemetry.h"
+#include "RobotWeaponAim.h"
 #include "RobotPlayerController.h"
 #include "RobotDuelGameMode.h"
 #include "RobotPawn.h"
@@ -287,6 +288,8 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 			Variable(TEXT("rd.PartLock"), TEXT("1")); Acquire(TEXT("legL"));
 			Check(PC()->IsPilotKeyDown(EKeys::T), TEXT("default T binding reads a scripted press through the actual engine key state"));
 			Check(Locked(TEXT("legL")), TEXT("initial camera aim from below acquires the visible leg"));
+			Check(RobotWeaponAim::PartPoint(*Enemy.Get(), TEXT("legL")).Z > Enemy->PartPos(TEXT("legL")).Z + 10.f,
+				TEXT("guided leg aim uses the physical assembly more than ten centimetres above its foot pivot"));
 			Check(Pilot->AimTarget.Robot.Get() == Enemy.Get() && Pilot->AimTarget.Key == TEXT("legL"), TEXT("visible selection enters the ordinary pawn aim target"));
 		});
 		Add(TEXT("03-jitter-retains-leg"), [this]

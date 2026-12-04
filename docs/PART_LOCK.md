@@ -25,6 +25,10 @@ decide where a shot goes. There is no weapon-range cutoff on selection.
 6. Release **T** for normal mouse aiming. The enemy does not get a new indicator
    saying which part is selected.
 
+The prototype outline is a contour of the projected mesh bounds, with individual
+spans clipped against scene depth. It is not a pixel-perfect post-process
+silhouette of the visible metal surface.
+
 The selection keeps the same part when its robot turns. Obstruction immediately
 stops visible tracking and the outline; a brief grace period retains the choice,
 not the hidden position. A long loss, destroyed part or invalid target releases
@@ -42,9 +46,13 @@ These are prototype settings, not validated balance targets:
 | `rd.PartLock.Grace` | Seconds of lost visibility before release |
 | `rd.PartLock.AcquireRadius` | Acquisition radius relative to the smaller screen dimension |
 
-The right gamepad shoulder button holds the same lock; the right stick supplies
+The default gamepad binding is **Right Shoulder** for holding the lock;
+the **right stick** supplies
 directional gestures with a dead zone. Device feel must be checked on real input
 devices; scripted vectors do not establish that it feels good.
+
+This change uses network protocol **2**. Host and clients must run an identical
+updated build; the old protocol is not a supported mixed-version match.
 
 ## Diagnostic interpretation
 
