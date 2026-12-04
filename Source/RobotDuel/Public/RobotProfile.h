@@ -12,6 +12,8 @@
 // BOUNDARY. The profile belongs to the person at this PC. It is read and written only on their own machine,
 // is never replicated, and no host or RPC can write it. Match rules that decide combat (damage, prices,
 // starting credits, loadouts, AI) must never read it: everything here is progress and display only.
+// The rule and its table are in docs/PROFILE.md; Tools/check_repository.py lets only the files in its PROFILE_USERS
+// name this header or its types, and fails when a file that decides a fight starts to read the profile.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -30,9 +32,6 @@ struct ROBOTDUEL_API FRobotProfile
 	/** Pilot experience and the rank it has reached (rank thresholds live in RobotDuelData.json). */
 	int64 Experience = 0;
 	int32 Rank = 0;
-	/** Frames unlocked by play, and the tokens that unlock them. */
-	TArray<FString> Frames;
-	int32 Tokens = 0;
 	/** Codex entries seen. */
 	TArray<FString> Codex;
 	/** Mastery per gun id and per frame id: career damage dealt with it, and career kills (RobotMastery.h). */

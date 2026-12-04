@@ -135,8 +135,6 @@ FString FRobotProfile::ToJson() const
 	O->SetNumberField(TEXT("version"), FMath::Max(Version, CurrentVersion));
 	O->SetNumberField(TEXT("experience"), double(FMath::Max<int64>(Experience, 0)));
 	O->SetNumberField(TEXT("rank"), FMath::Max(Rank, 0));
-	O->SetArrayField(TEXT("frames"), IdValues(Frames));
-	O->SetNumberField(TEXT("tokens"), FMath::Max(Tokens, 0));
 	O->SetArrayField(TEXT("codex"), IdValues(Codex));
 	O->SetObjectField(TEXT("gunMastery"), CountObject(GunMastery));
 	O->SetObjectField(TEXT("frameMastery"), CountObject(FrameMastery));
@@ -176,8 +174,6 @@ bool FRobotProfile::FromJson(const FString& Text, FRobotProfile& Out, bool* bOut
 	Out.Version = FMath::Max(FileVersion, CurrentVersion);
 	Out.Experience = int64(TakeNumber(*Root, TEXT("experience"), MaxExperience));
 	Out.Rank = int32(TakeNumber(*Root, TEXT("rank"), MaxCount));
-	Out.Frames = TakeIds(*Root, TEXT("frames"));
-	Out.Tokens = int32(TakeNumber(*Root, TEXT("tokens"), MaxCount));
 	Out.Codex = TakeIds(*Root, TEXT("codex"));
 	Out.GunMastery = TakeCounts(*Root, TEXT("gunMastery"));
 	Out.FrameMastery = TakeCounts(*Root, TEXT("frameMastery"));
