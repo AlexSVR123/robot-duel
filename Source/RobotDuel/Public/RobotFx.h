@@ -201,7 +201,9 @@ struct ROBOTDUEL_API FRobotFx
 	 *  ground/wall hits lift dust and rubble, metal hits tear non-emissive armour fragments.
 	 *  Smoke rises after the initial expansion. Hit = null probes nearby ground for secondary dust. */
 	static void BlastAt(const UObject* W, const FVector& Pos, float RadiusM, const FLinearColor& Color, const FRobotBlastHit* Hit, float BurnK = 1.f);
-	static void Flash(const UObject* W, const FVector& Pos, const FLinearColor& Color, float Intensity, float RadiusM);
+	/** A pulse of light. bGlowBall false gives the light alone: a muzzle draws its own flash (RobotMuzzleFlash.h), and
+	 *  the old glowing ball read there as a perfect white sphere. */
+	static void Flash(const UObject* W, const FVector& Pos, const FLinearColor& Color, float Intensity, float RadiusM, bool bGlowBall = true);
 	/** Flame and smoke licking off a burning part. */
 	static void Fire(const UObject* W, const FVector& Pos, float Scale);
 	/** Rendered locally on both authority and clients using their current articulated surface pose. */
