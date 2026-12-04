@@ -32,7 +32,8 @@ void ARobotWarAI::Tick(float Dt)
 		ThinkT -= Dt;
 		if (ThinkT <= 0.f)
 		{
-			ThinkT = 0.5f;
+			// how often this level decides about the map (FAIDef goalThink): 0.5 s, a Rookie less often
+			ThinkT = ThinkDt = GoalThinkOf(L);
 			if (!R->IsOut() && bFight) { if (bMerc) ThinkMerc(W); else Think(W); }
 		}
 		if (!bMerc)
@@ -129,7 +130,7 @@ void ARobotWarAI::Think(ARobotWar* W)
 
 	if(W->IsSectorControl())
 	{
-		Mode=EWarAIMode::Farm;DestT-=.5f;
+		Mode=EWarAIMode::Farm;DestT-=ThinkDt;
 		if((Prev!=EWarAIMode::Farm && !bWasHolding) || !Dest.IsSet() || DestT<=0.f)
 		{
 			// On the way to a beacon: keep going to it. Choosing afresh every few seconds sent pilots back and
@@ -184,7 +185,7 @@ void ARobotWarAI::Think(ARobotWar* W)
 	}
 	// farm the centre
 	Mode = EWarAIMode::Farm;
-	DestT -= 0.5f;
+	DestT -= ThinkDt;
 	if (W->PointZones.Num())
 	{
 		// control points are far apart: pick one and stay on it a while, moving about inside it once there
@@ -218,7 +219,7 @@ void ARobotWarAI::ThinkMerc(ARobotWar* W)
 		return;
 	}
 	bRetreat = false; bFlee = false;
-	if(W->IsSectorControl()){Aim(W->NearestHostile(R,100.f));HoldT-=.5f;if(!Hold.IsSet()||HoldT<=0){Hold=W->ControlGoal(R);HoldT=6.f;}Goal=Hold;InWave=0;return;}
+	if(W->IsSectorControl()){Aim(W->NearestHostile(R,100.f));HoldT-=ThinkDt;if(!Hold.IsSet()||HoldT<=0){Hold=W->ControlGoal(R);HoldT=6.f;}Goal=Hold;InWave=0;return;}
 	const FSquadOrder O = W->SquadOrder(R);
 	if (O.Goal.IsSet() || O.T.IsValid())
 	{
@@ -235,7 +236,7 @@ void ARobotWarAI::ThinkMerc(ARobotWar* W)
 		// nobody near: go and hold the centre
 		Aim(W->Commander(1 - Team));
 		InWave = 0.f;
-		HoldT -= 0.5f;
+		HoldT -= ThinkDt;
 		if (!Hold.IsSet() || HoldT <= 0.f) { Hold = W->FarmPoint(3.f, 14.f, Team); HoldT = W->PointZones.Num() ? FMath::FRandRange(30.f, 55.f) : FMath::FRandRange(6.f, 12.f); }
 		Goal = Hold;
 	}

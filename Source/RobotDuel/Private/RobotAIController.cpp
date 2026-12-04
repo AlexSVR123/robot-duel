@@ -840,6 +840,10 @@ void ARobotAIController::Tick(float Dt)
 		}
 		else Stuck = 0.f;
 	}
+	// Map goals at the level's pace (FAIDef goalPace): a Rookie walks to a beacon, a crate or the team's search point more
+	// slowly. Only with no enemy in sight, never while fleeing and never on a script's own move (the tactical stand).
+	const float Pace = PaceFor(L, Travel.IsSet() && !Scripted.MoveTo.IsSet(), bLos, bFlee);
+	I.Throttle *= Pace; I.Strafe *= Pace;
 	// lost a leg: it cannot go anywhere, so it stops trying and turns to bring its guns to bear instead
 	if (R->IsImmobile())
 	{
@@ -1134,4 +1138,19 @@ float ARobotAIController::AimSpreadScale() const
 	const ARobotPawn* R = Robot();
 	if (!R) return 1.f;
 	return AimSpreadScale(L, Seen, SettleW, float(R->Vel.Size2D()) / FMath::Max(1.f, R->Stats.Speed));
+}
+
+float ARobotAIController::GoalThinkOf(const FAIDef& Level)
+{
+	return FMath::Clamp(Level.GoalThink, 0.5f, 4.f);
+}
+
+float ARobotAIController::GoalPaceOf(const FAIDef& Level)
+{
+	return FMath::Clamp(Level.GoalPace, 0.6f, 1.f);
+}
+
+float ARobotAIController::PaceFor(const FAIDef& Level, bool bMapGoal, bool bEnemyInSight, bool bFleeing)
+{
+	return bMapGoal && !bEnemyInSight && !bFleeing ? GoalPaceOf(Level) : 1.f;
 }

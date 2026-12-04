@@ -30,7 +30,7 @@ Between fights the page shows the damage and its price: the war's own repair cos
 
 ## Enemies
 
-Fights get harder through bot skill and then through enemy gear (`enemyGear`, the same Common +0 to Legendary +5 ladder as contracts, `ARobotDuelGameMode::GearItem`). From one fight to the next neither may step down, and the last fight must be harder than the first. On a large map the gear step is a floor under every item the bots' side holds (`FWarSide::Gear`), so their shop buys start from it. `FRobotCampaign::Validate` checks all this when the data loads.
+Fights get harder through bot skill and then through enemy gear (`enemyGear`, the same Common +0 to Legendary +5 ladder as contracts, `ARobotDuelGameMode::GearItem`). A run opens at the lowest bot level, Rookie (`easy`, [AI.md](AI.md) "Levels"): slow to its goals and poor at aiming. From one fight to the next neither may step down, and the last fight must be harder than the first. On a large map the gear step is a floor under every item the bots' side holds (`FWarSide::Gear`), so their shop buys start from it. `FRobotCampaign::Validate` checks all this when the data loads.
 
 ## Loss and quitting
 
