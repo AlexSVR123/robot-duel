@@ -1,0 +1,1050 @@
+// The tactical stand's runner (RobotTacticalLab.h, docs/TACTICS.md "The tactical stand").
+//   Editor / development builds, console:
+//     rd.TacticalLab [scenario=TC01+TC03|all] [suite=smoke|decide] [level=rookie|veteran|ace|all] [sweep=<name>|all]
+//                    [observe=panel|cues] [blocks=N] [control] [out=<dir>] [commit=<sha>] [speed=4] [quit]
+//     rd.TacticalLab stop      ends a run early; what has been measured is still written.
+//   Any build, including the packaged Shipping game (the game quits when the run is done; -RDProfileDir= is required):
+//     -RDTacticalLab=scenario=all,suite=smoke,level=veteran -RDProfileDir=<dir>
+// Every episode is a test duel on the proving ground (RobotTestDuel.cpp) between two core kit robots flown by AI pilots
+// of the chosen level. The subject's pilot follows policy A or B (RobotTacticalPolicy.h), the enemy's its situation's
+// policy; each policy sees only what RobotTacticalSight.h lets through. One seed gives one block: A and B, each with the
+// subject on blue and on red (everything mirrored). Results go to <out>/<run id>/: manifest.json, episodes.csv,
+// summary.csv and report.md. The default <out> is D:/Builds/RobotDuel/Tactics on Windows, Saved/Tactics elsewhere.
+//
+// The stand measures the game, it never changes it: a sweep or an override changes a loaded value of the data for the
+// run and puts it back, nothing is written to disk but the results, and test duels pay nothing.
+#include "RobotTacticalLab.h"
+#include "RobotAIController.h"
+#include "RobotArena.h"
+#include "RobotArenaLayout.h"
+#include "RobotDiagnostics.h"
+#include "RobotDuelData.h"
+#include "RobotDuelGameMode.h"
+#include "RobotPawn.h"
+#include "RobotTacticalPolicy.h"
+#include "RobotTacticalSight.h"
+#include "RobotWeaponHeatBudget.h"
+#include "Dom/JsonObject.h"
+#include "Engine/World.h"
+#include "HAL/FileManager.h"
+#include "HAL/IConsoleManager.h"
+#include "HAL/PlatformMisc.h"
+#include "HAL/PlatformTime.h"
+#include "Kismet/GameplayStatics.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Crc.h"
+#include "Misc/DateTime.h"
+#include "Misc/EngineVersion.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+#include "TimerManager.h"
+
+namespace
+{
+	/** The situation's frame (prototype metres, the subject as if on blue) and the world (Unreal cm). */
+	struct FStandFrame
+	{
+		bool bMirror = false;
+		FVector2D ToWorld(const FVector2D& P) const { return ARobotArena::ToUE(float(P.X), float(bMirror ? -P.Y : P.Y)); }
+		FVector2D FromWorld(const FVector& W) const
+		{
+			const float X = float(W.Y) / RD_M, Z = float(W.X) / RD_M;
+			return FVector2D(X, bMirror ? -Z : Z);
+		}
+		/** Degrees from facing +z toward +x -> Unreal yaw in radians. */
+		float Yaw(float Deg) const
+		{
+			const float R = FMath::DegreesToRadians(Deg);
+			return bMirror ? PI - R : R;
+		}
+	};
+
+	/** When the fight of the episode began (world seconds), shared by the runner and both pilots. */
+	struct FStandClock { double T0 = -1.; };
+
+	bool GunGone(const ARobotPawn& R, const FRobotWeapon& W)
+	{
+		const FRobotPart* Gun = R.Part(W.PartKey);
+		const FRobotPart* Mount = R.Part(FName(*W.Fit.Slot));
+		return !Gun || !Gun->IsAlive() || (Mount && !Mount->IsAlive());
+	}
+
+	/** The core: the torso and the plates on it. */
+	float CoreNow(const ARobotPawn& R)
+	{
+		const FRobotPart* T = R.Part(TEXT("torso"));
+		float Sum = T ? FMath::Max(0.f, T->Hp) : 0.f;
+		for (const FArmorTile& Tile : R.Tiles) if (Tile.Zone == TEXT("torso") && Tile.bAlive) Sum += FMath::Max(0.f, Tile.Hp);
+		return Sum;
+	}
+	float CoreFull(const ARobotPawn& R)
+	{
+		const FRobotPart* T = R.Part(TEXT("torso"));
+		float Sum = T ? T->MaxHp : 0.f;
+		for (const FArmorTile& Tile : R.Tiles) if (Tile.Zone == TEXT("torso")) Sum += Tile.MaxHp;
+		return FMath::Max(1.f, Sum);
+	}
+	/** "The enemy's core is already low": the torso and its plates at this share of their hit points. */
+	void WeakenCore(ARobotPawn& R, float Share)
+	{
+		if (FRobotPart* T = R.Part(TEXT("torso"))) T->Hp = T->MaxHp * Share;
+		for (FArmorTile& Tile : R.Tiles) if (Tile.Zone == TEXT("torso") && Tile.bAlive) Tile.Hp = FMath::Min(Tile.Hp, Tile.MaxHp * Share);
+	}
+
+	/** Steers one AI pilot by a policy for one episode. It is the only code that reads the robots for a policy, and it
+	 *  hands the policy the robot's own state (its own HUD) and the enemy through RobotTacticalSight::Gate only. */
+	class FTacticalPilot : public IRobotPilotScript
+	{
+	public:
+		TSharedPtr<IRobotTacticalPolicy> Policy;
+		TWeakObjectPtr<ARobotPawn> Foe;
+		TWeakObjectPtr<ARobotDuelGameMode> Game;
+		ERobotObserve Observe = ERobotObserve::Panel;
+		FStandFrame Frame;
+		/** Where the enemy stood when the episode began (Unreal cm): both robots are on show before a test duel. */
+		FVector2D FoeStart = FVector2D::ZeroVector;
+		TSharedPtr<FStandClock> Clock;
+
+		virtual void Order(const ARobotAIController& Pilot, bool bSees, float Dt, FRobotPilotOrder& Out) override
+		{
+			const ARobotPawn* Me = Pilot.Robot();
+			const ARobotPawn* Enemy = Foe.Get();
+			const ARobotDuelGameMode* G = Game.Get();
+			if (!Me || !Enemy || !G || !Policy.IsValid() || !Clock.IsValid()) return;
+			Out.LookAt = FoeStart;
+			if (G->State != ERobotMatchState::Fight) return;
+			const double Now = Me->GetWorld()->GetTimeSeconds();
+			if (Clock->T0 < 0.) Clock->T0 = Now;
+			FRobotTacticalView View;
+			View.Time = float(Now - Clock->T0);
+			View.Dt = Dt;
+			View.Self = SelfView(*Me, Enemy, Now);
+			View.Enemy = RobotTacticalSight::Gate(Truth(*Me, *Enemy, bSees, Now), Observe);
+			FRobotTacticalOrder Wanted;
+			Policy->Think(View, Wanted);
+			if (Wanted.MoveTo.IsSet()) Out.MoveTo = Frame.ToWorld(Wanted.MoveTo.GetValue());
+			Out.Arrive = Wanted.Arrive * RD_M;
+			Out.Zone = Wanted.Zone;
+			Out.bHoldFire = Wanted.bHoldFire;
+			Out.bIgnoreHeatLimit = Wanted.bIgnoreHeatLimit;
+		}
+
+	private:
+		FRobotTacticalSelf SelfView(const ARobotPawn& Me, const ARobotPawn* Enemy, double Now) const
+		{
+			FRobotTacticalSelf S;
+			S.Pos = Frame.FromWorld(Me.GetActorLocation());
+			S.bAlive = !Me.IsOut();
+			S.Health = Me.Health01();
+			if (const FRobotPart* T = Me.Part(TEXT("torso"))) S.Core = FMath::Clamp(T->Hp / FMath::Max(1.f, T->MaxHp), 0.f, 1.f);
+			if (Me.IncomingFrom.Get() == Enemy && Me.IncomingAt > -1.e8) S.UnderFireAge = float(Now - Me.IncomingAt);
+			const double T0 = Clock.IsValid() ? Clock->T0 : -1.;
+			for (const FRobotWeapon& W : Me.Weapons)
+			{
+				FRobotTacticalOwnGun& G = S.Guns.AddDefaulted_GetRef();
+				const FWeaponDef& D = W.Fit.Def;
+				G.Id = W.Fit.Id;
+				G.Slot = FName(*W.Fit.Slot);
+				G.bAlive = !GunGone(Me, W);
+				G.bReady = G.bAlive && W.Cd <= 0.f && W.RecoveryLeft <= 0.f && !W.bThermalLocked && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(Me, W);
+				G.LastShot = T0 >= 0. && W.LastShot >= T0 ? float(W.LastShot - T0) : -1.f;
+				G.Heat = W.HeatFraction();
+				G.Alpha = D.Damage * FMath::Max(1, D.Pellets) * FMath::Max(1, D.Salvo);
+				G.Dps = URobotDuelDataSubsystem::WeaponDps(D);
+			}
+			return S;
+		}
+
+		FRobotTacticalTruth Truth(const ARobotPawn& Me, const ARobotPawn& Enemy, bool bSees, double Now) const
+		{
+			FRobotTacticalTruth T;
+			T.bSees = bSees;
+			const FVector At = Enemy.GetActorLocation();
+			T.Distance = float(FVector::Dist2D(Me.GetActorLocation(), At)) / RD_M;
+			T.Pos = Frame.FromWorld(At);
+			float Last = -1.e9f;
+			for (const FRobotWeapon& W : Enemy.Weapons) Last = FMath::Max(Last, W.LastShot);
+			T.LastShotAge = FMath::Max(0.f, float(Now) - Last);
+			T.CoreHeat = Enemy.Heat / FMath::Max(1.f, Enemy.Stats.HeatCap);
+			T.bOverheated = Enemy.bOverheated;
+			for (const TPair<FName, FRobotPart>& P : Enemy.Parts)
+			{
+				T.Parts.Add(P.Key, FMath::Clamp(P.Value.Hp / FMath::Max(1.f, P.Value.MaxHp), 0.f, 1.f));
+				if (!P.Value.IsAlive()) T.Lost.Add(P.Key);
+			}
+			for (const FRobotWeapon& W : Enemy.Weapons)
+			{
+				FRobotTacticalTruthGun& G = T.Guns.AddDefaulted_GetRef();
+				const FWeaponDef& D = W.Fit.Def;
+				const FName Slot(*W.Fit.Slot);
+				G.Id = W.Fit.Id;
+				G.Slot = Slot;
+				G.Part = W.PartKey;
+				G.Mount = Enemy.Part(Slot) ? Slot : W.PartKey; // a gun on an arm goes with the arm
+				G.Dps = URobotDuelDataSubsystem::WeaponDps(D);
+				G.Range = D.Range;
+				G.bEnergy = D.IsEnergy();
+				G.Heat = W.HeatFraction();
+				G.bLocked = W.bThermalLocked;
+				G.bLost = GunGone(Enemy, W);
+			}
+			return T;
+		}
+	};
+
+	FString Csv(const FString& S)
+	{
+		if (!S.Contains(TEXT(",")) && !S.Contains(TEXT("\"")) && !S.Contains(TEXT("\n"))) return S;
+		return TEXT("\"") + S.Replace(TEXT("\""), TEXT("\"\"")) + TEXT("\"");
+	}
+
+	FString Hms(double Seconds)
+	{
+		const int32 S = FMath::Max(0, FMath::RoundToInt(Seconds));
+		return FString::Printf(TEXT("%d:%02d:%02d"), S / 3600, (S / 60) % 60, S % 60);
+	}
+
+	/** The commit the game was built from: commit= on the command, else the checkout's .git (absent in a package). */
+	FString GitCommit()
+	{
+		FString Git = FPaths::ProjectDir() / TEXT(".git"), Head;
+		if (FPaths::FileExists(Git) && FFileHelper::LoadFileToString(Head, *Git) && Head.StartsWith(TEXT("gitdir:")))
+		{
+			Git = Head.Mid(7).TrimStartAndEnd(); // a worktree
+			if (FPaths::IsRelative(Git)) Git = FPaths::ProjectDir() / Git;
+		}
+		if (!FFileHelper::LoadFileToString(Head, *(Git / TEXT("HEAD")))) return TEXT("unknown");
+		Head.TrimStartAndEndInline();
+		if (!Head.StartsWith(TEXT("ref: "))) return Head;
+		const FString Ref = Head.Mid(5);
+		FString Sha;
+		if (FFileHelper::LoadFileToString(Sha, *(Git / Ref))) return Sha.TrimStartAndEnd();
+		TArray<FString> Packed;
+		if (FFileHelper::LoadFileToStringArray(Packed, *(Git / TEXT("packed-refs"))))
+			for (const FString& Line : Packed)
+				if (Line.EndsWith(TEXT(" ") + Ref)) return Line.Left(Line.Find(TEXT(" ")));
+		return TEXT("unknown");
+	}
+
+	struct FStandVariant
+	{
+		int32 Scenario = 0, Sweep = 0;
+		float Value = 0.f;
+	};
+
+	struct FStandEpisode
+	{
+		int32 Scenario = 0, Situation = 0, Variant = INDEX_NONE, Block = 0, Seed = 0;
+		FString Level;
+		ERobotObserve Observe = ERobotObserve::Panel;
+		bool bA = true, bSubjectRed = false;
+	};
+
+	/** One cell of the results: a scenario, variant, level and observation, in one situation. */
+	struct FStandGroup
+	{
+		int32 Scenario = 0, Variant = INDEX_NONE, Situation = 0;
+		FString Level;
+		ERobotObserve Observe = ERobotObserve::Panel;
+		TMap<int32, FRobotTacticalBlock> Blocks;
+		int32 NoStart = 0;
+		float CoreLost[2] = { 0.f, 0.f }, Duration[2] = { 0.f, 0.f }, Alive[2] = { 0.f, 0.f };
+	};
+
+	struct FTacticalRun : public TSharedFromThis<FTacticalRun>
+	{
+		TWeakObjectPtr<UWorld> World;
+		FTimerHandle Timer;
+		FTacticalStandDef Def;
+		FString DataText;
+		TArray<int32> Scenarios;
+		TArray<FString> Levels;
+		TArray<FStandVariant> Variants;
+		TArray<FStandEpisode> Plan;
+		TMap<int32, FString> NotImplemented;
+		int32 Index = -1;
+		FString RunId, Dir, Commit, Args, Suite = TEXT("smoke"), SweepArg, ObserveArg;
+		bool bQuit = false, bControl = false, bStop = false, bDone = false;
+		int32 BlocksArg = 0;
+		float Speed = 4.f;
+
+		// the episode in flight
+		enum class EPhase : uint8 { Next, Starting, Fighting };
+		EPhase Phase = EPhase::Next;
+		TSharedPtr<FStandClock> Clock;
+		int32 Waited = 0;
+		double EpisodeWall = 0.;
+		TWeakObjectPtr<ARobotPawn> Subject, Enemy;
+		TSharedPtr<IRobotTacticalPolicy> SubjectPolicy, EnemyPolicy;
+		float FoeCoreFull = 1.f, FoeCoreStart = 0.f;
+
+		// values of the data changed for the run, with what they were
+		TArray<TPair<FString, double>> Overridden;
+		int32 ActiveVariant = INDEX_NONE;
+		TOptional<TPair<FString, double>> VariantSaved;
+		FString SavedBlueSkill;
+
+		TMap<FString, FStandGroup> Groups;
+		TArray<FString> GroupOrder;
+		TMap<int32, double> ScenarioWall;
+		int32 LastScenario = INDEX_NONE;
+		double Wall0 = 0., ScenarioStart = 0.;
+		FDateTime StartedUtc;
+		int32 Episodes = 0, NoStarts = 0;
+
+		ARobotDuelGameMode* G() const { return World.IsValid() ? World->GetAuthGameMode<ARobotDuelGameMode>() : nullptr; }
+		FRobotDuelData* Data() const
+		{
+			URobotDuelDataSubsystem* S = World.IsValid() ? URobotDuelDataSubsystem::Get(World.Get()) : nullptr;
+			return S ? &S->StandData() : nullptr;
+		}
+		const FTacticalStandScenario& Scn(int32 I) const { return Def.Scenarios[I]; }
+		FString AiOf(const FString& Level) const { const FString* Ai = Def.Levels.Find(Level); return Ai ? *Ai : Level; }
+		FString EnemyLevel(const FString& Level) const { return Def.EnemyLevel.IsEmpty() ? Level : Def.EnemyLevel; }
+
+		static FString GroupKey(int32 Scenario, int32 Variant, const FString& Level, ERobotObserve Observe, int32 Situation)
+		{
+			return FString::Printf(TEXT("%d|%d|%s|%d|%d"), Scenario, Variant, *Level, int32(Observe), Situation);
+		}
+
+		const FTacticalStandSweep* SweepOf(int32 Variant) const
+		{
+			if (!Variants.IsValidIndex(Variant)) return nullptr;
+			const FStandVariant& V = Variants[Variant];
+			return &Scn(V.Scenario).Sweeps[V.Sweep];
+		}
+
+		/** A policy's parameters for this episode, with a sweep's policy knob applied. */
+		TMap<FString, float> ParamsFor(const FTacticalStandPolicy& P, const TCHAR* Who, int32 Variant) const
+		{
+			TMap<FString, float> Out = P.Params;
+			FString W, Param;
+			if (const FTacticalStandSweep* Sw = SweepOf(Variant))
+				if (FRobotTacticalLab::SplitPolicyKnob(Sw->Knob, W, Param) && W == Who) Out.Add(Param, Variants[Variant].Value);
+			return Out;
+		}
+
+		bool SetData(const FString& Knob, double Value, double& Old)
+		{
+			FRobotDuelData* D = Data();
+			FString Error;
+			if (!D || !FRobotTacticalLab::GetKnob(*D, Knob, Old, Error) || !FRobotTacticalLab::SetKnob(*D, Knob, Value, Error))
+			{
+				UE_LOG(LogTemp, Error, TEXT("TACTICAL_LAB knob %s: %s"), *Knob, *Error);
+				return false;
+			}
+			return true;
+		}
+
+		void RestoreVariant()
+		{
+			if (VariantSaved.IsSet())
+			{
+				double Ignored = 0.;
+				SetData(VariantSaved->Key, VariantSaved->Value, Ignored);
+				VariantSaved.Reset();
+			}
+			ActiveVariant = INDEX_NONE;
+		}
+
+		bool ApplyVariant(int32 Variant)
+		{
+			if (Variant == ActiveVariant) return true;
+			RestoreVariant();
+			ActiveVariant = Variant;
+			const FTacticalStandSweep* Sw = SweepOf(Variant);
+			FString Who, Param;
+			if (!Sw || FRobotTacticalLab::SplitPolicyKnob(Sw->Knob, Who, Param)) return true; // a policy knob goes into the parameters
+			double Old = 0.;
+			if (!SetData(Sw->Knob, Variants[Variant].Value, Old)) return false;
+			VariantSaved = TPair<FString, double>(Sw->Knob, Old);
+			return true;
+		}
+
+		void RestoreAll()
+		{
+			RestoreVariant();
+			for (int32 I = Overridden.Num() - 1; I >= 0; --I) { double Ignored = 0.; SetData(Overridden[I].Key, Overridden[I].Value, Ignored); }
+			Overridden.Reset();
+		}
+
+		void BuildPlan()
+		{
+			for (const int32 S : Scenarios)
+			{
+				const FTacticalStandScenario& Sc = Scn(S);
+				FString Missing;
+				if (!FRobotTacticalLab::Implemented(Sc, Missing)) { NotImplemented.Add(S, Missing); continue; }
+				TArray<int32> Vs;
+				if (SweepArg.IsEmpty()) Vs.Add(INDEX_NONE);
+				else
+					for (int32 K = 0; K < Sc.Sweeps.Num(); ++K)
+						if (SweepArg == TEXT("all") || Sc.Sweeps[K].Name.Equals(SweepArg, ESearchCase::IgnoreCase))
+							for (const float Value : Sc.Sweeps[K].Values) { Vs.Add(Variants.Num()); Variants.Add({ S, K, Value }); }
+				if (Vs.IsEmpty()) UE_LOG(LogTemp, Warning, TEXT("TACTICAL_LAB %s has no sweep %s"), *Sc.Id, *SweepArg);
+				for (const int32 V : Vs)
+				{
+					const FTacticalStandSweep* Sw = SweepOf(V);
+					const FTacticalStandSuite* Su = Def.Suites.Find(Suite);
+					const int32 Blocks = BlocksArg > 0 ? BlocksArg : Sw ? Sw->Blocks : Su ? Su->Blocks : 16;
+					const int32 First = Sw ? Sw->FirstSeed : Su ? Su->FirstSeed : 1;
+					// a sweep runs at its own level unless level= was given
+					const TArray<FString> Ls = Sw && Levels.Num() == 1 && Levels[0] == Def.DecideLevel && !Args.Contains(TEXT("level=")) ? TArray<FString>{ Sw->Level } : Levels;
+					for (const FString& L : Ls)
+						for (const FString& O : Sc.Observe)
+						{
+							ERobotObserve Mode;
+							if (!RobotTacticalSight::ParseObserve(O, Mode) || (!ObserveArg.IsEmpty() && !O.Equals(ObserveArg, ESearchCase::IgnoreCase))) continue;
+							for (int32 X = 0; X < Sc.Situations.Num(); ++X)
+							{
+								const FString Key = GroupKey(S, V, L, Mode, X);
+								FStandGroup& Gr = Groups.FindOrAdd(Key);
+								Gr.Scenario = S; Gr.Variant = V; Gr.Situation = X; Gr.Level = L; Gr.Observe = Mode;
+								GroupOrder.AddUnique(Key);
+								for (int32 B = 0; B < Blocks; ++B)
+									for (const bool bRed : { false, true })
+										for (const bool bA : { true, false })
+										{
+											FStandEpisode E;
+											E.Scenario = S; E.Situation = X; E.Variant = V; E.Block = B; E.Seed = First + B;
+											E.Level = L; E.Observe = Mode; E.bA = bA; E.bSubjectRed = bRed;
+											Plan.Add(E);
+										}
+							}
+						}
+				}
+			}
+		}
+
+		// ---------------------------------------------------------------- episodes
+
+		void Step()
+		{
+			ARobotDuelGameMode* M = G();
+			if (!M || bDone) return;
+			if (bStop) { if (Phase != EPhase::Next) EndEpisode(TEXT("stopped")); Complete(true); return; }
+			UWorld* W = World.Get();
+			const double Now = W->GetTimeSeconds();
+			switch (Phase)
+			{
+			case EPhase::Next:
+				StartNext();
+				return;
+			case EPhase::Starting:
+				if (M->State == ERobotMatchState::Countdown) M->Countdown = 0.f;
+				if (M->State == ERobotMatchState::Fight)
+				{
+					if (Clock->T0 < 0.) Clock->T0 = Now;
+					UGameplayStatics::SetGlobalTimeDilation(W, Speed);
+					Phase = EPhase::Fighting;
+				}
+				else if (M->State == ERobotMatchState::Menu || ++Waited > 100) EndEpisode(TEXT("no_start"));
+				return;
+			case EPhase::Fighting:
+			{
+				const FTacticalStandScenario& Sc = Scn(Plan[Index].Scenario);
+				const float T = float(Now - Clock->T0);
+				const ARobotPawn* Sub = Subject.Get();
+				const ARobotPawn* Foe = Enemy.Get();
+				if (M->State == ERobotMatchState::Menu) EndEpisode(TEXT("aborted"));
+				else if (!Sub || Sub->IsOut()) EndEpisode(TEXT("subject_out"));
+				else if (!Foe || Foe->IsOut()) EndEpisode(TEXT("enemy_out"));
+				else if (M->State == ERobotMatchState::Over) EndEpisode(TEXT("over"));
+				else if (T >= Sc.Window) EndEpisode(TEXT("window"));
+				return;
+			}
+			}
+		}
+
+		void StartNext()
+		{
+			ARobotDuelGameMode* M = G();
+			const FRobotDuelData* D = Data();
+			if (++Index >= Plan.Num()) { Complete(false); return; }
+			const FStandEpisode& E = Plan[Index];
+			const double WallNow = FPlatformTime::Seconds();
+			if (E.Scenario != LastScenario)
+			{
+				if (LastScenario != INDEX_NONE) ScenarioWall.FindOrAdd(LastScenario) += WallNow - ScenarioStart;
+				LastScenario = E.Scenario; ScenarioStart = WallNow;
+				UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB scenario %s"), *Scn(E.Scenario).Id);
+			}
+			EpisodeWall = WallNow;
+			Subject.Reset(); Enemy.Reset(); SubjectPolicy.Reset(); EnemyPolicy.Reset();
+			Clock = MakeShared<FStandClock>();
+			Waited = 0;
+			Phase = EPhase::Starting;
+			if (!M || !D || !ApplyVariant(E.Variant)) { EndEpisode(TEXT("no_start")); return; }
+
+			const FTacticalStandScenario& Sc = Scn(E.Scenario);
+			const FTacticalStandSituation& X = Sc.Situations[E.Situation];
+			const int32 SubjectKit = FRobotArenaLayout::KitIndex(*D, X.SubjectKit), EnemyKit = FRobotArenaLayout::KitIndex(*D, X.EnemyKit);
+			const FString SubjectAi = AiOf(E.Level), EnemyAi = AiOf(EnemyLevel(E.Level));
+			const int32 BlueKit = E.bSubjectRed ? EnemyKit : SubjectKit, RedKit = E.bSubjectRed ? SubjectKit : EnemyKit;
+			const FString BlueAi = E.bSubjectRed ? EnemyAi : SubjectAi, RedAi = E.bSubjectRed ? SubjectAi : EnemyAi;
+
+			FMath::RandInit(E.Seed); FMath::SRandInit(E.Seed);
+			bool bOk = false;
+			if (M->bTestDuel && M->State != ERobotMatchState::Menu) bOk = M->RestartTestDuel(BlueKit, RedKit, BlueAi, RedAi);
+			if (!bOk)
+			{
+				if (M->State != ERobotMatchState::Menu) M->EnterMenu();
+				M->BlueDifficulty = BlueAi;
+				bOk = M->StartTestDuel(ERobotMatchMode::Watch, Def.Layout, BlueKit, RedKit, RedAi);
+			}
+			if (!bOk || !M->bTestDuel || M->Robots.Num() < 2 || !M->Robots[0] || !M->Robots[1]) { EndEpisode(TEXT("no_start")); return; }
+			M->FinishPerks();
+			M->Countdown = 0.f;
+
+			ARobotPawn* Blue = M->Robots[0];
+			ARobotPawn* Red = M->Robots[1];
+			ARobotPawn* Sub = E.bSubjectRed ? Red : Blue;
+			ARobotPawn* Foe = E.bSubjectRed ? Blue : Red;
+			const FStandFrame Frame{ E.bSubjectRed };
+			const FVector2D SubAt = Frame.ToWorld(FVector2D(X.Subject.X, X.Subject.Z)), FoeAt = Frame.ToWorld(FVector2D(X.Enemy.X, X.Enemy.Z));
+			Sub->Place(SubAt, Frame.Yaw(X.Subject.Yaw));
+			Foe->Place(FoeAt, Frame.Yaw(X.Enemy.Yaw));
+			if (X.EnemyCore < 1.f) WeakenCore(*Foe, FMath::Clamp(X.EnemyCore, 0.01f, 1.f));
+			FoeCoreFull = CoreFull(*Foe);
+			FoeCoreStart = CoreNow(*Foe);
+			Subject = Sub; Enemy = Foe;
+
+			// control: A against A, to see how far apart two runs of the same play land
+			const bool bPlayA = E.bA || bControl;
+			const FTacticalStandPolicy& Mine = bPlayA ? Sc.A : Sc.B;
+			SubjectPolicy = RobotTacticalPolicies::Make(Mine.Policy, ParamsFor(Mine, bPlayA ? TEXT("a") : TEXT("b"), E.Variant));
+			EnemyPolicy = RobotTacticalPolicies::Make(X.EnemyPolicy.Policy, ParamsFor(X.EnemyPolicy, TEXT("enemy"), E.Variant));
+			const bool bSub = Attach(Sub, Foe, FoeAt, SubjectPolicy, E.Observe, Frame);
+			const bool bFoe = Attach(Foe, Sub, SubAt, EnemyPolicy, ERobotObserve::Panel, Frame);
+			if (!bSub || !bFoe || !SubjectPolicy.IsValid() || !EnemyPolicy.IsValid()) EndEpisode(TEXT("no_start"));
+		}
+
+		bool Attach(ARobotPawn* R, ARobotPawn* Other, const FVector2D& OtherAt, const TSharedPtr<IRobotTacticalPolicy>& Policy, ERobotObserve Observe, const FStandFrame& Frame)
+		{
+			ARobotAIController* AI = R ? Cast<ARobotAIController>(R->GetController()) : nullptr;
+			if (!AI || !Policy.IsValid()) return false;
+			TSharedRef<FTacticalPilot> Pilot = MakeShared<FTacticalPilot>();
+			Pilot->Policy = Policy;
+			Pilot->Foe = Other;
+			Pilot->Game = G();
+			Pilot->Observe = Observe;
+			Pilot->Frame = Frame;
+			Pilot->FoeStart = OtherAt;
+			Pilot->Clock = Clock;
+			AI->Script = Pilot;
+			return true;
+		}
+
+		void Detach()
+		{
+			for (const TWeakObjectPtr<ARobotPawn>& R : { Subject, Enemy })
+				if (R.IsValid())
+					if (ARobotAIController* AI = Cast<ARobotAIController>(R->GetController())) AI->Script.Reset();
+		}
+
+		void EndEpisode(const TCHAR* End)
+		{
+			const FStandEpisode& E = Plan[Index];
+			const FTacticalStandScenario& Sc = Scn(E.Scenario);
+			const FTacticalStandSituation& X = Sc.Situations[E.Situation];
+			UWorld* W = World.Get();
+			const double Now = W ? W->GetTimeSeconds() : 0.;
+			const ARobotPawn* Sub = Subject.Get();
+			const ARobotPawn* Foe = Enemy.Get();
+			const bool bStarted = FCString::Strcmp(End, TEXT("no_start")) != 0;
+			const float T = Clock.IsValid() && Clock->T0 >= 0. ? float(Now - Clock->T0) : 0.f;
+			const bool bAlive = bStarted && Sub && !Sub->IsOut();
+			const bool bFoeOut = bStarted && (!Foe || Foe->IsOut());
+			const float CoreLost = bStarted && Foe ? FMath::Max(0.f, FoeCoreStart - CoreNow(*Foe)) / FoeCoreFull : 0.f;
+			bool bSuccess = false;
+			if (Sc.Metric == TEXT("alive_core")) bSuccess = bAlive && (bFoeOut || (T >= Sc.Window - 0.05f && CoreLost >= Sc.CoreShare));
+			else bSuccess = bAlive && bFoeOut && T <= Sc.Window + 0.05f;
+			// stopping a run cuts the episode short: it is written down but does not count
+			const bool bCounts = bStarted && FCString::Strcmp(End, TEXT("stopped")) != 0 && FCString::Strcmp(End, TEXT("aborted")) != 0;
+
+			FStandGroup& Gr = Groups.FindChecked(GroupKey(E.Scenario, E.Variant, E.Level, E.Observe, E.Situation));
+			if (bCounts)
+			{
+				FRobotTacticalBlock& B = Gr.Blocks.FindOrAdd(E.Block);
+				B.Seed = E.Seed;
+				if (E.bA) { ++B.RunsA; B.WinsA += bSuccess ? 1 : 0; }
+				else { ++B.RunsB; B.WinsB += bSuccess ? 1 : 0; }
+				const int32 K = E.bA ? 0 : 1;
+				Gr.CoreLost[K] += CoreLost; Gr.Duration[K] += T; Gr.Alive[K] += bAlive ? 1.f : 0.f;
+				++Episodes;
+			}
+			else { ++Gr.NoStart; if (!bStarted) ++NoStarts; }
+
+			const FTacticalStandSweep* Sw = SweepOf(E.Variant);
+			const bool bPlayA = E.bA || bControl;
+			const FString Row = FString::Join(TArray<FString>{
+				RunId, Sc.Id, FString::FromInt(Sc.Version), Sw ? Sw->Name : FString(TEXT("-")), Sw ? Sw->Knob : FString(TEXT("-")),
+				Sw ? FString::SanitizeFloat(Variants[E.Variant].Value) : FString(TEXT("-")), E.Level, AiOf(E.Level), AiOf(EnemyLevel(E.Level)),
+				RobotTacticalSight::ObserveName(E.Observe), X.Role, FString::FromInt(E.Block), FString::FromInt(E.Seed),
+				E.bA ? TEXT("A") : TEXT("B"), bPlayA ? Sc.A.Policy : Sc.B.Policy, E.bSubjectRed ? TEXT("red") : TEXT("blue"), X.SubjectKit, X.EnemyKit,
+				FString::FromInt(bCounts ? 1 : 0), FString::FromInt(bSuccess ? 1 : 0), FString::FromInt(bAlive ? 1 : 0), FString::FromInt(bFoeOut ? 1 : 0),
+				FString::Printf(TEXT("%.3f"), CoreLost), FString::Printf(TEXT("%.2f"), T), End,
+				FString::Printf(TEXT("%.0f"), Sub ? Sub->Tally.Dmg : 0.f), FString::Printf(TEXT("%.0f"), Foe ? Foe->Tally.Dmg : 0.f),
+				FString::FromInt(Sub ? Sub->Tally.Shots : 0), FString::FromInt(Sub ? Sub->Tally.Hits : 0),
+				Csv(SubjectPolicy.IsValid() ? SubjectPolicy->Notes() : FString()), Csv(EnemyPolicy.IsValid() ? EnemyPolicy->Notes() : FString()),
+				FString::Printf(TEXT("%.2f"), FPlatformTime::Seconds() - EpisodeWall) }, TEXT(","));
+			FFileHelper::SaveStringToFile(Row + LINE_TERMINATOR, *(Dir / TEXT("episodes.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
+			UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB_EPISODE %d/%d %s %s %s %s block=%d seed=%d %s subject=%s success=%d end=%s t=%.1f core_lost=%.2f"),
+				Index + 1, Plan.Num(), *Sc.Id, Sw ? *FString::Printf(TEXT("%s=%g"), *Sw->Knob, Variants[E.Variant].Value) : TEXT("base"), *E.Level,
+				RobotTacticalSight::ObserveName(E.Observe), E.Block, E.Seed, E.bA ? TEXT("A") : TEXT("B"), E.bSubjectRed ? TEXT("red") : TEXT("blue"),
+				bSuccess ? 1 : 0, End, T, CoreLost);
+
+			if (W) UGameplayStatics::SetGlobalTimeDilation(W, 1.f);
+			Detach();
+			Phase = EPhase::Next;
+		}
+
+		// ---------------------------------------------------------------- results
+
+		/** Own against opposing for one scenario, variant, level and observation. */
+		struct FCell
+		{
+			int32 Scenario = 0, Variant = INDEX_NONE;
+			FString Level;
+			ERobotObserve Observe = ERobotObserve::Panel;
+			FRobotTacticalCompare Own, Opp;
+			FRobotTacticalJudgement J;
+			const FStandGroup* OwnG = nullptr;
+			const FStandGroup* OppG = nullptr;
+		};
+
+		TArray<FCell> Cells() const
+		{
+			TArray<FCell> Out;
+			TSet<FString> Seen;
+			for (const FString& Key : GroupOrder)
+			{
+				const FStandGroup& Gr = Groups.FindChecked(Key);
+				const FString CellKey = FString::Printf(TEXT("%d|%d|%s|%d"), Gr.Scenario, Gr.Variant, *Gr.Level, int32(Gr.Observe));
+				if (Seen.Contains(CellKey)) continue;
+				Seen.Add(CellKey);
+				const FTacticalStandScenario& Sc = Scn(Gr.Scenario);
+				FCell C;
+				C.Scenario = Gr.Scenario; C.Variant = Gr.Variant; C.Level = Gr.Level; C.Observe = Gr.Observe;
+				for (int32 X = 0; X < Sc.Situations.Num(); ++X)
+				{
+					const FStandGroup* S = Groups.Find(GroupKey(Gr.Scenario, Gr.Variant, Gr.Level, Gr.Observe, X));
+					if (!S) continue;
+					TArray<FRobotTacticalBlock> Blocks;
+					S->Blocks.GenerateValueArray(Blocks);
+					// the same bootstrap seed for every cell: a cell's interval does not depend on what else ran
+					const FRobotTacticalCompare Cmp = FRobotTacticalLab::Compare(Blocks, Def.Verdict, uint32(Def.Verdict.BootstrapSeed));
+					if (Sc.Situations[X].Role.Equals(TEXT("own"), ESearchCase::IgnoreCase)) { C.Own = Cmp; C.OwnG = S; }
+					else { C.Opp = Cmp; C.OppG = S; }
+				}
+				C.J = FRobotTacticalLab::Judge(C.Own, C.Opp, Def.Verdict);
+				if (bControl) C.J.Cause = TEXT("control run (A against A): no verdict; the difference should be near zero");
+				Out.Add(C);
+			}
+			return Out;
+		}
+
+		FString VerdictText(const FCell& C) const { return bControl ? FString(TEXT("CONTROL")) : FString(FRobotTacticalLab::VerdictName(C.J.Verdict)); }
+
+		void WriteSummary(const TArray<FCell>& All) const
+		{
+			FString Out = TEXT("run_id,scenario,scenario_version,sweep,knob,value,level,ai_level,observe,situation,blocks,runs_a,rate_a,runs_b,rate_b,diff,lo,hi,mean_core_lost_a,mean_core_lost_b,mean_duration_a,mean_duration_b,not_counted,verdict,cause") LINE_TERMINATOR;
+			for (const FCell& C : All)
+			{
+				const FTacticalStandScenario& Sc = Scn(C.Scenario);
+				const FTacticalStandSweep* Sw = SweepOf(C.Variant);
+				for (int32 K = 0; K < 2; ++K)
+				{
+					const FRobotTacticalCompare& Cmp = K == 0 ? C.Own : C.Opp;
+					const FStandGroup* Gr = K == 0 ? C.OwnG : C.OppG;
+					if (!Gr) continue;
+					Out += FString::Join(TArray<FString>{
+						RunId, Sc.Id, FString::FromInt(Sc.Version), Sw ? Sw->Name : FString(TEXT("-")), Sw ? Sw->Knob : FString(TEXT("-")),
+						Sw ? FString::SanitizeFloat(Variants[C.Variant].Value) : FString(TEXT("-")), C.Level, AiOf(C.Level), RobotTacticalSight::ObserveName(C.Observe),
+						K == 0 ? TEXT("own") : TEXT("opposing"), FString::FromInt(Cmp.Blocks), FString::FromInt(Cmp.RunsA), FString::Printf(TEXT("%.3f"), Cmp.RateA),
+						FString::FromInt(Cmp.RunsB), FString::Printf(TEXT("%.3f"), Cmp.RateB), FString::Printf(TEXT("%.3f"), Cmp.Diff), FString::Printf(TEXT("%.3f"), Cmp.Lo),
+						FString::Printf(TEXT("%.3f"), Cmp.Hi),
+						FString::Printf(TEXT("%.3f"), Gr->CoreLost[0] / FMath::Max(1, Cmp.RunsA)), FString::Printf(TEXT("%.3f"), Gr->CoreLost[1] / FMath::Max(1, Cmp.RunsB)),
+						FString::Printf(TEXT("%.2f"), Gr->Duration[0] / FMath::Max(1, Cmp.RunsA)), FString::Printf(TEXT("%.2f"), Gr->Duration[1] / FMath::Max(1, Cmp.RunsB)),
+						FString::FromInt(Gr->NoStart), VerdictText(C), Csv(C.J.Cause) }, TEXT(",")) + LINE_TERMINATOR;
+				}
+			}
+			for (const TPair<int32, FString>& N : NotImplemented)
+				Out += FString::Printf(TEXT("%s,%s,%d,-,-,-,-,-,-,-,0,0,0,0,0,0,0,0,0,0,0,0,0,NOT_IMPLEMENTED,%s") LINE_TERMINATOR, *RunId, *Scn(N.Key).Id, Scn(N.Key).Version, *Csv(FString::Printf(TEXT("policy %s is not in the code"), *N.Value)));
+			FFileHelper::SaveStringToFile(Out, *(Dir / TEXT("summary.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		}
+
+		static FString Pct(float V) { return FString::Printf(TEXT("%.0f%%"), V * 100.f); }
+		static FString Pts(float V) { return FString::Printf(TEXT("%+.0f"), V * 100.f); }
+		static FString Range(const FRobotTacticalCompare& C) { return FString::Printf(TEXT("[%+.0f, %+.0f]"), C.Lo * 100.f, C.Hi * 100.f); }
+
+		void WriteReport(const TArray<FCell>& All, bool bAborted, double WallTotal) const
+		{
+			const FRobotDuelData* D = Data();
+			FString R = FString::Printf(TEXT("# Tactical stand run %s\n\n"), *RunId);
+			if (bAborted) R += TEXT("**The run was stopped before the end. Only what was measured is below.**\n\n");
+			R += FString::Printf(TEXT("- Commit: `%s`; build: %s; engine %s\n"), *Commit,
+#if UE_BUILD_SHIPPING
+				TEXT("Shipping"),
+#else
+				TEXT("Development / Editor"),
+#endif
+				*FEngineVersion::Current().ToString());
+			R += FString::Printf(TEXT("- Data: RobotDuelData.json version %d; TacticalStand.json version %d (crc %08x)\n"), D ? D->Version : 0, Def.Version, FCrc::StrCrc32(*DataText));
+			R += FString::Printf(TEXT("- %s; levels: %s; the enemy flies at %s; speed %.0fx\n"), SweepArg.IsEmpty() ? *FString::Printf(TEXT("Suite %s"), *Suite) : *FString::Printf(TEXT("Sweep %s"), *SweepArg),
+				*FString::JoinBy(Levels, TEXT(", "), [&](const FString& L) { return FString::Printf(TEXT("%s (ai %s)"), *L, *AiOf(L)); }),
+				Def.EnemyLevel.IsEmpty() ? TEXT("the subject's level") : *FString::Printf(TEXT("%s (ai %s)"), *Def.EnemyLevel, *AiOf(Def.EnemyLevel)), Speed);
+			FString Ov;
+			for (const TPair<FString, float>& O : Def.Overrides) Ov += FString::Printf(TEXT("%s`%s` = %g"), Ov.IsEmpty() ? TEXT("") : TEXT(", "), *O.Key, O.Value);
+			R += FString::Printf(TEXT("- Overrides for the run (put back at the end, never saved): %s\n"), Ov.IsEmpty() ? TEXT("none") : *Ov);
+			R += FString::Printf(TEXT("- Episodes: %d counted, %d could not start; wall time %s\n"), Episodes, NoStarts, *Hms(WallTotal));
+			for (const TPair<int32, double>& Wt : ScenarioWall) R += FString::Printf(TEXT("  - %s: %s\n"), *Scn(Wt.Key).Id, *Hms(Wt.Value));
+			R += FString::Printf(TEXT("- Arguments: `%s`\n"), *Args);
+			R += FString::Printf(TEXT("- The verdict is taken at %s: PASS needs A at least %.0f points ahead of B in its own situation with the lower end of the %.0f%% bootstrap interval over blocks above zero, and B as good as A (A at most %.0f points ahead) in the opposing situation. See docs/TACTICS.md.\n\n"),
+				*Def.DecideLevel, Def.Verdict.Margin * 100.f, Def.Verdict.Interval * 100.f, Def.Verdict.EqualTolerance * 100.f);
+			if (bControl) R += TEXT("**Control run: the subject plays A in both arms of every block. The differences below are the stand's own noise and should sit near zero.**\n\n");
+
+			TArray<int32> Done;
+			for (const FCell& C : All) Done.AddUnique(C.Scenario);
+			for (const TPair<int32, FString>& N : NotImplemented) Done.AddUnique(N.Key);
+			for (const int32 S : Done)
+			{
+				const FTacticalStandScenario& Sc = Scn(S);
+				const FString* Missing = NotImplemented.Find(S);
+				FString Headline = Missing ? FString(TEXT("NOT_IMPLEMENTED")) : FString(TEXT("not run at the deciding level"));
+				for (const FCell& C : All)
+					if (C.Scenario == S && C.Variant == INDEX_NONE && C.Level == Def.DecideLevel)
+						Headline = Headline.StartsWith(TEXT("not run")) ? VerdictText(C) : Headline + TEXT(" / ") + VerdictText(C);
+				R += FString::Printf(TEXT("## %s %s (v%d): %s\n\n%s\n\n"), *Sc.Id, *Sc.Name, Sc.Version, *Headline, *Sc.Question);
+				if (Missing) { R += FString::Printf(TEXT("Policy `%s` is not in the code, so nothing was run.\n\n"), **Missing); continue; }
+				R += FString::Printf(TEXT("A: `%s`, B: `%s`. Success: %s. Window %.0f s.\n\n"), *Sc.A.Policy, bControl ? *Sc.A.Policy : *Sc.B.Policy,
+					Sc.Metric == TEXT("alive_core") ? *FString::Printf(TEXT("alive at the end with at least %.0f%% of the enemy core (torso and its plates) taken, or the enemy out"), Sc.CoreShare * 100.f) : TEXT("the enemy is out and the subject is not"),
+					Sc.Window);
+				for (const FTacticalStandSituation& X : Sc.Situations)
+					R += FString::Printf(TEXT("- %s: %s (subject %s, enemy %s, enemy plays `%s`%s)\n"), *X.Role, *X.Name, *X.SubjectKit, *X.EnemyKit, *X.EnemyPolicy.Policy,
+						X.EnemyCore < 1.f ? *FString::Printf(TEXT(", enemy core at %.0f%%"), X.EnemyCore * 100.f) : TEXT(""));
+				R += TEXT("\n| Level | Observe | Situation | Blocks | A | B | A - B (points) | 95% interval | Verdict |\n|---|---|---|---|---|---|---|---|---|\n");
+				for (const FCell& C : All)
+				{
+					if (C.Scenario != S || C.Variant != INDEX_NONE) continue;
+					for (int32 K = 0; K < 2; ++K)
+					{
+						const FRobotTacticalCompare& Cmp = K == 0 ? C.Own : C.Opp;
+						R += FString::Printf(TEXT("| %s | %s | %s | %d | %s | %s | %s | %s | %s |\n"), *C.Level, RobotTacticalSight::ObserveName(C.Observe), K == 0 ? TEXT("own") : TEXT("opposing"),
+							Cmp.Blocks, *Pct(Cmp.RateA), *Pct(Cmp.RateB), *Pts(Cmp.Diff), *Range(Cmp), K == 0 ? *VerdictText(C) : TEXT(""));
+					}
+				}
+				R += TEXT("\n");
+				for (const FCell& C : All)
+					if (C.Scenario == S && C.Variant == INDEX_NONE)
+						R += FString::Printf(TEXT("- %s, %s: %s. %s\n"), *C.Level, RobotTacticalSight::ObserveName(C.Observe), *VerdictText(C), *C.J.Cause);
+				R += TEXT("\n");
+
+				// sweeps: where the answer flips
+				TArray<int32> SweepIds;
+				for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE) SweepIds.AddUnique(Variants[C.Variant].Sweep);
+				for (const int32 K : SweepIds)
+				{
+					const FTacticalStandSweep& Sw = Sc.Sweeps[K];
+					TArray<FString> Keys;
+					for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE && Variants[C.Variant].Sweep == K) Keys.AddUnique(FString::Printf(TEXT("%s|%d"), *C.Level, int32(C.Observe)));
+					for (const FString& LK : Keys)
+					{
+						TArray<const FCell*> Row;
+						for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE && Variants[C.Variant].Sweep == K && FString::Printf(TEXT("%s|%d"), *C.Level, int32(C.Observe)) == LK) Row.Add(&C);
+						Row.Sort([&](const FCell& A, const FCell& B) { return Variants[A.Variant].Value < Variants[B.Variant].Value; });
+						if (Row.IsEmpty()) continue;
+						R += FString::Printf(TEXT("### Sweep %s: `%s` (%s, %s)\n\n| Value | Own A - B | Own interval | Opposing A - B | Opposing interval | Verdict |\n|---|---|---|---|---|---|\n"),
+							*Sw.Name, *Sw.Knob, *Row[0]->Level, RobotTacticalSight::ObserveName(Row[0]->Observe));
+						for (const FCell* C : Row)
+							R += FString::Printf(TEXT("| %g | %s | %s | %s | %s | %s |\n"), Variants[C->Variant].Value, *Pts(C->Own.Diff), *Range(C->Own), *Pts(C->Opp.Diff), *Range(C->Opp), *VerdictText(*C));
+						R += TEXT("\n") + SweepReading(Row) + TEXT("\n\n");
+					}
+				}
+				if (!Sc.Notes.IsEmpty()) R += FString::Printf(TEXT("Notes: %s\n\n"), *Sc.Notes);
+			}
+			R += TEXT("## How to read this\n\nEach block is one seed: A and B, each with the subject on blue and on red. The rates are the share of episodes that met the scenario's success condition; A - B is the mean over blocks of A's rate less B's, and the interval is a percentile bootstrap over blocks. A scenario that does not pass is a result, reported with its cause; the stand never tunes the game until it passes. Per-episode rows are in episodes.csv, the numbers above in summary.csv, and the run's inputs in manifest.json.\n");
+			FFileHelper::SaveStringToFile(R, *(Dir / TEXT("report.md")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		}
+
+		/** Where along a sweep the answer changes, and the values where A passes: a proposal in words only. */
+		FString SweepReading(const TArray<const FCell*>& Row) const
+		{
+			TArray<FString> Flips;
+			for (int32 I = 1; I < Row.Num(); ++I)
+			{
+				const FCell& A = *Row[I - 1];
+				const FCell& B = *Row[I];
+				const float Va = Variants[A.Variant].Value, Vb = Variants[B.Variant].Value;
+				if ((A.Own.Diff > 0.f) != (B.Own.Diff > 0.f)) Flips.Add(FString::Printf(TEXT("A's lead changes sign between %g and %g"), Va, Vb));
+				if ((A.J.Verdict == ERobotTacticalVerdict::Pass) != (B.J.Verdict == ERobotTacticalVerdict::Pass))
+					Flips.Add(FString::Printf(TEXT("the verdict goes from %s to %s between %g and %g"), *VerdictText(A), *VerdictText(B), Va, Vb));
+			}
+			TArray<float> Passing;
+			const FCell* Best = Row[0];
+			for (const FCell* C : Row)
+			{
+				if (C->J.Verdict == ERobotTacticalVerdict::Pass) Passing.Add(Variants[C->Variant].Value);
+				if (C->Own.Diff > Best->Own.Diff) Best = C;
+			}
+			FString Text = Flips.IsEmpty() ? FString(TEXT("No flip inside the swept values.")) : FString::Printf(TEXT("Flip: %s."), *FString::Join(Flips, TEXT("; ")));
+			if (bControl) return Text;
+			if (Passing.IsEmpty()) Text += FString::Printf(TEXT(" No value passes; A's lead is largest at %g (%s points)."), Variants[Best->Variant].Value, *Pts(Best->Own.Diff));
+			else Text += FString::Printf(TEXT(" Proposed range where A is the better play (text only, nothing was changed): %g to %g."), Passing[0], Passing.Last());
+			return Text;
+		}
+
+		void WriteManifest(const FString& Status, double WallTotal) const
+		{
+			const FRobotDuelData* D = Data();
+			TSharedRef<FJsonObject> J = MakeShared<FJsonObject>();
+			J->SetStringField(TEXT("runId"), RunId);
+			J->SetStringField(TEXT("status"), Status);
+			J->SetStringField(TEXT("startedUtc"), StartedUtc.ToIso8601());
+			J->SetStringField(TEXT("writtenUtc"), FDateTime::UtcNow().ToIso8601());
+			J->SetStringField(TEXT("commit"), Commit);
+			J->SetStringField(TEXT("engine"), FEngineVersion::Current().ToString());
+#if UE_BUILD_SHIPPING
+			J->SetStringField(TEXT("build"), TEXT("Shipping"));
+#else
+			J->SetStringField(TEXT("build"), TEXT("Development"));
+#endif
+			J->SetStringField(TEXT("arguments"), Args);
+			J->SetNumberField(TEXT("dataVersion"), D ? D->Version : 0);
+			J->SetNumberField(TEXT("standVersion"), Def.Version);
+			J->SetStringField(TEXT("standFile"), FRobotTacticalLab::DataPath());
+			J->SetStringField(TEXT("standCrc32"), FString::Printf(TEXT("%08x"), FCrc::StrCrc32(*DataText)));
+			J->SetStringField(TEXT("suite"), Suite);
+			J->SetStringField(TEXT("sweep"), SweepArg);
+			J->SetBoolField(TEXT("control"), bControl);
+			J->SetStringField(TEXT("layout"), Def.Layout);
+			J->SetNumberField(TEXT("speed"), Speed);
+			J->SetStringField(TEXT("decideLevel"), Def.DecideLevel);
+			J->SetStringField(TEXT("enemyLevel"), Def.EnemyLevel);
+			TSharedRef<FJsonObject> Lv = MakeShared<FJsonObject>();
+			for (const FString& L : Levels) Lv->SetStringField(L, AiOf(L));
+			J->SetObjectField(TEXT("levels"), Lv);
+			TSharedRef<FJsonObject> Ov = MakeShared<FJsonObject>();
+			for (const TPair<FString, float>& O : Def.Overrides) Ov->SetNumberField(O.Key, O.Value);
+			J->SetObjectField(TEXT("overrides"), Ov);
+			TArray<TSharedPtr<FJsonValue>> Scs;
+			for (const int32 S : Scenarios)
+			{
+				const FTacticalStandScenario& Sc = Scn(S);
+				TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+				O->SetStringField(TEXT("id"), Sc.Id);
+				O->SetNumberField(TEXT("version"), Sc.Version);
+				O->SetStringField(TEXT("a"), Sc.A.Policy);
+				O->SetStringField(TEXT("b"), bControl ? Sc.A.Policy : Sc.B.Policy);
+				if (const FString* Missing = NotImplemented.Find(S)) O->SetStringField(TEXT("notImplemented"), *Missing);
+				if (const double* Wt = ScenarioWall.Find(S)) O->SetNumberField(TEXT("wallSeconds"), *Wt);
+				TArray<TSharedPtr<FJsonValue>> Runs;
+				TSet<int32> Vs;
+				for (const FStandEpisode& E : Plan) if (E.Scenario == S) Vs.Add(E.Variant);
+				for (const int32 V : Vs)
+				{
+					TSharedRef<FJsonObject> Rn = MakeShared<FJsonObject>();
+					int32 First = MAX_int32, Last = MIN_int32;
+					for (const FStandEpisode& E : Plan) if (E.Scenario == S && E.Variant == V) { First = FMath::Min(First, E.Seed); Last = FMath::Max(Last, E.Seed); }
+					if (const FTacticalStandSweep* Sw = SweepOf(V)) { Rn->SetStringField(TEXT("knob"), Sw->Knob); Rn->SetNumberField(TEXT("value"), Variants[V].Value); }
+					Rn->SetNumberField(TEXT("firstSeed"), First);
+					Rn->SetNumberField(TEXT("lastSeed"), Last);
+					Runs.Add(MakeShared<FJsonValueObject>(Rn));
+				}
+				O->SetArrayField(TEXT("runs"), Runs);
+				Scs.Add(MakeShared<FJsonValueObject>(O));
+			}
+			J->SetArrayField(TEXT("scenarios"), Scs);
+			J->SetNumberField(TEXT("episodesPlanned"), Plan.Num());
+			J->SetNumberField(TEXT("episodesCounted"), Episodes);
+			J->SetNumberField(TEXT("episodesNotStarted"), NoStarts);
+			J->SetNumberField(TEXT("wallSeconds"), WallTotal);
+			FString Text;
+			const TSharedRef<TJsonWriter<>> W = TJsonWriterFactory<>::Create(&Text);
+			FJsonSerializer::Serialize(J, W);
+			FFileHelper::SaveStringToFile(Text, *(Dir / TEXT("manifest.json")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		}
+
+		void Complete(bool bAborted)
+		{
+			if (bDone) return;
+			bDone = true;
+			UWorld* W = World.Get();
+			if (W) W->GetTimerManager().ClearTimer(Timer);
+			const double WallNow = FPlatformTime::Seconds();
+			if (LastScenario != INDEX_NONE) ScenarioWall.FindOrAdd(LastScenario) += WallNow - ScenarioStart;
+			// the game's own data first, then the menu: its preview robots are built from the real numbers again
+			RestoreAll();
+			if (W) UGameplayStatics::SetGlobalTimeDilation(W, 1.f);
+			if (ARobotDuelGameMode* M = G())
+			{
+				M->EnterMenu();
+				M->BlueDifficulty = SavedBlueSkill;
+			}
+			const double WallTotal = WallNow - Wall0;
+			const TArray<FCell> All = Cells();
+			WriteSummary(All);
+			WriteReport(All, bAborted, WallTotal);
+			WriteManifest(bAborted ? TEXT("stopped") : TEXT("complete"), WallTotal);
+			FString Line = FString::Printf(TEXT("run=%s dir=%s episodes=%d not_started=%d wall_s=%.0f"), *RunId, *Dir, Episodes, NoStarts, WallTotal);
+			for (const FCell& C : All)
+				if (C.Variant == INDEX_NONE) Line += FString::Printf(TEXT(" %s/%s/%s=%s"), *Scn(C.Scenario).Id, *C.Level, RobotTacticalSight::ObserveName(C.Observe), *VerdictText(C));
+			for (const TPair<int32, FString>& N : NotImplemented) Line += FString::Printf(TEXT(" %s=NOT_IMPLEMENTED"), *Scn(N.Key).Id);
+			UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB_COMPLETE %s"), *Line);
+			FRobotDiagnostics::Event(W, TEXT("tactical_lab_complete"), Line);
+			if (bQuit && W) { FTimerHandle Exit; W->GetTimerManager().SetTimer(Exit, [] { FPlatformMisc::RequestExit(false); }, .35f, false); }
+		}
+	};
+
+	TSharedPtr<FTacticalRun> LabRun;
+
+	TArray<FString> ListArg(const FString& Line, const TCHAR* Name)
+	{
+		FString Value;
+		TArray<FString> Out;
+		if (FParse::Value(*Line, Name, Value, false)) Value.ParseIntoArray(Out, TEXT("+"), true);
+		return Out;
+	}
+
+	void Fail(UWorld* W, bool bQuit, const FString& Why)
+	{
+		UE_LOG(LogTemp, Error, TEXT("TACTICAL_LAB_FAILED %s"), *Why);
+		FRobotDiagnostics::Event(W, TEXT("tactical_lab_failed"), Why);
+		if (bQuit && W) { FTimerHandle Exit; W->GetTimerManager().SetTimer(Exit, [] { FPlatformMisc::RequestExit(false); }, .35f, false); }
+	}
+
+	void StartTacticalLab(UWorld* W, const FString& Line, bool bQuit)
+	{
+		ARobotDuelGameMode* M = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr;
+		if (!M) return;
+		TArray<FString> Tokens;
+		Line.ParseIntoArrayWS(Tokens);
+		if (Tokens.Contains(TEXT("stop")))
+		{
+			if (LabRun.IsValid() && !LabRun->bDone) LabRun->bStop = true;
+			else UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB nothing is running"));
+			return;
+		}
+		if (LabRun.IsValid() && !LabRun->bDone && LabRun->World.IsValid()) { UE_LOG(LogTemp, Warning, TEXT("TACTICAL_LAB a run is in progress (rd.TacticalLab stop ends it)")); return; }
+		if (M->IsOnlineHost() || M->bClientPresentation) { Fail(W, bQuit, TEXT("offline only")); return; }
+
+		TSharedRef<FTacticalRun> Run = MakeShared<FTacticalRun>();
+		Run->World = W;
+		Run->Args = Line;
+		Run->bQuit = bQuit;
+		Run->bControl = Tokens.Contains(TEXT("control"));
+		FString Error;
+		if (!FFileHelper::LoadFileToString(Run->DataText, *FRobotTacticalLab::DataPath()) || !FRobotTacticalLab::Parse(Run->DataText, Run->Def, Error))
+		{
+			Fail(W, bQuit, FString::Printf(TEXT("%s: %s"), *FRobotTacticalLab::DataPath(), Error.IsEmpty() ? TEXT("cannot read") : *Error));
+			return;
+		}
+		const FTacticalStandDef& Def = Run->Def;
+		const FRobotDuelData& D = URobotDuelDataSubsystem::D(W);
+		const TArray<FString> Problems = FRobotTacticalLab::Validate(Def, D);
+		if (!Problems.IsEmpty()) { Fail(W, bQuit, TEXT("the stand's data does not check: ") + FString::Join(Problems, TEXT("; "))); return; }
+
+		FParse::Value(*Line, TEXT("suite="), Run->Suite);
+		if (!Def.Suites.Contains(Run->Suite)) { Fail(W, bQuit, FString::Printf(TEXT("no suite %s"), *Run->Suite)); return; }
+		FParse::Value(*Line, TEXT("sweep="), Run->SweepArg);
+		FParse::Value(*Line, TEXT("observe="), Run->ObserveArg);
+		FParse::Value(*Line, TEXT("blocks="), Run->BlocksArg);
+		Run->Speed = Def.Speed;
+		FParse::Value(*Line, TEXT("speed="), Run->Speed);
+		Run->Speed = FMath::Clamp(Run->Speed, 1.f, 16.f);
+
+		TArray<FString> Ids = ListArg(Line, TEXT("scenario="));
+		if (Ids.IsEmpty() || Ids.Contains(TEXT("all"))) { Ids.Reset(); for (const FTacticalStandScenario& S : Def.Scenarios) Ids.Add(S.Id); }
+		for (const FString& Id : Ids)
+		{
+			const FTacticalStandScenario* S = FRobotTacticalLab::FindScenario(Def, Id);
+			if (!S) { Fail(W, bQuit, FString::Printf(TEXT("no scenario %s"), *Id)); return; }
+			Run->Scenarios.AddUnique(int32(S - Def.Scenarios.GetData()));
+		}
+		Run->Levels = ListArg(Line, TEXT("level="));
+		if (Run->Levels.IsEmpty()) Run->Levels.Add(Def.DecideLevel);
+		if (Run->Levels.Contains(TEXT("all"))) { Run->Levels = { TEXT("rookie"), TEXT("veteran"), TEXT("ace") }; }
+		for (const FString& L : Run->Levels) if (!Def.Levels.Contains(L)) { Fail(W, bQuit, FString::Printf(TEXT("no level %s (rookie, veteran, ace)"), *L)); return; }
+
+		// where the results go
+		FString Root;
+		if (!FParse::Value(*Line, TEXT("out="), Root, false))
+		{
+#if PLATFORM_WINDOWS
+			Root = TEXT("D:/Builds/RobotDuel/Tactics");
+#else
+			Root = FPaths::ProjectSavedDir() / TEXT("Tactics");
+#endif
+		}
+		const FString Label = Run->bControl ? FString(TEXT("control")) : !Run->SweepArg.IsEmpty() ? TEXT("sweep-") + Run->SweepArg : Run->Suite;
+		Run->RunId = FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S")) + TEXT("-") + Label;
+		Run->Dir = FPaths::ConvertRelativePathToFull(Root / Run->RunId);
+		if (!IFileManager::Get().MakeDirectory(*Run->Dir, true))
+		{
+			const FString Fallback = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Tactics") / Run->RunId);
+			UE_LOG(LogTemp, Warning, TEXT("TACTICAL_LAB cannot write %s; using %s"), *Run->Dir, *Fallback);
+			Run->Dir = Fallback;
+			if (!IFileManager::Get().MakeDirectory(*Run->Dir, true)) { Fail(W, bQuit, TEXT("cannot make a results folder")); return; }
+		}
+		if (!FParse::Value(*Line, TEXT("commit="), Run->Commit)) Run->Commit = GitCommit();
+
+		Run->BuildPlan();
+		if (Run->Plan.IsEmpty() && Run->NotImplemented.IsEmpty()) { Fail(W, bQuit, TEXT("nothing to run")); return; }
+
+		// the run's overrides, put back by Complete
+		for (const TPair<FString, float>& O : Def.Overrides)
+		{
+			double Old = 0.;
+			if (!Run->SetData(O.Key, O.Value, Old)) { Run->RestoreAll(); Fail(W, bQuit, FString::Printf(TEXT("override %s"), *O.Key)); return; }
+			Run->Overridden.Add(TPair<FString, double>(O.Key, Old));
+		}
+		Run->SavedBlueSkill = M->BlueDifficulty;
+		Run->StartedUtc = FDateTime::UtcNow();
+		Run->Wall0 = FPlatformTime::Seconds();
+		FFileHelper::SaveStringToFile(TEXT("run_id,scenario,scenario_version,sweep,knob,value,level,ai_level,enemy_ai_level,observe,situation,block,seed,arm,policy,subject_side,subject_kit,enemy_kit,counted,success,subject_alive,enemy_out,core_lost,duration_s,end,dealt,taken,shots,hits,subject_notes,enemy_notes,wall_s") LINE_TERMINATOR,
+			*(Run->Dir / TEXT("episodes.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+		Run->WriteManifest(TEXT("running"), 0.);
+		UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB start run=%s episodes=%d scenarios=%d levels=%s dir=%s commit=%s"), *Run->RunId, Run->Plan.Num(), Run->Scenarios.Num(), *FString::Join(Run->Levels, TEXT("+")), *Run->Dir, *Run->Commit);
+		FRobotDiagnostics::Event(W, TEXT("tactical_lab_start"), FString::Printf(TEXT("run=%s episodes=%d dir=%s"), *Run->RunId, Run->Plan.Num(), *Run->Dir));
+		LabRun = Run;
+		W->GetTimerManager().SetTimer(Run->Timer, [Run] { Run->Step(); }, .1f, true);
+	}
+}
+
+// Called every frame by the packaged-build checks (RobotDiagnostics.cpp). True: -RDTacticalLab= was given, and this run belongs to it.
+bool RobotTacticalLabPackageRun(UWorld* World)
+{
+	static int32 Asked = -1; static FString Spec; static bool bStarted = false; static double At = 0.;
+	if (Asked < 0) Asked = FParse::Value(FCommandLine::Get(), TEXT("RDTacticalLab="), Spec, false) ? 1 : 0;
+	if (Asked != 1) return false;
+	if (!bStarted && World)
+	{
+		const double Now = FPlatformTime::Seconds();
+		if (At == 0.) At = Now;
+		if (Now - At > 1. && World->GetAuthGameMode<ARobotDuelGameMode>())
+		{
+			bStarted = true;
+			FString Profile;
+			// a stand run must never touch the player's own profile, whatever the build
+			if (!FParse::Value(FCommandLine::Get(), TEXT("RDProfileDir="), Profile) || Profile.IsEmpty()) Fail(World, true, TEXT("-RDTacticalLab= needs -RDProfileDir=<dir> so that no player profile is touched"));
+			else
+			{
+				Spec.ReplaceInline(TEXT(","), TEXT(" "));
+				StartTacticalLab(World, Spec, true);
+			}
+		}
+	}
+	return true;
+}
+
+#if !UE_BUILD_SHIPPING
+namespace
+{
+	FAutoConsoleCommandWithWorldAndArgs TacticalLabCommand(TEXT("rd.TacticalLab"),
+		TEXT("The tactical stand (docs/TACTICS.md): [scenario=TC01+TC03|all] [suite=smoke|decide] [level=rookie|veteran|ace|all] [sweep=<name>|all] [observe=panel|cues] [blocks=N] [control] [out=<dir>] [commit=<sha>] [speed=4] [quit]; stop ends a run."),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) { StartTacticalLab(W, FString::Join(Args, TEXT(" ")), Args.Contains(TEXT("quit"))); }));
+}
+#endif

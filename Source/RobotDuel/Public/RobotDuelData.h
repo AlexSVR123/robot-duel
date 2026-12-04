@@ -29,6 +29,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Robot Duel") bool ReloadData();
 
 	const FRobotDuelData& GetData() const { return Data; }
+	/** The tactical stand only (RobotTacticalLab.cpp): its sweeps and overrides change a loaded value for one run and
+	 *  put it back when the run ends. Nothing is written to disk. */
+	FRobotDuelData& StandData() { return Data; }
 	UFUNCTION(BlueprintPure, Category = "Robot Duel") bool IsLoaded() const { return bLoaded; }
 
 	static URobotDuelDataSubsystem* Get(const UObject* WorldContext);

@@ -1,0 +1,392 @@
+// The tactical stand, checked without a world (docs/TACTICS.md, "The tactical stand"):
+//  - Data: Content/Data/Tactics/TacticalStand.json loads with no unknown key, checks against the game's data, and its
+//    places do what the scenarios say (the cover hides the subject from the enemy's start, the peek point sees it, every
+//    start is clear of the AI's wall nudge);
+//  - Verdict: the bootstrap and the PASS / FAIL / INCONCLUSIVE rule on made-up blocks;
+//  - FairInformation: what a policy is told depends only on what a person could see or hear, and the policy files reach
+//    nothing else (the same rule as Tools/check_repository.py);
+//  - Policies: each policy does what its scenario needs from the view alone, and two copies fed the same views agree;
+//  - Knobs: sweeps and overrides read and write the game's data by path and can put every value back.
+#include "RobotTacticalLab.h"
+#if WITH_DEV_AUTOMATION_TESTS
+#include "RobotArenaLayout.h"
+#include "RobotDuelData.h"
+#include "RobotTacticalPolicy.h"
+#include "RobotTacticalSight.h"
+#include "JsonObjectConverter.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+
+namespace RobotTacticalLabTest
+{
+	bool LoadGame(FAutomationTestBase& T, FRobotDuelData& D)
+	{
+		FString Json;
+		const bool bOk = FFileHelper::LoadFileToString(Json, *(FPaths::ProjectContentDir() / TEXT("Data/RobotDuelData.json"))) && FJsonObjectConverter::JsonObjectStringToUStruct(Json, &D, 0, 0);
+		if (bOk) URobotDuelDataSubsystem::CompressFusionGains(D); // the numbers the game plays with
+		return T.TestTrue(TEXT("game data loads"), bOk);
+	}
+
+	bool LoadStand(FAutomationTestBase& T, FTacticalStandDef& S)
+	{
+		FString Error;
+		const bool bOk = FRobotTacticalLab::Load(FRobotTacticalLab::DataPath(), S, Error);
+		if (!bOk) T.AddError(FString::Printf(TEXT("TacticalStand.json: %s"), *Error));
+		return bOk;
+	}
+
+	FRobotTacticalBlock Block(int32 Seed, int32 WinsA, int32 WinsB, int32 Runs = 2)
+	{
+		FRobotTacticalBlock B;
+		B.Seed = Seed; B.WinsA = WinsA; B.RunsA = Runs; B.WinsB = WinsB; B.RunsB = Runs;
+		return B;
+	}
+
+	/** The enemy kit_brawler_rail as the stand describes it: autocannon on armR, railgun on armL, rockets on shoulderR. */
+	FRobotTacticalTruth RailTruth()
+	{
+		FRobotTacticalTruth T;
+		T.bSees = true; T.Distance = 36.f; T.Pos = FVector2D(24.f, 18.f);
+		auto Gun = [&](const TCHAR* Id, const TCHAR* Slot, const TCHAR* Mount, float Dps, float Range, bool bEnergy)
+		{
+			FRobotTacticalTruthGun& G = T.Guns.AddDefaulted_GetRef();
+			G.Id = Id; G.Slot = Slot; G.Mount = Mount; G.Part = FName(*(FString(TEXT("w_")) + Slot)); G.Dps = Dps; G.Range = Range; G.bEnergy = bEnergy;
+		};
+		Gun(TEXT("railgun"), TEXT("armL"), TEXT("armL"), 38.f, 130.f, false);
+		Gun(TEXT("autocannon"), TEXT("armR"), TEXT("armR"), 57.6f, 60.f, false);
+		Gun(TEXT("rockets"), TEXT("shoulderR"), TEXT("w_shoulderR"), 50.4f, 70.f, false);
+		for (const TCHAR* P : { TEXT("cockpit"), TEXT("torso"), TEXT("armL"), TEXT("armR"), TEXT("legL"), TEXT("legR") }) T.Parts.Add(P, 1.f);
+		return T;
+	}
+
+	FRobotTacticalView View(float Time, const FVector2D& Pos)
+	{
+		FRobotTacticalView V;
+		V.Time = Time; V.Dt = 0.1f;
+		V.Self.Pos = Pos;
+		FRobotTacticalOwnGun& G = V.Self.Guns.AddDefaulted_GetRef();
+		G.Id = TEXT("rockets"); G.Slot = TEXT("shoulderR"); G.bReady = true; G.Alpha = 120.f; G.Dps = 50.4f;
+		return V;
+	}
+
+	FString Describe(const FRobotTacticalOrder& O)
+	{
+		return FString::Printf(TEXT("move=%s arrive=%.2f zone=%s hold=%d hot=%d"), O.MoveTo.IsSet() ? *O.MoveTo->ToString() : TEXT("-"), O.Arrive, *O.Zone.ToString(), O.bHoldFire ? 1 : 0, O.bIgnoreHeatLimit ? 1 : 0);
+	}
+
+	/** Comments and string literals out: what is left is the code. */
+	FString CodeOnly(const FString& Src)
+	{
+		FString Out;
+		Out.Reserve(Src.Len());
+		for (int32 I = 0; I < Src.Len(); ++I)
+		{
+			const TCHAR C = Src[I], N = I + 1 < Src.Len() ? Src[I + 1] : 0;
+			if (C == '/' && N == '/') { while (I < Src.Len() && Src[I] != '\n') ++I; Out += TEXT("\n"); continue; }
+			if (C == '/' && N == '*') { I += 2; while (I + 1 < Src.Len() && !(Src[I] == '*' && Src[I + 1] == '/')) ++I; ++I; Out += TEXT(" "); continue; }
+			if (C == '"') { ++I; while (I < Src.Len() && Src[I] != '"') { if (Src[I] == '\\') ++I; ++I; } Out += TEXT("\"\""); continue; }
+			Out.AppendChar(C);
+		}
+		return Out;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotTacticalDataTest, "RobotDuel.Tactics.Data", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotTacticalDataTest::RunTest(const FString&)
+{
+	using namespace RobotTacticalLabTest;
+	FRobotDuelData D;
+	FTacticalStandDef S;
+	if (!LoadGame(*this, D) || !LoadStand(*this, S)) return false;
+	const TArray<FString> Problems = FRobotTacticalLab::Validate(S, D);
+	for (const FString& P : Problems) AddError(P);
+	TestTrue(TEXT("the stand's data checks against the game's data"), Problems.IsEmpty());
+
+	FString Error;
+	FTacticalStandDef Bad;
+	TestFalse(TEXT("a misspelt key is refused, not dropped"), FRobotTacticalLab::Parse(TEXT("{\"version\":1,\"layuot\":\"proving\"}"), Bad, Error));
+	TestTrue(TEXT("... and named"), Error.Contains(TEXT("layuot")));
+	TestFalse(TEXT("a misspelt key deep inside is refused too"), FRobotTacticalLab::Parse(TEXT("{\"scenarios\":[{\"id\":\"X\",\"situations\":[{\"enemyCor\":0.3}]}]}"), Bad, Error));
+
+	for (const TCHAR* Id : { TEXT("TC01"), TEXT("TC03"), TEXT("TC04") })
+	{
+		const FTacticalStandScenario* Sc = FRobotTacticalLab::FindScenario(S, Id);
+		if (!TestNotNull(*FString::Printf(TEXT("scenario %s is in the data"), Id), Sc)) continue;
+		FString Missing;
+		TestTrue(*FString::Printf(TEXT("%s: every policy it names is in the code"), Id), FRobotTacticalLab::Implemented(*Sc, Missing));
+		TestTrue(*FString::Printf(TEXT("%s: one own and one opposing situation"), Id), FRobotTacticalLab::FindSituation(*Sc, TEXT("own")) && FRobotTacticalLab::FindSituation(*Sc, TEXT("opposing")));
+		TestTrue(*FString::Printf(TEXT("%s: one sweep"), Id), Sc->Sweeps.Num() >= 1);
+	}
+	TestTrue(TEXT("smoke is 16 blocks and decide 50"), S.Suites.Contains(TEXT("smoke")) && S.Suites[TEXT("smoke")].Blocks == 16 && S.Suites.Contains(TEXT("decide")) && S.Suites[TEXT("decide")].Blocks == 50);
+	TestTrue(TEXT("PASS needs 20 points at Veteran with a 95% interval"), FMath::IsNearlyEqual(S.Verdict.Margin, 0.2f) && FMath::IsNearlyEqual(S.Verdict.Interval, 0.95f) && S.DecideLevel == TEXT("veteran") && S.Levels.FindRef(TEXT("veteran")) == TEXT("normal"));
+	if (const FTacticalStandScenario* Tc04 = FRobotTacticalLab::FindScenario(S, TEXT("TC04")))
+		TestTrue(TEXT("TC04 is judged with the target panel and with world cues only"), Tc04->Observe.Contains(TEXT("panel")) && Tc04->Observe.Contains(TEXT("cues")));
+
+	// ---- the places do what the scenarios say
+	const FMapDef& M = FRobotArenaLayout::Find(D, S.Layout);
+	const TArray<FRobotArenaLayout::FBlock> B = FRobotArenaLayout::Blocks(M);
+	const float Eyes[] = { 3.4f, 3.9f, 4.4f, 4.7f }, Bodies[] = { 2.f, 3.f, 4.f, 5.f };
+	auto Lines = [&](const FVector2D& A, const FVector2D& C)
+	{
+		int32 Clear = 0;
+		for (const float E : Eyes) for (const float H : Bodies) Clear += FRobotArenaLayout::SightBlocked(B, FVector(A.X, A.Y, E), FVector(C.X, C.Y, H)) ? 0 : 1;
+		return Clear;
+	};
+	// the AI pushes itself off a wall it stands within 1.9 + 1.2 m of (ARobotAIController::Tick): a mark closer than that
+	// is never held
+	const float Nudge = 3.1f;
+	for (const FTacticalStandScenario& Sc : S.Scenarios)
+		for (const FTacticalStandSituation& X : Sc.Situations)
+		{
+			const FVector2D Sub(X.Subject.X, X.Subject.Z), Foe(X.Enemy.X, X.Enemy.Z);
+			TestFalse(*FString::Printf(TEXT("%s %s: the subject's start is %.1f m clear of every block"), *Sc.Id, *X.Role, Nudge), FRobotArenaLayout::NearBlock(B, Sub, Nudge));
+			TestFalse(*FString::Printf(TEXT("%s %s: the enemy's start is %.1f m clear of every block"), *Sc.Id, *X.Role, Nudge), FRobotArenaLayout::NearBlock(B, Foe, Nudge));
+			for (const FTacticalStandPolicy* P : { &Sc.A, &Sc.B })
+			{
+				if (!P->Params.Contains(TEXT("coverX"))) continue;
+				const FVector2D Cover(P->Params[TEXT("coverX")], P->Params[TEXT("coverZ")]), Peek(P->Params[TEXT("peekX")], P->Params[TEXT("peekZ")]);
+				TestEqual(*FString::Printf(TEXT("%s %s: the cover hides the subject from the enemy's start (clear lines)"), *Sc.Id, *X.Role), Lines(Cover, Foe), 0);
+				TestTrue(*FString::Printf(TEXT("%s %s: the peek point sees the enemy's start (%d of 16 lines clear)"), *Sc.Id, *X.Role, Lines(Peek, Foe)), Lines(Peek, Foe) >= 12);
+				TestFalse(*FString::Printf(TEXT("%s: cover and peek are %.1f m clear of every block"), *Sc.Id, Nudge), FRobotArenaLayout::NearBlock(B, Cover, Nudge) || FRobotArenaLayout::NearBlock(B, Peek, Nudge));
+			}
+			if (Sc.Id == TEXT("TC03")) TestTrue(TEXT("TC03 starts in sight of each other"), Lines(Sub, Foe) >= 12);
+		}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotTacticalVerdictTest, "RobotDuel.Tactics.Verdict", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotTacticalVerdictTest::RunTest(const FString&)
+{
+	using namespace RobotTacticalLabTest;
+	FTacticalStandVerdict Rule; // 20 points, 95%, 4000 resamples, 10 blocks, 5 points tolerance
+	auto Many = [](int32 N, int32 WinsA, int32 WinsB) { TArray<FRobotTacticalBlock> Out; for (int32 I = 0; I < N; ++I) Out.Add(Block(I, WinsA, WinsB)); return Out; };
+	const TArray<FRobotTacticalBlock> Strong = Many(20, 2, 0), Even = Many(20, 1, 1), Reverse = Many(20, 0, 2);
+
+	const FRobotTacticalCompare C = FRobotTacticalLab::Compare(Strong, Rule, 81);
+	TestTrue(TEXT("rates and the mean block difference"), C.Blocks == 20 && C.RunsA == 40 && FMath::IsNearlyEqual(C.RateA, 1.f) && FMath::IsNearlyEqual(C.RateB, 0.f) && FMath::IsNearlyEqual(C.Diff, 1.f));
+	TArray<FRobotTacticalBlock> Mixed;
+	for (int32 I = 0; I < 12; ++I) Mixed.Add(I < 4 ? Block(I, 1, 0) : Block(I, 1, 1));
+	const FRobotTacticalCompare M1 = FRobotTacticalLab::Compare(Mixed, Rule, 81), M2 = FRobotTacticalLab::Compare(Mixed, Rule, 81);
+	TestTrue(TEXT("the interval holds the mean and is the same for the same seed"), M1.Lo <= M1.Diff && M1.Diff <= M1.Hi && M1.Lo == M2.Lo && M1.Hi == M2.Hi);
+	TestTrue(*FString::Printf(TEXT("the interval has width on mixed blocks [%.2f, %.2f]"), M1.Lo, M1.Hi), M1.Hi - M1.Lo > 0.1f);
+	TArray<FRobotTacticalBlock> Holed = Strong;
+	Holed.Add(Block(99, 0, 0, 0));
+	TestEqual(TEXT("a block without episodes is left out"), FRobotTacticalLab::Compare(Holed, Rule, 81).Blocks, 20);
+
+	auto Verdict = [&](const TArray<FRobotTacticalBlock>& Own, const TArray<FRobotTacticalBlock>& Opp)
+	{
+		return FRobotTacticalLab::Judge(FRobotTacticalLab::Compare(Own, Rule, 81), FRobotTacticalLab::Compare(Opp, Rule, 81), Rule).Verdict;
+	};
+	TestTrue(TEXT("PASS: A far ahead in its own situation, even in the opposing one"), Verdict(Strong, Even) == ERobotTacticalVerdict::Pass);
+	TestTrue(TEXT("PASS: B better in the opposing situation is what it should be"), Verdict(Strong, Reverse) == ERobotTacticalVerdict::Pass);
+	TestTrue(TEXT("FAIL: no difference in A's own situation"), Verdict(Even, Even) == ERobotTacticalVerdict::Fail);
+	TestTrue(TEXT("FAIL: A also far better where B should hold"), Verdict(Strong, Strong) == ERobotTacticalVerdict::Fail);
+	TestTrue(TEXT("INCONCLUSIVE: a lead the blocks cannot settle"), Verdict(Mixed, Even) == ERobotTacticalVerdict::Inconclusive);
+	TestTrue(TEXT("INCONCLUSIVE: too few blocks, whatever the numbers"), Verdict(Many(5, 2, 0), Many(5, 1, 1)) == ERobotTacticalVerdict::Inconclusive);
+	const FRobotTacticalJudgement J = FRobotTacticalLab::Judge(FRobotTacticalLab::Compare(Even, Rule, 81), FRobotTacticalLab::Compare(Even, Rule, 81), Rule);
+	TestTrue(TEXT("a verdict gives its cause with the numbers"), J.Cause.Contains(TEXT("not 20 points ahead")) && J.Cause.Contains(TEXT("own: A 50%")));
+	TestEqual(TEXT("verdict names"), FString(FRobotTacticalLab::VerdictName(ERobotTacticalVerdict::NotImplemented)) + FRobotTacticalLab::VerdictName(ERobotTacticalVerdict::Pass), FString(TEXT("NOT_IMPLEMENTEDPASS")));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotTacticalFairInformationTest, "RobotDuel.Tactics.FairInformation", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotTacticalFairInformationTest::RunTest(const FString&)
+{
+	using namespace RobotTacticalLabTest;
+	using RobotTacticalSight::Describe;
+	using RobotTacticalSight::Gate;
+
+	// ---- out of sight: only the public kit, and gunfire heard within 100 m
+	{
+		FRobotTacticalTruth A = RailTruth(), B = RailTruth();
+		A.bSees = B.bSees = false;
+		B.Pos = FVector2D(-30.f, 5.f); B.Distance = 50.f; B.CoreHeat = 0.95f; B.bOverheated = true; B.Parts[TEXT("armR")] = 0.1f; B.Lost.Add(TEXT("legL"));
+		B.Guns[0].Heat = 0.99f; B.Guns[0].bLocked = true; B.Guns[1].bLost = true;
+		for (const ERobotObserve Mode : { ERobotObserve::Panel, ERobotObserve::Cues })
+			TestEqual(TEXT("out of sight, nothing of where it is, how hurt or how hot it is reaches the policy"), Describe(Gate(A, Mode)), Describe(Gate(B, Mode)));
+		const FRobotTacticalEnemy E = Gate(A, ERobotObserve::Panel);
+		TestTrue(TEXT("out of sight: no position, no panel, the kit is known"), !E.bVisible && E.Dist < 0.f && !E.bPanel && E.Parts.IsEmpty() && E.Guns.Num() == 3 && E.Guns[1].Id == TEXT("autocannon") && E.Guns[1].Heat < 0.f);
+		A.LastShotAge = 0.1f; A.Distance = 80.f;
+		TestTrue(TEXT("gunfire is heard through walls within 100 m, not seen"), Gate(A, ERobotObserve::Cues).bFiringHeard && !Gate(A, ERobotObserve::Cues).bFiringSeen);
+		A.Distance = 120.f;
+		TestFalse(TEXT("... and not heard past 100 m"), Gate(A, ERobotObserve::Cues).bFiringHeard);
+	}
+
+	// ---- in sight, world cues only: no numbers, only what shows on the robot
+	{
+		FRobotTacticalTruth A = RailTruth(), B = RailTruth();
+		B.CoreHeat = 0.97f; B.bOverheated = true; B.Parts[TEXT("torso")] = 0.2f;
+		A.Guns[1].Heat = 0.2f; B.Guns[1].Heat = 0.7f; // the same band: no smoke under 75%
+		B.Guns[0].bLocked = true; // a locked ballistic gun vents nothing
+		TestEqual(TEXT("cues: core heat, the damage doll and gun heat inside a band do not reach the policy"), Describe(Gate(A, ERobotObserve::Cues)), Describe(Gate(B, ERobotObserve::Cues)));
+		TestTrue(TEXT("panel: the same differences are on the target panel"), Describe(Gate(A, ERobotObserve::Panel)) != Describe(Gate(B, ERobotObserve::Panel)));
+		FRobotTacticalTruth L = RailTruth();
+		L.Guns[0].bEnergy = true; L.Guns[0].Heat = 0.9f; L.Guns[0].bLocked = true; L.Guns[1].Heat = 0.8f; L.Guns[2].Heat = 0.4f;
+		const FRobotTacticalEnemy E = Gate(L, ERobotObserve::Cues);
+		TestTrue(TEXT("cues: a hot energy gun glows white and vents when locked"), E.Guns[0].Glow == 3 && E.Guns[0].bVent && E.Guns[0].bSmoke);
+		TestTrue(TEXT("cues: a gun above 75% smokes, one below does not"), E.Guns[1].bSmoke && !E.Guns[2].bSmoke && E.Guns[2].Glow == 0);
+		TestTrue(TEXT("cues: no heat numbers"), E.Guns[0].Heat < 0.f && E.CoreHeat < 0.f && !E.bPanel && E.Parts.IsEmpty());
+		const FRobotTacticalEnemy P = Gate(L, ERobotObserve::Panel);
+		TestTrue(TEXT("panel: heat numbers and the lock"), FMath::IsNearlyEqual(P.Guns[0].Heat, 0.9f) && P.Guns[0].bLocked && P.bPanel && P.Parts.Num() == 6);
+		L.Guns[1].bLost = true;
+		TestTrue(TEXT("a gun seen gone shows no heat and no smoke"), Gate(L, ERobotObserve::Panel).Guns[1].bLost && !Gate(L, ERobotObserve::Panel).Guns[1].bSmoke && Gate(L, ERobotObserve::Panel).Guns[1].Heat < 0.f);
+	}
+
+	// ---- the policy files reach nothing but the view (Tools/check_repository.py checks the same)
+	const FString Dir = FPaths::GameSourceDir() / TEXT("RobotDuel");
+	for (const FString& Rel : { FString(TEXT("Public/RobotTacticalPolicy.h")), FString(TEXT("Private/RobotTacticalPolicy.cpp")) })
+	{
+		FString Src;
+		if (!FFileHelper::LoadFileToString(Src, *(Dir / Rel))) { AddError(FString::Printf(TEXT("cannot read %s"), *Rel)); continue; }
+		TArray<FString> Lines;
+		Src.ParseIntoArrayLines(Lines);
+		for (const FString& Line : Lines)
+		{
+			const FString T = Line.TrimStart();
+			if (!T.StartsWith(TEXT("#include"))) continue;
+			TestTrue(*FString::Printf(TEXT("%s includes only CoreMinimal.h and RobotTacticalPolicy.h: %s"), *Rel, *T), T.Contains(TEXT("\"CoreMinimal.h\"")) || T.Contains(TEXT("\"RobotTacticalPolicy.h\"")));
+		}
+		const FString Code = RobotTacticalLabTest::CodeOnly(Src);
+		for (const TCHAR* Name : { TEXT("ARobotPawn"), TEXT("ARobotAIController"), TEXT("ARobotDuelGameMode"), TEXT("URobotCombatSubsystem"), TEXT("URobotDuelDataSubsystem"),
+			TEXT("FRobotDuelData"), TEXT("FRobotTacticalTruth"), TEXT("RobotPerception"), TEXT("UWorld"), TEXT("GetWorld"), TEXT("TActorIterator"), TEXT("UGameplayStatics"),
+			TEXT("GEngine"), TEXT("GWorld"), TEXT("FindObject"), TEXT("PilotHp"), TEXT("Health01") })
+			TestFalse(*FString::Printf(TEXT("%s does not name %s"), *Rel, Name), Code.Contains(Name, ESearchCase::CaseSensitive));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotTacticalPoliciesTest, "RobotDuel.Tactics.Policies", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotTacticalPoliciesTest::RunTest(const FString&)
+{
+	using namespace RobotTacticalLabTest;
+	const FVector2D Cover(-7.5f, -20.5f), Peek(-3.5f, -20.5f);
+	const TMap<FString, float> Corner = { { TEXT("coverX"), -7.5f }, { TEXT("coverZ"), -20.5f }, { TEXT("peekX"), -3.5f }, { TEXT("peekZ"), -20.5f } };
+	for (const FString& Id : RobotTacticalPolicies::Ids())
+		TestTrue(*FString::Printf(TEXT("policy %s can be made"), *Id), RobotTacticalPolicies::Make(Id, Corner).IsValid());
+	TestFalse(TEXT("an unknown policy is not made"), RobotTacticalPolicies::Make(TEXT("teleport"), {}).IsValid());
+
+	// peek: out when the main gun is ready, back once it has fired
+	{
+		TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("peek"), Corner);
+		FRobotTacticalOrder O;
+		FRobotTacticalView V = View(1.f, Cover);
+		P->Think(V, O);
+		TestTrue(TEXT("peek: in cover with the gun ready, it steps out"), O.MoveTo.IsSet() && O.MoveTo->Equals(Peek));
+		V = View(1.5f, Peek); V.Enemy.bVisible = true; V.Self.Guns[0].bReady = false; V.Self.Guns[0].LastShot = 1.4f;
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		V.Time = 1.8f; O = FRobotTacticalOrder(); P->Think(V, O);
+		TestTrue(TEXT("peek: shortly after its shot it goes back"), O.MoveTo.IsSet() && O.MoveTo->Equals(Cover));
+		TestTrue(TEXT("peek: notes count the peek and the shot"), P->Notes().Contains(TEXT("peeks=1 peek_shots=1")));
+	}
+	// disarm: the main gun by damage per second in reach, through its arm; the core once it is gone
+	{
+		TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("disarm"), {});
+		FRobotTacticalView V = View(0.5f, FVector2D(24.f, -18.f));
+		V.Enemy = RobotTacticalSight::Gate(RailTruth(), ERobotObserve::Panel);
+		FRobotTacticalOrder O;
+		P->Think(V, O);
+		TestTrue(TEXT("disarm: aims at the arm that carries the autocannon"), O.Zone == FName(TEXT("armR")));
+		FRobotTacticalTruth Gone = RailTruth();
+		Gone.Guns[1].bLost = true;
+		V.Enemy = RobotTacticalSight::Gate(Gone, ERobotObserve::Panel);
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		TestTrue(TEXT("disarm: then the core"), O.Zone == FName(TEXT("torso")));
+		TSharedPtr<IRobotTacticalPolicy> G = RobotTacticalPolicies::Make(TEXT("disarm"), { { TEXT("aimAt"), 1.f } });
+		V.Enemy = RobotTacticalSight::Gate(RailTruth(), ERobotObserve::Panel);
+		O = FRobotTacticalOrder(); G->Think(V, O);
+		TestTrue(TEXT("disarm aimAt=1: the gun itself"), O.Zone == FName(TEXT("w_armR")));
+	}
+	// core and anchor
+	{
+		FRobotTacticalOrder O;
+		RobotTacticalPolicies::Make(TEXT("core"), {})->Think(View(0.f, FVector2D::ZeroVector), O);
+		TestTrue(TEXT("core: the torso"), O.Zone == FName(TEXT("torso")));
+		O = FRobotTacticalOrder();
+		RobotTacticalPolicies::Make(TEXT("anchor"), { { TEXT("x"), -10.f }, { TEXT("z"), 11.5f }, { TEXT("wasteful"), 1.f } })->Think(View(0.f, FVector2D::ZeroVector), O);
+		TestTrue(TEXT("anchor: holds its place and, wasteful, fires past the heat limit"), O.MoveTo.IsSet() && O.MoveTo->Equals(FVector2D(-10.f, 11.5f)) && O.bIgnoreHeatLimit);
+	}
+	// bait: shows itself until the enemy runs hot, then pushes (no more orders)
+	{
+		FRobotTacticalTruth Laser = RailTruth();
+		for (FRobotTacticalTruthGun& G : Laser.Guns) { G.bEnergy = G.Slot != TEXT("shoulderR"); }
+		auto Baits = [&](ERobotObserve Mode, float Heat, bool bOverheated, float Time)
+		{
+			TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("bait"), Corner);
+			FRobotTacticalTruth T = Laser;
+			T.CoreHeat = bOverheated ? 1.f : 0.3f; T.bOverheated = bOverheated;
+			for (FRobotTacticalTruthGun& G : T.Guns) G.Heat = Heat;
+			FRobotTacticalView V = View(Time, Cover);
+			V.Enemy = RobotTacticalSight::Gate(T, Mode);
+			FRobotTacticalOrder O;
+			P->Think(V, O);
+			return O.MoveTo.IsSet();
+		};
+		TestTrue(TEXT("bait: a cool enemy, it keeps to its baiting"), Baits(ERobotObserve::Panel, 0.2f, false, 2.f));
+		TestFalse(TEXT("bait (panel): OVERHEAT on the panel, it pushes"), Baits(ERobotObserve::Panel, 0.2f, true, 2.f));
+		TestTrue(TEXT("bait (cues): OVERHEAT is not on the robot itself, it keeps baiting"), Baits(ERobotObserve::Cues, 0.2f, true, 2.f));
+		TestFalse(TEXT("bait (cues): guns smoking and glowing white, it pushes"), Baits(ERobotObserve::Cues, 0.95f, false, 2.f));
+		TestFalse(TEXT("bait: after its time limit it pushes anyway"), Baits(ERobotObserve::Panel, 0.2f, false, 15.5f));
+	}
+	// the same views give the same orders: a policy has nothing but its view and its own memory
+	for (const FString& Id : RobotTacticalPolicies::Ids())
+	{
+		const TMap<FString, float> Place = { { TEXT("x"), 1.f }, { TEXT("z"), 2.f } };
+		const TMap<FString, float>& Params = Id == TEXT("anchor") || Id == TEXT("stand") ? Place : Corner;
+		TSharedPtr<IRobotTacticalPolicy> A = RobotTacticalPolicies::Make(Id, Params);
+		TSharedPtr<IRobotTacticalPolicy> B = RobotTacticalPolicies::Make(Id, Params);
+		bool bSame = true;
+		for (int32 K = 0; K < 60; ++K)
+		{
+			FRobotTacticalView V = View(K * 0.1f, FMath::Lerp(Cover, Peek, (K % 20) / 19.f));
+			FRobotTacticalTruth T = RailTruth();
+			T.bSees = (K / 7) % 2 == 1; T.LastShotAge = (K % 9) * 0.2f;
+			for (FRobotTacticalTruthGun& G : T.Guns) G.Heat = (K % 13) / 12.f;
+			V.Enemy = RobotTacticalSight::Gate(T, K % 2 ? ERobotObserve::Cues : ERobotObserve::Panel);
+			V.Self.Guns[0].bReady = K % 5 != 0;
+			V.Self.Guns[0].LastShot = K > 10 ? (K - 3) * 0.1f : -1.f;
+			FRobotTacticalOrder Oa, Ob;
+			A->Think(V, Oa);
+			B->Think(V, Ob);
+			bSame &= Describe(Oa) == Describe(Ob);
+		}
+		TestTrue(*FString::Printf(TEXT("policy %s: two copies fed the same views agree"), *Id), bSame && A->Notes() == B->Notes());
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotTacticalKnobsTest, "RobotDuel.Tactics.Knobs", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotTacticalKnobsTest::RunTest(const FString&)
+{
+	using namespace RobotTacticalLabTest;
+	FRobotDuelData D;
+	if (!LoadGame(*this, D)) return false;
+	FString Error;
+	double V = 0.;
+	TestTrue(TEXT("a number inside a map entry and a struct: chassis.brawler.hp.arm"), FRobotTacticalLab::GetKnob(D, TEXT("chassis.brawler.hp.arm"), V, Error) && FMath::IsNearlyEqual(V, double(D.Chassis[TEXT("brawler")].Hp.Arm)));
+	const float Arm = D.Chassis[TEXT("brawler")].Hp.Arm;
+	TestTrue(TEXT("set it"), FRobotTacticalLab::SetKnob(D, TEXT("chassis.brawler.hp.arm"), 60., Error) && FMath::IsNearlyEqual(D.Chassis[TEXT("brawler")].Hp.Arm, 60.f));
+	TestTrue(TEXT("put it back"), FRobotTacticalLab::SetKnob(D, TEXT("chassis.brawler.hp.arm"), Arm, Error) && D.Chassis[TEXT("brawler")].Hp.Arm == Arm);
+	const float Cap = D.Weapons[TEXT("laser")].LocalHeatCapacity;
+	TestTrue(TEXT("weapons.laser.localHeatCapacity, case as in the JSON"), FRobotTacticalLab::SetKnob(D, TEXT("weapons.laser.localHeatCapacity"), 78., Error) && FMath::IsNearlyEqual(D.Weapons[TEXT("laser")].LocalHeatCapacity, 78.f));
+	FRobotTacticalLab::SetKnob(D, TEXT("weapons.laser.localHeatCapacity"), Cap, Error);
+	const float Crit = D.Rules.CritChance;
+	TestTrue(TEXT("rules.critChance"), FRobotTacticalLab::SetKnob(D, TEXT("rules.critChance"), 0., Error) && D.Rules.CritChance == 0.f && FRobotTacticalLab::SetKnob(D, TEXT("rules.critChance"), Crit, Error) && D.Rules.CritChance == Crit);
+	TestFalse(TEXT("an unknown map key is refused"), FRobotTacticalLab::GetKnob(D, TEXT("weapons.no_such_gun.damage"), V, Error));
+	TestFalse(TEXT("a group is not a number"), FRobotTacticalLab::GetKnob(D, TEXT("rules"), V, Error));
+	TestFalse(TEXT("nothing below a number"), FRobotTacticalLab::GetKnob(D, TEXT("rules.critChance.x"), V, Error));
+	TestFalse(TEXT("a text field is not a knob"), FRobotTacticalLab::GetKnob(D, TEXT("weapons.laser.name"), V, Error));
+	FString Who, Param;
+	TestTrue(TEXT("policy knobs: a., b. and enemy."), FRobotTacticalLab::SplitPolicyKnob(TEXT("a.exposure"), Who, Param) && Who == TEXT("a") && Param == TEXT("exposure") && FRobotTacticalLab::SplitPolicyKnob(TEXT("enemy.leash"), Who, Param));
+	TestFalse(TEXT("a data path is not a policy knob"), FRobotTacticalLab::SplitPolicyKnob(TEXT("weapons.laser.localHeatCapacity"), Who, Param));
+
+	// the derived pulse-laser heat store the TC04 sweep is centred on (RobotWeaponThermal.cpp)
+	const FWeaponDef& Laser = D.Weapons[TEXT("laser")];
+	const float Derived = Laser.LocalHeatCapacity > 0.f ? Laser.LocalHeatCapacity : FMath::Max(24.f, FMath::Max(1.f, Laser.Heat * Laser.FireRate) * 2.5f);
+	FTacticalStandDef S;
+	if (LoadStand(*this, S))
+		if (const FTacticalStandScenario* Tc04 = FRobotTacticalLab::FindScenario(S, TEXT("TC04")))
+			TestTrue(*FString::Printf(TEXT("the TC04 sweep includes the laser's own heat store (%.0f)"), Derived), Tc04->Sweeps.Num() > 0 && Tc04->Sweeps[0].Values.ContainsByPredicate([&](float X) { return FMath::IsNearlyEqual(X, Derived, 0.5f); }));
+	return true;
+}
+#endif
