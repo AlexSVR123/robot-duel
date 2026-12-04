@@ -3,15 +3,14 @@
 // Every line of the fusion tree has its own physical story, so the effect follows it instead of a generic flash:
 //   thermite   (Hellfire, Reaper)        a star-shaped rotary flash, hot brass, sparkling thermite tracers; hits splash
 //                                        white-hot metal that drips and leaves glowing pock marks that cool
-//   precision  (Typhoon)                 a muzzle brake throwing two side jets and kicking up dust; a hard supersonic
-//                                        ring; deep punctures with a hot rim, spall blown out of the far side
+//   precision  (Typhoon)                 a muzzle brake throwing two torn side jets and kicking up dust; deep punctures with a hot rim, spall blown out of the far side
 //   rotary     (Shredder)                a waterfall of brass, a long tongue of flame, a hail of sparks and chips
 //   dragon     (Dragon's maw)            a fireball cone of burning slugs with smoke trails; hits splash burning fuel
-//   inferno / phoenix                    a blue pilot flame at the nozzle, burning gel that sticks and keeps burning;
+//   inferno / phoenix                    a small blue pilot spark at the nozzle, burning gel that sticks and keeps burning;
 //                                        the Phoenix's jet is white-hot at its core and drips fire on the ground
-//   he         (Siege, Warhammer)        a heavy muzzle blast with a smoke ring and a dust skirt; the shell bursts on
+//   he         (Siege, Warhammer)        a heavy torn muzzle blast with a smoke ring and a dust skirt; the shell bursts on
 //                                        the plate (fragments, a scorched crater on walls and ground)
-//   rail       (Rail carbine, Mass driver, Starfall)  plasma bloom and sabot petals at the muzzle; an ionised
+//   rail       (Rail carbine, Mass driver, Starfall)  a corona of rays and sabot petals at the muzzle; an ionised
 //                                        corkscrew along the slug's path and a vapour trail that hangs in the air;
 //                                        an incandescent hole on armour with molten spray out of the far side; a long
 //                                        torn gouge across the ground
@@ -24,6 +23,7 @@
 //                                        a shock ring and fragments on impact
 //   artillery  (Thunder, Carpet, Earthshaker)    a ground-shaking muzzle blast; a column of earth and a shock ring
 //
+// Muzzle flashes are torn flame cards or thin rays, new in shape each shot and never a ball (RobotMuzzleFlash.h).
 // The style comes from the gun's "fx" field in the data, the strength from its fusion tier (III is bigger).
 // Everything is built from the effect host's particles (RobotFx.h), the scar keeper's decals (RobotScars.h) and
 // melt scars, so it stays cheap and needs no new assets beyond the Lichtenberg decal texture (RobotScarArt.cpp).
@@ -45,6 +45,9 @@ struct ROBOTDUEL_API FRobotWeaponFx
 
 	/** At the muzzle, every shot. True when it replaced the generic flash. */
 	static bool Muzzle(const UObject* W, const FWeaponDef& D, const FVector& O, const FVector& Dir);
+	/** Everything a shot shows at the muzzle (no sound): the gun's own flash, or the generic one of its kind; a held
+	 *  beam's lens glow. A flame thrower draws its jet here too. */
+	static void ShotLook(const UObject* W, const FWeaponDef& D, const FVector& O, const FVector& Dir);
 	/** A travelling round of this gun, every frame. Timer is the round's own countdown. VelMs in m/s. */
 	static void Trail(const UObject* W, const FWeaponDef& D, const FVector& Pos, const FVector& VelMs, float Dt, float& Timer);
 	/** A hitscan shot (rail, arc, beam). True when it drew the shot itself (the generic beam is skipped). */
