@@ -307,7 +307,13 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 			Variable(TEXT("rd.PartLock.AutoAcquireHz"), TEXT("10")) &&
 			Variable(TEXT("rd.PartLock.AutoRearmDelay"), TEXT("0.35")) &&
 			Variable(TEXT("rd.PartLock.AutoQuietTime"), TEXT("0.12")) &&
-			Variable(TEXT("rd.PartLock.AutoQuietSpeed"), TEXT("80"));
+			Variable(TEXT("rd.PartLock.AutoQuietSpeed"), TEXT("80")) &&
+			// The steps written before the sweep and the part fallback existed keep checking
+			// the release rules they describe. Steps 24c and 24d switch the newer rules on.
+			Variable(TEXT("rd.PartLock.Settle"), TEXT("0.2")) &&
+			Variable(TEXT("rd.PartLock.SweepSteps"), TEXT("0")) &&
+			Variable(TEXT("rd.PartLock.SweepWindow"), TEXT("0.35")) &&
+			Variable(TEXT("rd.PartLock.Fallback"), TEXT("0"));
 	}
 	void Plan()
 	{
@@ -425,8 +431,9 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 				const bool Selected = FRobotPartLock::SelectPart(*PC(), Key);
 				FRobotPartLock::ApplyAim(*PC(), *Pilot.Get());
 				Check(Selected && Locked(Key), FString::Printf(TEXT("direct part action selects the actual visible %s assembly"), *Key.ToString()));
-				Check(PC()->PartLock.ObservedVelocity.IsZero() && PC()->PartLock.Gesture.IsNearlyZero()
-					&& PC()->PartLock.FlickSamples.IsEmpty(), TEXT("direct selection clears old lead and pending mouse gestures"));
+				Check(PC()->PartLock.ObservedVelocity.Equals(FVector(5., 2., 0.)) && PC()->PartLock.Gesture.IsNearlyZero()
+					&& PC()->PartLock.FlickSamples.IsEmpty() && PC()->PartLock.SettleSeconds > 0.f,
+					TEXT("direct selection keeps the robot's observed lead, clears pending mouse gestures and starts the settle pause"));
 			}
 			const FName Before = PC()->PartLock.Key;
 			Check(!FRobotPartLock::SelectPart(*PC(), TEXT("w_armL")) && PC()->PartLock.Key == Before,
@@ -445,6 +452,9 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 		Add(TEXT("14c-real-time-gesture-in-slow-motion"), [this]
 		{
 			Variable(TEXT("rd.PartLock.GesturePixels"), TEXT("-1"));
+			// This fixture times gestures from the acquisition itself, so the pause after a
+			// selection is taken out of it. Its own timing is covered by the native tests.
+			Variable(TEXT("rd.PartLock.Settle"), TEXT("0"));
 			for (const int32 Hz : {30, 60, 144})
 			{
 				Acquire(TEXT("legL"));
@@ -453,6 +463,7 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 				Check(Locked(TEXT("cockpit")), FString::Printf(TEXT("%d Hz: 0.1x simulation still accepts leg/core/cabin gestures within 0.45 real seconds"), Hz));
 			}
 			Variable(TEXT("rd.PartLock.GesturePixels"), TEXT("28"));
+			Variable(TEXT("rd.PartLock.Settle"), TEXT("0.2"));
 		}, false);
 		Add(TEXT("15-destroyed-part"), [this]
 		{
@@ -639,12 +650,15 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 				TEXT("configured next-target InputKey reaches real PlayerTick and selects the right-side enemy"));
 			if (Right && Right != Enemy.Get())
 			{
-				const FName Keys[] = {TEXT("cockpit"), TEXT("torso"), TEXT("armL"), TEXT("armR"), TEXT("legL"), TEXT("legR")};
+				// Arm and leg keys follow the screen. This enemy faces the pilot, so its own right
+				// arm and leg are on the left of the screen and answer the left-hand keys.
+				const FName Keys[] = {TEXT("cockpit"), TEXT("torso"), TEXT("armR"), TEXT("armL"), TEXT("legR"), TEXT("legL")};
 				for (int32 I = 0; I < UE_ARRAY_COUNT(Keys); ++I)
 				{
 					Press(ERobotAimBinding(int32(ERobotAimBinding::Cockpit) + I));
 					Check(PC()->PartLock.Target.Get() == Right && PC()->PartLock.Key == Keys[I] && PC()->PartLock.bVisible,
-						FString::Printf(TEXT("configured %s InputKey reaches the real direct-part route"), *Keys[I].ToString()));
+						FString::Printf(TEXT("configured %s InputKey selects %s on a facing enemy through the real direct-part route"),
+							*FRobotVideo::BindingName(ERobotAimBinding(int32(ERobotAimBinding::Cockpit) + I)), *Keys[I].ToString()));
 				}
 				const FKey Left = FRobotVideo::BindingKey(ERobotAimBinding::LeftTarget);
 				RawKey(Left, IE_Pressed); Frame();
@@ -666,6 +680,80 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 			}
 			Pilot->Input = FRobotInput();
 		}, false);
+		Add(TEXT("24c-long-movement-release"), [this]
+		{
+			TGuardValue<bool> HoldMode(FRobotVideo::Get().bPartLockAlways, false);
+			Variable(TEXT("rd.PartLock.SweepSteps"), TEXT("5"));
+			Enemy->Place(Stage, PI); Acquire(TEXT("torso")); Frames(30);
+			Check(Locked(TEXT("torso")), TEXT("long-movement fixture starts from a settled core lock"));
+			const FRotator Before = PC()->GetControlRotation();
+			// 480 counts/s is far below the 1200 counts/s flick. Only its length can leave:
+			// five 28-count gestures of travel, which the eighteenth packet completes.
+			int32 Packets = 0;
+			bool bConsumed = true;
+			while (Packets < 30 && PC()->PartLock.Active())
+			{
+				bConsumed = Step(true, FVector2D(8.f, 0.f), 1.f / 60.f, 1.f / 60.f); ++Packets;
+			}
+			Check(!PC()->PartLock.Active() && PC()->PartLock.ReleaseReason == TEXT("mouse_sweep") && Packets >= 17 && Packets <= 19,
+				FString::Printf(TEXT("a long unhurried movement in one direction releases the lock after five gestures of travel (packet %d)"), Packets));
+			Check(!bConsumed && PC()->PartLock.bNeedsRelease && PC()->PartLock.bFlickReleasedThisUpdate
+				&& FMath::Abs(FMath::FindDeltaAngleDegrees(Before.Yaw, PC()->GetControlRotation().Yaw)) > 2.f,
+				TEXT("the releasing movement turns the free camera on that same frame"));
+			Look(Point(TEXT("torso"))); Frames(15);
+			Check(!PC()->PartLock.Target.IsValid(), TEXT("a held key cannot grab the view back after a long movement"));
+			Acquire(TEXT("torso"));
+			Check(Locked(TEXT("torso")), TEXT("a fresh press acquires again after a long movement"));
+			bool bKept = true;
+			for (int32 Gesture = 0; Gesture < 3; ++Gesture)
+			{
+				Frames(12);
+				for (int32 I = 0; I < 5; ++I) { Step(true, FVector2D(0.f, -8.f), 1.f / 60.f, 1.f / 60.f); bKept &= PC()->PartLock.Active(); }
+			}
+			Check(bKept, TEXT("separate part-switch gestures never add up to a release"));
+			Step(false);
+			Variable(TEXT("rd.PartLock.SweepSteps"), TEXT("0"));
+		}, false);
+		Add(TEXT("24d-fallback-keeps-robot"), [this]
+		{
+			TGuardValue<bool> HoldMode(FRobotVideo::Get().bPartLockAlways, false);
+			Variable(TEXT("rd.PartLock.Fallback"), TEXT("1"));
+			Enemy->Place(Stage, PI); Acquire(TEXT("legR")); Frames(20);
+			Check(Locked(TEXT("legR")), TEXT("fallback fixture starts on a visible leg"));
+			// Take the leg out of every visibility trace without destroying it. To the lock it is
+			// hidden, as behind low cover, while the rest of the robot stays in view.
+			TArray<UStaticMeshComponent*> Hidden;
+			if (const FRobotPart* Leg = Enemy->Part(TEXT("legR")))
+				for (const auto& Mesh : Leg->Meshes)
+					if (IsValid(Mesh) && Mesh->GetCollisionEnabled() != ECollisionEnabled::NoCollision) Hidden.Add(Mesh);
+			for (const FArmorTile& Tile : Enemy->Tiles)
+				if (Tile.Zone == TEXT("legR") && IsValid(Tile.Mesh) && Tile.Mesh->GetCollisionEnabled() != ECollisionEnabled::NoCollision)
+					Hidden.Add(Tile.Mesh);
+			for (UStaticMeshComponent* Mesh : Hidden) Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			const int32 Before = PC()->PartLock.Fallbacks;
+			Frames(5);
+			Check(PC()->PartLock.Target.Get() == Enemy.Get() && PC()->PartLock.Key == TEXT("legR") && !PC()->PartLock.bVisible,
+				TEXT("a hidden selected part first waits out the usual grace"));
+			Frames(20);
+			Check(Locked(TEXT("torso")) && PC()->PartLock.Wanted == TEXT("legR") && PC()->PartLock.Fallbacks == Before + 1,
+				TEXT("with the rest of the robot in view the lock moves to the core and remembers the wanted leg"));
+			Check(Pilot->AimTarget.Robot.Get() == Enemy.Get() && Pilot->AimTarget.Key == TEXT("torso"),
+				TEXT("weapon guidance continues on the fallback part"));
+			for (UStaticMeshComponent* Mesh : Hidden) Mesh->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			Frames(6);
+			Check(Locked(TEXT("torso")), TEXT("the wanted part must stay in view for a moment before selection returns"));
+			Frames(12);
+			Check(Locked(TEXT("legR")) && PC()->PartLock.Fallbacks == Before + 1,
+				TEXT("selection returns to the wanted part once it is visible again"));
+			const FRobotPart* P = Enemy->Part(TEXT("legR"));
+			if (P) URobotCombatSubsystem::Get(W())->ApplyPartDamage(Enemy.Get(), TEXT("legR"), P->Hp + .01f, Pilot.Get());
+			Step(true);
+			Check(P && P->bDestroyed, TEXT("actual damage destroys the selected leg"));
+			Check(Locked(TEXT("torso")) && PC()->PartLock.Wanted == TEXT("torso") && Pilot->AimTarget.Key == TEXT("torso"),
+				TEXT("a destroyed selected part hands the lock to the core of the same robot at once"));
+			// The key stays down so that this step's picture shows the contour on the fallback part.
+			Variable(TEXT("rd.PartLock.Fallback"), TEXT("0"));
+		});
 		Add(TEXT("25-off-again"), [this]
 		{
 			Variable(TEXT("rd.PartLock"), TEXT("0"));
