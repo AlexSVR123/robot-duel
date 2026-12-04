@@ -461,33 +461,100 @@ void ARobotWeaponRange::Draw(UCanvas* C,APlayerController* PC)
 	auto Rect=[&](float X,float Y,float A,float B,const FLinearColor& Col){FCanvasTileItem T(FVector2D(X,Y),FVector2D(A,B),Col);T.BlendMode=SE_BLEND_Translucent;C->DrawItem(T);};
 	float FontW=0.f,FontH=0.f; C->StrLen(GEngine->GetMediumFont(),TEXT("Ag"),FontW,FontH);
 	const float FontScale=20.f*S/FMath::Max(1.f,FontH);
-	auto Text=[&](const FString& V,float X,float Y,const FLinearColor& Col,float Size=1.f){FCanvasTextItem T(FVector2D(X,Y),FText::FromString(FRobotLocale::Tr(V)),GEngine->GetMediumFont(),Col);T.Scale=FVector2D(FontScale*Size);T.EnableShadow(FLinearColor::Black);C->DrawItem(T);};
-	auto Button=[&](float X,float Y,float Width,const FString& V,const FString& N,int32 A=0,bool Selected=false){Rect(X,Y,Width,30*S,Selected?FLinearColor(.38f,.28f,.08f,.98f):FLinearColor(.13f,.18f,.22f,.96f));Text(V,X+7*S,Y+5*S,Selected?Gold:Ink,.84f);Buttons.Add({FBox2D(FVector2D(X,Y),FVector2D(X+Width,Y+30*S)),N,A});};
+	auto WidthOf=[&](const FString& Drawn,float Size)->float
+	{
+		float XL=0.f,YL=0.f;C->StrLen(GEngine->GetMediumFont(),Drawn,XL,YL);return XL*FontScale*Size;
+	};
+	// Short captions exist only for these lab buttons. The catalog values of
+	// the same English words stay unchanged for every other screen.
+	auto Shown=[&](const FString& V)->FString
+	{
+		if(FRobotLocale::IsRussian())
+		{
+			if(V==TEXT("Single"))return FRobotLocale::Tr(TEXT("Lab single"));
+			if(V==TEXT("Combined"))return FRobotLocale::Tr(TEXT("Lab combined"));
+			if(V==TEXT("Run all + save"))return FRobotLocale::Tr(TEXT("Lab run"));
+			if(V==TEXT("Free look"))return FRobotLocale::Tr(TEXT("Lab free look"));
+			if(V==TEXT("Oblique"))return FRobotLocale::Tr(TEXT("Lab oblique"));
+			if(V==TEXT("Fire [Space]"))return FRobotLocale::Tr(TEXT("Lab fire"));
+			if(V==TEXT("Next queued"))return FRobotLocale::Tr(TEXT("Lab next"));
+			if(V==TEXT("Shot queued"))return FRobotLocale::Tr(TEXT("Lab shot"));
+			if(V==TEXT("Burst firing"))return FRobotLocale::Tr(TEXT("Lab burst"));
+			if(V==TEXT("Resume [P]"))return FRobotLocale::Tr(TEXT("Lab resume"));
+		}
+		return FRobotLocale::Tr(V);
+	};
+	auto Text=[&](const FString& V,float X,float Y,const FLinearColor& Col,float Size=1.f,float MaxW=0.f)
+	{
+		const FString Drawn=FRobotLocale::Tr(V);
+		float Use=Size;
+		if(MaxW>0.f)
+		{
+			const float Tw=WidthOf(Drawn,Size);
+			if(Tw>MaxW && Tw>1.f)Use=Size*MaxW/Tw;
+		}
+		FCanvasTextItem T(FVector2D(X,Y),FText::FromString(Drawn),GEngine->GetMediumFont(),Col);
+		T.Scale=FVector2D(FontScale*Use);T.EnableShadow(FLinearColor::Black);C->DrawItem(T);
+	};
+	auto Button=[&](float X,float Y,float Width,const FString& V,const FString& N,int32 A=0,bool Selected=false,float Size=.84f)
+	{
+		Rect(X,Y,Width,30*S,Selected?FLinearColor(.38f,.28f,.08f,.98f):FLinearColor(.13f,.18f,.22f,.96f));
+		const FString Drawn=Shown(V);
+		const float Limit=FMath::Max(8.f,Width-8.f*S);
+		const float Tw=WidthOf(Drawn,Size);
+		const float Use=(Tw>Limit+.5f && Tw>1.f)?Size*Limit/Tw:Size;
+		FCanvasTextItem T(FVector2D(X+7.f*S,Y+5.f*S),FText::FromString(Drawn),GEngine->GetMediumFont(),Selected?Gold:Ink);
+		T.Scale=FVector2D(FontScale*Use);T.EnableShadow(FLinearColor::Black);C->DrawItem(T);
+		Buttons.Add({FBox2D(FVector2D(X,Y),FVector2D(X+Width,Y+30*S)),N,A});
+	};
+	auto ChipSize=[&](const TCHAR* const* Labels,int32 N,float Width)->float
+	{
+		float Widest=0.f;
+		for(int32 I=0;I<N;++I)Widest=FMath::Max(Widest,WidthOf(Shown(Labels[I]),.84f));
+		const float Limit=FMath::Max(8.f,Width-8.f*S);
+		return (Widest>Limit && Widest>1.f)?.84f*Limit/Widest:.84f;
+	};
 	const auto* G=GetWorld()->GetAuthGameMode<ARobotDuelGameMode>();
 	Rect(12*S,12*S,W-24*S,100*S,FLinearColor(.025f,.04f,.052f,.96f));
-	Text(bDynamic?TEXT("DYNAMIC MESH / EXPERIMENT"):TEXT("METAL WEAPON LAB"),24*S,20*S,Gold,bDynamic?.95f:1.1f);Text(Label()+TEXT("  /  MK1 common"),290*S,20*S,Ink,1.05f);
+	const TCHAR* Title=bDynamic?TEXT("DYNAMIC MESH / EXPERIMENT"):TEXT("METAL WEAPON LAB");
+	const float TitleSize=bDynamic?.95f:1.1f;
+	Text(Title,24*S,20*S,Gold,TitleSize);
+	const float LabelX=FMath::Max(290.f*S,24.f*S+WidthOf(FRobotLocale::Tr(Title),TitleSize)+16.f*S);
+	const float LineMax=FMath::Max(40.f*S,W-48.f*S);
+	Text(Label()+TEXT("  /  MK1 common"),LabelX,20*S,Ink,1.05f,FMath::Max(40.f*S,W-24.f*S-LabelX));
 	if(Target && Target->DynamicPlate)
 	{
 		const auto* D=Target->DynamicPlate.Get();
-		Text(FString::Printf(TEXT("%.0f deg | path %.2f cm, armour %.1f | %d cuts, %d rejected | removed %.2f kg | backer %.0f HP | cut %.1f / collision %.1f ms"),Angles[Current.Angle],D->LastPathCm,D->LastArmor,D->Cuts,D->FailedCuts,D->RemovedKg,Target->Torso().Hp,D->LastBooleanMs,D->LastCollisionMs),24*S,52*S,Ink,.80f);
+		Text(FString::Printf(TEXT("%.0f deg | path %.2f cm, armour %.1f | %d cuts, %d rejected | removed %.2f kg | backer %.0f HP | cut %.1f / collision %.1f ms"),Angles[Current.Angle],D->LastPathCm,D->LastArmor,D->Cuts,D->FailedCuts,D->RemovedKg,Target->Torso().Hp,D->LastBooleanMs,D->LastCollisionMs),24*S,52*S,Ink,.80f,LineMax);
 	}
-	else Text(FString::Printf(TEXT("%s %.0f deg   |   distance 8 m   |   plate armour 20, HP %.0f/200   |   backer HP %.0f/2000"),Current.Mode==2 && Current.Combo==3?TEXT("Plate yaw / crossfire"):TEXT("Angle from normal"),Angles[Current.Angle],Target?Target->Tiles[0].Hp:0.f,Target?Target->Torso().Hp:0.f),24*S,52*S,Ink,.87f);
+	else Text(FString::Printf(TEXT("%s %.0f deg   |   distance 8 m   |   plate armour 20, HP %.0f/200   |   backer HP %.0f/2000"),Current.Mode==2 && Current.Combo==3?TEXT("Plate yaw / crossfire"):TEXT("Angle from normal"),Angles[Current.Angle],Target?Target->Tiles[0].Hp:0.f,Target?Target->Torso().Hp:0.f),24*S,52*S,Ink,.87f,LineMax);
 	const bool Manual=!bSuite && !bCapture && !bQuit && (bManualTrigger || (Source && Source->Tally.Shots>0));
-	Text(FString::Printf(TEXT("%s%s   |   %s"),G&&G->IsSimulationPaused()?TEXT("PAUSED"):*FString::Printf(TEXT("%.2gx"),G?G->SimulationSpeed:1.f),bSuite?*FString::Printf(TEXT("   case %d / %d"),SuiteIndex+1,Suite.Num()):TEXT(""),*(Manual?ManualFireStatus():Status)),24*S,80*S,MutedInk,.82f);
+	Text(FString::Printf(TEXT("%s%s   |   %s"),G&&G->IsSimulationPaused()?TEXT("PAUSED"):*FString::Printf(TEXT("%.2gx"),G?G->SimulationSpeed:1.f),bSuite?*FString::Printf(TEXT("   case %d / %d"),SuiteIndex+1,Suite.Num()):TEXT(""),*(Manual?ManualFireStatus():Status)),24*S,80*S,MutedInk,.82f,LineMax);
 	const float Y=C->ClipY-124*S;Rect(12*S,Y-10*S,W-24*S,116*S,FLinearColor(.025f,.04f,.052f,.96f));
-	Button(24*S,Y,95*S,TEXT("< Weapon"),TEXT("weapon"),-1);Button(126*S,Y,95*S,TEXT("Weapon >"),TEXT("weapon"),1);
-	float X=238*S;for(int32 I=0;I<4;++I){Button(X,Y,58*S,FString::Printf(TEXT("%.0f deg"),Angles[I]),TEXT("angle"),I,Current.Angle==I);X+=64*S;}
-	const TCHAR* Modes[]={TEXT("Single"),TEXT("Burst"),TEXT("Combined")};for(int32 I=0;I<3;++I){Button(X,Y,90*S,Modes[I],TEXT("mode"),I,Current.Mode==I);X+=96*S;}
+	const TCHAR* Weapons[]={TEXT("< Weapon"),TEXT("Weapon >")};const float WeaponSize=ChipSize(Weapons,2,95.f*S);
+	Button(24*S,Y,95*S,Weapons[0],TEXT("weapon"),-1,false,WeaponSize);Button(126*S,Y,95*S,Weapons[1],TEXT("weapon"),1,false,WeaponSize);
+	float X=238*S;FString Deg[4];float DegW=0.f;
+	for(int32 I=0;I<4;++I){Deg[I]=FString::Printf(TEXT("%.0f deg"),Angles[I]);DegW=FMath::Max(DegW,WidthOf(Shown(Deg[I]),.84f));}
+	const float DegLimit=FMath::Max(8.f,50.f*S),DegSize=(DegW>DegLimit && DegW>1.f)?.84f*DegLimit/DegW:.84f;
+	for(int32 I=0;I<4;++I){Button(X,Y,58*S,Deg[I],TEXT("angle"),I,Current.Angle==I,DegSize);X+=64*S;}
+	const TCHAR* Modes[]={TEXT("Single"),TEXT("Burst"),TEXT("Combined")};const float ModeSize=ChipSize(Modes,3,90.f*S);
+	for(int32 I=0;I<3;++I){Button(X,Y,90*S,Modes[I],TEXT("mode"),I,Current.Mode==I,ModeSize);X+=96*S;}
 	Button(X+8*S,Y,130*S,TEXT("Run all + save"),TEXT("suite"));Button(W-112*S,Y,88*S,TEXT("Menu [Tab]"),TEXT("exit"));
 #if !UE_BUILD_SHIPPING
 	Button(X+146*S,Y,145*S,TEXT("Robot Core 50%"),TEXT("robot"));
 #endif
-	const FString FireLabel=bManualQueued?TEXT("Next queued"):bManualTrigger?(ManualFirstShotAt<0.f?TEXT("Shot queued"):TEXT("Burst firing")):TEXT("Fire [Space]");
-	const float B=Y+38*S;Button(24*S,B,112*S,FireLabel,TEXT("fire"),0,bManualTrigger);Button(142*S,B,106*S,TEXT("Clean [R]"),TEXT("reset"));Button(254*S,B,105*S,G&&G->IsSimulationPaused()?TEXT("Resume [P]"):TEXT("Pause [P]"),TEXT("pause"));
-	X=374*S;for(int32 I=0;I<3;++I){Button(X,B,57*S,I==0?TEXT("0.1x"):I==1?TEXT("0.25x"):TEXT("1x"),TEXT("speed"),I,G && FMath::IsNearlyEqual(G->SimulationSpeed,I==0?.1f:I==1?.25f:1.f));X+=63*S;}
-	const TCHAR* Views[]={TEXT("Front"),TEXT("Oblique"),TEXT("Side"),TEXT("Free look"),TEXT("Detail")};for(int32 I=0;I<5;++I){Button(X+16*S,B,75*S,Views[I],TEXT("camera"),I,View==I);X+=81*S;}
-	Button(1002*S,B,140*S,bDynamic?TEXT("Dynamic: ON"):TEXT("Dynamic: OFF"),TEXT("dynamic"),0,bDynamic);
-	Text(TEXT("Arrows: weapon / angle   |   RMB: orbit / look   |   Wheel: zoom   |   Free: WASD + Q/E   |   Native damage, heat, ricochet and flight"),24*S,Y+78*S,MutedInk,.72f);
+	const TCHAR* Fires[]={TEXT("Fire [Space]"),TEXT("Next queued"),TEXT("Shot queued"),TEXT("Burst firing")};
+	const FString FireLabel=bManualQueued?Fires[1]:bManualTrigger?(ManualFirstShotAt<0.f?Fires[2]:Fires[3]):Fires[0];
+	const float FireSize=ChipSize(Fires,4,112.f*S);
+	const TCHAR* Pauses[]={TEXT("Pause [P]"),TEXT("Resume [P]")};const float PauseSize=ChipSize(Pauses,2,105.f*S);
+	const float B=Y+38*S;Button(24*S,B,112*S,FireLabel,TEXT("fire"),0,bManualTrigger,FireSize);Button(142*S,B,106*S,TEXT("Clean [R]"),TEXT("reset"));Button(254*S,B,105*S,G&&G->IsSimulationPaused()?Pauses[1]:Pauses[0],TEXT("pause"),0,false,PauseSize);
+	const TCHAR* Speeds[]={TEXT("0.1x"),TEXT("0.25x"),TEXT("1x")};const float SpeedSize=ChipSize(Speeds,3,57.f*S);
+	X=374*S;for(int32 I=0;I<3;++I){Button(X,B,57*S,Speeds[I],TEXT("speed"),I,G && FMath::IsNearlyEqual(G->SimulationSpeed,I==0?.1f:I==1?.25f:1.f),SpeedSize);X+=63*S;}
+	const TCHAR* Views[]={TEXT("Front"),TEXT("Oblique"),TEXT("Side"),TEXT("Free look"),TEXT("Detail")};const float ViewSize=ChipSize(Views,5,75.f*S);
+	for(int32 I=0;I<5;++I){Button(X+16*S,B,75*S,Views[I],TEXT("camera"),I,View==I,ViewSize);X+=81*S;}
+	const TCHAR* Dyn[]={TEXT("Dynamic: ON"),TEXT("Dynamic: OFF")};const float DynSize=ChipSize(Dyn,2,140.f*S);
+	Button(1002*S,B,140*S,bDynamic?Dyn[0]:Dyn[1],TEXT("dynamic"),0,bDynamic,DynSize);
+	Text(TEXT("Arrows: weapon / angle   |   RMB: orbit / look   |   Wheel: zoom   |   Free: WASD + Q/E   |   Native damage, heat, ricochet and flight"),24*S,Y+78*S,MutedInk,.72f,LineMax);
 }
 void ARobotWeaponRange::EndPlay(const EEndPlayReason::Type Reason)
 {
