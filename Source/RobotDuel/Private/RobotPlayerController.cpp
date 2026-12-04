@@ -487,6 +487,12 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	{
 		const FString Hint = War->ToggleShop();
 		if(War->bShopOpen && !War->bHangar && ShopHud)ShopHud->ShopBack();
+		if(War->bShopOpen)
+		{
+			SetUIMode(true);
+			if(auto* Pilot=Cast<ARobotPawn>(GetPawn()))Pilot->Input=FRobotInput();
+			return; // the opening B press cannot also close the shop or hangar
+		}
 		if (!Hint.IsEmpty())
 			if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn()))
 				if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Float(P->TorsoPos() + FVector(0, 0, 260.f), Hint, FLinearColor(0.75f, 0.94f, 1.f), 1.f);
