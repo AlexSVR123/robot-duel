@@ -8,6 +8,8 @@
 #include "RobotCoreArmor.h"
 #include "RobotAtmosphere.h"
 #include "RobotHitFeedback.h"
+#include "RobotPartLockTelemetry.h"
+#include "Misc/ScopeExit.h"
 #include "RobotBlastModel.h"
 
 #include "RobotPawn.h"
@@ -207,7 +209,7 @@ ARobotProjectile* URobotCombatSubsystem::SpawnProjectile(ARobotPawn* Owner, cons
 {
 	if (FRobotNet::IsClient(this)) return nullptr; // online client: rounds come from the server
 	ARobotProjectile* P = GetWorld()->SpawnActor<ARobotProjectile>(ARobotProjectile::StaticClass(), O, Dir.Rotation(), AlwaysSpawn());
-	if (!P) return nullptr;
+	if (!P) { FRobotPartLockTelemetry::FinishedRound(Shot); return nullptr; }
 	P->Init(Owner, Shot, O, Dir);
 	if (HomingTarget) P->SetHoming(HomingTarget, HomingKey, TurnDeg, ConeCos);
 	if (FRobotNet::ForwardTime > 0.f)
@@ -228,6 +230,7 @@ ARobotProjectile* URobotCombatSubsystem::SpawnProjectile(ARobotPawn* Owner, cons
 void URobotCombatSubsystem::Hitscan(ARobotPawn* Owner, const FRobotShot& Shot, const FVector& O, const FVector& Dir)
 {
 	if (FRobotNet::IsClient(this)) return; // online client: the server decides
+	ON_SCOPE_EXIT { FRobotPartLockTelemetry::FinishedRound(Shot); };
 	const FRobotGunCredit Mastery(Owner, Shot); // what this shot does counts for the gun that fired it
 	const FWeaponDef& D = Shot.Def;
 	FHitResult Hit;
@@ -380,6 +383,7 @@ FImpactResult URobotCombatSubsystem::Impact(ARobotPawn* Owner, const FRobotShot&
 
 		if (T->IsShopSafe() || T->bDead || Friendly(T, Owner)) return Out;
 		FSpawnDefenseScope SpawnGuard(T,Dmg);if(Dmg<=0.f)return Out;
+		FRobotPartLockTelemetry::Contact(Owner, Shot, T, Key);
 		T->RecordImpact(Hit, Dir, D.Impulse, Dmg, Pen, false);
 		// The first stage converts only front Core tiles hit by solid kinetic rounds.
 		// Other weapon families keep their native damage response until calibrated.
@@ -636,6 +640,7 @@ float URobotCombatSubsystem::ApplyPartDamage(ARobotPawn* T, FName Key, float Dmg
 			if (Part->Hp <= 0.f)
 			{
 				Part->Hp = 0.f; Part->bDestroyed = true;
+				FRobotPartLockTelemetry::PartDestroyed(T, Key, Src);
 				T->OnCockpitBroken();
 				Log(FString::Printf(TEXT("%s: cockpit broken open, pilot exposed"), *T->RobotName), T->TeamColor);
 				FxSparks(T->PartPos(Key), FLinearColor(0.75f, 0.94f, 1.f), 2.f);
@@ -708,6 +713,7 @@ void URobotCombatSubsystem::DestroyPart(ARobotPawn* T, FName Key, ARobotPawn* Sr
 	FRobotPart* Part = T->Part(Key);
 	if (!Part || Part->bDestroyed) return;
 	Part->bDestroyed = true;
+	FRobotPartLockTelemetry::PartDestroyed(T, Key, Src);
 	if (Src && Src != T) Src->Tally.Parts++;
 	const FVector Pos = T->PartPos(Key);
 	FString Msg = FString::Printf(TEXT("%s: %s destroyed"), *T->RobotName, *Part->Label.ToLower());
@@ -752,6 +758,7 @@ void URobotCombatSubsystem::DestroyRobot(ARobotPawn* T, ARobotPawn* Src)
 		if(IsValid(Src) && Src!=T && Src->Team!=T->Team)++Src->Tally.Kills;
 	}
 	T->bDead = true;
+	FRobotPartLockTelemetry::PartDestroyed(T, NTorso, Src);
 	Log(FString::Printf(TEXT("%s: core destroyed"), *T->RobotName), T->TeamColor);
 	const FVector Tp = T->TorsoPos();
 	FxBlast(Tp, 2.6f, FLinearColor(1.f, 0.55f, 0.2f));

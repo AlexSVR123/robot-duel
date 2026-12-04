@@ -1569,5 +1569,9 @@
   "Cockpit view only: on": "Только вид из кабины: вкл.",
   "Cockpit view only: off": "Только вид из кабины: выкл.",
   "Cockpit only": "Только кабина",
-  "Cockpit view only: everyone flies from the cabin, V is off": "Только вид из кабины: все пилоты смотрят из кабины, V отключена"
+  "Cockpit view only: everyone flies from the cabin, V is off": "Только вид из кабины: все пилоты смотрят из кабины, V отключена",
+  "Part targeting (prototype)": "Выбор частей (прототип)",
+  "Hold T to track an enemy part. Slow mouse gestures select parts; a sharp flick releases tracking for free look. Release and press T to acquire again. Experimental.": "Удерживайте T для сопровождения части противника. Плавно двигайте мышь для выбора частей; резкий рывок освобождает прицел. Для нового захвата отпустите и снова нажмите T. Прототип.",
+  "TRACKING": "СОПРОВОЖДЕНИЕ",
+  "TRACK LOST": "ЦЕЛЬ СКРЫТА"
 }

@@ -3,6 +3,7 @@
 #include "RobotSuperActors.h"
 #include "RobotWeaponHeatBudget.h"
 #include "RobotWeaponAim.h"
+#include "RobotPartLockTelemetry.h"
 #include "RobotWeaponFx.h"
 #include "RobotAIController.h"
 #include "RobotSound.h"
@@ -1205,7 +1206,8 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 	if(!Ai && !(D.Kind==TEXT("rocket") && D.bGuided))
 	{
 		FVector Solved;float Flight=0.f;
-		if(ARobotAIController::SolveIntercept(O,T,FVector::ZeroVector,D,0.f,Solved,Flight))T=Solved;
+		const FVector Motion = Input.bPartLock ? FRobotNetInput::BoundedPartLockVelocity(Input.PartLockVelocity) : FVector::ZeroVector;
+		if(ARobotAIController::SolveIntercept(O,T,Motion,D,Input.bPartLock?1.f:0.f,Solved,Flight))T=Solved;
 	}
 	FVector Base = (T - O).GetSafeNormal();
 	// The AI's rotary servo already follows its per-weapon interception solution.
@@ -1233,6 +1235,7 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 	// Snapshot the launch bonus for delayed burn and cluster effects as well.
 	Shot.Def.Cluster.Damage*=SpawnPower;Shot.Def.Burn.Dps*=SpawnPower;Shot.Def.Incend.Dps*=SpawnPower;
 	W.AddShotHeat();
+	FRobotPartLockTelemetry::AcceptedShot(*this, Shot);
 
 	// homing: the guidance computer bends bullets and rockets, guided missiles steer by themselves
 	float Turn = 0.f, Cone = -2.f; bool bHome = false;
@@ -1244,6 +1247,7 @@ void ARobotPawn::Fire(FRobotWeapon& W)
 
 	for (int32 p = 0; p < FMath::Max(1, D.Pellets); ++p)
 	{
+		Shot.PartLockRound = p;
 		const float Ang = (D.Spread * SpreadK(W) * SmokeK * DEG + ArmAimError(W) * DEG) * (D.bHold ? 0.35f : 1.f); // precision emitters keep their authored accuracy
 		const FVector Dir = SpreadDir(Base, Ang);
 		Tally.Shots++;
