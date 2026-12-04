@@ -534,6 +534,7 @@ namespace
 			Sub->Place(SubAt, Frame.Yaw(X.Subject.Yaw));
 			Foe->Place(FoeAt, Frame.Yaw(X.Enemy.Yaw));
 			if (X.EnemyCore < 1.f) WeakenCore(*Foe, FMath::Clamp(X.EnemyCore, 0.01f, 1.f));
+			if (X.SubjectCore < 1.f) WeakenCore(*Sub, FMath::Clamp(X.SubjectCore, 0.01f, 1.f));
 			FoeCoreFull = CoreFull(*Foe);
 			FoeCoreStart = CoreNow(*Foe);
 			SubCoreFull = CoreFull(*Sub);
@@ -758,8 +759,9 @@ namespace
 					: TEXT("the enemy is out and the subject is not"),
 					Sc.Window);
 				for (const FTacticalStandSituation& X : Sc.Situations)
-					R += FString::Printf(TEXT("- %s: %s (subject %s, enemy %s, enemy plays `%s`%s)\n"), *X.Role, *X.Name, *X.SubjectKit, *X.EnemyKit, *X.EnemyPolicy.Policy,
-						X.EnemyCore < 1.f ? *FString::Printf(TEXT(", enemy core at %.0f%%"), X.EnemyCore * 100.f) : TEXT(""));
+					R += FString::Printf(TEXT("- %s: %s (subject %s, enemy %s, enemy plays `%s`%s%s)\n"), *X.Role, *X.Name, *X.SubjectKit, *X.EnemyKit, *X.EnemyPolicy.Policy,
+						X.EnemyCore < 1.f ? *FString::Printf(TEXT(", enemy core at %.0f%%"), X.EnemyCore * 100.f) : TEXT(""),
+						X.SubjectCore < 1.f ? *FString::Printf(TEXT(", subject core at %.0f%%"), X.SubjectCore * 100.f) : TEXT(""));
 				R += TEXT("\n| Level | Observe | Situation | Blocks | A | B | A - B (points) | 95% interval | Verdict |\n|---|---|---|---|---|---|---|---|---|\n");
 				for (const FCell& C : All)
 				{
