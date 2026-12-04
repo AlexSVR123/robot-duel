@@ -428,6 +428,25 @@ namespace
 		});
 	}
 
+	// Catalog entries without a format token, keyed without case. A plain
+	// TMap<FString, ...> compares and hashes FString without case, which is
+	// what this lookup wants. A key that meets another one here ("Damage",
+	// "damage") is left out: the folded name would not say which one it is.
+	TMap<FString, FString> GFolded;
+
+	void PrepareFolded()
+	{
+		GFolded.Reset();
+		TSet<FString> Twice;
+		for (const TPair<FString, FString>& Pair : GTable)
+		{
+			if (Pair.Key.Contains(TEXT("%"))) continue;
+			if (GFolded.Contains(Pair.Key)) Twice.Add(Pair.Key);
+			else GFolded.Add(Pair.Key, Pair.Value);
+		}
+		for (const FString& Key : Twice) GFolded.Remove(Key);
+	}
+
 	void EnsureTemplates()
 	{
 		Load();
@@ -538,25 +557,6 @@ namespace
 		for (const FLogArgs& Entry : LogTemplates)
 			if (Key.Equals(Entry.Key, ESearchCase::CaseSensitive)) return &Entry;
 		return nullptr;
-	}
-
-	// Catalog entries without a format token, keyed without case. A plain
-	// TMap<FString, ...> compares and hashes FString without case, which is
-	// what this lookup wants. A key that meets another one here ("Damage",
-	// "damage") is left out: the folded name would not say which one it is.
-	TMap<FString, FString> GFolded;
-
-	void PrepareFolded()
-	{
-		GFolded.Reset();
-		TSet<FString> Twice;
-		for (const TPair<FString, FString>& Pair : GTable)
-		{
-			if (Pair.Key.Contains(TEXT("%"))) continue;
-			if (GFolded.Contains(Pair.Key)) Twice.Add(Pair.Key);
-			else GFolded.Add(Pair.Key, Pair.Value);
-		}
-		for (const FString& Key : Twice) GFolded.Remove(Key);
 	}
 
 	FString LowerStart(const FString& Text)
