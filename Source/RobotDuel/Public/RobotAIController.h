@@ -18,6 +18,32 @@ struct FRobotDetour
 	float Until = 0.f;
 };
 
+/** What a script wants of its pilot this frame (the tactical stand, RobotTacticalLab.cpp). Unset fields leave the
+ *  pilot's own choice; the pilot's level (aim error, reaction, what it notices) still flies the robot. */
+struct FRobotPilotOrder
+{
+	/** Walk here (Unreal cm) and stop within Arrive cm, instead of holding a range round the target. The pilot still
+	 *  faces and fights a target in sight. */
+	TOptional<FVector2D> MoveTo;
+	float Arrive = 120.f;
+	/** Where to look (Unreal cm) while the target has never been seen; afterwards the pilot's own memory decides. */
+	TOptional<FVector2D> LookAt;
+	/** The target's part to aim at (torso, armL, w_shoulderR ...); None: the pilot's own pick. */
+	FName Zone = NAME_None;
+	bool bHoldFire = false;
+	/** Fire past this level's heat limit (ai.*.heatLimit). The guns' own heat and the core still stop a shot. */
+	bool bIgnoreHeatLimit = false;
+};
+
+/** Steers one pilot. Without a script a pilot behaves exactly as it always has. */
+class IRobotPilotScript
+{
+public:
+	virtual ~IRobotPilotScript() = default;
+	/** Every frame, after the pilot has looked for its target. bSeesTarget: it has the target in sight now. */
+	virtual void Order(const class ARobotAIController& Pilot, bool bSeesTarget, float Dt, FRobotPilotOrder& Out) = 0;
+};
+
 UCLASS()
 class ROBOTDUEL_API ARobotAIController : public AAIController
 {
@@ -48,6 +74,9 @@ public:
 #if !UE_BUILD_SHIPPING
 	friend struct FRobotPerceptionReview;
 #endif
+
+	/** Set by the tactical stand for one episode; null otherwise. */
+	TSharedPtr<IRobotPilotScript> Script;
 
 	// Salvage war hooks (set by the war mode): travel to a point instead of fighting, run when fleeing, stay in a group attack.
 	TOptional<FVector2D> Goal;

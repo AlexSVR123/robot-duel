@@ -507,6 +507,9 @@ void ARobotAIController::Tick(float Dt)
 
 	ObserveTarget();
 	const bool CurrentVisual=HasCurrentVisual();
+	// A script (the tactical stand) may steer this pilot: where to walk and look, which part to aim at, when to fire.
+	FRobotPilotOrder Scripted;
+	if (Script.IsValid()) Script->Order(*this, CurrentVisual, Dt, Scripted);
 	bool bKnown=false;
 	const FVector P=R->GetActorLocation(),Tp=KnownTargetPoint(bKnown);
 	FVector2D To = V2(Tp) - V2(P);
@@ -516,6 +519,7 @@ void ARobotAIController::Tick(float Dt)
 	// Choose a useful visible target, then let each gun solve its own interception.
 	ZoneT -= Dt;
 	if (ZoneT <= 0.f && CurrentVisual) { Zone = PickZone(); ZoneT = FMath::FRandRange(0.8f, 1.6f); }
+	if (!Scripted.Zone.IsNone()) Zone = Scripted.Zone; // a part that is gone falls back to the torso (GetWeaponAim)
 	// Unseen: look where it was last seen, or where a teammate reports it. Only real memory is ever fired at.
 	FVector Scan=R->GetActorForwardVector();
 	if(RobotPerception::UsesCone(R))
@@ -549,7 +553,7 @@ void ARobotAIController::Tick(float Dt)
 			Scan=FVector(FMath::Cos(Yaw),FMath::Sin(Yaw),0.f);
 		}
 	}
-	const FVector Zp=CurrentVisual?TargetPoint(Zone):MemoryTarget.Get()==T?RememberedAim():bKnown?FVector(Tp.X,Tp.Y,R->TorsoPos().Z):R->TorsoPos()+Scan*2000;
+	const FVector Zp=(!CurrentVisual && MemoryTarget.Get()!=T && Scripted.LookAt.IsSet())?FVector(Scripted.LookAt->X,Scripted.LookAt->Y,R->TorsoPos().Z):CurrentVisual?TargetPoint(Zone):MemoryTarget.Get()==T?RememberedAim():bKnown?FVector(Tp.X,Tp.Y,R->TorsoPos().Z):R->TorsoPos()+Scan*2000;
 	ErrT -= Dt;
 	if (ErrT <= 0.f)
 	{
@@ -640,7 +644,8 @@ void ARobotAIController::Tick(float Dt)
 	//  - a search goes all the way to its point while nobody is in sight;
 	//  - closing in on a reported enemy only brings the pilot within fighting distance. From there its own way of
 	//    holding a range and working round cover takes over: walking up to the spot itself gets it killed.
-	TOptional<FVector2D> Travel = Goal;
+	TOptional<FVector2D> Travel = Scripted.MoveTo.IsSet() ? Scripted.MoveTo : Goal;
+	const float ArriveCm = Scripted.MoveTo.IsSet() ? FMath::Max(30.f, Scripted.Arrive) : 250.f;
 	if (!Travel.IsSet() && !Leash.IsSet() && Ord && Ord->Move.IsSet() && !bHoldBack && !R->IsImmobile())
 	{
 		const float Away = FVector2D::Distance(Ord->Move.GetValue(), V2(P)) / RD_M;
@@ -660,7 +665,7 @@ void ARobotAIController::Tick(float Dt)
 		FVector2D Via = Travel.GetValue();
 		bRouted = FRobotNav::Steer(this, V2(P), Travel.GetValue(), Via) && FRobotNav::FromCollision(this);
 		const FVector2D G = Via - V2(P);
-		Mv = FVector2D::Distance(Travel.GetValue(), V2(P)) < 250.f ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
+		Mv = FVector2D::Distance(Travel.GetValue(), V2(P)) < ArriveCm ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
 	}
 	else if (Leash.IsSet() && !bHoldBack)
 	{
@@ -791,8 +796,8 @@ void ARobotAIController::Tick(float Dt)
 	}
 
 	// fire control
-	const bool bHeatOk = R->Heat < R->Stats.HeatCap * L.HeatLimit || L.HeatLimit >= 1.f;
-	const bool bReady=bHeatOk && (DroneTarget.IsValid()?DroneVisible && DroneSeen>L.Reaction:((bLos && Seen>L.Reaction) || CanSuppressTarget()) && !T->bSafe && !T->IsOut());
+	const bool bHeatOk = R->Heat < R->Stats.HeatCap * L.HeatLimit || L.HeatLimit >= 1.f || Scripted.bIgnoreHeatLimit;
+	const bool bReady=!Scripted.bHoldFire && bHeatOk && (DroneTarget.IsValid()?DroneVisible && DroneSeen>L.Reaction:((bLos && Seen>L.Reaction) || CanSuppressTarget()) && !T->bSafe && !T->IsOut());
 	auto Grp = [&](TCHAR G)
 	{
 		for (const FRobotWeapon& W : R->Weapons)

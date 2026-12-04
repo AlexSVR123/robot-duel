@@ -1,0 +1,117 @@
+{
+	"version": 1,
+	"about": "The tactical stand (docs/TACTICS.md, 'The tactical stand'). Places are prototype metres in the situation's frame: x across, z toward red, as if the subject played blue; the stand mirrors z for the episodes where the subject plays red. A run changes nothing in the game's data: sweeps and overrides are put back when it ends.",
+	"layout": "proving",
+	"levels": { "rookie": "easy", "veteran": "normal", "ace": "hard" },
+	"decideLevel": "veteran",
+	"enemyLevel": "veteran",
+	"suites": {
+		"smoke": { "blocks": 16, "firstSeed": 1001 },
+		"decide": { "blocks": 50, "firstSeed": 5001 }
+	},
+	"verdict": { "margin": 0.2, "interval": 0.95, "resamples": 4000, "bootstrapSeed": 81, "equalTolerance": 0.05, "minBlocks": 10 },
+	"speed": 4,
+	"overrides": { "rules.critChance": 0 },
+	"scenarios": [
+		{
+			"id": "TC01",
+			"version": 1,
+			"name": "Peek from cover",
+			"question": "Against a long-range enemy holding its ground, does stepping out of cover only to fire and stepping back beat standing in the open and trading?",
+			"metric": "alive_core",
+			"window": 12,
+			"coreShare": 0.2,
+			"observe": [ "panel" ],
+			"a": { "policy": "peek", "params": { "coverX": -7.5, "coverZ": -20.5, "peekX": -3.5, "peekZ": -20.5, "exposure": 1.5, "rest": 0.4 } },
+			"b": { "policy": "stand", "params": { "x": -3.5, "z": -20.5 } },
+			"situations": [
+				{
+					"role": "own",
+					"name": "Long-range enemy holds its ground 32 m away",
+					"subjectKit": "kit_brawler_rail", "subject": { "x": -7.5, "z": -20.5, "yaw": 0 },
+					"enemyKit": "kit_brawler_gun", "enemy": { "x": -10, "z": 11.5, "yaw": 180 },
+					"enemyPolicy": { "policy": "anchor", "params": { "x": -10, "z": 11.5, "leash": 1.5 } },
+					"enemyCore": 1
+				},
+				{
+					"role": "opposing",
+					"name": "Close-range enemy closes in under 20 m",
+					"subjectKit": "kit_brawler_rail", "subject": { "x": -7.5, "z": -20.5, "yaw": 0 },
+					"enemyKit": "kit_jugg_close", "enemy": { "x": -10, "z": 11.5, "yaw": 180 },
+					"enemyPolicy": { "policy": "ai", "params": {} },
+					"enemyCore": 1
+				}
+			],
+			"sweeps": [
+				{ "name": "exposure", "knob": "a.exposure", "values": [ 0.5, 1.0, 1.5, 2.5, 4.0 ], "blocks": 16, "firstSeed": 9001, "level": "veteran" }
+			],
+			"notes": "A times each peek to its own heaviest gun (the rocket pod: 4 x 30 a pull against the railgun's 95) being ready, steps 4 m past the end of the container stack, and goes back 0.25 s after that gun has fired or after 1.5 s in sight. B walks the same 4 m and stays there. Core = the torso and the plates on it."
+		},
+		{
+			"id": "TC03",
+			"version": 1,
+			"name": "Disarm the main gun first",
+			"question": "Does taking away the arm that carries the enemy's main gun before going for its core win more fights than shooting the core alone?",
+			"metric": "won_alive",
+			"window": 30,
+			"observe": [ "panel" ],
+			"a": { "policy": "disarm", "params": { "aimAt": 0, "guns": 1 } },
+			"b": { "policy": "core", "params": {} },
+			"situations": [
+				{
+					"role": "own",
+					"name": "Healthy enemy, 36 m apart in the open lane",
+					"subjectKit": "kit_brawler_gun", "subject": { "x": 23, "z": -18, "yaw": 0 },
+					"enemyKit": "kit_brawler_rail", "enemy": { "x": 23, "z": 18, "yaw": 180 },
+					"enemyPolicy": { "policy": "ai", "params": {} },
+					"enemyCore": 1
+				},
+				{
+					"role": "opposing",
+					"name": "The enemy's core is already low (30%)",
+					"subjectKit": "kit_brawler_gun", "subject": { "x": 23, "z": -18, "yaw": 0 },
+					"enemyKit": "kit_brawler_rail", "enemy": { "x": 23, "z": 18, "yaw": 180 },
+					"enemyPolicy": { "policy": "ai", "params": {} },
+					"enemyCore": 0.3
+				}
+			],
+			"sweeps": [
+				{ "name": "arm_hp", "knob": "chassis.brawler.hp.arm", "values": [ 60, 90, 125, 160, 200 ], "blocks": 16, "firstSeed": 9101, "level": "veteran" }
+			],
+			"notes": "The main gun is the enemy gun with the most damage per second by the codex that reaches the subject when it is first seen: on kit_brawler_rail that is the autocannon (57.6/s) on armR, not the railgun (38/s). The arm and the gun are both on show, as in a real fight. Enemy core 30% scales the torso and its plates to 30% before the fight."
+		},
+		{
+			"id": "TC04",
+			"version": 1,
+			"name": "Bait the overheat, then push",
+			"question": "Against an enemy that fires without heat discipline, does drawing its fire from cover until it locks and only then pushing beat pushing at once?",
+			"metric": "won_alive",
+			"window": 30,
+			"observe": [ "panel", "cues" ],
+			"a": { "policy": "bait", "params": { "coverX": -7.5, "coverZ": -20.5, "peekX": -3.5, "peekZ": -20.5, "exposure": 1.2, "rest": 1, "hotShare": 0.5, "limit": 15, "pause": 1 } },
+			"b": { "policy": "push", "params": {} },
+			"situations": [
+				{
+					"role": "own",
+					"name": "Twin pulse lasers fired until they lock",
+					"subjectKit": "kit_brawler_gun", "subject": { "x": -7.5, "z": -20.5, "yaw": 0 },
+					"enemyKit": "kit_brawler_laser", "enemy": { "x": -10, "z": 11.5, "yaw": 180 },
+					"enemyPolicy": { "policy": "anchor", "params": { "x": -10, "z": 11.5, "leash": 1.5, "wasteful": 1 } },
+					"enemyCore": 1
+				},
+				{
+					"role": "opposing",
+					"name": "An enemy whose guns barely heat (ballistic kit)",
+					"subjectKit": "kit_brawler_gun", "subject": { "x": -7.5, "z": -20.5, "yaw": 0 },
+					"enemyKit": "kit_brawler_gun", "enemy": { "x": -10, "z": 11.5, "yaw": 180 },
+					"enemyPolicy": { "policy": "anchor", "params": { "x": -10, "z": 11.5, "leash": 1.5, "wasteful": 1 } },
+					"enemyCore": 1
+				}
+			],
+			"sweeps": [
+				{ "name": "laser_capacity", "knob": "weapons.laser.localHeatCapacity", "values": [ 26, 39, 52, 78, 104 ], "blocks": 16, "firstSeed": 9201, "level": "veteran" }
+			],
+			"notes": "Both enemies hold their place and fire past their level's heat limit (anchor, wasteful). A reads the heat either from the target panel or only from what shows on the robot (smoke, emitter glow, venting, a pause in its fire); each is judged on its own. The pulse laser's own heat store is 52 by the derived default (heat 6.5 x 3.2/s x 2.5): the sweep runs it from half to double."
+		}
+	]
+}

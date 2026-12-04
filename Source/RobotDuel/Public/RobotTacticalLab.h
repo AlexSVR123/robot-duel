@@ -1,0 +1,193 @@
+// The tactical stand (docs/TACTICS.md, "The tactical stand"): unattended A/B experiments on the proving ground that ask
+// whether one way of playing a situation beats another, with the real combat code, the core kit robots and the AI
+// levels as the hands that carry the plan out. Scenarios, seeds, thresholds and sweeps live in
+// Content/Data/Tactics/TacticalStand.json; RobotTacticalLab.cpp runs them, RobotTacticalStats.cpp judges them.
+//
+// The stand measures the game, it never changes it: a sweep or an override changes a loaded value for the run and puts it
+// back, and nothing is written to the game's data, the player's profile or the rewards.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "RobotDuelTypes.h"
+#include "RobotTacticalLab.generated.h"
+
+/** A place on the proving ground in the situation's frame: prototype metres, x across and z toward red, as if the
+ *  subject played blue (the stand mirrors z for the episodes where it plays red). Policy parameters that are places use
+ *  the same frame, the enemy's too. Yaw: degrees from facing +z, turning toward +x. */
+USTRUCT()
+struct FTacticalStandPoint
+{
+	GENERATED_BODY()
+	UPROPERTY() float X = 0.f;
+	UPROPERTY() float Z = 0.f;
+	UPROPERTY() float Yaw = 0.f;
+};
+
+/** A policy (RobotTacticalPolicy.h) and its parameters. */
+USTRUCT()
+struct FTacticalStandPolicy
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Policy;
+	UPROPERTY() TMap<FString, float> Params;
+};
+
+/** One situation of a scenario: who stands where with which kit robot, and how the enemy plays. */
+USTRUCT()
+struct FTacticalStandSituation
+{
+	GENERATED_BODY()
+	/** "own": the situation A is for, where A must beat B. "opposing": the one where A should not help, where B must be
+	 *  as good or better. */
+	UPROPERTY() FString Role;
+	UPROPERTY() FString Name;
+	UPROPERTY() FString SubjectKit;
+	UPROPERTY() FTacticalStandPoint Subject;
+	UPROPERTY() FString EnemyKit;
+	UPROPERTY() FTacticalStandPoint Enemy;
+	UPROPERTY() FTacticalStandPolicy EnemyPolicy;
+	/** The enemy's core (torso) starts at this share of its hit points; 1 = untouched. */
+	UPROPERTY() float EnemyCore = 1.f;
+};
+
+/** A sweep: one knob through a list of values, the scenario run at each, to see where the answer flips. The knob is a
+ *  policy parameter ("a.exposure", "b.x", "enemy.leash") or a value of the game data by its JSON path
+ *  ("weapons.laser.localHeatCapacity", "chassis.brawler.hp.arm", "rules.critChance"). */
+USTRUCT()
+struct FTacticalStandSweep
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Name;
+	UPROPERTY() FString Knob;
+	UPROPERTY() TArray<float> Values;
+	UPROPERTY() int32 Blocks = 16;
+	UPROPERTY() int32 FirstSeed = 9001;
+	UPROPERTY() FString Level = TEXT("veteran");
+};
+
+USTRUCT()
+struct FTacticalStandScenario
+{
+	GENERATED_BODY()
+	UPROPERTY() FString Id;
+	UPROPERTY() int32 Version = 1;
+	UPROPERTY() FString Name;
+	UPROPERTY() FString Question;
+	/** alive_core: alive at the end of the window having taken at least CoreShare of the enemy core's hit points.
+	 *  won_alive: the enemy is out within the window and the subject is not. */
+	UPROPERTY() FString Metric;
+	/** Seconds of fight. */
+	UPROPERTY() float Window = 12.f;
+	UPROPERTY() float CoreShare = 0.2f;
+	/** How the subject reads the enemy (RobotTacticalSight.h): "panel", "cues"; each one is judged on its own. */
+	UPROPERTY() TArray<FString> Observe;
+	UPROPERTY() FTacticalStandPolicy A;
+	UPROPERTY() FTacticalStandPolicy B;
+	UPROPERTY() TArray<FTacticalStandSituation> Situations;
+	UPROPERTY() TArray<FTacticalStandSweep> Sweeps;
+	UPROPERTY() FString Notes;
+};
+
+USTRUCT()
+struct FTacticalStandSuite
+{
+	GENERATED_BODY()
+	/** One block per seed: A and B, each from both sides, in each situation. */
+	UPROPERTY() int32 Blocks = 16;
+	UPROPERTY() int32 FirstSeed = 1;
+};
+
+USTRUCT()
+struct FTacticalStandVerdict
+{
+	GENERATED_BODY()
+	/** PASS needs A ahead of B by this share of episodes at the deciding level ... */
+	UPROPERTY() float Margin = 0.2f;
+	/** ... with the lower end of this bootstrap interval over blocks above zero ... */
+	UPROPERTY() float Interval = 0.95f;
+	UPROPERTY() int32 Resamples = 4000;
+	UPROPERTY() int32 BootstrapSeed = 81;
+	/** ... and B at least as good in the opposing situation: A no more than EqualTolerance ahead there. */
+	UPROPERTY() float EqualTolerance = 0.05f;
+	/** Fewer blocks than this: INCONCLUSIVE whatever the numbers say. */
+	UPROPERTY() int32 MinBlocks = 10;
+};
+
+/** Content/Data/Tactics/TacticalStand.json */
+USTRUCT()
+struct FTacticalStandDef
+{
+	GENERATED_BODY()
+	UPROPERTY() int32 Version = 0;
+	UPROPERTY() FString About;
+	/** DATA.arenaLayouts id. */
+	UPROPERTY() FString Layout;
+	/** Stand level -> DATA.ai key: rookie -> easy ... */
+	UPROPERTY() TMap<FString, FString> Levels;
+	/** The level the verdict is taken at. */
+	UPROPERTY() FString DecideLevel;
+	/** The level the enemy flies at in every episode; empty: the subject's level. */
+	UPROPERTY() FString EnemyLevel;
+	UPROPERTY() TMap<FString, FTacticalStandSuite> Suites;
+	UPROPERTY() FTacticalStandVerdict Verdict;
+	/** Time dilation while a fight runs. */
+	UPROPERTY() float Speed = 4.f;
+	/** Data knobs set for every run (and put back after it), recorded in the manifest. */
+	UPROPERTY() TMap<FString, float> Overrides;
+	UPROPERTY() TArray<FTacticalStandScenario> Scenarios;
+};
+
+/** One block's result for one situation: successes and episodes of A and of B. */
+struct FRobotTacticalBlock
+{
+	int32 Seed = 0;
+	int32 WinsA = 0, RunsA = 0, WinsB = 0, RunsB = 0;
+	/** A's rate less B's in this block; 0 when either has no episode. */
+	float Diff() const;
+};
+
+/** A against B over blocks: success rates, the mean of the block differences and its bootstrap interval. */
+struct FRobotTacticalCompare
+{
+	int32 Blocks = 0, RunsA = 0, RunsB = 0;
+	float RateA = 0.f, RateB = 0.f, Diff = 0.f, Lo = 0.f, Hi = 0.f;
+};
+
+enum class ERobotTacticalVerdict : uint8 { Pass, Fail, Inconclusive, NotImplemented };
+
+struct FRobotTacticalJudgement
+{
+	ERobotTacticalVerdict Verdict = ERobotTacticalVerdict::Inconclusive;
+	/** Why, in a sentence, with the numbers. */
+	FString Cause;
+};
+
+struct ROBOTDUEL_API FRobotTacticalLab
+{
+	/** Content/Data/Tactics/TacticalStand.json */
+	static FString DataPath();
+	static bool Parse(const FString& Json, FTacticalStandDef& Out, FString& Error);
+	static bool Load(const FString& Path, FTacticalStandDef& Out, FString& Error);
+	/** Everything wrong with the stand's data against the game's data; empty when it can run. A policy the code does
+	 *  not have is not an error here: that scenario is reported NOT_IMPLEMENTED. */
+	static TArray<FString> Validate(const FTacticalStandDef& Def, const FRobotDuelData& Data);
+	static const FTacticalStandScenario* FindScenario(const FTacticalStandDef& Def, const FString& Id);
+	static const FTacticalStandSituation* FindSituation(const FTacticalStandScenario& S, const TCHAR* Role);
+	/** Every policy the scenario names exists in code (RobotTacticalPolicies); otherwise the first missing one. */
+	static bool Implemented(const FTacticalStandScenario& S, FString& Missing);
+
+	/** Rates and the percentile bootstrap interval (Rule.Interval, Rule.Resamples) of the mean block difference. */
+	static FRobotTacticalCompare Compare(const TArray<FRobotTacticalBlock>& Blocks, const FTacticalStandVerdict& Rule, uint32 Seed);
+	/** PASS: Own.Diff >= Margin, Own.Lo > 0, and in the opposing situation A no better than B (Opp.Diff <= EqualTolerance and
+	 *  Opp.Hi < Margin). FAIL: Own.Hi < Margin (A cannot be Margin ahead), or Opp.Lo > EqualTolerance (A is surely better
+	 *  where it should not be). Otherwise, or with too few blocks, INCONCLUSIVE. */
+	static FRobotTacticalJudgement Judge(const FRobotTacticalCompare& Own, const FRobotTacticalCompare& Opposing, const FTacticalStandVerdict& Rule);
+	static const TCHAR* VerdictName(ERobotTacticalVerdict Verdict);
+
+	/** "a.exposure" -> ("a", "exposure"); also b. and enemy. False for a data knob. */
+	static bool SplitPolicyKnob(const FString& Knob, FString& Who, FString& Param);
+	/** A number of the game data by its JSON path, read and written through reflection: struct fields, map entries by key,
+	 *  float / int / bool values. Case is ignored, as the data loader ignores it. */
+	static bool GetKnob(const FRobotDuelData& Data, const FString& Path, double& Out, FString& Error);
+	static bool SetKnob(FRobotDuelData& Data, const FString& Path, double Value, FString& Error);
+};
