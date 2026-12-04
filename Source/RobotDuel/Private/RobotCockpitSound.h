@@ -39,7 +39,9 @@ struct FRobotCabinLoop
 	void Render(const FRobotCabinMix& Mix, int32 Samples, TArray<int16>& Out);
 };
 
-enum class ERobotCabinShot : uint8 { ThumpSmall, ThumpMedium, ThumpLarge, Clang, Glass, Step, Breech, Count };
+/** Vent: a hot gun or core blowing off steam as it locks (RobotHeatCues.cpp). Ready: the two-note chirp of a gun
+ *  that has cooled enough to fire at its full rate again. */
+enum class ERobotCabinShot : uint8 { ThumpSmall, ThumpMedium, ThumpLarge, Clang, Glass, Step, Breech, Vent, Ready, Count };
 
 struct FRobotCabinSound
 {

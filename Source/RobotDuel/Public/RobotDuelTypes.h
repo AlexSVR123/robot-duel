@@ -563,6 +563,9 @@ struct FRulesDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CritBelowCore = 0.6f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCritDef> Crits;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OverheatResume = 0.35f;
+	/** What the target panel shows about an enemy: "full" (exact heat and part numbers) or "cues" (only what can be
+	 *  seen on the robot). rd.TargetPanel overrides it; see RobotTargetPanel.h. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString TargetPanel = TEXT("full");
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRewardRules Rewards;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FPerkRules Perk;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FSuperChargeRules SuperCharge;

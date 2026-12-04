@@ -112,7 +112,8 @@ FString ARobotDuelHUD::WeaponInfo(const ARobotPawn& R,const FRobotWeapon& Gun) c
 	if(D.Splash>0.f)Info+=FString::Printf(TEXT("\nBlast core %.1f m | light splash to %.1f m"),D.Splash,FRobotBlastModel::Reach(D.Splash));
 	const bool Off=!Part || Part->bDestroyed;
 	const FString State=Off?TEXT("Destroyed"):!Gun.HasShotHeatRoom()?FString::Printf(TEXT("Cooling for next shot: %.2f s"),Gun.HeatWaitSeconds()):!RobotWeaponHeatBudget::CoreRoom(R,Gun,Gun.SalvoLeft>0)?TEXT("Core cooling for next shot"):Gun.RecoveryLeft>0.f?FString::Printf(TEXT("Recovering %.2f s"),Gun.RecoveryLeft):TEXT("Ready to fire");
-	Info+=FString::Printf(TEXT("\nHeat %.0f%% | %s"),Gun.HeatFraction()*100.f,*State);
+	if(!bPanelHidesExact)Info+=FString::Printf(TEXT("\nHeat %.0f%% | %s"),Gun.HeatFraction()*100.f,*State);
+	else if(Off)Info+=TEXT("\nDestroyed"); // "cues" panel (RobotTargetPanel.h): no exact enemy heat
 	if(D.Kind==TEXT("beam"))Info+=FString::Printf(TEXT("\nBeam delivery %.0f%% | Dust/smoke loss %.0f%%"),Gun.LastBeamEfficiency*100.f,(1.f-Gun.LastDustTransmission)*100.f);
 	if(RobotHudInput::ShowsKeys(*this,R))Info+=Gun.Group=='L'?TEXT("\nFire: LMB"):Gun.Group=='R'?TEXT("\nFire: RMB"):TEXT("\nFire: Space");
 	return Info;
@@ -134,7 +135,8 @@ void ARobotDuelHUD::DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& G
 	if(bOff) DrawLine(X, Y+IconSize, X+IconSize, Y, FLinearColor(1.f,0.3f,0.3f), 2.f*S);
 	const float Load = FMath::Clamp(Gun.HeatFraction(), 0.f, 1.f);
 	const FLinearColor HeatColor = bOff ? FLinearColor(0.55f,0.6f,0.65f) : Gun.bThermalLocked ? FLinearColor(1.f,0.3f,0.25f) : Gun.RecoveryLeft > 0.f ? FLinearColor(1.f,0.76f,0.25f) : HpColor(1.f-Load);
-	const FString Status = bOff ? FString(TEXT("OFF")) : FString::Printf(TEXT("%.0f%%"), Load*100.f);
+	// rules.targetPanel "cues" (RobotTargetPanel.h): an enemy gun shows whether it is there, not how hot it is
+	const FString Status = bOff ? FString(TEXT("OFF")) : bPanelHidesExact ? FString() : FString::Printf(TEXT("%.0f%%"), Load*100.f);
 	float Sw=0.f, Sh=0.f; GetTextSize(Status,Sw,Sh,GEngine->GetMediumFont(),TextFontScale(0.82f));
 	const bool bKeys=RobotHudInput::ShowsKeys(*this,R);
 	const float BindW=bKeys?50.f*S:0.f,BindX=X+W-Sw-BindW-7.f*S;
@@ -154,7 +156,7 @@ void ARobotDuelHUD::DrawCompactWeapon(const ARobotPawn& R, const FRobotWeapon& G
 	Text(Status,Right,Y,HeatColor,0.82f,2);
 	const float BarY=Y+Height-7.f*S, BarW=W-IconSize-Gap;
 	DrawRect(FLinearColor(0.18f,0.22f,0.25f,0.9f),Tx,BarY,BarW,3.f*S);
-	if(!bOff) DrawRect(HeatColor,Tx,BarY,BarW*Load,3.f*S);
+	if(!bOff && !bPanelHidesExact) DrawRect(HeatColor,Tx,BarY,BarW*Load,3.f*S);
 	if(Hovered(X,Y,W,Height))
 	{
 		ItemTooltip=WeaponInfo(R,Gun);

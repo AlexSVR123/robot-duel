@@ -13,6 +13,7 @@
 #include "RobotSound.h"
 #include "RobotWeaponFx.h"
 #include "RobotWeaponHeatLook.h"
+#include "RobotHeatCue.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -94,7 +95,9 @@ namespace
 		if (Robot.IsOut() || Robot.CloakT > 0.f || W.Fit.Def.Kind == TEXT("rocket")) return 0.f;
 		const FRobotPart* Part = Robot.Part(W.PartKey);
 		if (!Part || Part->bDestroyed || Part->bDetached) return 0.f;
-		return FRobotWeaponHeatLook::Sample(W.Fit.Def, W.HeatFraction()).Glow;
+		const float Material = FRobotWeaponHeatLook::Sample(W.Fit.Def, W.HeatFraction()).Glow;
+		// rd.HeatCues: a gun past half heat, and every locked gun, glows enough to read at fighting distance (RobotHeatCue.h)
+		return FRobotHeatCue::Enabled() ? FMath::Max(Material, FRobotHeatCue::ReadGlow(W.HeatFraction(), W.bThermalLocked)) : Material;
 	}
 
 	float R(float A, float B) { return FMath::FRandRange(A, B); }
