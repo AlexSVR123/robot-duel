@@ -9,7 +9,7 @@ namespace
 	using RobotPartOutline::FLoop;
 
 	/** A rectangle given as a loose cloud, the way projected box corners arrive: unordered, with a point inside. */
-	TArray<FPoint> Rect(double X0, double Y0, double X1, double Y1)
+	TArray<FPoint> MakeRectangleHull(double X0, double Y0, double X1, double Y1)
 	{
 		TArray<FPoint> Cloud;
 		for (const FVector2D& Corner : {FVector2D((X0 + X1) * .5, (Y0 + Y1) * .5), FVector2D(X1, Y1), FVector2D(X0, Y0), FVector2D(X0, Y1), FVector2D(X1, Y0)})
@@ -39,7 +39,7 @@ bool FRobotPartOutlineTest::RunTest(const FString&)
 {
 	using RobotPartOutline::FPoint;
 	using RobotPartOutline::FLoop;
-	const TArray<FPoint> Square = Rect(0., 0., 10., 10.);
+	const TArray<FPoint> Square = MakeRectangleHull(0., 0., 10., 10.);
 	TestEqual(TEXT("a point inside the cloud is not a corner of the silhouette"), Square.Num(), 4);
 	TestTrue(TEXT("a silhouette has a positive area whatever order its points arrived in"), Near(RobotPartOutline::Area(Square), 100.));
 	TArray<FPoint> Line;
@@ -56,7 +56,7 @@ bool FRobotPartOutlineTest::RunTest(const FString&)
 	TestTrue(TEXT("a sharp corner is cut instead of growing a spike"), GrownNeedle.Num() > 3 && Reach < 107.);
 
 	// Two overlapping boxes: one outline around both, with the two inner corners where they meet.
-	TArray<FLoop> Loops = RobotPartOutline::Union({Rect(0., 0., 10., 10.), Rect(5., 5., 15., 15.)}, 1.);
+	TArray<FLoop> Loops = RobotPartOutline::Union({MakeRectangleHull(0., 0., 10., 10.), MakeRectangleHull(5., 5., 15., 15.)}, 1.);
 	TestEqual(TEXT("overlapping pieces share one contour"), Loops.Num(), 1);
 	if (Loops.Num() == 1)
 	{
@@ -66,23 +66,23 @@ bool FRobotPartOutlineTest::RunTest(const FString&)
 		TestTrue(TEXT("contour points carry a world position for the occlusion test"),
 			Near(Loops[0].Points[0].World.X, Loops[0].Points[0].Screen.X) && Near(Loops[0].Points[0].World.Y, Loops[0].Points[0].Screen.Y));
 	}
-	Loops = RobotPartOutline::Union({Rect(0., 0., 10., 10.), Rect(20., 0., 30., 10.)}, 1.);
+	Loops = RobotPartOutline::Union({MakeRectangleHull(0., 0., 10., 10.), MakeRectangleHull(20., 0., 30., 10.)}, 1.);
 	TestEqual(TEXT("pieces apart keep separate contours"), Loops.Num(), 2);
-	Loops = RobotPartOutline::Union({Rect(0., 0., 10., 10.), Rect(2., 2., 5., 5.)}, 1.);
+	Loops = RobotPartOutline::Union({MakeRectangleHull(0., 0., 10., 10.), MakeRectangleHull(2., 2., 5., 5.)}, 1.);
 	TestTrue(TEXT("a piece inside another adds nothing"), Loops.Num() == 1 && Loops[0].Points.Num() == 4);
-	Loops = RobotPartOutline::Union({Rect(0., 0., 10., 10.), Rect(0., 0., 10., 10.), Rect(0., 0., 10., 10.)}, 1.);
+	Loops = RobotPartOutline::Union({MakeRectangleHull(0., 0., 10., 10.), MakeRectangleHull(0., 0., 10., 10.), MakeRectangleHull(0., 0., 10., 10.)}, 1.);
 	TestTrue(TEXT("identical pieces give one contour, neither doubled nor lost"),
 		Loops.Num() == 1 && Loops[0].bClosed && Near(RobotPartOutline::Area(Loops[0].Points), 100.));
-	Loops = RobotPartOutline::Union({Rect(0., 0., 10., 10.), Rect(0., 8., 10., 20.)}, 1.);
+	Loops = RobotPartOutline::Union({MakeRectangleHull(0., 0., 10., 10.), MakeRectangleHull(0., 8., 10., 20.)}, 1.);
 	TestTrue(TEXT("flush pieces merge along their shared edges"),
 		Loops.Num() == 1 && Loops[0].bClosed && Loops[0].Points.Num() == 4 && Near(RobotPartOutline::Area(Loops[0].Points), 200.));
-	Loops = RobotPartOutline::Union({Rect(0., 0., 10., 10.), Rect(10., 0., 20., 10.)}, 1.);
+	Loops = RobotPartOutline::Union({MakeRectangleHull(0., 0., 10., 10.), MakeRectangleHull(10., 0., 20., 10.)}, 1.);
 	TestTrue(TEXT("pieces that only touch leave no line between them"),
 		Loops.Num() == 1 && Loops[0].bClosed && Loops[0].Points.Num() == 4 && Near(RobotPartOutline::Area(Loops[0].Points), 200.));
-	Loops = RobotPartOutline::Union({Rect(0., 0., 30., 10.), Rect(0., 20., 30., 30.), Rect(0., 0., 10., 30.), Rect(20., 0., 30., 30.)}, 1.);
+	Loops = RobotPartOutline::Union({MakeRectangleHull(0., 0., 30., 10.), MakeRectangleHull(0., 20., 30., 30.), MakeRectangleHull(0., 0., 10., 30.), MakeRectangleHull(20., 0., 30., 30.)}, 1.);
 	TestTrue(TEXT("a gap enclosed by pieces is not outlined"),
 		Loops.Num() == 1 && Loops[0].bClosed && Near(RobotPartOutline::Area(Loops[0].Points), 900.));
-	Loops = RobotPartOutline::Union({Rect(0., 0., 40., 40.), Rect(100., 100., 102., 102.)}, 16.);
+	Loops = RobotPartOutline::Union({MakeRectangleHull(0., 0., 40., 40.), MakeRectangleHull(100., 100., 102., 102.)}, 16.);
 	TestEqual(TEXT("a speck smaller than the minimum area is dropped"), Loops.Num(), 1);
 
 	FLoop Stepped;
@@ -96,7 +96,7 @@ bool FRobotPartOutlineTest::RunTest(const FString&)
 	TestTrue(TEXT("a two pixel step is noise and disappears"),
 		Welded.Points.Num() == 4 && FMath::Abs(RobotPartOutline::Area(Welded.Points) - RobotPartOutline::Area(Stepped.Points)) < 100.);
 	FLoop Box;
-	Box.Points = Rect(0., 0., 100., 60.);
+	Box.Points = MakeRectangleHull(0., 0., 100., 60.);
 	TestEqual(TEXT("real corners are left alone"), RobotPartOutline::Weld(Box, 3.).Points.Num(), 4);
 
 	const FLoop Rounded = RobotPartOutline::Round(Box, 6.);
