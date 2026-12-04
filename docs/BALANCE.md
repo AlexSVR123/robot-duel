@@ -9,6 +9,21 @@ The balance study behind these numbers is a separate document. This file lists t
 - Every fusion is a step up from its stronger input, never a step down, at every MK level.
 - A good shot (cockpit, rear) is worth more than a tier of gear.
 
+## Robot movement pace
+
+Robot locomotion is 30% slower: all five leg types have 70% of their previous speed and acceleration.
+Reverse and sidestep ratios, load/upgrade/damage modifiers and time to reach cruising speed stay the same.
+Hull/torso/gun turning, camera/mouse response, weapon fire rate, projectile speed, cooling, cooldowns and
+match/economy clocks keep their existing rates. This is a movement-data change, not global slow motion.
+Dash speed is 16.8 m/s (was 24); the maximum pounce distance is 12.6 m (was 18), with unchanged jump height
+and flight time. The factory MULE uses the same reduction, including its walking demonstration.
+Normal loadout/UI stats and host/client prediction read the same leg data. Network protocol 4 requires
+both peers to update; older clients would otherwise predict the previous, faster movement.
+
+`RobotDuel.Balance.MovementPace` checks loaded/computed stats against the earlier movement values.
+On ASUS, `rd.MovementPaceTest quit` in an offline process with `-RDProfileDir=<scratch>` exercises actual
+forward/reverse/strafe motion and weapon clocks. A separate host/client match remains a manual check.
+
 ## Knobs in `Content/Data/RobotDuelData.json`
 
 | Key | Value | What it does |
