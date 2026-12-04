@@ -653,12 +653,19 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	GetInputMouseDelta(Mx, My);
 	const float ZoomLook=FRobotAimZoom::MouseScale(*this);
 	const bool LookingAround=IsPilotKeyDown(FRobotVideo::BindingKey(ERobotAimBinding::FreeLook)) || IsPilotKeyDown(EKeys::MiddleMouseButton);
-	// Relative mouse counts are independent of window size and optical zoom.
-	// The stick supplies the same directional gesture; a dead zone avoids drift.
-	FVector2D Gesture(Mx,-My);
+	// The engine multiplies mouse axes by the camera field of view, so the same hand movement
+	// reports less travel while zoomed. Gestures undo that and depend on the hand alone; the
+	// camera look below keeps the engine's value.
+	const auto* InputRules=GetDefault<UInputSettings>();
+	const float GestureScale=FRobotPartLock::GestureInputScale(InputRules && InputRules->bEnableFOVScaling,
+		PlayerCameraManager?PlayerCameraManager->GetFOVAngle():70.f);
+	const FVector2D MouseGesture(Mx*GestureScale,-My*GestureScale);
 	const float RealInputDt=float(FApp::GetDeltaTime());
+	// The stick supplies the same directional gesture; a dead zone avoids drift. It is passed
+	// separately because only a mouse movement can flick or sweep the lock away.
 	const FVector2D Stick(GetInputAnalogKeyState(EKeys::Gamepad_RightX),-GetInputAnalogKeyState(EKeys::Gamepad_RightY));
-	if(Stick.SizeSquared()>.25f*.25f)Gesture+=Stick.GetSafeNormal()*((Stick.Size()-.25f)/.75f)*240.f*FMath::Clamp(RealInputDt,0.f,.25f);
+	FVector2D StickGesture=FVector2D::ZeroVector;
+	if(Stick.SizeSquared()>.25f*.25f)StickGesture=Stick.GetSafeNormal()*((Stick.Size()-.25f)/.75f)*240.f*FMath::Clamp(RealInputDt,0.f,.25f);
 	const bool LockHeld=IsPilotKeyDown(FRobotVideo::PartLockKey()) || IsPilotKeyDown(EKeys::Gamepad_RightShoulder);
 	const auto* AimViewport=GetWorld()->GetGameViewport();
 	bool AimFocused=AimViewport && AimViewport->Viewport && AimViewport->Viewport->HasFocus() && AimViewport->Viewport->IsForegroundWindow();
@@ -674,18 +681,19 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	}
 	else
 	{
-		Locked=FRobotPartLock::Update(*this,Dt,Gesture,LockHeld,RealInputDt);
+		Locked=FRobotPartLock::Update(*this,Dt,MouseGesture,LockHeld,RealInputDt,StickGesture);
 		if(!PartLock.bFlickReleasedThisUpdate && FRobotPartLock::Enabled() && (LockHeld || FRobotPartLock::AlwaysMode()))
 		{
 			if(FreshBinding(ERobotAimBinding::LeftTarget))Locked=FRobotPartLock::CycleTarget(*this,-1) || Locked;
 			else if(FreshBinding(ERobotAimBinding::RightTarget))Locked=FRobotPartLock::CycleTarget(*this,1) || Locked;
-			else
-			{
-				const FName Parts[]={TEXT("cockpit"),TEXT("torso"),TEXT("armL"),TEXT("armR"),TEXT("legL"),TEXT("legR")};
-				for(int32 Part=0;Part<UE_ARRAY_COUNT(Parts);++Part)
-					if(FreshBinding(ERobotAimBinding(int32(ERobotAimBinding::Cockpit)+Part)))
-					{Locked=FRobotPartLock::SelectPart(*this,Parts[Part]) || Locked;break;}
-			}
+			else if(FreshBinding(ERobotAimBinding::Cockpit))Locked=FRobotPartLock::SelectPart(*this,TEXT("cockpit")) || Locked;
+			else if(FreshBinding(ERobotAimBinding::Core))Locked=FRobotPartLock::SelectPart(*this,TEXT("torso")) || Locked;
+			// Arms and legs go by where they are on the screen, like the mouse gestures: the left
+			// key takes the one on the left whichever way the enemy is facing.
+			else if(FreshBinding(ERobotAimBinding::LeftArm))Locked=FRobotPartLock::SelectSide(*this,false,-1) || Locked;
+			else if(FreshBinding(ERobotAimBinding::RightArm))Locked=FRobotPartLock::SelectSide(*this,false,1) || Locked;
+			else if(FreshBinding(ERobotAimBinding::LeftLeg))Locked=FRobotPartLock::SelectSide(*this,true,-1) || Locked;
+			else if(FreshBinding(ERobotAimBinding::RightLeg))Locked=FRobotPartLock::SelectSide(*this,true,1) || Locked;
 		}
 	}
 	bPartLockUpdated=true;
