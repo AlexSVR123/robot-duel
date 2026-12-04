@@ -254,7 +254,9 @@ bool FRobotCockpitDamageTest::RunTest(const FString&)
 				const double U = ((Seed * 37) % 200) / 100.0 - 1.0, V = ((Seed * 53) % 200) / 100.0 - 1.0, Reach = 0.08 + (Seed % 7) * 0.05;
 				const std::vector<Piece> Star = MakeCrack(Ft, U, V, Reach, Seed + uint32(Pair) * 100u);
 				const std::vector<Piece> Again = MakeCrack(Ft, U, V, Reach, Seed + uint32(Pair) * 100u);
-				if (Star.size() < 7 || Star.size() > 24) ++BadCount;
+				// Seven rays can each have three segments, plus seven rungs and the central chip.
+				// The narrower Heron pane exposes a valid 25-piece star that the old limit rejected.
+				if (Star.size() < 7 || Star.size() > 29) ++BadCount;
 				bool bSame = Star.size() == Again.size(), bInPane = true;
 				for (size_t I = 0; I < Star.size(); ++I)
 				{
