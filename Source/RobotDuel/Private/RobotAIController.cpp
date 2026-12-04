@@ -513,11 +513,16 @@ void ARobotAIController::Tick(float Dt)
 	DroneRetargetT-=Dt;
 	if(DroneRetargetT<=0.f || (DroneTarget.IsValid() && !DroneTarget->bAlive)){RefreshDroneTarget();DroneRetargetT=.25f;}
 
+	// What this pilot remembered before looking again: a prepared shot needs the target to be where it was.
+	const bool bHadMemory = MemoryTarget.Get() == T;
+	const FVector MemoryPoint = LastSeenPoint;
+	const double MemoryAt = LastSeenAt;
 	ObserveTarget();
 	const bool CurrentVisual=HasCurrentVisual();
 	// A script (the tactical stand) may steer this pilot: where to walk and look, which part to aim at, when to fire.
 	FRobotPilotOrder Scripted;
 	if (Script.IsValid()) Script->Order(*this, CurrentVisual, Dt, Scripted);
+	bIgnoreHeat = Scripted.bIgnoreHeatLimit;
 	bool bKnown=false;
 	const FVector P=R->GetActorLocation(),Tp=KnownTargetPoint(bKnown);
 	FVector2D To = V2(Tp) - V2(P);
@@ -562,6 +567,18 @@ void ARobotAIController::Tick(float Dt)
 		}
 	}
 	const FVector Zp=(!CurrentVisual && MemoryTarget.Get()!=T && Scripted.LookAt.IsSet())?FVector(Scripted.LookAt->X,Scripted.LookAt->Y,R->TorsoPos().Z):CurrentVisual?TargetPoint(Zone):MemoryTarget.Get()==T?RememberedAim():bKnown?FVector(Tp.X,Tp.Y,R->TorsoPos().Z):R->TorsoPos()+Scan*2000;
+	if (CurrentVisual && Seen <= 0.f)
+	{
+		// The target has just come into sight. The aim settles from how far it had to jump (the last aim point was the
+		// memory, a guess or the scan). The shot is prepared when this pilot made the sighting: it stepped into the line
+		// (it moves, the target hardly does) to a target still where it was remembered a moment ago.
+		SettleW = FMath::Clamp((float(FVector::Dist(AimPt, Zp) / RD_M) - 1.f) / 3.f, 0.f, 1.f);
+		bPrepared = bHadMemory && GetWorld()->GetTimeSeconds() - MemoryAt < 10.0
+			&& FVector::Dist2D(MemoryPoint, LastSeenPoint) < 3.f * RD_M
+			&& R->Vel.Size2D() > T->Vel.Size2D() + 0.5f;
+		ErrT = 0.f; // draw the aim error for the new sighting now
+	}
+	else if (!CurrentVisual) bPrepared = false;
 	ErrT -= Dt;
 	if (ErrT <= 0.f)
 	{
@@ -570,7 +587,7 @@ void ARobotAIController::Tick(float Dt)
 		const auto* Drone=DroneTarget.Get();const FVector AimPosition=Drone?Drone->GetActorLocation():Zp;
 		const bool bSmoke=Screens && Screens->InSmoke(AimPosition);
 		const float AimDistance=Drone?float(FVector::Dist(R->TorsoPos(),AimPosition)/RD_M):Dist;
-		const float S=L.AimError*FMath::Max(.5f,AimDistance/30.f)*(!Drone && CurrentVisual && T->IsCamoHidden()?3.f:1.f)*(bSmoke?3.f:1.f);
+		const float S=L.AimError*AimSpreadScale()*FMath::Max(.5f,AimDistance/30.f)*(!Drone && CurrentVisual && T->IsCamoHidden()?3.f:1.f)*(bSmoke?3.f:1.f);
 		ErrWant = FVector(Gauss() * S, Gauss() * S, Gauss() * S * 0.25f);
 	}
 	Err = FMath::Lerp(Err, ErrWant, 1.f - FMath::Exp(-Dt * 5.f));
@@ -813,7 +830,8 @@ void ARobotAIController::Tick(float Dt)
 
 	// fire control
 	const bool bHeatOk = R->Heat < R->Stats.HeatCap * L.HeatLimit || L.HeatLimit >= 1.f || Scripted.bIgnoreHeatLimit;
-	const bool bReady=!Scripted.bHoldFire && bHeatOk && (DroneTarget.IsValid()?DroneVisible && DroneSeen>L.Reaction:((bLos && Seen>L.Reaction) || CanSuppressTarget()) && !T->bSafe && !T->IsOut());
+	const float Reaction = L.Reaction * (bPrepared ? FMath::Clamp(L.PeekReaction, 0.f, 1.f) : 1.f);
+	const bool bReady=!Scripted.bHoldFire && bHeatOk && (DroneTarget.IsValid()?DroneVisible && DroneSeen>L.Reaction:((bLos && Seen>Reaction) || CanSuppressTarget()) && !T->bSafe && !T->IsOut());
 	auto Grp = [&](TCHAR G)
 	{
 		for (const FRobotWeapon& W : R->Weapons)
@@ -821,7 +839,7 @@ void ARobotAIController::Tick(float Dt)
 			if (W.Group != G) continue;
 			const FRobotPart* Pt = R->Part(W.PartKey);
 			FVector GunAim; FName GunZone;
-			if (!Pt || !Pt->IsAlive() || !GetWeaponAim(W, GunAim, GunZone)) continue;
+			if (!Pt || !Pt->IsAlive() || !WeaponHeatOk(W) || !GetWeaponAim(W, GunAim, GunZone)) continue;
 			// Beyond its authored range a gun is fired only when enough rounds can still hit: no spraying at a
 			// target that every round will miss, while heat builds that the next close fight needs.
 			if (DroneTarget.IsValid() || !LongShots()) return true;
@@ -974,7 +992,7 @@ void ARobotAIController::CoverGun(bool& bReady, bool& bHot) const
 	}
 	const float Limit = R->Stats.HeatCap * FMath::Min(L.HeatLimit, 1.f);
 	bHot = R->bOverheated || R->Heat >= Limit * 0.9f || (Main && (Main->bThermalLocked || Main->HeatFraction() > 0.85f));
-	bReady = Main && Main->Cd <= 0.f && Main->RecoveryLeft <= 0.f && !Main->bThermalLocked && Main->HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*R, *Main);
+	bReady = Main && Main->Cd <= 0.f && Main->RecoveryLeft <= 0.f && !Main->bThermalLocked && Main->HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*R, *Main) && WeaponHeatOk(*Main);
 }
 
 bool ARobotAIController::FightFromCover(const FVector& P, const FVector& Tp, float Dt, bool bSees, FVector2D& Mv)
@@ -1051,10 +1069,44 @@ float ARobotAIController::HitChance(const FRobotWeapon& W, const ARobotPawn* T, 
 	const float Cone = D.Spread * FMath::Max(0.7f, 1.45f - 0.15f * W.Fit.Grade - 0.06f * W.Fit.Level) * DEG;
 	const float Scatter = 0.42f * Cone * DistM;
 	// The pilot's own aim error, as it is drawn in Tick (the vertical part a quarter of it).
-	const float Skill = L.AimError * FMath::Max(0.5f, DistM / 30.f) * (T->IsCamoHidden() ? 3.f : 1.f);
+	const float Skill = L.AimError * AimSpreadScale() * FMath::Max(0.5f, DistM / 30.f) * (T->IsCamoHidden() ? 3.f : 1.f);
 	// The part of the target's movement this pilot does not lead.
 	const float Miss = !D.IsHitscan() && D.Speed > 0.f ? (1.f - FMath::Clamp(L.Lead, 0.f, 1.f)) * float(T->Vel.Size2D()) * DistM / D.Speed : 0.f;
 	float Sx = FMath::Sqrt(Skill * Skill + Scatter * Scatter + Miss * Miss), Sz = FMath::Sqrt(FMath::Square(Skill * 0.25f) + Scatter * Scatter);
 	if (D.bGuided || R->Stats.Mod(TEXT("guidance"))) { Sx *= 0.5f; Sz *= 0.5f; } // the seeker takes up much of the error
 	return FMath::Clamp(Erf(HalfW / (Sx * UE_SQRT_2 + 1.e-3f)) * Erf(HalfH / (Sz * UE_SQRT_2 + 1.e-3f)), 0.f, 1.f);
+}
+
+bool ARobotAIController::WeaponHeatOk(const FRobotWeapon& W) const
+{
+	const ARobotPawn* R = Robot();
+	if (!R || bIgnoreHeat || L.HeatLimit >= 1.f || W.SalvoLeft > 0) return true;
+	// The gun: not the shot after which its next pulse would not fit, when that latches it below one pulse of room.
+	const FRobotThermalProfile P = W.ThermalProfile();
+	if (W.LatchBites() && W.LocalHeat + 2.f * P.PulseHeat > P.Capacity + KINDA_SMALL_NUMBER) return false;
+	// The core: not the shot after which no gun it feeds fits any more.
+	const float Cost = RobotWeaponHeatBudget::CoreCost(*R, W);
+	if (Cost <= 0.f || R->HeatResume <= 0.f) return true;
+	float Least = Cost;
+	for (const FRobotWeapon& Gun : R->Weapons)
+	{
+		const FRobotPart* Part = R->Part(Gun.PartKey);
+		const float GunCost = RobotWeaponHeatBudget::CoreCost(*R, Gun);
+		if (Part && Part->IsAlive() && GunCost > 0.f) Least = FMath::Min(Least, GunCost);
+	}
+	return R->Heat + Cost + Least <= FMath::Max(1.f, R->Stats.HeatCap) + KINDA_SMALL_NUMBER;
+}
+
+float ARobotAIController::AimSpreadScale(const FAIDef& Level, float SeenS, float Weight, float Speed01)
+{
+	const float Settle = 1.f + FMath::Max(0.f, Level.SettleAmp) * FMath::Clamp(Weight, 0.f, 1.f) * FMath::Exp(-FMath::Max(0.f, SeenS) / FMath::Max(0.05f, Level.SettleTime));
+	const float Move = 1.f + FMath::Max(0.f, Level.MoveBloom) * FMath::Clamp(Speed01, 0.f, 1.f);
+	return Settle * Move;
+}
+
+float ARobotAIController::AimSpreadScale() const
+{
+	const ARobotPawn* R = Robot();
+	if (!R) return 1.f;
+	return AimSpreadScale(L, Seen, SettleW, float(R->Vel.Size2D()) / FMath::Max(1.f, R->Stats.Speed));
 }
