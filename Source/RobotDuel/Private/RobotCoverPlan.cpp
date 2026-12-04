@@ -47,6 +47,7 @@ bool FRobotCoverRhythm::Update(const FInput& In, const FRules& Rules)
 	InCover += In.Dt;
 	if (Step == ERobotCoverStep::Hide)
 	{
+		if (In.bAtHide) AtHide += In.Dt;
 		if (!In.bAtHide) StepT = 0.f; // the rest counts from arriving behind the block
 		else if (StepT >= Rules.Rest && In.bReady && !In.bHot)
 		{
@@ -85,6 +86,15 @@ bool FRobotCoverPlan::Hidden(const TArray<FRobotArenaLayout::FBlock>& Solids, co
 		const FVector2D At = Spot + Across * Pt.X;
 		if (!FRobotArenaLayout::SightBlocked(Solids, From, FVector(At.X, At.Y, Pt.Y))) return false;
 	}
+	return true;
+}
+
+bool FRobotCoverPlan::WalkClear(const TArray<FRobotArenaLayout::FBlock>& Solids, const FVector2D& From, const FVector2D& To, float Pad)
+{
+	const float Length = float(FVector2D::Distance(From, To));
+	const int32 Steps = FMath::Max(1, FMath::CeilToInt(Length / 0.5f));
+	for (int32 K = 0; K <= Steps; ++K)
+		if (FRobotArenaLayout::NearBlock(Solids, FMath::Lerp(From, To, float(K) / float(Steps)), Pad)) return false;
 	return true;
 }
 

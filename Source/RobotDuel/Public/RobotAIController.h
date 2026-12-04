@@ -176,6 +176,8 @@ protected:
 	/** The main gun (the biggest single pull) can fire now; the robot runs hot (core or main gun). */
 	void CoverGun(bool& bReady, bool& bHot) const;
 	/** Picks or keeps a spot, runs the rhythm and sets Mv toward the spot or the peek. False: no spot, or giving the
-	 *  cover up for a while; Mv is left as it was. P and Tp: the robot and where it believes its target is (cm). */
-	bool FightFromCover(const FVector& P, const FVector& Tp, float Dt, bool bSees, FVector2D& Mv);
+	 *  cover up for a while; Mv is left as it was. P and Tp: the robot and where it believes its target is (cm).
+	 *  bKnownWay: Mv follows a way known to be clear of blocks (straight, or the route grid's), so Tick's rule of sliding
+	 *  along a block's face instead of walking toward it must not turn the pilot aside: the spots are beside blocks. */
+	bool FightFromCover(const FVector& P, const FVector& Tp, float Dt, bool bSees, FVector2D& Mv, bool& bKnownWay);
 };
