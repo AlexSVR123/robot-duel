@@ -26,6 +26,10 @@
 namespace
 {
 const TCHAR* VideoSection=TEXT("/Script/RobotDuel.VideoSettings");
+bool SameIniPath(const FString& A,const FString& B)
+{
+	return FPaths::ConvertRelativePathToFull(A).Equals(FPaths::ConvertRelativePathToFull(B),ESearchCase::IgnoreCase);
+}
 
 struct FAutoAimControlsReview
 {
@@ -34,13 +38,13 @@ struct FAutoAimControlsReview
 	TWeakObjectPtr<ARobotPlayerController> Controller;
 	TArray<FStep> Steps;
 	TArray<FString> Images;
-	FString Dir,IniBefore,ScratchIni,IniContentsBefore,LanguageBefore,CommandLineBefore;
+	FString Dir,ScratchIni,LanguageBefore;
 	FRobotVideo VideoBefore;
 	FRobotLoadout PlayerBefore,EnemyBefore;
 	ERobotMatchMode ModeBefore=ERobotMatchMode::VsAI;
 	int32 MapBefore=0,Passed=0,Failed=0,Index=-1;
 	double Began=0.,Ready=0.;uint64 PhaseFrame=0;
-	bool Capture=false,Quit=false,Finished=false,Queued=false,HaveSettings=false,HaveFixture=false,HadIni=false,HaveCommandLineOverride=false;
+	bool Capture=false,Quit=false,Finished=false,Queued=false,HaveSettings=false,HaveFixture=false;
 	bool WasGameTick=true,WasControllerTick=true,WasTest=false,WasCustom=false,WasHud=true;
 	float SpeedBefore=1.f;
 	~FAutoAimControlsReview(){Restore();}
@@ -77,18 +81,10 @@ struct FAutoAimControlsReview
 	bool SetUp()
 	{
 		if(!G() || !PC() || !HUD() || !PC()->PlayerInput || !W()->GetGameViewport() || !GConfig)return false;
-		// Finish the ordinary read-only settings load before redirecting any saves.
-		FRobotVideo::LoadAndApply(W());VideoBefore=FRobotVideo::Get();LanguageBefore=FRobotLocale::Language();IniBefore=GGameUserSettingsIni;
-		HadIni=FFileHelper::LoadFileToString(IniContentsBefore,*IniBefore);ScratchIni=FPaths::ConvertRelativePathToFull(Dir/TEXT("GameUserSettings.ini"));
-		// UE5.8 ignores SetString for an unknown config filename. Register only
-		// this unique disposable file before allowing any settings writes.
-		if(GConfig->FindConfigFile(ScratchIni) || IFileManager::Get().FileExists(*ScratchIni)
-			|| FPaths::ConvertRelativePathToFull(IniBefore).Equals(ScratchIni,ESearchCase::IgnoreCase))return false;
-		HaveSettings=true;GConfig->Add(ScratchIni,FConfigFile());GGameUserSettingsIni=ScratchIni;
-		// -Multiprocess normally suppresses config writes. Enable them only
-		// while the global user-settings destination points at this scratch file.
-		CommandLineBefore=FCommandLine::Get();HaveCommandLineOverride=true;
-		FCommandLine::Append(TEXT(" -MultiprocessSaveConfig"));
+		// The startup override owns the actual engine branch, including reloads
+		// performed by UGameUserSettings::SaveSettings. Never redirect it here.
+		if(!SameIniPath(GGameUserSettingsIni,ScratchIni))return false;
+		FRobotVideo::LoadAndApply(W());VideoBefore=FRobotVideo::Get();LanguageBefore=FRobotLocale::Language();HaveSettings=true;
 		auto& V=FRobotVideo::Get();V.PartLockKeyName=EKeys::W.GetFName();FRobotVideo::SanitizeAimBindings(V);
 		V.bPartLock=true;V.bPartLockAlways=false;V.PartLockSensitivity=1.f;V.Language=TEXT("en");FRobotLocale::SetLanguage(TEXT("en"));FRobotVideo::Save();
 		WasGameTick=G()->IsActorTickEnabled();WasControllerTick=PC()->IsActorTickEnabled();WasTest=G()->bTestDuel;WasCustom=G()->bUseCustomLoadouts;
@@ -104,7 +100,7 @@ struct FAutoAimControlsReview
 		}
 		PC()->SetActorTickEnabled(false);PC()->FlushPressedKeys();HUD()->bShowHUD=true;PC()->MousePos=FVector2D(-1.f,-1.f);PC()->OpenSettings();PC()->bAimSettingsOpen=true;PC()->AimSettingsRow=0;
 		Check(Cast<ARobotPawn>(PC()->GetPawn())!=nullptr,TEXT("small offline arena fixture has a real local pilot"));
-		Line(FString::Printf(TEXT("AUTO_AIM_CONTROLS_SETUP map=%s quality=%d settings_ini_redirected=1 physical_input=0 online=0"),*W()->GetMapName(),V.Quality));return true;
+		Line(FString::Printf(TEXT("AUTO_AIM_CONTROLS_SETUP map=%s quality=%d startup_settings_override=1 physical_input=0 online=0"),*W()->GetMapName(),V.Quality));return true;
 	}
 	void Add(const TCHAR* Name,TFunction<void()> Action,bool Picture=false){Steps.Add({Name,MoveTemp(Action),Picture});}
 	void Plan()
@@ -121,6 +117,7 @@ struct FAutoAimControlsReview
 			Press(EKeys::W);Check(PC()->bRebindingPartLock && FRobotVideo::BindingKey(ERobotAimBinding::Activate)==Previous,TEXT("reserved movement W is consumed and cannot replace the activation key"));
 			Key(EKeys::U,IE_Repeat);Frame();Check(PC()->bRebindingPartLock && FRobotVideo::BindingKey(ERobotAimBinding::Activate)==Previous,TEXT("an OS repeat cannot accept a new key during capture"));
 			Key(EKeys::U,IE_Pressed);Frame();Check(!PC()->bRebindingPartLock && FRobotVideo::BindingKey(ERobotAimBinding::Activate)==EKeys::U,TEXT("a fresh allowed key reaches InputKey and saves the new activation binding"));Key(EKeys::U,IE_Released);Frame();
+			Check(SameIniPath(GGameUserSettingsIni,ScratchIni),TEXT("accepting a key keeps the engine settings destination inside the scratch profile"));
 			PC()->BeginAimKeyBinding(int32(ERobotAimBinding::Activate));Press(EKeys::Q);
 			Check(PC()->bRebindingPartLock && FRobotVideo::BindingKey(ERobotAimBinding::Activate)==EKeys::U,TEXT("duplicate Q remains assigned to previous-target and cannot also activate aim"));
 			Press(EKeys::Escape);Check(!PC()->bRebindingPartLock && PC()->bSettingsOpen && FRobotVideo::BindingKey(ERobotAimBinding::Activate)==EKeys::U,TEXT("Escape cancels capture without closing Settings or changing its saved binding"));
@@ -163,12 +160,7 @@ struct FAutoAimControlsReview
 		}
 		if(HaveSettings)
 		{
-			HaveSettings=false;
-			if(GConfig){GConfig->Flush(false,ScratchIni);GConfig->Remove(ScratchIni);}
-			// Restore the write-suppression policy before the ordinary path can
-			// become a target again, including setup aborts and destructor cleanup.
-			if(HaveCommandLineOverride){FCommandLine::Set(*CommandLineBefore);HaveCommandLineOverride=false;}
-			GGameUserSettingsIni=IniBefore;FRobotVideo::Get()=VideoBefore;FRobotLocale::SetLanguage(LanguageBefore);
+			HaveSettings=false;FRobotVideo::Get()=VideoBefore;FRobotLocale::SetLanguage(LanguageBefore);
 			if(W() && !W()->bIsTearingDown){FRobotVideo::ApplyPicture(W());if(PC())PC()->FlushPressedKeys();}
 		}
 	}
@@ -176,8 +168,7 @@ struct FAutoAimControlsReview
 	{
 		if(Finished)return false;Finished=true;
 		if(Capture)for(const auto& File:Images)Check(IFileManager::Get().FileExists(*(Dir/File)),TEXT("requested image exists in this unique review run"));
-		Restore();FString Contents;const bool HasIniNow=FFileHelper::LoadFileToString(Contents,*IniBefore);
-		Check(HadIni?HasIniNow && Contents==IniContentsBefore:!HasIniNow,TEXT("the original GameUserSettings ini was not modified"));
+		Restore();Check(SameIniPath(GGameUserSettingsIni,ScratchIni),TEXT("the engine settings destination remains the startup scratch ini through cleanup"));
 		Line(TEXT("UNVERIFIED physical_keyboard_mouse=1 gamepad=1 separate_host_client=1"));Line(FString::Printf(TEXT("AUTO_AIM_CONTROLS_REVIEW_COMPLETE passed=%d failed=%d images=%d"),Passed,Failed,Images.Num()));
 		if(Quit)FPlatformMisc::RequestExit(false);return false;
 	}
@@ -203,14 +194,22 @@ struct FAutoAimControlsReview
 TWeakPtr<FAutoAimControlsReview> Active;
 void Run(const TArray<FString>& Args,UWorld* World)
 {
-	if(!World || World->GetNetMode()!=NM_Standalone || Active.IsValid())return;FString Profile;
-	if(!FParse::Value(FCommandLine::Get(),TEXT("RDProfileDir="),Profile) || Profile.IsEmpty())
-	{UE_LOG(LogTemp,Error,TEXT("AUTO_AIM_CONTROLS_REVIEW_REJECTED: launch offline with disposable -RDProfileDir=<scratch directory>"));return;}
+	if(!World || World->GetNetMode()!=NM_Standalone || Active.IsValid())return;FString Profile,SettingsIni;
+	if(!FParse::Value(FCommandLine::Get(),TEXT("RDProfileDir="),Profile) || Profile.IsEmpty()
+		|| !FParse::Value(FCommandLine::Get(),TEXT("GameUserSettingsINI="),SettingsIni) || SettingsIni.IsEmpty() || FPaths::IsRelative(SettingsIni)
+		|| !FParse::Param(FCommandLine::Get(),TEXT("MultiprocessSaveConfig")))
+	{UE_LOG(LogTemp,Error,TEXT("AUTO_AIM_CONTROLS_REVIEW_REJECTED: launch offline with -RDProfileDir=<scratch directory> -GameUserSettingsINI=<absolute scratch ini> -MultiprocessSaveConfig"));return;}
+	Profile=FPaths::ConvertRelativePathToFull(Profile);FPaths::NormalizeDirectoryName(Profile);
+	SettingsIni=FPaths::ConvertRelativePathToFull(SettingsIni);
+	if(!SettingsIni.StartsWith(Profile+TEXT("/"),ESearchCase::IgnoreCase) || FPaths::GetExtension(SettingsIni)!=TEXT("ini")
+		|| !SameIniPath(GGameUserSettingsIni,SettingsIni))
+	{UE_LOG(LogTemp,Error,TEXT("AUTO_AIM_CONTROLS_REVIEW_REJECTED: the engine-selected user settings ini must stay inside the explicit scratch profile"));return;}
 	auto Review=MakeShared<FAutoAimControlsReview>();Active=Review;Review->World=World;Review->Capture=Args.Contains(TEXT("capture"));Review->Quit=Args.Contains(TEXT("quit"));Review->Began=FPlatformTime::Seconds();Review->Ready=Review->Began+.5;
+	Review->ScratchIni=SettingsIni;
 	const FString Root=FPaths::ProjectSavedDir()/TEXT("AutoAimControlsReview");Review->Dir=Root/(FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S"))+TEXT("-")+FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(8));
 	IFileManager::Get().MakeDirectory(*Review->Dir,true);FFileHelper::SaveStringToFile(Review->Dir,*(Root/TEXT("latest.txt")));Review->Line(TEXT("AUTO_AIM_CONTROLS_REVIEW_START actual_engine_input=1 physical_input=0 offline=1 explicit_profile_dir=1"));
 	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Review](float){return Review->Tick();}));
 }
-FAutoConsoleCommandWithWorldAndArgs Command(TEXT("rd.AutoAimControlsReview"),TEXT("Scripted key capture/settings persistence/UI review; requires offline disposable -RDProfileDir=. [capture] [quit]"),FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Run));
+FAutoConsoleCommandWithWorldAndArgs Command(TEXT("rd.AutoAimControlsReview"),TEXT("Scripted key capture/settings persistence/UI review; requires offline -RDProfileDir= -GameUserSettingsINI= -MultiprocessSaveConfig. [capture] [quit]"),FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&Run));
 }
 #endif

@@ -167,10 +167,23 @@ hook/correlation checks, not a measurement of player accuracy or disarming power
 `rd.AutoAimControlsReview capture quit` uses a small offline arena fixture and
 actual engine key events to exercise capture, reserved/duplicate-key rejection,
 repeat handling, Escape/focus cancellation and the fresh-press barrier after
-Settings closes. It saves to a temporary GameUserSettings ini under its unique
-`Saved/AutoAimControlsReview/` run, restores settings globals and verifies that
-the original ini was not changed. English/Russian settings and listening captures
-are evidence of the rendered layout, not physical keyboard or mouse acceptance.
+Settings closes. Launch its fresh process with an engine-level settings override:
+
+```text
+-RDProfileDir="D:\BuildCache\Temp\AimReviewProfile" -GameUserSettingsINI="D:\BuildCache\Temp\AimReviewProfile\GameUserSettings.ini" -MultiprocessSaveConfig -ExecCmds="rd.AutoAimControlsReview capture quit"
+```
+
+Use a new profile directory for each run. The review requires an absolute ini
+path inside that directory and verifies the engine continues using it after
+saves and cleanup. The override must be present at process startup:
+`UGameUserSettings::SaveSettings` reloads the engine-selected destination, so
+changing only the global filename during a running review is insufficient.
+The review restores video memory and never changes the command line, config
+branch or global ini path. The ASUS runner separately compares the ordinary
+worktree's `Saved/Config/**/GameUserSettings.ini` file list and hashes before
+and after the process. English/Russian settings and listening captures under
+`Saved/AutoAimControlsReview/` are evidence of the rendered layout, not physical
+keyboard or mouse acceptance.
 
 ## Checks requiring the owner
 
