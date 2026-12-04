@@ -166,6 +166,8 @@ rd.TacticalLab scenario=all suite=smoke                       (16 blocks per sce
 rd.TacticalLab scenario=TC01+TC04 suite=decide level=all      (50 blocks at Rookie, Veteran and Ace)
 rd.TacticalLab scenario=TC03 sweep=arm_hp                     (each swept value, 16 blocks at the sweep's level)
 rd.TacticalLab scenario=all suite=smoke control               (A against A: the stand's own noise)
+rd.TacticalLab scenario=TL01 suite=smoke                      (the level ladder: Rookie against Veteran, 16 blocks)
+rd.TacticalLab scenario=TL01 sweep=aim_error                  (the ladder at each swept Rookie aim error)
 rd.TacticalLab stop                                           (ends a run; what was measured is still written)
 ```
 
@@ -190,7 +192,8 @@ log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
   mirrors every place across the centre line). Both situations of a scenario get the same seeds. The suites are
   `smoke` (16 blocks) and `decide` (50 blocks); a sweep has its own block count and seeds.
 - **Levels.** `rookie`, `veteran` and `ace` are DATA.ai `easy`, `normal` and `hard`: the subject's pilot (aim error,
-  reaction, heat limit). The enemy always flies at `enemyLevel` (Veteran), so that only the executor changes.
+  reaction, heat limit). In an A/B scenario the enemy always flies at `enemyLevel` (Veteran), so that only the executor
+  changes. A level ladder flies its own two levels (below).
 - **Episode.** A test duel in watch mode with both kit robots on their marks, the enemy's core lowered when the
   situation says so, no countdown, and the fight run with a fixed step. It ends at the scenario's window, or when
   either robot is out.
@@ -224,6 +227,8 @@ log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
 | TC03 v2 | disarm: the arm carrying the enemy's main gun (most damage per second in reach), then the core | core only | a mirror match, kit_brawler_rail against kit_brawler_rail, 36 m in the open lane | the same with the enemy's core at 30% | the enemy out, the subject not, within 60 s |
 | TC04 v3 | bait: show itself until the enemy runs hot, then push it in the open from 12 m | push at once: walk at the enemy and fight it in the open from 12 m | kit_brawler_laser firing past its heat limit, the subject's own core already at 25% | kit_brawler_gun (ballistic, barely heats) firing the same way, the subject at full health | as TC03 |
 
+| TL01 v1 | the plain AI (`ai`) | (none: a level ladder) | Rookie against Veteran, the same kit robot on both sides: kit_scout_close, kit_brawler_gun and kit_jugg_rail, from the layout's spawns | (none) | the Rookie wins (the enemy out, the Rookie not) within 120 s; PASS when it does so at most 15% of the time |
+
 TC04 is judged twice: reading the target panel and reading world cues only. TC04 v3 starts the subject handicapped in
 its own situation (`subjectCore` 0.25): in v2 both plays won 96-97% of it at Veteran, so the bait had no room to show
 anything, while a push lost a median 23% of its own core there (the bait 13%). The sweeps: TC01 `a.exposure` (seconds
@@ -242,6 +247,29 @@ The policies: `ai` (the plain AI, no orders), `push` (walks at the enemy, its st
 and fights from `range` metres in the open), `anchor`, `stand`, `peek` (`timeTo` 0 times the peek to the biggest
 pull, 1 to the biggest single round), `core`, `disarm` and `bait` (`range` 0 hands the push to the plain AI, above 0
 pushes as `push` does).
+
+### Level ladder
+
+A ladder scenario (`"kind": "ladder"`, issue #145) asks a different question: does a bot level lose to the one above
+it? Its subject flies `level` and its enemy `enemyLevel` (stand levels, the enemy higher), in one or more `duel`
+situations, whatever `level=` says. The subject plays `a` in every episode and there is no `b`, so a block is each duel
+four times, twice from each side. Success is the scenario's metric for the lower level (TL01: `won_alive`, the enemy out
+and the subject not), and every episode of a block counts together.
+
+- **PASS**: the top of the 95% percentile bootstrap interval of the lower level's success rate, over blocks, is at or
+  under the scenario's `ceiling` (TL01: 15%, which a Rookie that wins about one duel in ten or fewer passes with 16
+  blocks).
+- **FAIL**: even the bottom of the interval is above the ceiling.
+- **INCONCLUSIVE**: neither, or fewer than `verdict.minBlocks` blocks.
+
+`TL01` is the owner's rule that a Rookie should almost never beat the next level up: three mirror duels of core kit
+robots (light close-range, medium ballistic, heavy long-range) from the proving ground's spawns, 60 m apart with the
+centre containers between them, both pilots on the plain AI. Its sweep `aim_error` runs the Rookie's
+`ai.easy.aimError` through 2.6 (the value before issue #145), 3.4 (today's), 4.2 and 5, ten blocks each. In the report a
+ladder gets one table: each duel and all of them, with the episodes the lower level won, the higher level won and those
+still open at the window, and the rate with its interval; `summary.csv` has a row per duel and an `all` row with the
+verdict (`runs_a` and `rate_a` are every episode and the lower level's rate, `diff`, `lo` and `hi` the mean block rate
+and its interval). `scenario=all` runs the ladder too, 192 more episodes in a smoke run.
 
 ### Reading the report
 

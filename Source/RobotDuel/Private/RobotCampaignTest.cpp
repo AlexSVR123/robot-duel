@@ -81,6 +81,7 @@ bool FRobotCampaignTest::RunTest(const FString&)
 	TestTrue(TEXT("a contract on a large map still drops the gear step"), FRobotContracts::Setup(D, C.Fights.Last()).EnemyGear == 0 && C.Fights.Last().EnemyGear > 0);
 	TestTrue(TEXT("wins pay run credits"), Credits > 0);
 	TestTrue(TEXT("rewards grow with the run: more than one cosmetic"), Cosmetics >= 2);
+	TestTrue(TEXT("the run opens at the lowest bot level (Rookie)"), FRobotContracts::SkillIndex(C.Fights[0].Skill) == 0);
 	TestTrue(TEXT("the last fight has the top bot skill and a gear step"), FRobotContracts::SkillIndex(C.Fights.Last().Skill) == 2 && C.Fights.Last().EnemyGear > 0);
 	{
 		FRobotDuelData Bad = D;
@@ -90,6 +91,8 @@ bool FRobotCampaignTest::RunTest(const FString&)
 		TestFalse(TEXT("four fights are too few"), FRobotCampaign::Validate(Bad));
 		Bad = D; Bad.Campaigns[0].Fights.Last().Skill = TEXT("easy");
 		TestFalse(TEXT("a bot skill that drops is refused"), FRobotCampaign::Validate(Bad));
+		Bad = D; for (FCampaignFight& F : Bad.Campaigns[0].Fights) if (FRobotContracts::SkillIndex(F.Skill) == 0) F.Skill = TEXT("normal");
+		TestFalse(TEXT("a run that does not open at the lowest bot level (Rookie) is refused"), FRobotCampaign::Validate(Bad));
 		Bad = D; Bad.Campaigns[0].Fights.Last().EnemyGear = 0;
 		TestFalse(TEXT("a gear step that drops is refused"), FRobotCampaign::Validate(Bad));
 		Bad = D; Bad.Campaigns[0].Rewards = { TEXT("paint.default") };

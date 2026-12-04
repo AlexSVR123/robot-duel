@@ -108,6 +108,13 @@ public:
 	static float AimSpreadScale(const FAIDef& Level, float SeenS, float Weight, float Speed01);
 	/** The current sighting is a prepared shot (FAIDef peekReaction). */
 	bool PreparedShot() const { return bPrepared; }
+	/** How map goals pace a level (FAIDef goalThink, goalPace), clamped to what the AI can carry out: seconds between a
+	 *  war pilot's decisions (0.5 to 4), and the throttle walking to a goal with no enemy in sight (0.6 to 1). */
+	static float GoalThinkOf(const FAIDef& Level);
+	static float GoalPaceOf(const FAIDef& Level);
+	/** The throttle and strafe scale for this frame: GoalPaceOf when the pilot walks to a map goal (a war goal or the
+	 *  team's order, not a script's move) with no enemy in sight and is not fleeing; 1 otherwise. */
+	static float PaceFor(const FAIDef& Level, bool bMapGoal, bool bEnemyInSight, bool bFleeing);
 	/** Long shots (rd.AI.LongShots) apply to this pilot's side. */
 	bool LongShots() const;
 	/** What this pilot does since it lost its main gun (RobotDisarmPlan.h); None while the main gun works or with

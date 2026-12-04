@@ -1,5 +1,5 @@
 {
-	"version": 4,
+	"version": 5,
 	"about": "The tactical stand (docs/TACTICS.md, 'The tactical stand'). Places are prototype metres in the situation's frame: x across, z toward red, as if the subject played blue; the stand mirrors z for the episodes where the subject plays red. A run changes nothing in the game's data: sweeps and overrides are put back when it ends.",
 	"layout": "proving",
 	"levels": { "rookie": "easy", "veteran": "normal", "ace": "hard" },
@@ -118,6 +118,50 @@
 				{ "name": "overheat_resume", "knob": "rules.overheatResume", "values": [ 0, 0.2, 0.35, 0.6 ], "blocks": 16, "firstSeed": 9211, "level": "veteran" }
 			],
 			"notes": "v3: in v2 both plays won 96-97% of the own situation at Veteran (decide, 50 blocks), so the bait had no room to show anything. The subject now starts it with its core at 25%: in v2 a push lost a median 23% of its own core there (bait 13%), so a full-health push survives about half of these fights. The opposing situation was already off the ceiling (78-79% for both) and keeps a full core. v2: both pushes are real (push, and bait's push with range 12: walk at the enemy and fight it in the open from 12 m, where v1 handed over to the plain AI, which fought from cover) over 60 s instead of 30, and a gun or core that locks waits for rules.overheatResume (35%) before it fires again; the overheat_resume sweep turns that latch off (0) and up. Both enemies hold their place and fire past their level's heat limit (anchor, wasteful). A reads the heat either from the target panel or only from what shows on the robot (smoke, emitter glow, venting, a pause in its fire); each is judged on its own. The pulse laser's own heat store is 52 by the derived default (heat 6.5 x 3.2/s x 2.5): the sweep runs it from half to double."
+		},
+		{
+			"id": "TL01",
+			"version": 1,
+			"kind": "ladder",
+			"name": "Rookie against Veteran",
+			"question": "Does a Rookie bot lose almost every duel to a Veteran bot flying the same robot?",
+			"level": "rookie",
+			"enemyLevel": "veteran",
+			"ceiling": 0.15,
+			"metric": "won_alive",
+			"window": 120,
+			"observe": [ "panel" ],
+			"a": { "policy": "ai", "params": {} },
+			"situations": [
+				{
+					"role": "duel",
+					"name": "Close-range scouts, scatter gun and MG",
+					"subjectKit": "kit_scout_close", "subject": { "x": 0, "z": -30, "yaw": 0 },
+					"enemyKit": "kit_scout_close", "enemy": { "x": 0, "z": 30, "yaw": 180 },
+					"enemyPolicy": { "policy": "ai", "params": {} },
+					"enemyCore": 1
+				},
+				{
+					"role": "duel",
+					"name": "Autocannon brawlers",
+					"subjectKit": "kit_brawler_gun", "subject": { "x": 0, "z": -30, "yaw": 0 },
+					"enemyKit": "kit_brawler_gun", "enemy": { "x": 0, "z": 30, "yaw": 180 },
+					"enemyPolicy": { "policy": "ai", "params": {} },
+					"enemyCore": 1
+				},
+				{
+					"role": "duel",
+					"name": "Railgun battery juggernauts",
+					"subjectKit": "kit_jugg_rail", "subject": { "x": 0, "z": -30, "yaw": 0 },
+					"enemyKit": "kit_jugg_rail", "enemy": { "x": 0, "z": 30, "yaw": 180 },
+					"enemyPolicy": { "policy": "ai", "params": {} },
+					"enemyCore": 1
+				}
+			],
+			"sweeps": [
+				{ "name": "aim_error", "knob": "ai.easy.aimError", "values": [ 2.6, 3.4, 4.2, 5.0 ], "blocks": 10, "firstSeed": 9301, "level": "rookie" }
+			],
+			"notes": "v1 (issue #145): the owner's rule that a Rookie should almost never beat the next level up. Mirror duels of three core kit robots (light close-range, medium ballistic, heavy long-range) from the proving ground's own spawns, 60 m apart with the centre containers between them; both pilots fly the plain AI with no orders, so only the levels differ. A block is one seed: each duel twice with the Rookie on blue and twice on red, 12 episodes. A duel still open after 120 s counts as not won by the Rookie and is listed as neither. The ceiling of 15% on the top of the interval passes a Rookie that wins about one duel in ten or fewer with the smoke's 16 blocks. The sweep runs the Rookie's aim error from the old 2.6 up, to show which values keep it under the ceiling."
 		}
 	]
 }

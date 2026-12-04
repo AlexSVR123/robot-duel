@@ -318,6 +318,8 @@ bool FRobotCampaign::Validate(const FRobotDuelData& Data, FString* OutWhy)
 		}
 		const FCampaignFight& First = C.Fights[0];
 		const FCampaignFight& Last = C.Fights.Last();
+		// a run opens against the lowest bot level (Rookie) and climbs from there (issue #145)
+		if (FRobotContracts::SkillIndex(First.Skill) != 0) return Fail(Who + TEXT("the first fight is not at the lowest bot level (easy, Rookie)"));
 		if (FRobotContracts::SkillIndex(Last.Skill) == FRobotContracts::SkillIndex(First.Skill) && Last.EnemyGear == First.EnemyGear) return Fail(Who + TEXT("the last fight is no harder than the first"));
 		if (Pays == 0) return Fail(Who + TEXT("grants no cosmetics: the rewards should grow with the run"));
 	}

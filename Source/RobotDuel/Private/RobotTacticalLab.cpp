@@ -8,8 +8,10 @@
 // Every episode is a test duel on the proving ground (RobotTestDuel.cpp) between two core kit robots flown by AI pilots
 // of the chosen level. The subject's pilot follows policy A or B (RobotTacticalPolicy.h), the enemy's its situation's
 // policy; each policy sees only what RobotTacticalSight.h lets through. One seed gives one block: A and B, each with the
-// subject on blue and on red (everything mirrored). Results go to <out>/<run id>/: manifest.json, episodes.csv,
-// summary.csv and report.md. The default <out> is D:/Builds/RobotDuel/Tactics on Windows, Saved/Tactics elsewhere.
+// subject on blue and on red (everything mirrored). A level ladder (kind "ladder", e.g. TL01) instead flies the subject at
+// its own level against a higher one in each of its duels, plays A throughout, and asks how often the lower level wins.
+// Results go to <out>/<run id>/: manifest.json, episodes.csv, summary.csv and report.md. The default <out> is
+// D:/Builds/RobotDuel/Tactics on Windows, Saved/Tactics elsewhere.
 //
 // The stand measures the game, it never changes it: a sweep or an override changes a loaded value of the data for the
 // run and puts it back, nothing is written to disk but the results, and test duels pay nothing.
@@ -253,6 +255,8 @@ namespace
 		ERobotObserve Observe = ERobotObserve::Panel;
 		TMap<int32, FRobotTacticalBlock> Blocks;
 		int32 NoStart = 0;
+		/** Counted episodes by how they ended for the subject: it succeeded, it was put out, or neither. */
+		int32 Won = 0, Lost = 0, Neither = 0;
 		float CoreLost[2] = { 0.f, 0.f }, Duration[2] = { 0.f, 0.f }, Alive[2] = { 0.f, 0.f };
 	};
 
@@ -309,7 +313,12 @@ namespace
 		}
 		const FTacticalStandScenario& Scn(int32 I) const { return Def.Scenarios[I]; }
 		FString AiOf(const FString& Level) const { const FString* Ai = Def.Levels.Find(Level); return Ai ? *Ai : Level; }
-		FString EnemyLevel(const FString& Level) const { return Def.EnemyLevel.IsEmpty() ? Level : Def.EnemyLevel; }
+		/** The level the enemy flies at: a ladder's own enemyLevel, else the stand's, else the subject's. */
+		FString EnemyLevel(const FTacticalStandScenario& Sc, const FString& Level) const
+		{
+			if (FRobotTacticalLab::IsLadder(Sc)) return Sc.EnemyLevel;
+			return Def.EnemyLevel.IsEmpty() ? Level : Def.EnemyLevel;
+		}
 
 		static FString GroupKey(int32 Scenario, int32 Variant, const FString& Level, ERobotObserve Observe, int32 Situation)
 		{
@@ -418,7 +427,9 @@ namespace
 					const int32 Blocks = BlocksArg > 0 ? BlocksArg : Sw ? Sw->Blocks : Su ? Su->Blocks : 16;
 					const int32 First = Sw ? Sw->FirstSeed : Su ? Su->FirstSeed : 1;
 					// a sweep runs at its own level unless level= was given
-					const TArray<FString> Ls = Sw && Levels.Num() == 1 && Levels[0] == Def.DecideLevel && !Args.Contains(TEXT("level=")) ? TArray<FString>{ Sw->Level } : Levels;
+					// a ladder always runs at its own level, against its own enemy level
+					const TArray<FString> Ls = FRobotTacticalLab::IsLadder(Sc) ? TArray<FString>{ Sc.Level }
+						: Sw && Levels.Num() == 1 && Levels[0] == Def.DecideLevel && !Args.Contains(TEXT("level=")) ? TArray<FString>{ Sw->Level } : Levels;
 					for (const FString& L : Ls)
 						for (const FString& O : Sc.Observe)
 						{
@@ -508,7 +519,7 @@ namespace
 			const FTacticalStandScenario& Sc = Scn(E.Scenario);
 			const FTacticalStandSituation& X = Sc.Situations[E.Situation];
 			const int32 SubjectKit = FRobotArenaLayout::KitIndex(*D, X.SubjectKit), EnemyKit = FRobotArenaLayout::KitIndex(*D, X.EnemyKit);
-			const FString SubjectAi = AiOf(E.Level), EnemyAi = AiOf(EnemyLevel(E.Level));
+			const FString SubjectAi = AiOf(E.Level), EnemyAi = AiOf(EnemyLevel(Sc, E.Level));
 			const int32 BlueKit = E.bSubjectRed ? EnemyKit : SubjectKit, RedKit = E.bSubjectRed ? SubjectKit : EnemyKit;
 			const FString BlueAi = E.bSubjectRed ? EnemyAi : SubjectAi, RedAi = E.bSubjectRed ? SubjectAi : EnemyAi;
 
@@ -541,8 +552,8 @@ namespace
 			SubCoreStart = CoreNow(*Sub);
 			Subject = Sub; Enemy = Foe;
 
-			// control: A against A, to see how far apart two runs of the same play land
-			const bool bPlayA = E.bA || bControl;
+			// control: A against A, to see how far apart two runs of the same play land; a ladder plays A throughout
+			const bool bPlayA = E.bA || bControl || FRobotTacticalLab::IsLadder(Sc);
 			const FTacticalStandPolicy& Mine = bPlayA ? Sc.A : Sc.B;
 			SubjectPolicy = RobotTacticalPolicies::Make(Mine.Policy, ParamsFor(Mine, bPlayA ? TEXT("a") : TEXT("b"), E.Variant));
 			EnemyPolicy = RobotTacticalPolicies::Make(X.EnemyPolicy.Policy, ParamsFor(X.EnemyPolicy, TEXT("enemy"), E.Variant));
@@ -606,15 +617,16 @@ namespace
 				else { ++B.RunsB; B.WinsB += bSuccess ? 1 : 0; }
 				const int32 K = E.bA ? 0 : 1;
 				Gr.CoreLost[K] += CoreLost; Gr.Duration[K] += T; Gr.Alive[K] += bAlive ? 1.f : 0.f;
+				if (bSuccess) ++Gr.Won; else if (!bAlive) ++Gr.Lost; else ++Gr.Neither;
 				++Episodes;
 			}
 			else { ++Gr.NoStart; if (!bStarted) ++NoStarts; }
 
 			const FTacticalStandSweep* Sw = SweepOf(E.Variant);
-			const bool bPlayA = E.bA || bControl;
+			const bool bPlayA = E.bA || bControl || FRobotTacticalLab::IsLadder(Sc);
 			const FString Row = FString::Join(TArray<FString>{
 				RunId, Sc.Id, FString::FromInt(Sc.Version), Sw ? Sw->Name : FString(TEXT("-")), Sw ? Sw->Knob : FString(TEXT("-")),
-				Sw ? FString::SanitizeFloat(Variants[E.Variant].Value) : FString(TEXT("-")), E.Level, AiOf(E.Level), AiOf(EnemyLevel(E.Level)),
+				Sw ? FString::SanitizeFloat(Variants[E.Variant].Value) : FString(TEXT("-")), E.Level, AiOf(E.Level), AiOf(EnemyLevel(Sc, E.Level)),
 				RobotTacticalSight::ObserveName(E.Observe), X.Role, FString::FromInt(E.Block), FString::FromInt(E.Seed),
 				E.bA ? TEXT("A") : TEXT("B"), bPlayA ? Sc.A.Policy : Sc.B.Policy, E.bSubjectRed ? TEXT("red") : TEXT("blue"), X.SubjectKit, X.EnemyKit,
 				FString::FromInt(bCounts ? 1 : 0), FString::FromInt(bSuccess ? 1 : 0), FString::FromInt(bAlive ? 1 : 0), FString::FromInt(bFoeOut ? 1 : 0),
@@ -646,6 +658,12 @@ namespace
 			FRobotTacticalJudgement J;
 			const FStandGroup* OwnG = nullptr;
 			const FStandGroup* OppG = nullptr;
+			/** A ladder: Own is the lower level's success rate over all its duels (FRobotTacticalLab::Rate), and each duel
+			 *  situation has its own rate here, by its index in the scenario. */
+			bool bLadder = false;
+			TArray<TPair<int32, FRobotTacticalCompare>> Duels;
+			int32 Won = 0, Lost = 0, Neither = 0, NoStart = 0;
+			float CoreTaken = 0.f, Duration = 0.f;
 		};
 
 		TArray<FCell> Cells() const
@@ -661,6 +679,34 @@ namespace
 				const FTacticalStandScenario& Sc = Scn(Gr.Scenario);
 				FCell C;
 				C.Scenario = Gr.Scenario; C.Variant = Gr.Variant; C.Level = Gr.Level; C.Observe = Gr.Observe;
+				if (FRobotTacticalLab::IsLadder(Sc))
+				{
+					// every duel of a block counts together: the block is one seed, each situation from both sides
+					C.bLadder = true;
+					TMap<int32, FRobotTacticalBlock> Pool;
+					for (int32 X = 0; X < Sc.Situations.Num(); ++X)
+					{
+						const FStandGroup* S = Groups.Find(GroupKey(Gr.Scenario, Gr.Variant, Gr.Level, Gr.Observe, X));
+						if (!S) continue;
+						TArray<FRobotTacticalBlock> Blocks;
+						S->Blocks.GenerateValueArray(Blocks);
+						C.Duels.Emplace(X, FRobotTacticalLab::Rate(Blocks, Def.Verdict, uint32(Def.Verdict.BootstrapSeed)));
+						for (const FRobotTacticalBlock& B : Blocks)
+						{
+							FRobotTacticalBlock& P = Pool.FindOrAdd(B.Seed);
+							P.Seed = B.Seed; P.WinsA += B.WinsA; P.RunsA += B.RunsA; P.WinsB += B.WinsB; P.RunsB += B.RunsB;
+						}
+						C.Won += S->Won; C.Lost += S->Lost; C.Neither += S->Neither; C.NoStart += S->NoStart;
+						C.CoreTaken += S->CoreLost[0] + S->CoreLost[1]; C.Duration += S->Duration[0] + S->Duration[1];
+					}
+					TArray<FRobotTacticalBlock> All;
+					Pool.GenerateValueArray(All);
+					C.Own = FRobotTacticalLab::Rate(All, Def.Verdict, uint32(Def.Verdict.BootstrapSeed));
+					C.J = FRobotTacticalLab::JudgeCeiling(C.Own, Sc.Ceiling, Def.Verdict);
+					if (bControl) C.J.Cause = TEXT("control run: a ladder plays A in every episode anyway; no verdict");
+					Out.Add(C);
+					continue;
+				}
 				for (int32 X = 0; X < Sc.Situations.Num(); ++X)
 				{
 					const FStandGroup* S = Groups.Find(GroupKey(Gr.Scenario, Gr.Variant, Gr.Level, Gr.Observe, X));
@@ -679,6 +725,14 @@ namespace
 			return Out;
 		}
 
+		/** The subject levels the plan flies, in plan order (a ladder brings its own). */
+		TArray<FString> PlannedLevels() const
+		{
+			TArray<FString> Out;
+			for (const FStandEpisode& E : Plan) Out.AddUnique(E.Level);
+			return Out.IsEmpty() ? Levels : Out;
+		}
+
 		FString VerdictText(const FCell& C) const { return bControl ? FString(TEXT("CONTROL")) : FString(FRobotTacticalLab::VerdictName(C.J.Verdict)); }
 
 		void WriteSummary(const TArray<FCell>& All) const
@@ -688,6 +742,27 @@ namespace
 			{
 				const FTacticalStandScenario& Sc = Scn(C.Scenario);
 				const FTacticalStandSweep* Sw = SweepOf(C.Variant);
+				if (C.bLadder)
+				{
+					// a ladder: one row per duel and one for all of them, which carries the verdict. runs_a and rate_a are
+					// every episode and the lower level's success rate; diff, lo and hi the mean block rate and its interval.
+					auto Row = [&](const FString& Situation, const FRobotTacticalCompare& Cmp, const FStandGroup* Gr, bool bVerdict)
+					{
+						const int32 Runs = FMath::Max(1, Cmp.RunsA);
+						const float Core = Gr ? Gr->CoreLost[0] + Gr->CoreLost[1] : C.CoreTaken, Time = Gr ? Gr->Duration[0] + Gr->Duration[1] : C.Duration;
+						Out += FString::Join(TArray<FString>{
+							RunId, Sc.Id, FString::FromInt(Sc.Version), Sw ? Sw->Name : FString(TEXT("-")), Sw ? Sw->Knob : FString(TEXT("-")),
+							Sw ? FString::SanitizeFloat(Variants[C.Variant].Value) : FString(TEXT("-")), C.Level, AiOf(C.Level), RobotTacticalSight::ObserveName(C.Observe),
+							Csv(Situation), FString::FromInt(Cmp.Blocks), FString::FromInt(Cmp.RunsA), FString::Printf(TEXT("%.3f"), Cmp.RateA), TEXT("0"), TEXT("0.000"),
+							FString::Printf(TEXT("%.3f"), Cmp.Diff), FString::Printf(TEXT("%.3f"), Cmp.Lo), FString::Printf(TEXT("%.3f"), Cmp.Hi),
+							FString::Printf(TEXT("%.3f"), Core / Runs), TEXT("0.000"), FString::Printf(TEXT("%.2f"), Time / Runs), TEXT("0.00"),
+							FString::FromInt(Gr ? Gr->NoStart : C.NoStart), bVerdict ? VerdictText(C) : FString(TEXT("-")), bVerdict ? Csv(C.J.Cause) : FString() }, TEXT(",")) + LINE_TERMINATOR;
+					};
+					for (const TPair<int32, FRobotTacticalCompare>& Duel : C.Duels)
+						Row(DuelName(Sc.Situations[Duel.Key]), Duel.Value, Groups.Find(GroupKey(C.Scenario, C.Variant, C.Level, C.Observe, Duel.Key)), false);
+					Row(TEXT("all"), C.Own, nullptr, true);
+					continue;
+				}
 				for (int32 K = 0; K < 2; ++K)
 				{
 					const FRobotTacticalCompare& Cmp = K == 0 ? C.Own : C.Opp;
@@ -710,6 +785,11 @@ namespace
 		}
 
 		static FString Pct(float V) { return FString::Printf(TEXT("%.0f%%"), V * 100.f); }
+		/** A ladder duel by its kit robots: "duel kit_brawler_gun" for a mirror match, else both. */
+		static FString DuelName(const FTacticalStandSituation& X)
+		{
+			return X.SubjectKit == X.EnemyKit ? TEXT("duel ") + X.SubjectKit : FString::Printf(TEXT("duel %s vs %s"), *X.SubjectKit, *X.EnemyKit);
+		}
 		static FString Pts(float V) { return FString::Printf(TEXT("%+.0f"), V * 100.f); }
 		static FString Range(const FRobotTacticalCompare& C) { return FString::Printf(TEXT("[%+.0f, %+.0f]"), C.Lo * 100.f, C.Hi * 100.f); }
 
@@ -727,8 +807,8 @@ namespace
 				*FEngineVersion::Current().ToString());
 			R += FString::Printf(TEXT("- Data: RobotDuelData.json version %d; TacticalStand.json version %d (crc %08x)\n"), D ? D->Version : 0, Def.Version, FCrc::StrCrc32(*DataText));
 			const FString Pace = TickRate > 0 ? FString::Printf(TEXT("fixed step of 1/%d s, as fast as the machine allows"), TickRate) : FString::Printf(TEXT("speed %.0fx of real frame time"), Speed);
-			R += FString::Printf(TEXT("- %s; levels: %s; the enemy flies at %s; %s\n"), SweepArg.IsEmpty() ? *FString::Printf(TEXT("Suite %s"), *Suite) : *FString::Printf(TEXT("Sweep %s"), *SweepArg),
-				*FString::JoinBy(Levels, TEXT(", "), [&](const FString& L) { return FString::Printf(TEXT("%s (ai %s)"), *L, *AiOf(L)); }),
+			R += FString::Printf(TEXT("- %s; levels: %s; the enemy flies at %s (a ladder at its own); %s\n"), SweepArg.IsEmpty() ? *FString::Printf(TEXT("Suite %s"), *Suite) : *FString::Printf(TEXT("Sweep %s"), *SweepArg),
+				*FString::JoinBy(PlannedLevels(), TEXT(", "), [&](const FString& L) { return FString::Printf(TEXT("%s (ai %s)"), *L, *AiOf(L)); }),
 				Def.EnemyLevel.IsEmpty() ? TEXT("the subject's level") : *FString::Printf(TEXT("%s (ai %s)"), *Def.EnemyLevel, *AiOf(Def.EnemyLevel)), *Pace);
 			FString Ov;
 			for (const TPair<FString, float>& O : Def.Overrides) Ov += FString::Printf(TEXT("%s`%s` = %g"), Ov.IsEmpty() ? TEXT("") : TEXT(", "), *O.Key, O.Value);
@@ -736,7 +816,7 @@ namespace
 			R += FString::Printf(TEXT("- Episodes: %d counted, %d could not start; wall time %s\n"), Episodes, NoStarts, *Hms(WallTotal));
 			for (const TPair<int32, double>& Wt : ScenarioWall) R += FString::Printf(TEXT("  - %s: %s\n"), *Scn(Wt.Key).Id, *Hms(Wt.Value));
 			R += FString::Printf(TEXT("- Arguments: `%s`\n"), *Args);
-			R += FString::Printf(TEXT("- The verdict is taken at %s: PASS needs A at least %.0f points ahead of B in its own situation with the lower end of the %.0f%% bootstrap interval over blocks above zero, and B as good as A (A at most %.0f points ahead) in the opposing situation. See docs/TACTICS.md.\n\n"),
+			R += FString::Printf(TEXT("- An A/B scenario's verdict is taken at %s: PASS needs A at least %.0f points ahead of B in its own situation with the lower end of the %.0f%% bootstrap interval over blocks above zero, and B as good as A (A at most %.0f points ahead) in the opposing situation. See docs/TACTICS.md.\n\n"),
 				*Def.DecideLevel, Def.Verdict.Margin * 100.f, Def.Verdict.Interval * 100.f, Def.Verdict.EqualTolerance * 100.f);
 			if (bControl) R += TEXT("**Control run: the subject plays A in both arms of every block. The differences below are the stand's own noise and should sit near zero.**\n\n");
 
@@ -747,6 +827,7 @@ namespace
 			{
 				const FTacticalStandScenario& Sc = Scn(S);
 				const FString* Missing = NotImplemented.Find(S);
+				if (FRobotTacticalLab::IsLadder(Sc) && !Missing) { R += LadderSection(S, All); continue; }
 				FString Headline = Missing ? FString(TEXT("NOT_IMPLEMENTED")) : FString(TEXT("not run at the deciding level"));
 				for (const FCell& C : All)
 					if (C.Scenario == S && C.Variant == INDEX_NONE && C.Level == Def.DecideLevel)
@@ -806,6 +887,55 @@ namespace
 			FFileHelper::SaveStringToFile(R, *(Dir / TEXT("report.md")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		}
 
+		/** A ladder scenario's part of the report: each duel, all of them together with the verdict, and its sweeps. */
+		FString LadderSection(int32 S, const TArray<FCell>& All) const
+		{
+			const FTacticalStandScenario& Sc = Scn(S);
+			const FString Low = FString::Printf(TEXT("%s (ai %s)"), *Sc.Level, *AiOf(Sc.Level)), High = FString::Printf(TEXT("%s (ai %s)"), *Sc.EnemyLevel, *AiOf(Sc.EnemyLevel));
+			const FCell* Base = All.FindByPredicate([&](const FCell& C) { return C.Scenario == S && C.Variant == INDEX_NONE; });
+			FString R = FString::Printf(TEXT("## %s %s (v%d, level ladder): %s\n\n%s\n\n"), *Sc.Id, *Sc.Name, Sc.Version, Base ? *VerdictText(*Base) : TEXT("only sweeps were run"), *Sc.Question);
+			R += FString::Printf(TEXT("The subject flies %s and plays `%s`; its enemy flies %s. Success for the subject, the lower level: %s, within %.0f s. PASS needs the top of the %.0f%% bootstrap interval of that rate over blocks at or under %.0f%%; FAIL when even its bottom is above it.\n\n"),
+				*Low, *Sc.A.Policy, *High,
+				Sc.Metric == TEXT("alive_core") ? *FString::Printf(TEXT("alive at the end with at least %.0f%% of the enemy core taken, or the enemy out"), Sc.CoreShare * 100.f)
+				: Sc.Metric == TEXT("trade") ? *FString::Printf(TEXT("alive at the end having taken at least %.0f%% of the enemy core and more of it than of its own, or the enemy out"), Sc.CoreShare * 100.f)
+				: TEXT("the enemy is out and the subject is not"),
+				Sc.Window, Def.Verdict.Interval * 100.f, Sc.Ceiling * 100.f);
+			if (Base)
+			{
+				R += FString::Printf(TEXT("| Duel | Episodes | %s won | %s won | Neither by the window | Win rate of %s | %.0f%% interval |\n|---|---|---|---|---|---|---|\n"), *Sc.Level, *Sc.EnemyLevel, *Sc.Level, Def.Verdict.Interval * 100.f);
+				auto Line = [&](const FString& Name, const FRobotTacticalCompare& Cmp, int32 Won, int32 Lost, int32 Neither)
+				{
+					R += FString::Printf(TEXT("| %s | %d | %d | %d | %d | %s | [%s, %s] |\n"), *Name, Cmp.RunsA, Won, Lost, Neither, *Pct(Cmp.RateA), *Pct(Cmp.Lo), *Pct(Cmp.Hi));
+				};
+				for (const TPair<int32, FRobotTacticalCompare>& Duel : Base->Duels)
+				{
+					const FStandGroup* Gr = Groups.Find(GroupKey(Base->Scenario, Base->Variant, Base->Level, Base->Observe, Duel.Key));
+					Line(DuelName(Sc.Situations[Duel.Key]), Duel.Value, Gr ? Gr->Won : 0, Gr ? Gr->Lost : 0, Gr ? Gr->Neither : 0);
+				}
+				Line(TEXT("**all**"), Base->Own, Base->Won, Base->Lost, Base->Neither);
+				R += FString::Printf(TEXT("\n- %s against %s: %s. %s\n\n"), *Sc.Level, *Sc.EnemyLevel, *VerdictText(*Base), *Base->J.Cause);
+			}
+			TArray<int32> SweepIds;
+			for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE) SweepIds.AddUnique(Variants[C.Variant].Sweep);
+			for (const int32 K : SweepIds)
+			{
+				TArray<const FCell*> Row;
+				for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE && Variants[C.Variant].Sweep == K) Row.Add(&C);
+				Row.Sort([&](const FCell& A, const FCell& B) { return Variants[A.Variant].Value < Variants[B.Variant].Value; });
+				R += FString::Printf(TEXT("### Sweep %s: `%s`\n\n| Value | Episodes | Win rate of %s | Interval | Verdict |\n|---|---|---|---|---|\n"), *Sc.Sweeps[K].Name, *Sc.Sweeps[K].Knob, *Sc.Level);
+				TArray<float> Passing;
+				for (const FCell* C : Row)
+				{
+					R += FString::Printf(TEXT("| %g | %d | %s | [%s, %s] | %s |\n"), Variants[C->Variant].Value, C->Own.RunsA, *Pct(C->Own.RateA), *Pct(C->Own.Lo), *Pct(C->Own.Hi), *VerdictText(*C));
+					if (C->J.Verdict == ERobotTacticalVerdict::Pass) Passing.Add(Variants[C->Variant].Value);
+				}
+				R += Passing.IsEmpty() ? FString(TEXT("\nNo swept value passes.\n\n"))
+					: FString::Printf(TEXT("\nValues that pass (text only, nothing was changed): %s.\n\n"), *FString::JoinBy(Passing, TEXT(", "), [](float V) { return FString::Printf(TEXT("%g"), V); }));
+			}
+			if (!Sc.Notes.IsEmpty()) R += FString::Printf(TEXT("Notes: %s\n\n"), *Sc.Notes);
+			return R;
+		}
+
 		/** Where along a sweep the answer changes, and the values where A passes: a proposal in words only. */
 		FString SweepReading(const TArray<const FCell*>& Row) const
 		{
@@ -862,7 +992,7 @@ namespace
 			J->SetStringField(TEXT("decideLevel"), Def.DecideLevel);
 			J->SetStringField(TEXT("enemyLevel"), Def.EnemyLevel);
 			TSharedRef<FJsonObject> Lv = MakeShared<FJsonObject>();
-			for (const FString& L : Levels) Lv->SetStringField(L, AiOf(L));
+			for (const FString& L : PlannedLevels()) Lv->SetStringField(L, AiOf(L));
 			J->SetObjectField(TEXT("levels"), Lv);
 			TSharedRef<FJsonObject> Ov = MakeShared<FJsonObject>();
 			for (const TPair<FString, float>& O : Def.Overrides) Ov->SetNumberField(O.Key, O.Value);
@@ -875,7 +1005,14 @@ namespace
 				O->SetStringField(TEXT("id"), Sc.Id);
 				O->SetNumberField(TEXT("version"), Sc.Version);
 				O->SetStringField(TEXT("a"), Sc.A.Policy);
-				O->SetStringField(TEXT("b"), bControl ? Sc.A.Policy : Sc.B.Policy);
+				if (FRobotTacticalLab::IsLadder(Sc))
+				{
+					O->SetStringField(TEXT("kind"), TEXT("ladder"));
+					O->SetStringField(TEXT("level"), Sc.Level);
+					O->SetStringField(TEXT("enemyLevel"), Sc.EnemyLevel);
+					O->SetNumberField(TEXT("ceiling"), Sc.Ceiling);
+				}
+				else O->SetStringField(TEXT("b"), bControl ? Sc.A.Policy : Sc.B.Policy);
 				if (const FString* Missing = NotImplemented.Find(S)) O->SetStringField(TEXT("notImplemented"), *Missing);
 				if (const double* Wt = ScenarioWall.Find(S)) O->SetNumberField(TEXT("wallSeconds"), *Wt);
 				TArray<TSharedPtr<FJsonValue>> Runs;
@@ -1049,7 +1186,7 @@ namespace
 		FFileHelper::SaveStringToFile(TEXT("run_id,scenario,scenario_version,sweep,knob,value,level,ai_level,enemy_ai_level,observe,situation,block,seed,arm,policy,subject_side,subject_kit,enemy_kit,counted,success,subject_alive,enemy_out,core_lost,duration_s,end,dealt,taken,shots,hits,subject_notes,enemy_notes,wall_s,own_core_lost") LINE_TERMINATOR,
 			*(Run->Dir / TEXT("episodes.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		Run->WriteManifest(TEXT("running"), 0.);
-		UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB start run=%s episodes=%d scenarios=%d levels=%s dir=%s commit=%s"), *Run->RunId, Run->Plan.Num(), Run->Scenarios.Num(), *FString::Join(Run->Levels, TEXT("+")), *Run->Dir, *Run->Commit);
+		UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB start run=%s episodes=%d scenarios=%d levels=%s dir=%s commit=%s"), *Run->RunId, Run->Plan.Num(), Run->Scenarios.Num(), *FString::Join(Run->PlannedLevels(), TEXT("+")), *Run->Dir, *Run->Commit);
 		FRobotDiagnostics::Event(W, TEXT("tactical_lab_start"), FString::Printf(TEXT("run=%s episodes=%d dir=%s"), *Run->RunId, Run->Plan.Num(), *Run->Dir));
 		LabRun = Run;
 		W->GetTimerManager().SetTimer(Run->Timer, [Run] { Run->Step(); }, .1f, true);
