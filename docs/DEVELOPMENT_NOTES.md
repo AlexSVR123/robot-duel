@@ -104,8 +104,8 @@ heat. The gun has its own heat store (`localHeatCapacity` 46, `localCoolingRate`
 Damage numbers are shown as one running total every 0.4 s instead of per tick. The gun heats itself as it fires (the
 HUD's gun heat bar): every energy gun's emitter glows dull red, orange, then white-hot with its heat; a hot cutter loses
 up to 35% power and its beam spreads (thermal lensing); at 85% it warns "Overheating"; at 100% it locks and vents
-steam. Like every gun, it is locked only until it has cooled by one pulse (see "Heat and weapon loss you can read at a
-distance" below), so held at its limit it keeps cutting at the rate it cools; `rules.overheatResume` is not read by the code.
+steam. Like every gun, once it locks it stays locked until it has cooled to `rules.overheatResume` (35%) of its store
+(see "Heat and weapon loss you can read at a distance" below), so holding it at its limit costs a real pause.
 
 At the spot (RobotLaser.cpp, `HeldSpotFx`): a white-hot point and a glowing pool; droplets of melt blown out of the pool
 that arc down under gravity; melt running down walls; a light local smoke plume that leaves along the surface normal,
@@ -126,16 +126,23 @@ Where to find it: the "Cutter" duel preset (cutting laser + autocannon), the war
 Issue #80: what another robot's gun heat and a lost gun look like from 20 to 60 m (`RobotHeatCues.cpp`, the events in
 `RobotHeatCue.h`).
 
-- **A heat lock is a throttle.** A gun is locked only while its next pulse would not fit
-  (`bThermalLocked = !HasShotHeatRoom()`), and it unlocks as soon as it has cooled by one pulse. Held at its limit
-  it fires slower, it does not stop: an autocannon every 0.64 s instead of 0.42 (first lock after about 15 s), a
-  pulse laser every 1.12 s instead of 0.31 (after about 3 s). `rules.overheatResume` is not read by the code. The
-  cues show these stretches at the limit as they are; the rules were left alone.
+- **A heat lock is a latch (issue #121).** The shot that leaves no room in a gun's store for its next pulse locks
+  the gun (`bHeatLatched`), and it stays locked until it has cooled to `rules.overheatResume` (35%) of the store, not
+  just by one pulse: a pulse laser fired until it locks waits about 5.8 s, an autocannon about 6 s. The core does the
+  same: once no gun it feeds can fit its next shot (or it is full), it is OVERHEAT and every gun that costs core heat
+  waits until the core is down to 35% of its cap (`RobotWeaponHeatBudget::CoreRoom`, `ReleaseCore`). A gun whose
+  store holds barely more than one pulse unlocks when its next shot fits, latch or not. Veteran and Ace pilots never
+  take the shot that would latch a gun or the core (`ARobotAIController::WeaponHeatOk`, their heat limit below 1);
+  Rookies, and the tactical stand's wasteful anchor, do. The target panel's OVERHEAT and the cues below show the
+  window. Before #121 a lock was a throttle: the gun unlocked as soon as one pulse fitted and held at its limit only
+  fired slower (an autocannon every 0.64 s instead of 0.42, a pulse laser every 1.12 s instead of 0.31), so baiting an
+  enemy into overheating gave nothing; `rules.overheatResume 0` brings that back. Online, the lock bit each gun
+  already sends is read as the latch on the other machines; nothing new is sent.
 - **Hot:** the barrel glow follows heat from half heat up (`FRobotHeatCue::ReadGlow`), on top of the grey smoke a
   gun gives off above 75%. A thin wisp of steam as it passes 85%.
 - **Locked:** white steam jets out of both sides of the barrel and up, with a hiss (`ERobotCabinShot::Vent`), once
-  when the gun reaches its limit. It keeps trailing steam while it stays there; re-locking after each shot counts
-  as staying there, so a held trigger gives one vent, not one per shot. A core that overheats (every gun locked)
+  when the gun reaches its limit. It keeps trailing steam while it stays locked, so a held trigger gives one vent, not one
+  per shot. A core that overheats (every gun locked)
   vents the same way from the back of the torso, louder and lower.
 - **Ready:** once a gun has stayed unlocked a little longer than its own shot interval (at least 0.45 s,
   `FRobotHeatCue::ReadyDelay`), a green flash at the muzzle and a two-note chirp. A gun whose heat store holds

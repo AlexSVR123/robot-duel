@@ -146,6 +146,32 @@ Found on the way: in the team wars the war AI and the pilot both pick the target
 Handing the choice to the pilot alone more than halved target changes (11 to 4.5 a minute) but did not raise
 trigger time or damage, so that change was left out.
 
+## Aim
+
+A pilot's aim error is drawn round the part it aims at every 0.3 to 0.6 s: a normal spread of DATA.ai `aimError`
+metres per 30 m (a quarter of it vertically, three times in smoke or against camouflage). Since issue #121 three things
+change it (`ARobotAIController::AimSpreadScale`, the numbers per level in DATA.ai):
+
+- **Settling after a sighting.** When the target comes into sight the aim has to jump to it from where it was (the
+  memory of where the target was, a guess, or the scan). A jump of 1 m or less costs nothing; from 4 m on the spread
+  starts `1 + settleAmp` times larger (Rookie 3.5, Veteran 3, Ace 2.5) and settles back with time constant
+  `settleTime` (0.9, 0.7, 0.5 s). A pilot whose memory points where the enemy steps out is already settled.
+- **Moving.** At full speed the spread is `1 + moveBloom` times larger (1.6, 1.5, 1.35), in proportion to speed.
+- **The prepared shot.** The pilot who makes the sighting, stepping into the line (it moves, the target hardly does)
+  to a target still within 3 m of where it remembered it, reacts in `reaction x peekReaction` (0.5, 0.3, 0.2 of its
+  reaction time); the one who only sees it appear reacts in full. This is what makes a peek from cover pay against a
+  robot that holds its ground.
+
+The same scale goes into the hit chance of long shots. The code's defaults (`peekReaction` 1, `settleAmp` and
+`moveBloom` 0) change nothing; the tactical stand sweeps `ai.normal.peekReaction` and `ai.normal.settleAmp`.
+`RobotDuel.Heat.Latch` checks the arithmetic and the shipped numbers.
+
+**Heat discipline.** With the overheat latch ([DEVELOPMENT_NOTES.md](DEVELOPMENT_NOTES.md), "Heat and weapon loss you
+can read at a distance") a pilot whose `heatLimit` is below 1 (Veteran, Ace) holds a gun rather than fire the shot that
+would latch it below one pulse of room, or the shot after which the core could not feed any gun
+(`ARobotAIController::WeaponHeatOk`); it waits in cover until that gun is ready. Rookies, and a stand policy that fires
+past the heat limit, ride their guns into the latch.
+
 ## Fighting from cover
 
 On the classic arena and the `proving` layout a duel used to be two pilots walking at each other: a pilot used a

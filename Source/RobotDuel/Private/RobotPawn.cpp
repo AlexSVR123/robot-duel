@@ -1044,7 +1044,8 @@ void ARobotPawn::UpdateWeapons(float Dt)
 	const FSuperDef* Od = OdT > 0.f ? D.Supers.Find(TEXT("overdrive")) : nullptr;
 	const ARobotAIController* Ai = Cast<ARobotAIController>(GetController());
 	Heat = FMath::Max(0.f, Heat - Stats.Cooling * FxCooling * (Fort ? Fort->Cooling : 1.f) * Dt);
-	if(bOverheated)for(const auto& Gun:Weapons)if(RobotWeaponHeatBudget::CoreRoom(*this,Gun)){bOverheated=false;break;}
+	RobotWeaponHeatBudget::SyncResume(*this, D.Rules.OverheatResume);
+	RobotWeaponHeatBudget::ReleaseCore(*this);
 
 	for (FRobotWeapon& W : Weapons)
 	{
@@ -1103,7 +1104,7 @@ void ARobotPawn::UpdateWeapons(float Dt)
 		UpdateRotaryWeapon(W, Dt, bTrigger && JamT <= 0.f && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*this, W), bOperational);
 		if (W.Fit.Def.FuseTier >= 2) TickFusedLook(W, Dt);
 		FVector AiAim; FName AiZone;
-		const bool bAimReady = !Ai || Ai->GetWeaponAim(W, AiAim, AiZone);
+		const bool bAimReady = !Ai || (Ai->GetWeaponAim(W, AiAim, AiZone) && Ai->WeaponHeatOk(W));
 		bool FiredSalvo=false;
 		if (W.SalvoLeft > 0)
 		{
@@ -1121,7 +1122,8 @@ void ARobotPawn::UpdateWeapons(float Dt)
 			Fire(W);
 			W.SalvoLeft = W.Fit.Def.Salvo - 1;
 			W.SalvoT = W.Fit.Def.SalvoGap;
-			if (Heat >= Stats.HeatCap)
+			// Full, or (with the latch) too full for any gun it feeds: locked until it cools (ReleaseCore).
+			if (!bOverheated && (Heat >= Stats.HeatCap || (HeatResume > 0.f && !Od && RobotWeaponHeatBudget::CoreFull(*this))))
 			{
 				bOverheated = true;
 				C->Log(FString::Printf(TEXT("%s overheated: weapons locked"), *RobotName), TeamColor);

@@ -44,6 +44,14 @@ struct FArmoryReview
         W.AddShotHeat();Check(W.bThermalLocked && FMath::IsNearlyEqual(W.LocalHeat,100),TEXT("the allowed warm pulse consumes its full budget and locks until another fits"));
         W.LocalHeat=90;Check(FMath::IsNearlyEqual(W.HeatWaitSeconds(),1),TEXT("thermal wait reports time for one pulse"));
         W.Fit.Def.LocalHeatCapacity=5;W.LocalHeat=0;Check(W.HasShotHeatRoom() && W.ThermalProfile().Capacity>=20,TEXT("an upgraded high-heat weapon can fire once from cold"));
+        // The overheat latch (rules.overheatResume): the same gun with a resume share of 35%.
+        FRobotWeapon Lw;Lw.Fit.Def.Heat=20;Lw.Fit.Def.LocalHeatCapacity=100;Lw.Fit.Def.LocalCoolingRate=10;Lw.Fit.Def.ShotRecovery=0;Lw.Fit.Def.Salvo=1;Lw.Fit.Mult=1;Lw.HeatResume=.35f;
+        Lw.LocalHeat=60;Lw.AddShotHeat();Check(!Lw.bHeatLatched && Lw.HasShotHeatRoom(),TEXT("a shot that leaves room for the next pulse does not latch"));
+        Lw.AddShotHeat();Check(Lw.bHeatLatched && Lw.bThermalLocked,TEXT("the shot that leaves no room for the next pulse latches the gun"));
+        Lw.CoolWeapon(2.f);Check(!Lw.HasShotHeatRoom() && Lw.bThermalLocked && FMath::IsNearlyEqual(Lw.LocalHeat,80),TEXT("a latched gun stays locked after it has cooled by one pulse"));
+        Check(FMath::IsNearlyEqual(Lw.HeatWaitSeconds(),4.5f,.001f),TEXT("thermal wait reports the time to the resume heat while latched"));
+        Lw.CoolWeapon(4.5f+.001f);Check(Lw.HasShotHeatRoom() && !Lw.bThermalLocked && !Lw.bHeatLatched,TEXT("the latch releases at rules.overheatResume of capacity"));
+        Lw.LocalHeat=0;Lw.Fit.Def.LocalHeatCapacity=25;Check(Lw.LatchBites()==false && FMath::IsNearlyEqual(Lw.LatchHeat(),5),TEXT("a gun that holds one pulse unlocks when its next shot fits, latch or not"));
 
         auto* R=War()->Commander(0);if(R->Weapons.IsEmpty()){Check(false,TEXT("fitted weapon available for integrated thermal test"));return;}
         auto& Gun=R->Weapons[0];Gun.Fit.Def.Heat=20;Gun.Fit.Def.LocalHeatCapacity=100;Gun.Fit.Def.LocalCoolingRate=10;Gun.Fit.Def.ShotRecovery=0;Gun.Fit.Def.Salvo=1;Gun.Fit.Mult=1;
@@ -54,12 +62,24 @@ struct FArmoryReview
         R->Tick(.101f);Check(R->Tally.Shots>Before && Gun.LocalHeat>99,TEXT("actual weapon fires as soon as one warm shot fits"));
         Gun.Cd=Gun.RecoveryLeft=0;Gun.LocalHeat=0;Gun.CoolWeapon(.001f);R->Heat=85;R->bOverheated=true;const int32 CoreBefore=R->Tally.Shots;
         R->Tick(.001f);Check(R->Tally.Shots==CoreBefore,TEXT("core heat budget also prevents an overshooting pulse"));
-        R->Heat=80;R->Tick(.001f);Check(R->Tally.Shots>CoreBefore && FMath::IsNearlyEqual(R->Heat,100,.01f),TEXT("warm core allows exactly a fitting pulse despite the previous lock flag"));
+        R->Heat=80;R->Tick(.001f);const float Resume=R->HeatResume;
+        if(Resume>0.f)
+        {
+            Check(R->Tally.Shots==CoreBefore && R->bOverheated,TEXT("an overheated core stays latched while a pulse would already fit"));
+            R->Heat=Resume*100.f;R->Tick(.001f);Check(R->Tally.Shots>CoreBefore && !R->bOverheated && FMath::IsNearlyEqual(R->Heat,Resume*100.f+20.f,.01f),TEXT("the core unlatches at rules.overheatResume and fires again"));
+        }
+        else Check(R->Tally.Shots>CoreBefore && FMath::IsNearlyEqual(R->Heat,100,.01f),TEXT("warm core allows exactly a fitting pulse despite the previous lock flag"));
         R->Input=FRobotInput();R->Heat=0;Gun.LocalHeat=85;Gun.Cd=100;Gun.RecoveryLeft=0;Gun.SalvoLeft=2;Gun.SalvoT=0;
         R->Tick(.01f);Check(Gun.SalvoLeft==2,TEXT("heat-limited burst pauses instead of discarding its remaining rounds"));
         R->Tick(.51f);Check(Gun.SalvoLeft==1,TEXT("paused burst resumes once one round fits"));
-        Gun.SalvoLeft=0;Gun.Cd=Gun.RecoveryLeft=0;Gun.LocalHeat=90;R->Heat=0;
+        Gun.SalvoLeft=0;Gun.Cd=Gun.RecoveryLeft=0;Gun.LocalHeat=90;Gun.bHeatLatched=false;R->Heat=0;
         Check(FMath::IsNearlyEqual(RobotWeaponReticles::Readiness(*R,&Gun).Fraction,.5f,.01f),TEXT("reticle shows half of the headroom needed for the next pulse"));
+        if(Gun.HeatResume>0.f)
+        {
+            Gun.bHeatLatched=true;Gun.LocalHeat=100.f-(100.f-Gun.LatchHeat())*.5f;
+            Check(FMath::IsNearlyEqual(RobotWeaponReticles::Readiness(*R,&Gun).Fraction,.5f,.01f),TEXT("a latched gun's reticle fills toward its resume heat"));
+            Gun.bHeatLatched=false;Gun.LocalHeat=90;
+        }
         C->bFighting=false;R->Input=FRobotInput();
     }
     void Transactions()
