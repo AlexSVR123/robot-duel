@@ -245,23 +245,25 @@ void ARobotWeaponRange::CancelManualFire()
 	bManualTrigger=bManualQueued=false;ManualFirstShotAt=-1.f;
 	if(Source)Source->Input.bFireL=Source->Input.bFireR=Source->Input.bFireS=false;
 }
-FString ARobotWeaponRange::ManualFireStatus() const
+FRobotDisplay ARobotWeaponRange::ManualFireStatus() const
 {
-	if(!Source)return Status;
+	if(!Source)return FRobotDisplay(Status);
 	float Cooldown=0.f;bool Hot=Source->bOverheated;
 	for(const auto& W:Source->Weapons){Cooldown=FMath::Max(Cooldown,FMath::Max(W.Cd,W.RecoveryLeft));Hot|=W.bThermalLocked;}
 	const auto* G=GetWorld()->GetAuthGameMode<ARobotDuelGameMode>();
 	const float RealCooldown=Cooldown/FMath::Max(.1f,G?G->SimulationSpeed:1.f);
-	const FString Queued=bManualQueued?TEXT(" | next trigger queued"):TEXT("");
+	// Each English sentence is its own literal, so the catalog has one entry per
+	// variant and the queued tail is never glued onto a translated sentence.
 	if(bManualTrigger && ManualFirstShotAt<0.f)
 	{
-		if(Hot)return TEXT("Shot queued | weapon cooling")+Queued;
-		return FString::Printf(TEXT("Shot queued | cooldown %.1f s at this speed%s"),RealCooldown,*Queued);
+		if(Hot)return FRobotDisplay(bManualQueued?TEXT("Shot queued | weapon cooling | next trigger queued"):TEXT("Shot queued | weapon cooling"));
+		return bManualQueued?FRobotLocale::Format(TEXT("Shot queued | cooldown %.1f s at this speed | next trigger queued"),RealCooldown)
+			:FRobotLocale::Format(TEXT("Shot queued | cooldown %.1f s at this speed"),RealCooldown);
 	}
-	if(bManualTrigger)return TEXT("Burst firing")+Queued;
-	if(Hot)return FString::Printf(TEXT("Cooling | %d rounds fired | Fire queues a shot"),Source->Tally.Shots);
-	if(Cooldown>0.f)return FString::Printf(TEXT("Cooldown %.1f s at this speed | %d rounds fired | Fire queues a shot"),RealCooldown,Source->Tally.Shots);
-	return FString::Printf(TEXT("Ready | %d rounds fired"),Source->Tally.Shots);
+	if(bManualTrigger)return FRobotDisplay(bManualQueued?TEXT("Burst firing | next trigger queued"):TEXT("Burst firing"));
+	if(Hot)return FRobotLocale::Format(TEXT("Cooling | %d rounds fired | Fire queues a shot"),Source->Tally.Shots);
+	if(Cooldown>0.f)return FRobotLocale::Format(TEXT("Cooldown %.1f s at this speed | %d rounds fired | Fire queues a shot"),RealCooldown,Source->Tally.Shots);
+	return FRobotLocale::Format(TEXT("Ready | %d rounds fired"),Source->Tally.Shots);
 }
 void ARobotWeaponRange::TickManualFire(float Now)
 {
@@ -335,7 +337,8 @@ void ARobotWeaponRange::FinishCase()
 	Rows.Add(FString::Printf(TEXT("%s,%s,%s,%.0f,8,%.3f,%.3f,%.3f,%d,%d,%d,%d,%d,%.4f,%s,%s_Impact.png,%s_After.png,%.4f,%.3f"),*CaseName(),*JoinIds(SelectedIds()),Current.Mode==2?TEXT("mixed"):Current.Mode==0?TEXT("single"):TEXT("burst"),Angles[Current.Angle],PlateBefore,Target->Tiles[0].Hp,LastBodyDamage,Source->Tally.Shots,Source->Tally.Hits,Target->Tally.Rics,Target->DamageMarkCount(),Target->Burns.Num(),FirstContact,Contact?TEXT("yes"):TEXT("no"),*CaseName(),*CaseName(),MaxAspect,FireDuration));
 	SaveResults();Capture(TEXT("After"));
 	UE_LOG(LogTemp,Display,TEXT("WEAPON_RANGE_RESULT %s shots=%d hits=%d rics=%d plate_damage=%.2f structure_damage=%.2f marks=%d contact=%s"),*CaseName(),Source->Tally.Shots,Source->Tally.Hits,Target->Tally.Rics,LastPlateDamage,LastBodyDamage,Target->DamageMarkCount(),Contact?TEXT("yes"):TEXT("no"));
-	bRunning=false;Status=FString::Printf(TEXT("Recorded: plate -%.1f | structure -%.1f | %d rounds | mark aspect %.2fx"),LastPlateDamage,LastBodyDamage,Source->Tally.Shots,MaxAspect);
+	// Status stays English source; Tr applies the catalog template when it is drawn.
+	bRunning=false;Status=FRobotLocale::Source(TEXT("Recorded: plate -%.1f | structure -%.1f | %d rounds | mark aspect %.2fx"),LastPlateDamage,LastBodyDamage,Source->Tally.Shots,MaxAspect);
 	AdvanceAt=GetWorld()->GetTimeSeconds()+.25f;
 }
 void ARobotWeaponRange::Tick(float Dt)
@@ -484,9 +487,10 @@ void ARobotWeaponRange::Draw(UCanvas* C,APlayerController* PC)
 		}
 		return FRobotLocale::Tr(V);
 	};
-	auto Text=[&](const FString& V,float X,float Y,const FLinearColor& Col,float Size=1.f,float MaxW=0.f)
+	// English source is translated here; text from FRobotLocale::Format is already display text.
+	auto Text=[&](const FRobotDisplay& V,float X,float Y,const FLinearColor& Col,float Size=1.f,float MaxW=0.f)
 	{
-		const FString Drawn=FRobotLocale::Tr(V);
+		const FString Drawn=FRobotLocale::Shown(V);
 		float Use=Size;
 		if(MaxW>0.f)
 		{
@@ -521,15 +525,19 @@ void ARobotWeaponRange::Draw(UCanvas* C,APlayerController* PC)
 	Text(Title,24*S,20*S,Gold,TitleSize);
 	const float LabelX=FMath::Max(290.f*S,24.f*S+WidthOf(FRobotLocale::Tr(Title),TitleSize)+16.f*S);
 	const float LineMax=FMath::Max(40.f*S,W-48.f*S);
-	Text(Label()+TEXT("  /  MK1 common"),LabelX,20*S,Ink,1.05f,FMath::Max(40.f*S,W-24.f*S-LabelX));
+	Text(FRobotLocale::Format(TEXT("%s  /  MK1 common"),*FRobotLocale::Tr(Label())),LabelX,20*S,Ink,1.05f,FMath::Max(40.f*S,W-24.f*S-LabelX));
 	if(Target && Target->DynamicPlate)
 	{
 		const auto* D=Target->DynamicPlate.Get();
-		Text(FString::Printf(TEXT("%.0f deg | path %.2f cm, armour %.1f | %d cuts, %d rejected | removed %.2f kg | backer %.0f HP | cut %.1f / collision %.1f ms"),Angles[Current.Angle],D->LastPathCm,D->LastArmor,D->Cuts,D->FailedCuts,D->RemovedKg,Target->Torso().Hp,D->LastBooleanMs,D->LastCollisionMs),24*S,52*S,Ink,.80f,LineMax);
+		Text(FRobotLocale::Format(TEXT("%.0f deg | path %.2f cm, armour %.1f | %d cuts, %d rejected | removed %.2f kg | backer %.0f HP | cut %.1f / collision %.1f ms"),Angles[Current.Angle],D->LastPathCm,D->LastArmor,D->Cuts,D->FailedCuts,D->RemovedKg,Target->Torso().Hp,D->LastBooleanMs,D->LastCollisionMs),24*S,52*S,Ink,.80f,LineMax);
 	}
-	else Text(FString::Printf(TEXT("%s %.0f deg   |   distance 8 m   |   plate armour 20, HP %.0f/200   |   backer HP %.0f/2000"),Current.Mode==2 && Current.Combo==3?TEXT("Plate yaw / crossfire"):TEXT("Angle from normal"),Angles[Current.Angle],Target?Target->Tiles[0].Hp:0.f,Target?Target->Torso().Hp:0.f),24*S,52*S,Ink,.87f,LineMax);
+	else Text(FRobotLocale::Format(TEXT("%s %.0f deg   |   distance 8 m   |   plate armour 20, HP %.0f/200   |   backer HP %.0f/2000"),*FRobotLocale::Tr(Current.Mode==2 && Current.Combo==3?TEXT("Plate yaw / crossfire"):TEXT("Angle from normal")),Angles[Current.Angle],Target?Target->Tiles[0].Hp:0.f,Target?Target->Torso().Hp:0.f),24*S,52*S,Ink,.87f,LineMax);
 	const bool Manual=!bSuite && !bCapture && !bQuit && (bManualTrigger || (Source && Source->Tally.Shots>0));
-	Text(FString::Printf(TEXT("%s%s   |   %s"),G&&G->IsSimulationPaused()?TEXT("PAUSED"):*FString::Printf(TEXT("%.2gx"),G?G->SimulationSpeed:1.f),bSuite?*FString::Printf(TEXT("   case %d / %d"),SuiteIndex+1,Suite.Num()):TEXT(""),*(Manual?ManualFireStatus():Status)),24*S,80*S,MutedInk,.82f,LineMax);
+	// Speed or pause, the suite case and the status are translated one by one, then joined.
+	const FString SpeedShown=G&&G->IsSimulationPaused()?FRobotLocale::Tr(TEXT("PAUSED")):FString::Printf(TEXT("%.2gx"),G?G->SimulationSpeed:1.f);
+	const FString StatusShown=FRobotLocale::Shown(Manual?ManualFireStatus():FRobotDisplay(Status));
+	Text(bSuite?FRobotLocale::Format(TEXT("%s   case %d / %d   |   %s"),*SpeedShown,SuiteIndex+1,Suite.Num(),*StatusShown)
+		:FRobotLocale::Format(TEXT("%s   |   %s"),*SpeedShown,*StatusShown),24*S,80*S,MutedInk,.82f,LineMax);
 	const float Y=C->ClipY-124*S;Rect(12*S,Y-10*S,W-24*S,116*S,FLinearColor(.025f,.04f,.052f,.96f));
 	const TCHAR* Weapons[]={TEXT("< Weapon"),TEXT("Weapon >")};const float WeaponSize=ChipSize(Weapons,2,95.f*S);
 	Button(24*S,Y,95*S,Weapons[0],TEXT("weapon"),-1,false,WeaponSize);Button(126*S,Y,95*S,Weapons[1],TEXT("weapon"),1,false,WeaponSize);
