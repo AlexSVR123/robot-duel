@@ -30,7 +30,8 @@
     "fixed_007_4": "Исправлено в коде в DUEL-007.4; в игре не проверялось",
     "open_wording": "Открыто: формулировка предложена визуальным тестированием, в словарь не внесена",
     "moved_to_labs": "Перенесено в этап перевода лабораторий",
-    "fixed_003_3_3": "Исправлено в DUEL-003.3.3"
+    "fixed_003_3_3": "Исправлено в DUEL-003.3.3",
+    "fixed_008": "Исправлено в коде в DUEL-008; в игре не проверялось"
    },
    "rows[].evidence": "доказано — подтверждено кодом и расчётом; гипотеза — предложение по стилю или риск, не проверенный в игре",
    "rows[].shown_at_audit": "что показывала игра по расчёту на базовом коммите",
@@ -10751,8 +10752,8 @@
    "where": "RobotWeaponRange.cpp; RobotCoreDamagePreview.cpp",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "open_out_of_scope",
-   "status_text": "Открыто: вне 11 разделов (лаборатории, Factory Assault)",
+   "status": "fixed_008",
+   "status_text": "Исправлено в коде в DUEL-008; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -10813,10 +10814,12 @@
     }
    ],
    "update_003_3_2": "Наблюдалось в игре (VIS-053). Включено в этап перевода лабораторий.",
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_008": "open_out_of_scope",
+   "update_008": "DUEL-008: в словарь добавлены «Steel armour fixture», «Bench emitter», «Manual firing», «Firing native weapon(s)...», «Robot Core 50%», «%.0f deg» → «%.0f°». «   case %d / %d» и «  /  MK1 common» теперь части шаблонов FRobotLocale::Format «%s   case %d / %d   |   %s» и «%s  /  MK1 common». «After» — имя файла снимка (Core50_After.png), не подпись: не переводится. В игре не проверялось."
   },
   {
    "id": "D3-278",
@@ -10832,8 +10835,8 @@
    "where": "RobotWeaponRange.cpp",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "open_out_of_scope",
-   "status_text": "Открыто: вне 11 разделов (лаборатории, Factory Assault)",
+   "status": "fixed_008",
+   "status_text": "Исправлено в коде в DUEL-008; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -10859,10 +10862,12 @@
     }
    ],
    "update_003_3_2": "Наблюдалось в игре (VIS-053, VIS-054: «Комбинация: kinetic  /  MK1 common»). Включено в этап перевода лабораторий.",
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_008": "open_out_of_scope",
+   "update_008": "DUEL-008: «Комбинация: кинетический урон / тепловой урон / смешанный урон», «Перекрёстный огонь: -45 / 0 / +45°». Название комбинации переводится отдельно и подставляется в шаблон «%s  /  MK1 common». В игре не проверялось."
   },
   {
    "id": "D3-279",
@@ -10878,8 +10883,8 @@
    "where": "RobotWeaponRange.cpp",
    "audit_note": "",
    "added_in": "DUEL-003.1",
-   "status": "open_out_of_scope",
-   "status_text": "Открыто: вне 11 разделов (лаборатории, Factory Assault)",
+   "status": "fixed_008",
+   "status_text": "Исправлено в коде в DUEL-008; в игре не проверялось",
    "resolution_note": "",
    "changes": [],
    "strings": [
@@ -10910,10 +10915,12 @@
     }
    ],
    "update_003_3_2": "Наблюдалось в игре (VIS-053). Включено в этап перевода лабораторий.",
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "not_checked",
-   "visual_state_text": "Визуальная проверка не проводилась"
+   "visual_state_text": "Визуальная проверка не проводилась",
+   "status_before_008": "open_out_of_scope",
+   "update_008": "DUEL-008: пять строк состояния стенда переведены: «Готово. Space — огонь; R — новая плита.», «Новая стальная плита. …», «Динамическая плита: …», «Динамический прототип поддерживает …», «Орудие сменено; повреждённая плита сохранена. …». Status хранится по-английски и переводится при отрисовке, поэтому смена языка действует сразу. В игре не проверялось."
   },
   {
    "id": "D3-280",
@@ -12778,9 +12785,9 @@
    "where": "RobotWeaponRange.cpp:209, :240–338, :419, :468, :472, :474, :476, :479, :481",
    "audit_note": "Замечание визуального ревью, передано в задании DUEL-003.3.1. Причина установлена чтением кода и расчётом; в игре не проверялось.",
    "added_in": "DUEL-003.3.1",
-   "status": "moved_to_labs",
-   "status_text": "Перенесено в этап перевода лабораторий",
-   "resolution_note": "Не исправлялось. Строки собираются через FString::Printf и переводятся по фразам, поэтому переведена только часть: «Angle from normal», «Plate yaw / crossfire», названия орудий, «PAUSED». Без перевода остаются «deg», «distance 8 m», «plate armour 20», «backer HP», «MK1 common», «case %d / %d», названия комбинаций («kinetic», «thermal», «mixed impact», «Crossfire: -45 / 0 / +45 deg»), строки состояния («Clean steel fixture. …», «Manual firing», «Firing native weapon(s)...», «Recorded: plate -%.1f | …», «Shot queued | cooldown %.1f s at this speed», «Cooling | %d rounds fired | …») и строка динамической плиты «%.0f deg | path %.2f cm, armour %.1f | %d cuts, %d rejected | removed %.2f kg | backer %.0f HP | cut %.1f / collision %.1f ms» целиком. Кнопки переведены, кроме «%.0f deg»; в «Меню [Tab]» и в нижней подсказке латиницей остаются только обозначения клавиш. Перечень составлен по коду и расчёту; какие именно строки отмечены в ревью, в задании не указано. Лаборатория — инструмент разработки вне 11 разделов.",
+   "status": "fixed_008",
+   "status_text": "Исправлено в коде в DUEL-008; в игре не проверялось",
+   "resolution_note": "DUEL-008: составные строки лаборатории собираются через FRobotLocale::Format с отдельным литералом на каждый вариант: строка плиты, строка динамической плиты, строка скорости / испытания / состояния, подпись орудия, статус ручного огня (8 вариантов, хвост «next trigger queued» больше не приклеивается). «Recorded: …» хранится как английский источник (FRobotLocale::Source) и переводится шаблоном при отрисовке. Кнопки углов — шаблон «%.0f deg» → «%.0f°». Формулы, числа и спецификаторы прежние; английский текст на экране тот же. В игре не проверялось.",
    "changes": [],
    "strings": [],
    "related_rows": [
@@ -12800,11 +12807,13 @@
     "D3-278",
     "D3-279"
    ],
-   "code_state": "not_fixed",
-   "code_state_text": "Не исправлено",
+   "code_state": "fixed",
+   "code_state_text": "Исправлено в коде",
    "visual_state": "seen",
    "visual_state_text": "Замечание визуального тестирования; после него в игре не проверялось",
-   "update_007_4": "Остаётся задачей перевода лаборатории. Вёрстка DUEL-007.3 и DUEL-007.4 эти фрагменты не переводила. Перечень: deg, distance 8 m, plate armour, HP, backer HP, MK1 common, case %d / %d, kinetic / thermal / mixed impact, Crossfire, строки состояния и целиком строка динамической плиты."
+   "update_007_4": "Остаётся задачей перевода лаборатории. Вёрстка DUEL-007.3 и DUEL-007.4 эти фрагменты не переводила. Перечень: deg, distance 8 m, plate armour, HP, backer HP, MK1 common, case %d / %d, kinetic / thermal / mixed impact, Crossfire, строки состояния и целиком строка динамической плиты.",
+   "status_before_008": "moved_to_labs",
+   "update_008": "DUEL-008: составные строки лаборатории собираются через FRobotLocale::Format с отдельным литералом на каждый вариант: строка плиты, строка динамической плиты, строка скорости / испытания / состояния, подпись орудия, статус ручного огня (8 вариантов, хвост «next trigger queued» больше не приклеивается). «Recorded: …» хранится как английский источник (FRobotLocale::Source) и переводится шаблоном при отрисовке. Кнопки углов — шаблон «%.0f deg» → «%.0f°». Формулы, числа и спецификаторы прежние; английский текст на экране тот же. В игре не проверялось."
   },
   {
    "id": "VIS-054",
@@ -13770,9 +13779,15 @@
    "status": "fixed_007_1",
    "status_text": "Исправлено в коде в DUEL-007.1; в игре не проверялось",
    "resolution_note": "На кнопке фильтра — «Кинетика», тип урона в кодексе по-прежнему «Кинетический урон». Вкладка — «Сервис». Английские надписи не менялись.",
-   "changes": ["Kinetic chip", "Service tab"],
+   "changes": [
+    "Kinetic chip",
+    "Service tab"
+   ],
    "strings": [],
-   "related_rows": ["VIS-055", "D3-268"],
+   "related_rows": [
+    "VIS-055",
+    "D3-268"
+   ],
    "commits": [],
    "visual_check": "NOT RUN",
    "code_state": "fixed",
@@ -13800,7 +13815,9 @@
    "resolution_note": "Имя карточки по-прежнему не длиннее двух строк, имя в колонке — трёх, причина покупки — двух. Описание останавливается перед кнопкой покупки. Заголовок, «Нанять роботов», кредиты и «Закрыть» стоят на прежних местах; заголовок сжимается, только если иначе дошёл бы до кнопки найма.",
    "changes": [],
    "strings": [],
-   "related_rows": ["VIS-056"],
+   "related_rows": [
+    "VIS-056"
+   ],
    "commits": [],
    "visual_check": "NOT RUN",
    "code_state": "fixed",
@@ -13826,9 +13843,13 @@
    "status": "fixed_007_1",
    "status_text": "Исправлено в коде в DUEL-007.1; в игре не проверялось",
    "resolution_note": "«Нажмите, чтобы надеть» на карточке заменено на «Надеть»: пара к «НАДЕТО», в треть карточки входит без уменьшения кегля до нечитаемого.",
-   "changes": ["Click to wear"],
+   "changes": [
+    "Click to wear"
+   ],
    "strings": [],
-   "related_rows": ["VIS-056"],
+   "related_rows": [
+    "VIS-056"
+   ],
    "commits": [],
    "visual_check": "NOT RUN",
    "code_state": "fixed",
@@ -13856,7 +13877,9 @@
    "resolution_note": "Ширина подсказки — по измеренным строкам. Награда ветви переносится на вторую строку той же высоты ряда. Недельное вступление переносится, английская одна строка остаётся одной.",
    "changes": [],
    "strings": [],
-   "related_rows": ["VIS-055"],
+   "related_rows": [
+    "VIS-055"
+   ],
    "commits": [],
    "visual_check": "NOT RUN",
    "code_state": "fixed",
@@ -13884,7 +13907,11 @@
    "resolution_note": "Формулы брони, урона и динамической сетки не менялись. Непереведённые фрагменты (deg, MK1 common, distance, plate armour) остаются как в VIS-053.",
    "changes": [],
    "strings": [],
-   "related_rows": ["VIS-052", "VIS-053", "VIS-054"],
+   "related_rows": [
+    "VIS-052",
+    "VIS-053",
+    "VIS-054"
+   ],
    "commits": [],
    "visual_check": "NOT RUN",
    "code_state": "fixed",
@@ -22248,52 +22275,114 @@
     "after": "Неизвестный слот"
    }
   ]
- }
-,
-
+ },
  "duel_007_1": {
   "title": "DUEL-007.1 — визуальная адаптация магазина и ангара",
   "branch": "feature/duel-007-localization-ui",
   "scope": "Магазин и ангар. Размеры кнопок и панелей прежние. Подпись измеряется шрифтом и уменьшается внутри своего контрола не ниже 72 % кегля. Общий кегль не уменьшался. Короткие русские подписи: Kinetic chip «Кинетика», Service tab «Сервис», Click to wear «Надеть». Кодекс, контракты, лаборатория и мини-карта не менялись.",
-  "rows_added": ["VIS-056", "VIS-057", "VIS-058"],
-  "rows_updated": ["VIS-055", "D3-268"],
-  "catalog_keys_added": ["Kinetic chip", "Service tab"],
-  "catalog_values_changed": ["Click to wear"],
+  "rows_added": [
+   "VIS-056",
+   "VIS-057",
+   "VIS-058"
+  ],
+  "rows_updated": [
+   "VIS-055",
+   "D3-268"
+  ],
+  "catalog_keys_added": [
+   "Kinetic chip",
+   "Service tab"
+  ],
+  "catalog_values_changed": [
+   "Click to wear"
+  ],
   "visual_check": "NOT RUN. В запущенной игре не проверялось.",
   "teamcity": "NOT RUN. Сборку не запускали.",
-  "not_changed": ["VIS-051", "VIS-052", "VIS-054", "кодекс и контракты в VIS-055", "английские надписи кнопок"]
+  "not_changed": [
+   "VIS-051",
+   "VIS-052",
+   "VIS-054",
+   "кодекс и контракты в VIS-055",
+   "английские надписи кнопок"
+  ]
  },
  "duel_007_2": {
   "title": "DUEL-007.2 — визуальная адаптация кодекса и контрактов",
   "branch": "feature/duel-007-localization-ui",
   "base": "f0f0a28",
   "scope": "Кодекс и контракты. Панели прежнего размера. Описания без жёсткого предела строк: всё, что входит в панель, тем же кеглем; хвост при наведении. Подсказка по глифам. Порог уменьшения относительно соседей — 85 % кегля.",
-  "rows_added": ["VIS-059"],
-  "rows_updated": ["VIS-055"],
+  "rows_added": [
+   "VIS-059"
+  ],
+  "rows_updated": [
+   "VIS-055"
+  ],
   "visual_check": "NOT RUN. В запущенной игре не проверялось.",
   "teamcity": "NOT RUN. Сборку не запускали.",
-  "not_changed": ["VIS-051", "VIS-052", "VIS-054", "магазин и ангар DUEL-007.1", "английские надписи кнопок"]
+  "not_changed": [
+   "VIS-051",
+   "VIS-052",
+   "VIS-054",
+   "магазин и ангар DUEL-007.1",
+   "английские надписи кнопок"
+  ]
  },
  "duel_007_3": {
   "title": "DUEL-007.3 — визуальная адаптация лаборатории оружия",
   "branch": "feature/duel-007-localization-ui",
   "base": "1d620ca",
   "scope": "Лаборатория оружия. Размеры кнопок и панелей прежние. Подпись измеряется шрифтом канвы лаборатории. Группа одинаковых кнопок делит один кегль. Строка характеристик не обрезается многоточием. Короткие русские подписи только на кнопках лаборатории.",
-  "rows_added": ["VIS-060"],
-  "rows_updated": ["VIS-050", "VIS-052", "VIS-054"],
-  "catalog_keys_added": ["Lab burst", "Lab combined", "Lab fire", "Lab free look", "Lab next", "Lab oblique", "Lab resume", "Lab run", "Lab shot", "Lab single"],
+  "rows_added": [
+   "VIS-060"
+  ],
+  "rows_updated": [
+   "VIS-050",
+   "VIS-052",
+   "VIS-054"
+  ],
+  "catalog_keys_added": [
+   "Lab burst",
+   "Lab combined",
+   "Lab fire",
+   "Lab free look",
+   "Lab next",
+   "Lab oblique",
+   "Lab resume",
+   "Lab run",
+   "Lab shot",
+   "Lab single"
+  ],
   "visual_check": "NOT RUN. В запущенной игре не проверялось.",
   "teamcity": "NOT RUN. Сборку не запускали.",
-  "not_changed": ["VIS-051", "VIS-053", "магазин, ангар, кодекс и контракты", "формулы брони и урона", "английские надписи кнопок", "TeamCity"]
+  "not_changed": [
+   "VIS-051",
+   "VIS-053",
+   "магазин, ангар, кодекс и контракты",
+   "формулы брони и урона",
+   "английские надписи кнопок",
+   "TeamCity"
+  ]
  },
  "duel_007_4": {
   "title": "DUEL-007.4 — визуальная адаптация мини-карты",
   "branch": "feature/duel-007-localization-ui",
   "base": "60ec747",
   "scope": "Мини-карта. Размер, масштаб, координаты маркеров и цвета прежние. Подпись магазина по-русски короче английского SHOP и не выходит за кольцо. Буквы точек и подписи полосы над картой измеряются тем же шрифтом интерфейса.",
-  "rows_updated": ["VIS-051", "VIS-052", "VIS-053"],
-  "catalog_keys_added": ["Shop mark"],
-  "catalog_values_changed": ["Lab single", "Lab oblique", "Lab next", "Lab shot", "Lab resume"],
+  "rows_updated": [
+   "VIS-051",
+   "VIS-052",
+   "VIS-053"
+  ],
+  "catalog_keys_added": [
+   "Shop mark"
+  ],
+  "catalog_values_changed": [
+   "Lab single",
+   "Lab oblique",
+   "Lab next",
+   "Lab shot",
+   "Lab resume"
+  ],
   "remaining_localization": {
    "VIS-053": [
     "deg",
@@ -22314,7 +22403,14 @@
   },
   "visual_check": "NOT RUN. В запущенной игре не проверялось.",
   "teamcity": "NOT RUN. Сборку не запускали.",
-  "not_changed": ["координаты магазинов и точек", "радиус и положение мини-карты", "ключ SHOP", "формулы", "TeamCity", "перевод VIS-053"]
+  "not_changed": [
+   "координаты магазинов и точек",
+   "радиус и положение мини-карты",
+   "ключ SHOP",
+   "формулы",
+   "TeamCity",
+   "перевод VIS-053"
+  ]
  },
  "duel_007_5": {
   "title": "DUEL-007.5 — ревью ветки перед отправкой",
@@ -22345,6 +22441,41 @@
     "строка динамической плиты целиком"
    ]
   },
-  "not_changed": ["игровые формулы и баланс", "английские исходные строки", "координаты и маркеры", "TeamCity", "перевод VIS-053", "слияние с origin/main"]
+  "not_changed": [
+   "игровые формулы и баланс",
+   "английские исходные строки",
+   "координаты и маркеры",
+   "TeamCity",
+   "перевод VIS-053",
+   "слияние с origin/main"
+  ]
+ },
+ "duel_008": {
+  "title": "DUEL-008 — перевод лаборатории оружия",
+  "branch": "feature/duel-008-lab-localization",
+  "base": "origin/main 7f30542 (после слияния PR #108)",
+  "scope": "Строки лаборатории оружия (rd.WeaponRange): 28 ключей словаря, составные строки через FRobotLocale::Format. Восстановлено по отчёту Cursor о локальном коммите d385664, который не был отправлен в GitHub.",
+  "rows_updated": [
+   "D3-277",
+   "D3-278",
+   "D3-279",
+   "VIS-053"
+  ],
+  "wording_review": [
+   "«смешанный удар» → «смешанный урон»",
+   "«основа %.0f прочности» → «прочность основы %.0f»",
+   "«пропорция следа» → «соотношение сторон следа» (MaxAspect = длина / ширина декали следа)",
+   "«повреждённое тело сохранено» → «повреждённая плита сохранена»",
+   "«чистый стальной стенд» / «чистая плита» → «новая стальная плита» / «новая плита» (clean = неповреждённая плита, которую ставит R)",
+   "«срезов / рез / столкновение» → «вырезов / вырез / коллизия» (булевы вырезы и пересборка коллизии, мс)"
+  ],
+  "visual_check": "NOT RUN. В запущенной игре не проверялось.",
+  "teamcity": "см. PR",
+  "not_changed": [
+   "формулы брони, урона и динамической сетки",
+   "английские строки на экране",
+   "имена файлов снимков (After, Impact)",
+   "журнал и CSV результатов"
+  ]
  }
 }
