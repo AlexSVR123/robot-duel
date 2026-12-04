@@ -241,6 +241,30 @@ void ARobotPawn::NetServerTick(float Dt)
 	}
 }
 
+void ARobotPawn::NetResetPilot()
+{
+	// A guest who rejoins, or takes a seat another guest flew in this life, numbers its moves from 1 again: with the
+	// old pilot's acknowledgement kept, ServerMoves would drop them until they passed it, minutes later (#3).
+	NetLastAck = 0;
+	NetBudget = 0.f;
+	NetBudgetT = -1.f;
+	NetForcedT = -1.f;
+	// whoever flew it last (a guest, or the AI that held the seat) lets go of the triggers and the lock
+	Input = FRobotInput();
+	AimTarget = FRobotAimTarget();
+}
+
+void ARobotPawn::NetDropStaleInput()
+{
+	const float Now = GetWorld()->GetTimeSeconds();
+	// the friend's game sends no moves while a dash or a pounce carries the robot (it follows the server instead)
+	if (DashT > 0.f || PounceT > 0.f) NetForcedT = Now;
+	// NetBudgetT is when the last batch of moves arrived (ServerMoves); none yet after a new pilot took over
+	if (NetBudgetT < 0.f || Now - FMath::Max(NetBudgetT, NetForcedT) < NetStaleInputSeconds) return;
+	Input = FRobotInput();
+	AimTarget = FRobotAimTarget();
+}
+
 void ARobotPawn::ServerMoves_Implementation(const TArray<FRobotNetInput>& Moves)
 {
 	if (!IsNetRemoteHuman() || Parts.Num() == 0) return;

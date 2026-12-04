@@ -67,6 +67,12 @@ try {
     Assert-BuildExit 'Git LFS configuration'
     & git -C $buildCheckout config --local lfs.storage D:/BuildCache/GitLFS/robot-duel
     Assert-BuildExit 'Shared Git LFS cache'
+    # A cancelled build can leave its network version stamp behind (see BuildCookRun below); nothing else is undone.
+    $buildStampLeft=@(& git -C $buildCheckout diff --numstat -- Config/DefaultGame.ini)
+    if($buildStampLeft.Count -eq 1 -and $buildStampLeft[0] -match '^1\s+1\s' -and @(& git -C $buildCheckout diff -U0 -- Config/DefaultGame.ini|Where-Object{$_ -match '^\+ProjectVersion=.+-[0-9a-f]{7}$'}).Count){
+        & git -C $buildCheckout checkout -- Config/DefaultGame.ini
+        Assert-BuildExit 'Restore the network version stamp'
+    }
     $buildDirty=@(& git -C $buildCheckout status --porcelain --untracked-files=no)
     if($buildDirty.Count){throw 'The isolated CI checkout has tracked edits; inspect them before rebuilding.'}
     & git -C $buildCheckout checkout --detach $Commit
@@ -90,8 +96,22 @@ try {
     if($buildSmoke.ExitCode -ne 0 -or ([IO.File]::ReadAllText($buildSmokeLog) -notmatch 'CITY_PHYSICS_COMPLETE passed=9 failed=0')){throw 'City physics test failed; release was not created.'}
     Write-BuildTiming 'CityTests' $buildStageTime
     $buildPackage=Join-Path 'D:\Builds\RobotDuel\Staging' $Version
-    & (Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\RunUAT.bat') BuildCookRun "-project=$buildProject" -noP4 -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -prereqs -archive "-archivedirectory=$buildPackage" -unattended -utf8output -nocompileeditor -nodebuginfo '-ubtargs=-MaxParallelActions=4 -WaitMutex'
-    Assert-BuildExit 'Shipping package'
+    # Guests on another build must be told to update instead of joining it. The engine's network version and the Steam
+    # build id both come from ProjectVersion, so each package carries its commit there (docs/ONLINE.md).
+    $buildGameIni=Join-Path $buildCheckout 'Config\DefaultGame.ini'
+    $buildIniText=[IO.File]::ReadAllText($buildGameIni)
+    $buildVersionLine=[regex]::Match($buildIniText,'(?m)^ProjectVersion=([^\r\n]+)')
+    if(-not$buildVersionLine.Success){throw 'Config/DefaultGame.ini has no ProjectVersion to stamp.'}
+    $buildNetVersion=$buildVersionLine.Groups[1].Value.Trim()+'-'+$Commit.Substring(0,7).ToLowerInvariant()
+    [IO.File]::WriteAllText($buildGameIni,$buildIniText.Remove($buildVersionLine.Groups[1].Index,$buildVersionLine.Groups[1].Length).Insert($buildVersionLine.Groups[1].Index,$buildNetVersion),[Text.UTF8Encoding]::new($false))
+    Write-Output "NETWORK_VERSION $buildNetVersion"
+    try{
+        & (Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\RunUAT.bat') BuildCookRun "-project=$buildProject" -noP4 -platform=Win64 -clientconfig=Shipping -build -cook -stage -pak -iostore -prereqs -archive "-archivedirectory=$buildPackage" -unattended -utf8output -nocompileeditor -nodebuginfo '-ubtargs=-MaxParallelActions=4 -WaitMutex'
+        Assert-BuildExit 'Shipping package'
+    }finally{
+        & git -C $buildCheckout checkout -- Config/DefaultGame.ini
+    }
+    if($LASTEXITCODE -ne 0){throw 'Restoring Config/DefaultGame.ini after the network version stamp failed.'}
     Write-BuildTiming 'BuildCookRun' $buildStageTime
     $buildLauncher=Join-Path $buildCheckout 'Tools\Launcher'
     if($DistributionRoot){$buildLauncher=Join-Path $DistributionRoot 'Tools\Launcher'}

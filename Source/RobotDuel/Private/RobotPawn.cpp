@@ -860,6 +860,7 @@ void ARobotPawn::Tick(float Dt)
 	Dt = FMath::Min(Dt, 0.05f);
 	TimeAlive += Dt;
 	if (!IsNetRemoteHuman()) UpdateMovement(Dt); // a friend's robot moves as its inputs arrive (ServerMoves)
+	else NetDropStaleInput(); // and its guns stop when they stop arriving
 	if (const auto* War = ARobotWar::Find(this); War && War->UsesTeamCourtyards()) bSafe = War->IsShopProtected(this);
 	TrailDustTime -= Dt;
 	if (!IsOut() && Vel.Size2D() > 1.5f && TrailDustTime <= 0.f)
