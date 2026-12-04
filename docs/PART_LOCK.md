@@ -37,14 +37,33 @@ These are prototype settings, not validated balance targets:
 | Console variable | Meaning |
 | --- | --- |
 | `rd.PartLock` | `-1`: saved setting, `0`: off, `1`: on |
-| `rd.PartLock.GesturePixels` | Deliberate gesture threshold in reference pixels at 1080p |
+| `rd.PartLock.GesturePixels` | Deliberate gesture threshold in sensitivity-scaled relative mouse travel |
 | `rd.PartLock.FollowSpeed` | Camera follow ceiling in degrees/second, also bounded by the robot's existing traverse rate |
 | `rd.PartLock.Grace` | Seconds of lost visibility before release |
 | `rd.PartLock.AcquireRadius` | Acquisition radius relative to the smaller screen dimension |
 
-The same directional selection operation is intended for the right gamepad
-stick. Device feel must be checked on real input devices; scripted vectors do
-not establish that it feels good.
+The right gamepad shoulder button holds the same lock; the right stick supplies
+directional gestures with a dead zone. Device feel must be checked on real input
+devices; scripted vectors do not establish that it feels good.
+
+## Diagnostic interpretation
+
+At match end, `PART_LOCK_SUMMARY` records game-time lock exposure, visible
+exposure, acquisitions, switches and accepted fire. A discrete discharge counts
+once even when it produces multiple pellets; held-beam updates have separate
+counters. The contact fraction uses **settled discharges**, with still-flying
+rounds reported as pending, so they are not prematurely labelled misses.
+
+`selected_region_hit_fraction` means at least one primary direct contact with
+the major region selected at launch. A gun mounted on that arm belongs to the
+same region, as does its armour. Splash, burn and chain damage are excluded.
+It is not the fraction of damage dealt to bare arm HP. A delayed projectile
+keeps its launch selection even after the player changes aim.
+
+`PART_LOCK_PART_DESTROYED` reports time since that part was first selected and
+who destroyed it. This is an observed interval, not proof the lock caused the
+destruction. A client's own log reports the absence of authority accuracy data;
+read the host's log for authoritative shot/contact counts.
 
 ## Automated rendered review
 
@@ -66,12 +85,20 @@ functions as the pilot, and writes a unique run under `Saved/PartLockReview/`.
 the completion line; requested PNGs must also exist before the review reports
 success. The review restores the CVar values it changed on completion or abort.
 
-Scenarios include disabled baseline, initial leg selection, deliberate up and
+Scenarios include disabled baseline, a scripted T press through the engine's
+real key state, initial leg selection, deliberate up and
 diagonal gestures, jitter, retained identity through movement and turns, close
-approach, a real obstruction, grace recovery and expiry, destroyed part, release
-and fresh-press requirements. Camera/weapon limits are checked in the native
+approach, a real obstruction, grace recovery and expiry, destroyed part, release,
+focus-loss key flushing and fresh-press requirements. Camera/weapon limits are checked in the native
 runtime where possible. Read the recorded outcomes; this list is a test plan,
 not a statement that a build has passed.
+
+The runtime telemetry fixture fires one real pulse-laser discharge and one
+travelling MG discharge. Only that MG fixture temporarily suppresses random
+spread to make attribution repeatable. It switches from arm to core before the
+MG projectile impacts, checks pending/settled bookkeeping and launch-selection
+attribution, then destroys the arm through the normal damage path. These are
+hook/correlation checks, not a measurement of player accuracy or disarming power.
 
 ## Checks requiring the owner
 

@@ -28,6 +28,9 @@ struct FRobotShot
 	bool bPastShield = false;
 	/** A loose lump thrown off a plasma bolt that only clipped its target: no sheath, short reach, never splits again. */
 	bool bSpray = false;
+	/** Diagnostic-only launch identity. Copied through primary rounds, never sent to clients or used for damage. */
+	uint64 PartLockSample = 0;
+	int32 PartLockRound = 0;
 };
 
 struct FImpactResult

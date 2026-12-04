@@ -11,6 +11,7 @@ namespace RobotWeaponAim
   FVector Point=FVector::ZeroVector;
   FRotator Rotation=FRotator::ZeroRotator;
   float ErrorDegrees=0;
+  float FlightSeconds=0;
   bool Solved=false,Limited=false;
   bool Converging()const{return Solved && !Limited && ErrorDegrees>.35f;}
  };

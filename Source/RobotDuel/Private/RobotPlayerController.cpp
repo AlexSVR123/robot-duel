@@ -4,6 +4,7 @@
 #include "RobotAimZoom.h"
 #include "RobotCockpit.h"
 #include "RobotModules.h"
+#include "RobotPartLockTelemetry.h"
 
 #include "RobotPawn.h"
 #include "RobotCombat.h"
@@ -21,6 +22,8 @@
 #include "InputKeyEventArgs.h"
 #include "GameFramework/InputSettings.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/Console.h"
 #include "InputCoreTypes.h"
 #include "HAL/IConsoleManager.h"
 #include "RobotNet.h"
@@ -42,6 +45,14 @@ void ARobotPlayerController::BeginPlay()
 	GetWorld()->bIsCameraMoveableWhenPaused = true;
 	SetUIMode(true);
 	FRobotVideo::LoadAndApply(GetWorld()); // saved brightness, gamma, quality, UI size, volume
+}
+
+void ARobotPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	FRobotPartLock::Reset(*this,TEXT("world_closed"));
+	FRobotPartLockTelemetry::Report(*this,TEXT("world_closed"));
+	FRobotPartLockTelemetry::Clear(*this);
+	Super::EndPlay(EndPlayReason);
 }
 
 void ARobotPlayerController::ServerSetCosmetics_Implementation(const TArray<FString>& Slots, const TArray<FString>& Items)
@@ -75,7 +86,7 @@ void ARobotPlayerController::ResetPilotInput(bool bResetViewControls)
 {
 	if(!IsLocalController())return;
 	const FKey Controls[]={EKeys::W,EKeys::S,EKeys::A,EKeys::D,EKeys::Q,EKeys::E,
-		EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::SpaceBar,EKeys::F};
+		EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::SpaceBar,EKeys::F,EKeys::T,EKeys::Gamepad_RightShoulder};
 	for(const FKey& Key:Controls)PilotKeysNeedPress.Add(Key);
 	if(bResetViewControls)
 	{
@@ -88,6 +99,7 @@ void ARobotPlayerController::ResetPilotInput(bool bResetViewControls)
 	}
 	if(auto* P=Cast<ARobotPawn>(GetPawn())){P->Input=FRobotInput();P->AimTarget=FRobotAimTarget();}
 	RotationInput=FRotator::ZeroRotator;
+	FRobotPartLock::Reset(*this,TEXT("input_context"));
 	CrosshairRobot.Reset();AimLabel.Reset();bAimOnEnemy=false;
 }
 
@@ -105,6 +117,8 @@ void ARobotPlayerController::RefreshPilotInputContext()
 	if(G && G->IsWatchMode())Context|=64;
 	if(G && G->Perk.bOpen && !G->Perk.bWar)Context|=128;
 	if(ARobotWeaponRange::Find(this))Context|=256;
+	if(const auto* Viewport=GetWorld()?GetWorld()->GetGameViewport():nullptr)
+		if(Viewport->ViewportConsole && Viewport->ViewportConsole->ConsoleActive())Context|=512;
 	// Do not use pawn identity or a brief null pawn here: online equipment refits
 	// replace the actor too, but must preserve genuine held movement/zoom.
 	if(!bPilotInputContextSet){bPilotInputContextSet=true;PilotInputContext=Context;if(Context)ResetPilotInput();return;}
@@ -318,6 +332,7 @@ void ARobotPlayerController::TickWatch(ARobotDuelGameMode* G, float Dt)
 void ARobotPlayerController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt);
+	if(!IsLocalController())return;
 	// a client tells the host what it wears: once after joining, and again only if it changes
 	if (SentCosmetics != FRobotCosmetics::Revision && GetNetMode() == NM_Client)
 	{
@@ -331,10 +346,30 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		if (const int32 Rank = PilotRank(); Rank != SentRank) { SentRank = Rank; ServerSetPilotRank(Rank); }
 	RefreshPilotInputContext();
 	ON_SCOPE_EXIT { RefreshPilotInputContext(); }; // actions can change context during this frame
+	// Include every early-return path: menu, inspection, focus/UI handover and
+	// death cannot keep following a target or accumulate imaginary lock time.
+	bool bPartLockUpdated=false;
+	ON_SCOPE_EXIT
+	{
+		if(!bPartLockUpdated)FRobotPartLock::Reset(*this,TEXT("pilot_inactive"));
+		const auto* Mode=GM();
+		const bool InMatch=Mode && (Mode->State==ERobotMatchState::Countdown || Mode->State==ERobotMatchState::Fight);
+		if(!bPartLockMatchActive && InMatch)FRobotPartLockTelemetry::Clear(*this);
+		const auto& Lock=PartLock;
+		if(IsLocalController())FRobotPartLockTelemetry::Observe(*this,Dt,Lock.Target.Get(),Lock.Key,Lock.bVisible);
+		if(bPartLockMatchActive && !InMatch)FRobotPartLockTelemetry::Report(*this,TEXT("match_end"));
+		bPartLockMatchActive=InMatch;
+	};
 	FRobotAimZoom::Update(*this,float(FApp::GetDeltaTime()));
 	FRobotCockpit::Update(*this);
 	if (auto* Lab = ARobotWeaponRange::Find(this)) { SetUIMode(true); Lab->HandleInput(this, float(FApp::GetDeltaTime())); return; }
 	ARobotDuelGameMode* G = GM();
+	if(const auto* Viewport=GetWorld()?GetWorld()->GetGameViewport():nullptr)
+		if(Viewport->ViewportConsole && Viewport->ViewportConsole->ConsoleActive())
+		{
+			if(auto* Pilot=Cast<ARobotPawn>(GetPawn()))Pilot->Input=FRobotInput();
+			return;
+		}
 	if (bSettingsOpen) { TickSettings(G); return; }
 	if (FRobotNet::IsClient(this) && (!G || G->State==ERobotMatchState::Menu || G->State==ERobotMatchState::Over) && TickClient(Dt)) return;
 	// O anywhere, or Esc during a match (Esc still closes the shop first), opens the settings
@@ -414,10 +449,27 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	float Mx = 0.f, My = 0.f;
 	GetInputMouseDelta(Mx, My);
 	const float ZoomLook=FRobotAimZoom::MouseScale(*this);
+	const bool LookingAround=IsPilotKeyDown(EKeys::C) || IsPilotKeyDown(EKeys::MiddleMouseButton);
+	// Relative mouse counts are independent of window size and optical zoom.
+	// The stick supplies the same directional gesture; a dead zone avoids drift.
+	FVector2D Gesture(Mx,-My);
+	Gesture*=FRobotVideo::Get().MouseSens;
+	const FVector2D Stick(GetInputAnalogKeyState(EKeys::Gamepad_RightX),-GetInputAnalogKeyState(EKeys::Gamepad_RightY));
+	if(Stick.SizeSquared()>.25f*.25f)Gesture+=Stick.GetSafeNormal()*((Stick.Size()-.25f)/.75f)*240.f*FMath::Clamp(Dt,0.f,.1f);
+	const bool LockHeld=IsPilotKeyDown(EKeys::T) || IsPilotKeyDown(EKeys::Gamepad_RightShoulder);
+	bool Locked=false;
+	if(LookingAround)
+	{
+		PilotKeysNeedPress.Add(EKeys::T);
+		PilotKeysNeedPress.Add(EKeys::Gamepad_RightShoulder);
+		FRobotPartLock::Reset(*this,TEXT("free_look"));
+	}
+	else Locked=FRobotPartLock::Update(*this,Dt,Gesture,LockHeld);
+	bPartLockUpdated=true;
 	FRotator R = GetControlRotation();
 	const float Look = MouseSensitivity * 10.f * FRobotVideo::Get().MouseSens * ZoomLook;
 	// in the cabin, C or the mouse wheel button turns the pilot's head and leaves the guns where they point
-	if (!FRobotCockpit::LookAround(*this, IsPilotKeyDown(EKeys::C) || IsPilotKeyDown(EKeys::MiddleMouseButton), Mx * Look, My * Look))
+	if (!FRobotCockpit::LookAround(*this, LookingAround, Mx * Look, My * Look) && !Locked)
 	{
 		R.Yaw += Mx * Look;
 		R.Pitch = FMath::Clamp(FRotator::NormalizeAxis(R.Pitch + My * Look), -55.f, 30.f);
@@ -469,6 +521,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 				AimLabel = Z->Tile != INDEX_NONE ? FString::Printf(TEXT("%s plate"), *Part->Label) : Part->Label;
 		}
 	}
+	FRobotPartLock::ApplyAim(*this,*P);
 
 	FRobotInput& I = P->Input;
 	auto K = [this](const FKey& Key) { return IsPilotKeyDown(Key) ? 1.f : 0.f; };
