@@ -268,7 +268,7 @@ FRobotTacticalCompare FRobotTacticalLab::Compare(const TArray<FRobotTacticalBloc
 	C.Diff = float(Sum / Diffs.Num());
 	// percentile bootstrap over blocks: a block (one seed, A and B from both sides) is the unit that is resampled
 	const int32 R = FMath::Max(200, Rule.Resamples), N = Diffs.Num();
-	FRandomStream Stream(int32(Seed));
+	FRandomStream Stream(static_cast<int32>(Seed));
 	TArray<float> Means;
 	Means.SetNumUninitialized(R);
 	for (int32 K = 0; K < R; ++K)
