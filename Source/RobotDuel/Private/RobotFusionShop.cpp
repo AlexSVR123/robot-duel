@@ -47,11 +47,13 @@ void ARobotDuelHUD::DrawFusionTree(ARobotWar* War,float X0,float Y0,float CX,flo
         if(Pick<0 && D.Fusions.Num())Pick=0;
         if(Pick>=0)ShopSelection=TEXT("f:")+FString::FromInt(Pick);
     }
-    Text(TEXT("FUSION TECH TREE"),CX,Y0+91*S,Ink,1.f);
-    if(!ShopRecipeHistory.IsEmpty())TextButton(CX+CW-190*S,Y0+86*S,190*S,34*S,TEXT("Back to recipe"),TEXT("shop_recipe_back"),0,Card,Blue,.82f);
+    const bool bBack=!ShopRecipeHistory.IsEmpty();const float BackW=190.f*S;
+    Text(TEXT("FUSION TECH TREE"),CX,Y0+91*S,Ink,1.f,0,false,bBack?CW-BackW-12.f*S:CW,true);
+    if(bBack)TextButton(CX+CW-BackW,Y0+86*S,BackW,34*S,TEXT("Back to recipe"),TEXT("shop_recipe_back"),0,Card,Blue,.82f);
     TextButton(CX,Y0+128*S,175*S,40*S,TEXT("All branches"),TEXT("shop_group"),0,ShopGroup==0?FLinearColor(.12f,.33f,.4f):Card,Ink,.85f);
     TextButton(CX+187*S,Y0+128*S,220*S,40*S,TEXT("For my weapons"),TEXT("shop_group"),1,ShopGroup==1?FLinearColor(.12f,.33f,.4f):Card,Ink,.85f);
-    Text(TEXT("Select a node to assemble"),CX+CW,Y0+141*S,Muted,.8f,2,false,320*S);
+    const float HintMax=FMath::Max(40.f*S,CW-(187.f+220.f+12.f)*S);
+    Text(TEXT("Select a node to assemble"),CX+CW,Y0+141*S,Muted,.8f,2,false,FMath::Min(320.f*S,HintMax),true);
     if(Pick<0)return;
     const auto& F=D.Fusions[Pick];
     auto Plan=PlanFor(Pick,Existing);
@@ -100,8 +102,8 @@ void ARobotDuelHUD::DrawFusionTree(ARobotWar* War,float X0,float Y0,float CX,flo
             const int32 At=ShopPage*PerColumn+Row;if(!Columns[Col].IsValidIndex(At))continue;const int32 Index=Columns[Col][At];const auto& Recipe=D.Fusions[Index];const auto Box=Boxes.FindChecked(Recipe.Result);const float Y=Box.Min.Y;const bool Active=Index==Pick;
             Panel(X,Y,ColW,CardH,Active?FLinearColor(.075f,.19f,.23f,.98f):Card,Active?Gold:Branch.Contains(Recipe.Result)?Blue:Edge);
             DrawLoadoutIcon(Recipe.Result,false,X+9*S,Y+10*S,28*S,MkColor(P.Wl.FindRef(Recipe.Result)+1));
-            Text(Name(D,Recipe.Result,true),X+44*S,Y+8*S,Ink,.82f,0,false,ColW-51*S);
-            Text(Name(D,Recipe.A,true)+TEXT(" + ")+Name(D,Recipe.B,true),X+9*S,Y+37*S,Muted,.73f,0,false,ColW-18*S);
+            Text(Name(D,Recipe.Result,true),X+44*S,Y+8*S,Ink,.82f,0,false,ColW-51*S,true);
+            Text(Name(D,Recipe.A,true)+TEXT(" + ")+Name(D,Recipe.B,true),X+9*S,Y+37*S,Muted,.73f,0,false,ColW-18*S,true);
             const auto N=PlanFor(Index,Existing);Text(FString::Printf(TEXT("%d cr"),Price(Index)),X+ColW-9*S,Y+64*S,N && N->Cost()<=P.Credits?Green:Muted,.78f,2,false,ColW-18*S);
             const int32 Token=ShopCardIds.Add(TEXT("f:")+FString::FromInt(Index));AddButton(X,Y,ColW,CardH,TEXT("shop_select"),Token);
             if(Hovered(X,Y,ColW,CardH))ItemTooltip=Name(D,Recipe.Result)+TEXT("\n")+Name(D,Recipe.A)+TEXT(" + ")+Name(D,Recipe.B)+TEXT("\nSelected hand only; all missing parts and recipe fees included.");
@@ -110,7 +112,8 @@ void ARobotDuelHUD::DrawFusionTree(ARobotWar* War,float X0,float Y0,float CX,flo
     Text(TEXT("BASE PARTS -> I -> II -> III"),CX,Y0+737*S,Muted,.76f);
     TextButton(CX+CW-205*S,Y0+729*S,44*S,32*S,TEXT("<"),TEXT("shop_page"),-1,Card,Ink,.82f);Text(FString::Printf(TEXT("%d / %d"),ShopPage+1,Pages),CX+CW-102*S,Y0+735*S,Muted,.82f,1);TextButton(CX+CW-44*S,Y0+729*S,44*S,32*S,TEXT(">"),TEXT("shop_page"),1,Card,Ink,.82f);
     Panel(RX,Y0+91*S,RW,665*S,FLinearColor(.045f,.065f,.082f,.98f),Edge);
-    const auto Title=Wrap(Name(D,F.Result),.98f,RW-28*S);for(int32 L=0;L<FMath::Min(2,Title.Num());++L)Text(FRobotDisplay::Ready(Title[L]),RX+14*S,Y0+(108+L*26)*S,Ink,.98f,0,false,RW-28*S);
+    const auto Title=Wrap(Name(D,F.Result),.98f,RW-28*S);for(int32 L=0;L<FMath::Min(2,Title.Num());++L)Text(FRobotDisplay::Ready(Title[L]),RX+14*S,Y0+(108+L*24)*S,Ink,.98f,0,false,RW-28*S,true);
+    if(Title.Num()>2 && Hovered(RX+14*S,Y0+108*S,RW-28*S,52*S))ItemTooltip=FRobotDisplay::Ready(FRobotLocale::Tr(Name(D,F.Result)));
     TArray<int32> Variants;for(int32 I=0;I<D.Fusions.Num();++I)if(D.Fusions[I].Result==F.Result)Variants.Add(I);
     if(Variants.Num()>1){const int32 Next=Variants[(Variants.Find(Pick)+1)%Variants.Num()];TextButton(RX+14*S,Y0+166*S,RW-28*S,28*S,FString::Printf(TEXT("Recipe %d / %d  >"),Variants.Find(Pick)+1,Variants.Num()),TEXT("shop_recipe_open"),Next,Card,Blue,.8f);}
     DrawLoadoutIcon(F.Result,false,RX+RW*.5f-25*S,Y0+207*S,50*S,MkColor(Plan?Plan->Level+1:1));
