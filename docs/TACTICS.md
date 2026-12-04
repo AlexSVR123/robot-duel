@@ -195,9 +195,13 @@ log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
   situation says so, no countdown, and the fight run with a fixed step. It ends at the scenario's window, or when
   either robot is out.
 - **Fixed step.** With `tickRate` (60 since stand file version 3) every tick advances exactly 1/60 s of game time,
-  as a player at 60 fps sees it, and the engine does not wait for the wall clock. A build beside the run, or a faster
-  or slower PC, changes how long the run takes but not what the robots do, so a run needs no build lock and can go
-  on any machine; only the wall times move. Before version 3 the stand ran real frame time times `speed` (4), so
+  as a player at 60 fps sees it, and the engine does not wait for the wall clock, so a build beside the run, or a
+  faster or slower PC, no longer changes the size of a tick and a run needs no build lock. It does not make a fight
+  repeatable: work that finishes on another thread, such as the core armor's mesh rebuild in `RobotCoreArmor.cpp`,
+  lands on whichever frame it is ready, and that depends on the machine and its load. The same seed then gives the
+  same start but a different fight (a TC01 smoke run repeated on one PC changed every row and won 23 against 25), so
+  read a verdict only as A against B within one run, and take the stand's noise from a `control` run on the same
+  machine and load, not from a repeat. Before version 3 the stand ran real frame time times `speed` (4), so
   every tick covered four frames of game time and a busy machine coarsened the fight; those results are not
   comparable with fixed-step ones. The manifest records `tickRate`.
 - **Overrides.** `overrides` in the data (now `rules.critChance = 0`, so a lucky crit does not decide a 12 s window)
@@ -283,7 +287,7 @@ it. Episodes cut short by `stop` are written down but not counted.
 ### Not covered
 
 Latency matrices, hidden seed sets, tick-exact reproducibility (the same seed gives the same start, not the same
-frames), the other nine scenarios of spec 0.2, and any balance change.
+frames or the same result), the other nine scenarios of spec 0.2, and any balance change.
 
 ## What needs the PC that runs Unreal
 
