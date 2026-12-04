@@ -60,7 +60,7 @@ namespace
 					const bool bKept = FRobotCoverPlan::Hidden(Solids, Spot->Hide, Body, Enemy, Body.Eye)
 						&& FRobotCoverPlan::Sees(Solids, Spot->Peek, Body.Eye, Enemy, Body.Eye)
 						&& !FRobotCoverPlan::Sees(Solids, Spot->Hide, Body.Eye, Enemy, Body.Eye)
-						&& Open(Spot->Hide) && Open(Spot->Peek)
+						&& Open(Spot->Hide) && Open(Spot->Peek) && FRobotCoverPlan::WalkClear(Solids, Spot->Hide, Spot->Peek)
 						&& FVector2D::Distance(Spot->Hide, Me) <= Ask.Search + 0.01f && Range >= Ask.MinRange - 0.01f && Range <= Ask.MaxRange + 0.01f
 						&& FVector2D::Distance(Spot->Hide, Spot->Peek) <= 7.01f;
 					if (!bKept && ++Out.Broken == 1)
@@ -93,6 +93,10 @@ bool FRobotCoverPlanTest::RunTest(const FString&)
 			TestTrue(TEXT("it is on the far side of the block from the enemy, clear of it"), Spot->Hide.Y < -1.5f - FRobotCoverPlan::Clear + 0.01f && FMath::Abs(Spot->Hide.X) < 1.5f);
 			TestTrue(TEXT("its peek is 2 to 7 m to the side"), FMath::Abs(Spot->Peek.X - Spot->Hide.X) >= 1.99f && FVector2D::Distance(Spot->Peek, Spot->Hide) <= 7.01f);
 		}
+		TestTrue(TEXT("the straight way to a place behind the block is clear"), FRobotCoverPlan::WalkClear(One, FVector2D(0.f, -20.f), FVector2D(0.f, -5.f)));
+		TestFalse(TEXT("the way through the block is not"), FRobotCoverPlan::WalkClear(One, FVector2D(0.f, -20.f), FVector2D(0.f, 20.f)));
+		TestFalse(TEXT("nor a way that passes 1.5 m from its face"), FRobotCoverPlan::WalkClear(One, FVector2D(3.f, -20.f), FVector2D(3.f, 20.f)));
+		TestTrue(TEXT("a way that passes 3.1 m from its face is"), FRobotCoverPlan::WalkClear(One, FVector2D(4.6f, -20.f), FVector2D(4.6f, 20.f)));
 		FRobotArenaLayout::FBlock Wall = Tall; Wall.Hi = 1.6f;
 		TArray<FRobotArenaLayout::FBlock> LowOnly; LowOnly.Add(Wall);
 		TestFalse(TEXT("a low wall gives no spot"), FRobotCoverPlan::Pick(LowOnly, Ask, FVector2D(0.f, -10.f), Body, Enemy, Body).IsSet());
@@ -113,7 +117,7 @@ bool FRobotCoverPlanTest::RunTest(const FString&)
 			const float Share = Sweep.Tried ? float(Sweep.Found) / float(Sweep.Tried) : 0.f;
 			TestTrue(*FString::Printf(TEXT("%s, %s: a spot for at least %.0f%% of the placings (%d of %d)"), Case.Name, Chassis, Case.Share * 100.f, Sweep.Found, Sweep.Tried),
 				Sweep.Tried >= 40 && Share >= Case.Share);
-			TestTrue(*FString::Printf(TEXT("%s, %s: every spot is hidden, its peek sees the enemy, both clear and in range (%d broken; first: %s)"), Case.Name, Chassis, Sweep.Broken, *Sweep.FirstBroken),
+			TestTrue(*FString::Printf(TEXT("%s, %s: every spot is hidden, its peek sees the enemy, both clear and in range, the step out walkable (%d broken; first: %s)"), Case.Name, Chassis, Sweep.Broken, *Sweep.FirstBroken),
 				Sweep.Broken == 0);
 		}
 	{
@@ -140,6 +144,7 @@ bool FRobotCoverPlanTest::RunTest(const FString&)
 		TestTrue(TEXT("it rests at the spot first"), Rh.Step == ERobotCoverStep::Hide);
 		Rh.Update(In, Rules);
 		TestTrue(TEXT("after resting, gun ready and cool, it steps out"), Rh.Step == ERobotCoverStep::Out && Rh.Peeks == 1);
+		TestEqual(TEXT("the second it stood at the spot is counted, the way there is not"), Rh.AtHide, 1.f);
 		In.bSeen = true;
 		for (int32 I = 0; I < 7; ++I) Rh.Update(In, Rules);
 		TestTrue(TEXT("in sight, it stays out until the exposure"), Rh.Step == ERobotCoverStep::Out);
