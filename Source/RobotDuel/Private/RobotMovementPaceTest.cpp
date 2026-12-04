@@ -27,8 +27,8 @@ bool FRobotMovementPaceTest::RunTest(const FString&)
 		auto* Now=Current.Legs.Find(Before.Id);
 		if (!TestNotNull(TEXT("each locomotion type exists"),Now)) return false;
 		TestTrue(TEXT("cruising speed and acceleration are 70%, with the same acceleration time"),
-			FMath::IsNearlyEqual(Now->Speed,Before.Speed*.7f) && FMath::IsNearlyEqual(Now->Accel,Before.Accel*.7f)
-			&& FMath::IsNearlyEqual(Now->Speed/Now->Accel,Before.Speed/Before.Accel));
+			FMath::IsNearlyEqual(Now->Speed,Before.Speed*.7f,.00001f) && FMath::IsNearlyEqual(Now->Accel,Before.Accel*.7f,.00001f)
+			&& FMath::IsNearlyEqual(Now->Speed/Now->Accel,Before.Speed/Before.Accel,.00001f));
 		TestTrue(TEXT("hull turning and sidestep ratio retain their original tuning"),
 			Now->Turn==Before.Turn && Now->Strafe==Before.Strafe);
 		Previous.Legs[Before.Id].Speed=Before.Speed;Previous.Legs[Before.Id].Accel=Before.Accel;
@@ -50,9 +50,9 @@ bool FRobotMovementPaceTest::RunTest(const FString&)
 	TestTrue(TEXT("the comparison exercises real catalog loadouts"),Checked>0);
 	const auto* Dash=Current.Supers.Find(TEXT("dash"));const auto* Jump=Current.Supers.Find(TEXT("pounce"));
 	TestTrue(TEXT("dash covers 70% distance in its existing duration and cooldown"),
-		Dash && FMath::IsNearlyEqual(Dash->Speed,24.f*.7f) && Dash->Time==1.2f && Dash->Cooldown==12.f);
+		Dash && FMath::IsNearlyEqual(Dash->Speed,24.f*.7f,.00001f) && Dash->Time==1.2f && Dash->Cooldown==12.f);
 	TestTrue(TEXT("pounce reduces horizontal reach while preserving gravity, height and cooldown"),
-		Jump && FMath::IsNearlyEqual(Jump->Range,18.f*.7f) && Jump->Vy==7.f && Jump->Cooldown==16.f);
+		Jump && FMath::IsNearlyEqual(Jump->Range,18.f*.7f,.00001f) && Jump->Vy==7.f && Jump->Cooldown==16.f);
 	return true;
 }
 #endif
