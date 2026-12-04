@@ -1,6 +1,7 @@
 // The hangar page of the main menu: mastery of every frame and gun, and the cosmetics worn on each.
 //
-//   Left     three tabs (frames, guns, pilot) and the list of the tab: every frame or gun with its mastery level.
+//   Left     four tabs (frames, guns, pilot, garage) and the list of the tab: every frame or gun with its mastery
+//            level. The garage tab, the person's own named robots, is drawn by RobotGarageHUD.cpp.
 //   Middle   the selected frame or gun: mastery, career damage and kills, and its cosmetic slots as cards. A card
 //            says whether the item is worn, can be worn, or how it is obtained. Clicking a card wears it.
 //   Right    the menu's blue robot, dressed in what is worn; picking a frame or a gun puts a robot that has it on
@@ -15,6 +16,7 @@
 #include "RobotDuelData.h"
 #include "RobotDuelGameMode.h"
 #include "RobotMastery.h"
+#include "RobotNames.h"
 #include "RobotPawn.h"
 #include "RobotProfile.h"
 #include "RobotRewards.h"
@@ -36,7 +38,7 @@ namespace
 	/** Mastery levels 0..5: grey, then cool to warm. */
 	const FLinearColor LevelColors[] = { FLinearColor(0.42f, 0.46f, 0.5f), FLinearColor(0.55f, 0.75f, 0.85f), FLinearColor(0.32f, 0.78f, 0.95f), FLinearColor(0.45f, 0.85f, 0.55f), FLinearColor(0.68f, 0.62f, 1.f), FLinearColor(1.f, 0.77f, 0.28f) };
 
-	enum { TabFrames, TabGuns, TabPilot };
+	enum { TabFrames, TabGuns, TabPilot, TabGarage, TabCount };
 	/** Arg of "menu_hangar_equip" that empties a slot of this kind. */
 	const TCHAR* ClearKinds[] = { TEXT("paint"), TEXT("finish"), TEXT("gunSkin"), TEXT("banner"), TEXT("title") };
 
@@ -104,6 +106,32 @@ FString ARobotDuelHUD::RobotTitle(const ARobotPawn& R) const
 	return Title && Title->Kind == TEXT("title") ? Title->Text.Left(32) : FString();
 }
 
+FString ARobotDuelHUD::RobotPlate(const ARobotPawn& R) const
+{
+	// the pilot (or the game's robot label), then a garage robot's own name as typed, then the pilot's title
+	FString Line = RobotNames::Shown(R);
+	const FString Robot = R.Look().Robot.Left(64);
+	if (!Robot.IsEmpty()) Line += TEXT("  |  ") + Robot;
+	const FString Title = RobotTitle(R);
+	if (!Title.IsEmpty()) Line += TEXT("  |  ") + FRobotLocale::Tr(Title);
+	return Line;
+}
+
+float ARobotDuelHUD::DrawMarks(int32 Marks, float X, float Y, float H, const FLinearColor& Col)
+{
+	// tally strokes, every fifth one across the four before it
+	const int32 N = FMath::Clamp(Marks, 0, 64);
+	const float Step = FMath::Max(1.f, H * 0.42f), Thick = FMath::Max(1.f, H * 0.14f);
+	float Cx = X;
+	for (int32 I = 0; I < N; ++I)
+	{
+		if (I % 5 == 4) { DrawLine(Cx - Step * 4.4f, Y + H * 0.75f, Cx - Step * 0.4f, Y + H * 0.25f, Col, Thick); Cx += Step * 0.6f; continue; }
+		DrawRect(Col, Cx, Y, Thick, H);
+		Cx += Step;
+	}
+	return Cx - X;
+}
+
 void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 {
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
@@ -122,10 +150,11 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 	// ---- tabs
 	const float L = 64.f, Top = 150.f, LW = 430.f, Bottom = MDH - 36.f;
 	{
-		const TCHAR* Names[] = { TEXT("FRAMES"), TEXT("GUNS"), TEXT("PILOT") };
-		const float Tw = (LW - 16.f) / 3.f;
-		for (int32 I = 0; I < 3; ++I) MenuButton(L + I * (Tw + 8.f), 104.f, Tw, 38.f, Names[I], TEXT("menu_hangar_tab"), I, HangarTab == I ? 1 : 0, false, true, 17.f);
+		const TCHAR* Names[] = { TEXT("FRAMES"), TEXT("GUNS"), TEXT("PILOT"), TEXT("GARAGE") };
+		const float Tw = (LW - 8.f * (TabCount - 1)) / TabCount;
+		for (int32 I = 0; I < TabCount; ++I) MenuButton(L + I * (Tw + 8.f), 104.f, Tw, 38.f, Names[I], TEXT("menu_hangar_tab"), I, HangarTab == I ? 1 : 0, false, true, 16.f);
 	}
+	if (HangarTab == TabGarage) { DrawMenuGarage(G); return; } // the person's own robots (RobotGarageHUD.cpp)
 	MenuPanel(L, Top, LW, Bottom - Top, HFill, HEdge);
 
 	auto LevelBar = [&](float X, float Y, float W, const TArray<int32>& Steps, int64 Points, int32 Level)
@@ -371,19 +400,24 @@ void ARobotDuelHUD::DrawMenuHangar(ARobotDuelGameMode* G)
 void ARobotDuelHUD::HangarShow(ARobotDuelGameMode* G)
 {
 	if (!G || G->bClientPresentation || G->State != ERobotMatchState::Menu) return;
+	if (HangarTab == TabGarage) { GarageShow(G); return; }
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	const int32 Preset = HangarTab == TabFrames ? PresetWith(D, HangarFrame, FString()) : HangarTab == TabGuns ? PresetWith(D, FString(), HangarGun) : INDEX_NONE;
-	if (Preset == INDEX_NONE || Preset == G->ShownA) return;
-	if (HangarSavedPreset == MIN_int32) HangarSavedPreset = G->PlayerPreset; // put back when the page is left
-	G->MenuStep(ERobotMenuRow::BlueRobot, Preset - G->PlayerPreset);
+	// these tabs dress the presets, so a preset goes on show, not a garage robot in its own look
+	if (Preset == INDEX_NONE || (Preset == G->ShownA && !G->PlayerGaragePick())) return;
+	if (HangarSavedPreset == MIN_int32) { HangarSavedPreset = G->PlayerPreset; HangarSavedGarage = G->PlayerGarage; } // put back when the page is left
+	G->PickPlayerRobot(Preset);
 }
 
 void ARobotDuelHUD::HangarLeave(ARobotDuelGameMode* G)
 {
+	GarageTypingEnd();
 	if (HangarSavedPreset == MIN_int32) return;
 	const int32 Saved = HangarSavedPreset;
+	const FString SavedGarage = HangarSavedGarage;
 	HangarSavedPreset = MIN_int32;
-	if (G && !G->bClientPresentation && G->State == ERobotMatchState::Menu && Saved != G->PlayerPreset) G->MenuStep(ERobotMenuRow::BlueRobot, Saved - G->PlayerPreset);
+	HangarSavedGarage.Reset();
+	if (G && !G->bClientPresentation && G->State == ERobotMatchState::Menu) G->PickPlayerRobot(Saved, SavedGarage);
 }
 
 void ARobotDuelHUD::HangarAction(FName Action, int32 Arg)
@@ -392,7 +426,9 @@ void ARobotDuelHUD::HangarAction(FName Action, int32 Arg)
 	URobotDuelDataSubsystem* DataSystem = URobotDuelDataSubsystem::Get(this);
 	if (!G || !DataSystem || !DataSystem->IsLoaded()) return;
 	const FRobotDuelData& D = DataSystem->GetData();
-	if (Action == TEXT("menu_hangar_tab")) { HangarTab = FMath::Clamp(Arg, 0, 2); HangarShow(G); return; }
+	if (Action.ToString().StartsWith(TEXT("menu_hangar_garage"))) { GarageAction(Action, Arg); return; }
+	GarageTypingEnd(); // any other click closes the name box without saving
+	if (Action == TEXT("menu_hangar_tab")) { HangarTab = FMath::Clamp(Arg, 0, TabCount - 1); HangarShow(G); return; }
 	if (Action == TEXT("menu_hangar_sel"))
 	{
 		if (HangarTab == TabFrames) { TArray<FString> Frames; D.Chassis.GetKeys(Frames); if (Frames.IsValidIndex(Arg)) HangarFrame = Frames[Arg]; }
@@ -427,8 +463,9 @@ void ARobotDuelHUD::HangarAction(FName Action, int32 Arg)
 void ARobotDuelHUD::HangarKeys(int32 DirX, int32 DirY)
 {
 	ARobotDuelGameMode* G = ARobotDuelGameMode::View(this);
-	if (DirX) HangarAction(TEXT("menu_hangar_tab"), (HangarTab + DirX + 3) % 3);
+	if (DirX) HangarAction(TEXT("menu_hangar_tab"), (HangarTab + DirX + TabCount) % TabCount);
 	if (!DirY || !G) return;
+	if (HangarTab == TabGarage) { GarageKeys(DirY); return; }
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	if (HangarTab == TabFrames)
 	{

@@ -9,6 +9,7 @@
 
 #include "RobotArt.h"
 #include "RobotCosmetics.h"
+#include "RobotGarage.h"
 #include "RobotHullDetail.h"
 #include "RobotDuelData.h"
 #include "RobotDuelGameMode.h"
@@ -151,7 +152,12 @@ void ARobotPawn::RefreshPilotLook()
 	if (FRobotNet::IsClient(this) || Parts.Num() == 0 || IsActorBeingDestroyed()) return;
 	FRobotNetLook Look; // a bot wears nothing
 	if (const ARobotPlayerController* PC = Cast<ARobotPlayerController>(GetController()))
+	{
 		Look = FRobotCosmetics::Resolve(URobotDuelDataSubsystem::D(this), PC->PilotCosmetics(), Loadout);
+		// a garage robot's name and marks go on its name plate (RobotGarage.h)
+		Look.Robot = PC->PilotRobot();
+		Look.Marks = uint8(FMath::Clamp(Look.Robot.IsEmpty() ? 0 : PC->PilotMarks(), 0, 255));
+	}
 	SetLook(Look);
 }
 
@@ -191,7 +197,10 @@ void ARobotDuelGameMode::RefreshPreviewLook()
 			else Slots.Add(FRobotCosmetics::SlotKey(Item->Kind, R->Loadout.Chassis), Id);
 		}
 #endif
-		R->SetLook(FRobotCosmetics::Resolve(D, Slots, R->Loadout));
+		FRobotNetLook Look = FRobotCosmetics::Resolve(D, Slots, R->Loadout);
+		int32 Marks = 0;
+		if (!IsWatchMode() && FRobotGarage::LocalPlate(this, Look.Robot, Marks)) Look.Marks = uint8(FMath::Clamp(Marks, 0, 255));
+		R->SetLook(Look);
 	}
 }
 
