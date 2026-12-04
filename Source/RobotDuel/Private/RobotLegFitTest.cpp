@@ -1,11 +1,16 @@
-// Armour on a stepping leg never cuts into its own foot (RobotLegFit.h).
+// A stepping leg keeps out of its own foot and out of the hull (RobotLegFit.h).
 //
 // Every frame in the data file is walked on every set of stepping legs (biped walker, reverse-knee strider, feline
 // paws) through everything the game does to a leg: running, braking, turning on the spot and at speed, strafing,
 // reversing, crawling, stop-and-go, a dash, a shove from a hit, mud and ice (the foot twisted round under the hull),
-// and slopes up, down and across. Each frame each leg is posed as ARobotPawn::UpdateGait poses it, and every plate and
-// guard on it must stay RobotLegFit::ClearCm clear of the sole. The old layout, whose lower shin plates passed through
-// the foot at every step, must be caught.
+// and slopes up, down and across. Each frame each leg is posed as ARobotPawn::UpdateGait poses it, a shin on the foot
+// and a thigh folded at the knee up to the hip, and:
+// - every plate and guard on it stays RobotLegFit::ClearCm clear of the sole (ArmourClearsTheFoot), and of the plates
+//   across the knee;
+// - the top of the leg stays on its hip, and nothing on the leg rises above the hip further than the hull leaves room
+//   for, RobotLegFit::HipRoomM (HipStaysOutOfTheHull).
+// The old shin plates, which passed through the foot at every step, and the old stiff leg, which ran up into the hull
+// by up to a metre and a half, must both be caught.
 #include "CoreMinimal.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "RobotLegFit.h"
@@ -52,9 +57,28 @@ bool FRobotLegFitBoxTest::RunTest(const FString&)
 	const FQuat ToesUp(FRotator(20.f, 0.f, 0.f));
 	TestTrue(TEXT("tipping the toes up brings the sole closer to a plate over them"), RobotLegFit::Gap(Plate, Sole, ToesUp) < 10.f);
 	// a leg straight over a flat sole poses as it was built
-	FQuat Lean, SoleInLeg;
-	RobotLegFit::Pose(FVector::UpVector, FQuat::Identity, FQuat::Identity, Lean, SoleInLeg);
-	TestTrue(TEXT("a straight leg over a flat sole: nothing turns"), Lean.Equals(FQuat::Identity, 1.e-5f) && SoleInLeg.Equals(FQuat::Identity, 1.e-5f));
+	const float HipCm = 250.f;
+	RobotLegFit::FKnee Knee;
+	Knee.AtM = 1.25f;
+	const RobotLegFit::FPose Straight = RobotLegFit::Pose(FVector(0., 0., HipCm), HipCm, Knee, FQuat::Identity, FQuat::Identity);
+	TestTrue(TEXT("a straight leg over a flat sole: nothing turns"), Straight.Shin.Equals(FQuat::Identity, 1.e-5f) && Straight.Thigh.Equals(FQuat::Identity, 1.e-5f)
+		&& Straight.Sole.Equals(FQuat::Identity, 1.e-5f) && Straight.BendDeg < 0.01f && Straight.HipGapCm < 0.01f);
+	// the body rides 60 cm lower over a foot ahead of the hip: the knee folds, forward of the leg, and the top of the
+	// thigh stays on the hip; a hock folds the other way
+	const FVector Low(-40., 0., HipCm - 60.);
+	const RobotLegFit::FPose Bent = RobotLegFit::Pose(Low, HipCm, Knee, FQuat::Identity, FQuat::Identity);
+	const FVector KneeAt = Bent.Shin.RotateVector(FVector(0., 0., Knee.AtM * 100.));
+	const FVector TopAt = Bent.Shin.RotateVector(FVector(0., 0., Knee.AtM * 100.) + Bent.Thigh.RotateVector(FVector(0., 0., HipCm - Knee.AtM * 100.)));
+	TestTrue(FString::Printf(TEXT("a foot closer than the leg is long: the knee folds (%.0f deg) and the top of the thigh is on the hip (%.2f cm off)"), Bent.BendDeg, Bent.HipGapCm),
+		Bent.BendDeg > 20.f && Bent.HipGapCm < RobotLegFit::HipHoldCm && FVector::Dist(TopAt, Low) < RobotLegFit::HipHoldCm);
+	TestTrue(TEXT("a knee folds forward of the line from the foot to the hip"), KneeAt.X > Low.X * Knee.AtM * 100. / Low.Size() + 5.);
+	RobotLegFit::FKnee Hock = Knee;
+	Hock.Way = -1.f;
+	const RobotLegFit::FPose Cat = RobotLegFit::Pose(Low, HipCm, Hock, FQuat::Identity, FQuat::Identity);
+	TestTrue(TEXT("a hock folds behind it"), Cat.Shin.RotateVector(FVector(0., 0., Knee.AtM * 100.)).X < Low.X * Knee.AtM * 100. / Low.Size() - 5. && Cat.HipGapCm < RobotLegFit::HipHoldCm);
+	// a foot out of reach: the leg goes straight at the hip and falls short of it
+	const RobotLegFit::FPose Far = RobotLegFit::Pose(FVector(0., 0., HipCm + 30.), HipCm, Knee, FQuat::Identity, FQuat::Identity);
+	TestTrue(TEXT("a foot out of reach: the leg is straight, 30 cm short"), Far.BendDeg < 0.01f && FMath::IsNearlyEqual(Far.HipGapCm, 30.f, 0.1f));
 	// tracks and hover pods carry no stepping-leg shells
 	TArray<RobotLegFit::FShell> None;
 	RobotLegFit::Shells(RobotLegFit::ELegs::Tracks, false, 2.5f, 1.f, None);
@@ -96,8 +120,10 @@ bool FRobotLegFitTest::RunTest(const FString&)
 
 			const RobotLegFit::FFit Fit = RobotLegFit::Walk(B);
 			TestTrue(Robot + TEXT(": the walk was walked"), Fit.Frames > 1000);
-			TestTrue(Robot + FString::Printf(TEXT(": no plate or guard cuts into the foot (closest: %s, %.1f cm, in \"%s\"; the leg leaned up to %.0f deg)"),
+			TestTrue(Robot + FString::Printf(TEXT(": no plate or guard cuts into the foot (closest: %s, %.1f cm, in \"%s\"; the shin leaned up to %.0f deg)"),
 				Fit.Shell, Fit.GapCm, Fit.Move, Fit.LeanDeg), Fit.GapCm >= RobotLegFit::ClearCm);
+			TestTrue(Robot + FString::Printf(TEXT(": the plates above the knee keep off the ones below it (closest: %s and %s, %.1f cm, in \"%s\"; the knee folded up to %.0f deg)"),
+				Fit.KneeShells[0], Fit.KneeShells[1], Fit.KneeGapCm, Fit.KneeMove, Fit.BendDeg), Fit.KneeGapCm >= RobotLegFit::ClearCm);
 			++Checked;
 		}
 	}
@@ -118,6 +144,51 @@ bool FRobotLegFitTest::RunTest(const FString&)
 			Old.Add(Front);
 			const RobotLegFit::FFit Fit = RobotLegFit::Walk(B, &Old);
 			TestTrue(FString::Printf(TEXT("the old lower shin plate is caught cutting into the foot (%.1f cm)"), Fit.GapCm), Fit.GapCm < 0.f);
+		}
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotLegHipTest, "RobotDuel.Legs.HipStaysOutOfTheHull", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotLegHipTest::RunTest(const FString&)
+{
+	FString Json;
+	FRobotDuelData D;
+	if (!TestTrue(TEXT("data file reads"), FFileHelper::LoadFileToString(Json, *(FPaths::ProjectContentDir() / TEXT("Data/RobotDuelData.json"))) && FJsonObjectConverter::JsonObjectStringToUStruct(Json, &D, 0, 0))) return false;
+	TestTrue(TEXT("there are frames"), D.Chassis.Num() > 0);
+
+	const float RoomCm = RobotLegFit::HipRoomM * 100.f;
+	int32 Checked = 0;
+	for (const auto& Legs : D.Legs)
+	{
+		RobotLegFit::ELegs Kind = RobotLegFit::ELegs::Walker;
+		if (!LegFitLegs(Legs.Key, Kind)) continue;
+		for (const auto& Frame : D.Chassis)
+		{
+			const RobotLegFit::FBuild B = LegFitBuild(Frame.Key, Frame.Value, Legs.Value, Kind);
+			const FString Robot = Frame.Key + TEXT(" on ") + Legs.Key;
+			const RobotLegFit::FFit Fit = RobotLegFit::Walk(B);
+			TestTrue(Robot + TEXT(": the walk was walked"), Fit.Frames > 1000);
+			TestTrue(Robot + FString::Printf(TEXT(": the top of the leg stays on its hip (%.2f cm off at most)"), Fit.HipGapCm), Fit.HipGapCm <= RobotLegFit::HipHoldCm);
+			TestTrue(Robot + FString::Printf(TEXT(": nothing on the leg rises into the hull past the room left for it (%s, %.1f cm over the hip in \"%s\", room %.0f cm; the thigh turned up to %.0f deg)"),
+				Fit.HipPart, Fit.HipRiseCm, Fit.HipMove, RoomCm, Fit.ThighDeg), Fit.HipRiseCm <= RoomCm);
+			++Checked;
+		}
+	}
+	TestTrue(TEXT("every frame was walked on every set of stepping legs"), Checked == D.Chassis.Num() * 3);
+
+	// the check would have caught the old stiff leg: posed as one rod from the foot towards the hip, it was pushed up
+	// into the hull by however much closer the foot came than the leg is long
+	{
+		const FChassisDef* Ch = D.Chassis.Find(TEXT("brawler"));
+		const FLegsDef* Lg = D.Legs.Find(TEXT("walker"));
+		if (TestTrue(TEXT("the brawler and walker legs are in the data"), Ch && Lg))
+		{
+			RobotLegFit::FBuild B = LegFitBuild(TEXT("brawler"), *Ch, *Lg, RobotLegFit::ELegs::Walker);
+			B.bStiff = true;
+			const RobotLegFit::FFit Fit = RobotLegFit::Walk(B);
+			TestTrue(FString::Printf(TEXT("the old stiff leg is caught leaving its hip (%.0f cm) and rising into the hull (%.0f cm)"), Fit.HipGapCm, Fit.HipRiseCm),
+				Fit.HipGapCm > 50.f && Fit.HipRiseCm > RoomCm + 30.f);
 		}
 	}
 	return true;
