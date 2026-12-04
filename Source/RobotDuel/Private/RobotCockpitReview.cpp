@@ -31,7 +31,7 @@ namespace
 		TArray<FRobotLoadout> Frames;
 		int32 Index = -1, Step = 0, Passed = 0, Failed = 0;
 		bool bCapture = false, bQuit = false, bWasCockpit = false, bWasCustom = false, bHoldLook = false;
-		double Ready = 0.0, Started = 0.0;
+		double Ready = 0.0, Started = 0.0, LookReleasedAt = 0.0;
 		FString Dir;
 
 		ARobotPlayerController* PC() const { return Cast<ARobotPlayerController>(World->GetFirstPlayerController()); }
@@ -149,6 +149,7 @@ namespace
 					C->CrackGlass(FVector(1., 0.35, -0.05), 0.4f);
 					C->MuddyGlass(FVector(1., 0.3, -0.2), 0.05f);
 					C->ShowThreat(FVector(0., -1., 0.), true);
+					Check(C->LitThreat() == 6, Frames[Index].Chassis + TEXT(": fire from the left lights the left lamp of the threat ring"));
 					C->TurnHead(-35.f, 4.f);
 					bHoldLook = true;
 				}
@@ -162,18 +163,21 @@ namespace
 				// with the windscreen layers the stars are drawn into its pictures; without them they are bars in front of the pilot
 				Check(C && C->CrackStars() == 2 && (C->Windscreen() || C->CrackPieces() >= 14),
 					Who + FString::Printf(TEXT(": hits on the canopy crack the glass (%d stars, %d bars)"), C ? C->CrackStars() : 0, C ? C->CrackPieces() : 0));
-				Check(C && C->LitThreat() == 6, Who + TEXT(": fire from the left lights the left lamp of the threat ring"));
 				Check(C && C->IsLookingAround() && C->HeadLook().X < -30.f, Who + TEXT(": the pilot's head turns while the look key is held"));
 				Check(Cam && FMath::Abs(FRotator::NormalizeAxis(Cam->GetCameraRotation().Yaw - PC()->GetControlRotation().Yaw) + 35.f) < 6.f,
 					Who + TEXT(": the picture turns with the head, the guns stay where they pointed"));
 				Shoot(TEXT("damage"));
 				bHoldLook = false;
-				Step = 6; Ready = Now + 0.7;
+				LookReleasedAt = Now;
+				Step = 6; Ready = Now + 0.1;
 				return true;
 			}
 			default:
 			{
 				const URobotCockpitComponent* C = Seat();
+				// The motion integrator caps its timestep. Under screenshot/GPU load, 0.7 wall-clock
+				// seconds can contain less than 0.7 seconds of head motion; observe the real return.
+				if (C && C->IsLookingAround() && Now - LookReleasedAt < 5.0) { Ready = Now + 0.1; return true; }
 				Check(C && !C->IsLookingAround(), Frames[Index].Chassis + TEXT(": the head swings back when the key is let go"));
 				Step = 0; Ready = Now + 0.1;
 				return true;
