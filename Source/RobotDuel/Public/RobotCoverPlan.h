@@ -93,9 +93,12 @@ struct ROBOTDUEL_API FRobotCoverRhythm
 	float HealthAtOut = 1.f;
 	float QuietT = 0.f;
 	float PushLeft = 0.f;
-	/** How often it stepped out, and the seconds it spent with a spot (hiding or out). */
+	/** How often it stepped out, the seconds it spent with a spot (hiding or out), the seconds of those it stood at the
+	 *  hide spot, and how often its controller gave it another spot. */
 	int32 Peeks = 0;
 	float InCover = 0.f;
+	float AtHide = 0.f;
+	int32 Spots = 0;
 
 	void Reset() { *this = FRobotCoverRhythm(); }
 	/** One frame. False: it is not fighting from cover now (it gave the cover up after a quiet spell). */
@@ -120,6 +123,9 @@ struct ROBOTDUEL_API FRobotCoverPlan
 	/** Every sampled point of Body standing at Spot (its middle from knee to top, both sides from half height to top) is
 	 *  out of sight of an eye EnemyEye metres up at Enemy. */
 	static bool Hidden(const TArray<FRobotArenaLayout::FBlock>& Solids, const FVector2D& Spot, const FRobotCoverBody& Body, const FVector2D& Enemy, float EnemyEye);
+	/** The straight way from From to To keeps Pad metres from every block a robot cannot step over: it can be walked
+	 *  without the route grid, which closes the cells beside a block, where the spots are. */
+	static bool WalkClear(const TArray<FRobotArenaLayout::FBlock>& Solids, const FVector2D& From, const FVector2D& To, float Pad = 2.6f);
 	/** From an eye EyeH metres up at From, a point AtH metres up at To is in sight. */
 	static bool Sees(const TArray<FRobotArenaLayout::FBlock>& Solids, const FVector2D& From, float EyeH, const FVector2D& To, float AtH);
 	/** The best spot to fight the enemy at Enemy from, for a pilot standing at Me, or none. Candidates stand behind each

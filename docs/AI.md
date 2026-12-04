@@ -76,8 +76,8 @@ pilots walking back and forth between two beacons.
 - `rd.AI.TeamParts` is a bit mask of the brain's parts, for finding out what each is worth: 1 focus, 2 fall
   back, 4 guard, 8 range by plan, 16 pincer, 32 hold, 64 skirmish, 128 regroup, 256 spread (511 = all).
 - `rd.AI.RouteGrid 0` builds the route grid only on maps that make their own (applies when a map is next built).
-- `rd.AI.Cover 0` turns off fighting from cover in arena duels; `2` gives it to blue only, `3` to red only (see
-  "Fighting from cover" below).
+- `rd.AI.Cover 1` turns on fighting from cover in arena duels (off by default for now); `2` gives it to blue only,
+  `3` to red only (see "Fighting from cover" below).
 - `rd.BotMatch map=0+2+5 size=1+3+5 rule=sector time=240 speed=4 seed=1 repeat=1 quit` plays unattended AI
   matches and prints one `BOT_MATCH` line each: time to the first sighting and the first damage, seconds spent
   pushing against something, the plans each side used, who won or was ahead. `map=all` runs all eight maps.
@@ -148,9 +148,11 @@ trigger time or damage, so that change was left out.
 
 ## Fighting from cover
 
-On the classic arena and the `proving` layout a duel used to be two pilots walking at each other: a pilot used a
-pillar or a container only to heal behind it or when its route happened to pass one. A Veteran or Ace pilot (DATA.ai `tactics` of 0.5
-or more) that holds its range or kites now fights from behind a block (`RobotCoverPlan.h`, `ARobotAIController::FightFromCover`):
+On the classic arena and the `proving` layout a duel is two pilots walking at each other: a pilot uses a pillar or a
+container only to heal behind it or when its route happens to pass one. With `rd.AI.Cover` on (it is **off by
+default** until the bot duels show that it works, see the measurements below), a Veteran or Ace pilot (DATA.ai
+`tactics` of 0.5 or more) that holds its range or kites fights from behind a block (`RobotCoverPlan.h`,
+`ARobotAIController::FightFromCover`):
 
 - **where:** behind a block at least 2 m tall, on the far side from its enemy, within a 30 m walk and inside its
   guns' reach, and far enough from every face (3.2 m) that the wall nudge leaves it there. The spot has to hide the
@@ -167,14 +169,30 @@ or more) that holds its range or kites now fights from behind a block (`RobotCov
 
 It is limited to 1 v 1 arena duels: not the team battles, the war maps or the large maps, where the team brain and
 the war goals do the moving. A pilot that is fleeing, on a scripted move or on its way to a goal does not use it,
-nor one whose tactic is to rush in (short-range guns), to flank or to heal, nor one that has lost its main gun (below). Rookies never do. The tactical stand's `ai` policy is the
-pilot's own play, so its episodes use cover as well. `RobotDuel.AI.CoverPlan` checks the geometry on the real data:
+nor one whose tactic is to rush in (short-range guns), to flank or to heal, nor one that has lost its main gun
+(below). Rookies never do. The tactical stand's `ai` policy is the pilot's own play, so with the switch on its
+episodes use cover as well. `RobotDuel.AI.CoverPlan` checks the geometry on the real data:
 from the spawns and a sweep of enemy positions, at least three quarters of the `proving` cases and nine in ten of the
 classic arena's find a spot for a scout, a brawler and a juggernaut, and every spot found hides the body, sees the
 enemy from the peek, stays inside the ring and clear of the blocks.
 
-`rd.AI.Cover 0` turns it off; `rd.BotMatch ... cover=2` gives it to blue only for an A/B run, and each `BOT_MATCH`
-line says the share of pilot time spent with a spot (`cover=blue/red`) and the number of peeks (`peeks=blue/red`).
+A spot is beside a block, and two older rules of the pilot's steering keep it away from blocks: heading into a block
+within 5.4 m of its face it slides along the face instead, and the route grid closes the cells within 2.5 m of a
+block. So a pilot on its way to a spot or a peek walks straight whenever that way keeps 2.6 m from every block
+(`FRobotCoverPlan::WalkClear`), otherwise by the route grid, and is not made to slide; the nudge off a wall it
+touches stays.
+
+`rd.AI.Cover 1` turns it on; `rd.BotMatch ... cover=1` does so for a run and `cover=2` gives it to blue only for an
+A/B run. Each `BOT_MATCH` line says the share of pilot time spent with a spot (`cover=blue/red`) and of it standing at
+the hide spot (`hide=`), the number of peeks (`peeks=`) and how often a pilot was given another spot (`spots=`).
+
+**Measured** on the packaged build of `9d912bd`, the first version, `kit_brawler_gun` against itself at Veteran, ten
+duels a run: on the classic arena the median duel went from 11.5 s to 36.5 s and every duel had peeks (three of ten
+also had 9 to 30 s of pushing against a pillar); on `proving` it stayed at 11 s against 14.5 s, only one duel in ten
+had a peek, and with cover on one side only that side won 5 of 20 and lost 14. The pilots held a spot for 60% of
+the fight but hardly ever stood at it: the slide rule above turned them aside 5 m from their block, since every spot
+is 3.2 to 5.3 m from one. That is what the straight walk fixes; it has not been measured yet, which is why the
+switch is off by default.
 
 ## After losing the main gun
 

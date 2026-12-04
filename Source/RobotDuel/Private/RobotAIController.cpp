@@ -35,7 +35,7 @@ namespace
 	FVector2D CoverCm(const FVector2D& Metres) { return FVector2D(Metres.Y, Metres.X) * RD_M; }
 	// Fighting from cover in arena duels (RobotCoverPlan.h, docs/AI.md). 0 = the old behaviour: only a pilot backing off
 	// to heal looks for a pillar, and two pilots in contact stand and trade.
-	TAutoConsoleVariable<int32> CVarCover(TEXT("rd.AI.Cover"), 1, TEXT("Veteran and Ace pilots in an arena duel fight from behind blocks and step out to shoot. 0 = off (old), 1 = both sides, 2 = blue only, 3 = red only."));
+	TAutoConsoleVariable<int32> CVarCover(TEXT("rd.AI.Cover"), 0, TEXT("Veteran and Ace pilots in an arena duel fight from behind blocks and step out to shoot. 0 = off (the default until the bot duels show it works, docs/AI.md), 1 = both sides, 2 = blue only, 3 = red only."));
 	// A gun's authored range is where it is meant to be used, not where its rounds stop. Beyond it a pilot fires
 	// when enough of them can still hit, and turns to fight while walking somewhere when one of its guns can.
 	// 0 = the old behaviour: fire at any distance once lined up, face the enemy while walking only inside 40 m.
@@ -719,8 +719,10 @@ void ARobotAIController::Tick(float Dt)
 	// heal, rushing and flanking come first.
 	const bool bCoverFight = CoverOn() && bKnown && !T->IsOut() && !T->bSafe && !Goal.IsSet() && !Scripted.MoveTo.IsSet() && !Leash.IsSet()
 		&& !bFlee && InWave <= 0.f && !R->IsImmobile() && (Tactic == TEXT("hold") || Tactic == TEXT("kite")) && Dist <= R->Reach() * 1.5f;
+	bool bCoverWay = false;
 	if (!bCoverFight) Cover.Drop();
-	else if (FightFromCover(P, Tp, Dt, CurrentVisual, Mv)) { Travel.Reset(); bRouted = false; }
+	else if (FightFromCover(P, Tp, Dt, CurrentVisual, Mv, bCoverWay)) { Travel.Reset(); bRouted = false; }
+	else bCoverWay = false;
 	// no progress toward the goal for 3 s: take a detour to one side
 	if (bRouted) ProgD = -1.f;
 	else if (Travel.IsSet())
@@ -733,7 +735,7 @@ void ARobotAIController::Tick(float Dt)
 	{
 		const FVector2D D = Detour->P - V2(P);
 		if (C->Time > Detour->Until || D.Size() < 150.f) Detour.Reset();
-		else Mv = D.GetSafeNormal() * 1.3f;
+		else { Mv = D.GetSafeNormal() * 1.3f; bCoverWay = false; }
 	}
 	// obstacles: measure to the nearest point of each block; heading into one, slide along its face instead
 	if (ARobotArena* A = ARobotArena::Find(this))
@@ -755,7 +757,9 @@ void ARobotAIController::Tick(float Dt)
 			const float Nx = Ex / Dd, Ny = Ey / Dd, Clear = Dd - 1.9f;
 			if (Clear > 3.5f) continue;
 			const float Into = Mv.X * Nx + Mv.Y * Ny;
-			if (Into < 0.f && !bRouted) // on a checked route the route decides the way; only the nudge off a wall below stays
+			// On a checked route the route decides the way, and so does the way to a cover spot, which is beside a block:
+			// this rule kept a pilot circling its block 5 m out and never at its spot. Only the nudge off a wall below stays.
+			if (Into < 0.f && !bRouted && !bCoverWay)
 			{
 				Mv.X -= Nx * Into; Mv.Y -= Ny * Into;
 				const float Tx = -Ny, Ty = Nx, Along = Mv.X * Tx + Mv.Y * Ty;
@@ -977,8 +981,9 @@ void ARobotAIController::CoverGun(bool& bReady, bool& bHot) const
 	bReady = Main && Main->Cd <= 0.f && Main->RecoveryLeft <= 0.f && !Main->bThermalLocked && Main->HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*R, *Main);
 }
 
-bool ARobotAIController::FightFromCover(const FVector& P, const FVector& Tp, float Dt, bool bSees, FVector2D& Mv)
+bool ARobotAIController::FightFromCover(const FVector& P, const FVector& Tp, float Dt, bool bSees, FVector2D& Mv, bool& bKnownWay)
 {
+	bKnownWay = false;
 	const ARobotPawn* R = Robot();
 	const ARobotPawn* T = Target.Get();
 	const UWorld* W = GetWorld();
@@ -1009,7 +1014,9 @@ bool ARobotAIController::FightFromCover(const FVector& P, const FVector& Tp, flo
 		Ask.MaxRange = FMath::Max(15.f, R->Reach() * 0.95f);
 		Ask.MinRange = FMath::Min(10.f, Ask.MaxRange * 0.5f);
 		Ask.WantRange = FMath::Clamp(RangeM, Ask.MinRange, Ask.MaxRange);
+		const TOptional<FRobotCoverSpot> Was = CoverSpot;
 		CoverSpot = FRobotCoverPlan::Pick(CoverSolids, Ask, CoverMetres(V2(P)), CoverBody(R), Enemy, CoverBody(T));
+		if (CoverSpot.IsSet() && (!Was.IsSet() || FVector2D::Distance(Was->Hide, CoverSpot->Hide) > 1.f)) ++Cover.Spots;
 		CoverVs = Enemy;
 		CoverExposed = 0.f;
 	}
@@ -1021,10 +1028,13 @@ bool ARobotAIController::FightFromCover(const FVector& P, const FVector& Tp, flo
 	In.Dt = Dt; In.bAtHide = bAtHide; In.bSeen = bSees; In.Health = Health; In.bHurt = bHurt;
 	CoverGun(In.bReady, In.bHot);
 	if (!Cover.Update(In, CoverRules())) return false;
-	// to the hide spot or out to the peek, round blocks on the route grid
-	const FVector2D Want = Cover.Step == ERobotCoverStep::Out ? CoverCm(CoverSpot->Peek) : Hide;
+	// To the hide spot or out to the peek. Straight when nothing stands in the way: the route grid closes the cells
+	// within 2.5 m of a block, so its route can end a cell short of a spot. Otherwise round the blocks on the grid.
+	const FVector2D WantM = Cover.Step == ERobotCoverStep::Out ? CoverSpot->Peek : CoverSpot->Hide;
+	const FVector2D Want = CoverCm(WantM);
 	FVector2D Via = Want;
-	FRobotNav::Steer(this, V2(P), Want, Via);
+	bKnownWay = FRobotCoverPlan::WalkClear(CoverSolids, CoverMetres(V2(P)), WantM);
+	if (!bKnownWay) bKnownWay = FRobotNav::Steer(this, V2(P), Want, Via);
 	Mv = FVector2D::Distance(Want, V2(P)) < 120.f ? FVector2D::ZeroVector : (Via - V2(P)).GetSafeNormal() * 1.3f;
 	return true;
 }
