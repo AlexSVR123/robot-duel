@@ -30,8 +30,12 @@ installation, including when GitHub is temporarily unavailable.
 Game versions and download cache:
   %LOCALAPPDATA%\RobotDuelLauncher
 The launcher does not delete or modify the game's separate Unreal save folder.
-This prototype retains old builds/downloads; automatic disk cleanup is not
-implemented yet. The launcher itself currently updates by replacing its ZIP.
+Updates retain the current build and one rollback build per branch. Intermediate
+patch outputs and failed staging folders are removed; consumed downloads are
+deleted. Before each step the launcher checks free space for its output,
+uncached download and a 256 MiB reserve. A patch chain needs at most two temporary
+game copies at once, rather than one for every release in the chain.
+The launcher itself currently updates by replacing its ZIP.
 
 Validation: test_launcher.py checks stable and branch patch updates, save and
 state isolation, rollback, repair, cancellation, feed filtering, SHA verification

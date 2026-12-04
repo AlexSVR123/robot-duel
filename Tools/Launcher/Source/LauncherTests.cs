@@ -53,6 +53,8 @@ class LauncherTests {
                 updater.Install(c,Updater.Plan(c,"v1",new []{b,a}),CancellationToken.None).GetAwaiter().GetResult();
                 Check(updater.State.Current=="v3" && updater.State.Previous=="v1","multi-hop update commits only the final version");
                 Check(Directory.Exists(updater.VersionPath(firstDirectory)),"previous build remains available");
+                Check(Directory.GetDirectories(Path.Combine(root,"versions")).Length==2,"patch chain retains only current and rollback, not intermediate full copies");
+                Check(Directory.GetFiles(Path.Combine(root,"downloads")).Length==0,"consumed downloads are removed");
                 Updater.VerifyTree(updater.VersionPath(updater.State.CurrentDirectory),c,CancellationToken.None);
                 Check(true,"patched game hashes match complete build");
                 string prior=updater.State.CurrentDirectory;
@@ -67,12 +69,40 @@ class LauncherTests {
                 updater.Install(c,Updater.Plan(c,"v1",new []{b,a}),CancellationToken.None).GetAwaiter().GetResult();
                 Check(updater.State.Current=="v3","damaged installation automatically uses verified full build");
                 string damagedBefore=updater.State.CurrentDirectory;
+                Cache(root,Path.Combine(fixtures,"v3"),c.Full);
                 updater.Install(c,new UpdatePlan {Bytes=c.Full.Bytes},CancellationToken.None).GetAwaiter().GetResult();
                 Check(updater.State.CurrentDirectory!=damagedBefore && updater.State.Current=="v3","repair can reinstall the same release safely");
                 var bad=Json.Read<Manifest>(Json.Write(c));bad.SourceUrl=c.SourceUrl;bad.Files[0].Hash=new string('0',64);
                 string activeBefore=updater.State.CurrentDirectory;
+                Cache(root,Path.Combine(fixtures,"v3"),c.Full);
                 Reject(()=>updater.Install(bad,new UpdatePlan(),CancellationToken.None).GetAwaiter().GetResult(),"target file mismatch rejects an update");
                 Check(updater.State.CurrentDirectory==activeBefore,"verification failure leaves active installation unchanged");
+                Check(Directory.GetDirectories(Path.Combine(root,"versions")).Length==2,"failed extraction verification leaves no staging or orphan installation");
+                string orphan=updater.VersionPath("v0.install-1234abcd");Directory.CreateDirectory(orphan);File.WriteAllText(Path.Combine(orphan,"junk"),"old");
+                string saves=Path.Combine(root,"userdata");Directory.CreateDirectory(saves);File.WriteAllText(Path.Combine(saves,"save"),"preserve");
+                updater.CleanupUnused();
+                Check(!Directory.Exists(orphan) && File.Exists(Path.Combine(saves,"save")),"legacy orphan cleanup preserves saves and active/rollback versions");
+                Check(Updater.RequiredSpace(c,c.Full,false)-Updater.RequiredSpace(c,c.Full,true)==c.Full.Bytes,"disk requirement includes uncached download plus output and reserve");
+                var oversized=Json.Read<Manifest>(Json.Write(c));oversized.SourceUrl=c.SourceUrl;oversized.Files[0].Bytes=Int64.MaxValue/4;
+                Reject(()=>updater.Install(oversized,new UpdatePlan(),CancellationToken.None).GetAwaiter().GetResult(),"insufficient disk space rejects before downloading or staging");
+                Check(updater.State.CurrentDirectory==activeBefore && Directory.GetDirectories(Path.Combine(root,"versions")).Length==2,"space rejection preserves installed and rollback builds");
+            }
+            string failedRoot=Path.Combine(fixtures,"failed-chain");
+            Cache(failedRoot,Path.Combine(fixtures,"v1"),a.Full);
+            using(var failed=new Updater(failedRoot,null)) {
+                failed.Install(a,new UpdatePlan(),CancellationToken.None).GetAwaiter().GetResult();
+                string original=failed.State.CurrentDirectory;
+                var badTarget=Json.Read<Manifest>(Json.Write(c));badTarget.SourceUrl=c.SourceUrl;badTarget.Files[0].Hash=new string('0',64);
+                Cache(failedRoot,Path.Combine(fixtures,"v2"),b.Patch);Cache(failedRoot,Path.Combine(fixtures,"v3"),c.Patch);
+                Reject(()=>failed.Install(badTarget,Updater.Plan(badTarget,"v1",new[]{b,a}),CancellationToken.None).GetAwaiter().GetResult(),"later hop verification failure is rejected");
+                Check(failed.State.CurrentDirectory==original && Directory.GetDirectories(Path.Combine(failedRoot,"versions")).Length==1,"failed multi-hop update removes all intermediates and preserves original game");
+                Updater.VerifyTree(failed.VersionPath(original),a,CancellationToken.None);
+            }
+            using(var cancel=new CancellationTokenSource())
+            using(var interrupted=new Updater(failedRoot,(message,percent)=>{if(message=="Applying patch to v3...")cancel.Cancel();})) {
+                Cache(failedRoot,Path.Combine(fixtures,"v2"),b.Patch);Cache(failedRoot,Path.Combine(fixtures,"v3"),c.Patch);
+                Reject(()=>interrupted.Install(c,Updater.Plan(c,"v1",new[]{b,a}),cancel.Token).GetAwaiter().GetResult(),"cancellation during later patch hop stops safely");
+                Check(interrupted.State.Current=="v1" && Directory.GetDirectories(Path.Combine(failedRoot,"versions")).Length==1,"cancelled multi-hop update cleans all temporary game copies");
             }
             using(var reopened=new Updater(root,null))Check(reopened.State.Current=="v3","installed state survives restart");
             string branch="feature/menu-war-audio";
