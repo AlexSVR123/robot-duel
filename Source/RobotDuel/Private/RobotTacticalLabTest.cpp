@@ -126,7 +126,13 @@ bool FRobotTacticalDataTest::RunTest(const FString&)
 	TestTrue(TEXT("smoke is 16 blocks and decide 50"), S.Suites.Contains(TEXT("smoke")) && S.Suites[TEXT("smoke")].Blocks == 16 && S.Suites.Contains(TEXT("decide")) && S.Suites[TEXT("decide")].Blocks == 50);
 	TestTrue(TEXT("PASS needs 20 points at Veteran with a 95% interval"), FMath::IsNearlyEqual(S.Verdict.Margin, 0.2f) && FMath::IsNearlyEqual(S.Verdict.Interval, 0.95f) && S.DecideLevel == TEXT("veteran") && S.Levels.FindRef(TEXT("veteran")) == TEXT("normal"));
 	if (const FTacticalStandScenario* Tc04 = FRobotTacticalLab::FindScenario(S, TEXT("TC04")))
+	{
 		TestTrue(TEXT("TC04 is judged with the target panel and with world cues only"), Tc04->Observe.Contains(TEXT("panel")) && Tc04->Observe.Contains(TEXT("cues")));
+		// v3: off the ceiling, the subject starts its own situation handicapped (the opposing one was not at the ceiling)
+		const FTacticalStandSituation* Own = FRobotTacticalLab::FindSituation(*Tc04, TEXT("own"));
+		const FTacticalStandSituation* Opp = FRobotTacticalLab::FindSituation(*Tc04, TEXT("opposing"));
+		TestTrue(TEXT("TC04 v3 starts the subject's core handicapped in its own situation only"), Own && Opp && Own->SubjectCore > 0.f && Own->SubjectCore < 1.f && Opp->SubjectCore == 1.f && Tc04->Version >= 3);
+	}
 
 	// ---- the places do what the scenarios say
 	const FMapDef& M = FRobotArenaLayout::Find(D, S.Layout);
