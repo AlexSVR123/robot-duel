@@ -105,6 +105,8 @@ struct ROBOTDUEL_API FRobotNetSlot
 	/** The person's pilot rank as their own game reported it (-1 for the AI). Shown in the lobby and used to
 	 *  split teams; it is not checked and never changes a robot. */
 	UPROPERTY() int32 Rank = -1;
+	/** The name of the person's garage robot (RobotGarage.h) as their own game sent it; empty for a preset. Shown only. */
+	UPROPERTY() FString Robot;
 	bool IsHuman() const { return Player != nullptr; }
 };
 
@@ -198,6 +200,8 @@ struct FRobotHostSetup
 	bool bSet = false;
 	ERobotMatchMode Mode = ERobotMatchMode::VsAI;
 	int32 PlayerPreset = 1, EnemyPreset = -1, BlueGear = 0, RedGear = 0, BlueFusion = 1, RedFusion = 1;
+	/** The host's garage robot (RobotGarage.h): its id only; the host's own game reads the rest from its profile. */
+	FString PlayerGarage;
 	FString Difficulty = TEXT("normal"), BlueDifficulty = TEXT("normal");
 	int32 Map = 0, Rounds = 0;
 	ERobotBattleRule BattleRule=ERobotBattleRule::SectorControl;

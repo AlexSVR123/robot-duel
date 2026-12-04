@@ -250,10 +250,9 @@ float ARobotDuelHUD::DrawRobotPanel(ARobotPawn* R, float X, float Y, float W)
 	DrawBanner(RobotBanner(*R), X, Y + 4.f * S, W, HeaderH - 2.f * S, 0.8f);
 	DrawRect(R->TeamColor, X, Y, W, 4.f * S);
 	float Yy = Y + 7.f * S;
-	const FString PilotTitle = RobotTitle(*R);
-	const FString PilotName = RobotNames::Shown(*R);
-	Text(FRobotDisplay::Ready(PilotTitle.IsEmpty() ? PilotName : PilotName + TEXT("  |  ") + FRobotLocale::Tr(PilotTitle)), X + Pad, Yy, Ink, 1.05f, 0, false, W * 0.55f);
+	Text(FRobotDisplay::Ready(RobotPlate(*R)), X + Pad, Yy, Ink, 1.05f, 0, false, W * 0.55f);
 	Text(FString::Printf(TEXT("%.0f t"), R->Stats.Mass), X + W - Pad, Yy, Mute, 0.85f, 2);
+	if (const int32 Marks = R->Look().Marks) DrawMarks(Marks, X + W * 0.58f, Yy + 3.f * S, FMath::Max(8.f * S, BodyPixels * 0.7f), FLinearColor(1.f, 0.77f, 0.28f, 0.9f)); // a garage robot's record
 	if (R->JamT > 0.f) Text(TEXT("JAMMED"), X + W * 0.62f, Yy, FLinearColor(0.62f, 0.85f, 1.f), 0.85f, 1);
 	Yy += HeaderH;
 	const float Bx = X + 68.f * S, Bw = W - 68.f * S - 49.f * S;
@@ -1497,15 +1496,17 @@ float ARobotDuelHUD::DrawNetSlots(ARobotNetGameState* GS, ARobotDuelGameMode* G,
 			DrawRect(Team == 0 ? TeamBlue : TeamRed, X, Y, 4.f * S, RowIn);
 			const int32 Preset = G ? G->SlotPreset(i) : Sl.Preset;
 			const FRobotDisplay Who = Sl.IsHuman() ? (bMe ? FRobotLocale::Format(TEXT("%s  (you)"), *Sl.Name) : FRobotDisplay::Ready(Sl.Name)) : FRobotDisplay(TEXT("AI pilot"));
-			FString Robot = Sl.IsHuman() || G ? PresetText(this, Preset) : FString(TEXT("host's pick"));
+			FString Robot = FRobotLocale::Tr(Sl.IsHuman() || G ? PresetText(this, Preset) : FString(TEXT("host's pick")));
+			// a garage robot's own name, as its pilot typed it, before the preset it is built on
+			if (Sl.IsHuman() && !Sl.Robot.IsEmpty()) Robot = Sl.Robot.Left(64) + TEXT("  (") + Robot + TEXT(")");
 			if (Sl.IsHuman() && Sl.Rank >= 0)
 			{
 				// the person's pilot rank beside their robot (their own game's word: experience, not skill)
-				Robot = FRobotLocale::Tr(Robot) + TEXT("   |   ") + FRobotLocale::Tr(FRobotRewards::RankName(RankRules, Sl.Rank));
+				Robot += TEXT("   |   ") + FRobotLocale::Tr(FRobotRewards::RankName(RankRules, Sl.Rank));
 				bRankShown = true;
 			}
 			const float NameH = Text(Who, X + 14.f * S, Y + 2.f * S, Sl.IsHuman() ? Ink : Mute, 0.9f, 0, false, W * 0.5f);
-			Text(Robot, X + 14.f * S, Y + FMath::Max(21.f * S, 2.f * S + NameH), Mute, 0.72f, 0, false, W * 0.62f);
+			Text(FRobotDisplay::Ready(Robot), X + 14.f * S, Y + FMath::Max(21.f * S, 2.f * S + NameH), Mute, 0.72f, 0, false, W * 0.62f);
 			const float Bh = 28.f * S, By = Y + (RowIn - Bh) * 0.5f;
 			if (bMe && bCanMove)
 			{
@@ -1717,8 +1718,7 @@ void ARobotDuelHUD::DrawNetResults(ARobotNetGameState* GS)
 	for (const ARobotPawn* R : All)
 	{
 		const FLinearColor Col = R->Team == 0 ? TeamBlue : TeamRed;
-		const FString Title = RobotTitle(*R);
-		Text(FRobotDisplay::Ready(RobotNames::Shown(*R) + (Title.IsEmpty() ? FString() : TEXT("  |  ") + FRobotLocale::Tr(Title)) + FRobotLocale::Tr(R == Mine ? TEXT("  (you)") : TEXT(""))), X + 24.f * S, Ry, Col, 0.82f, 0, false, Pw * 0.45f);
+		Text(FRobotDisplay::Ready(RobotPlate(*R) + FRobotLocale::Tr(R == Mine ? TEXT("  (you)") : TEXT(""))), X + 24.f * S, Ry, Col, 0.82f, 0, false, Pw * 0.45f);
 		Text(FString::FromInt(FMath::RoundToInt(R->Tally.Dmg)), X + Pw * 0.62f, Ry, Ink, 0.82f, 2);
 		Text(FString::FromInt(R->Tally.Parts), X + Pw * 0.78f, Ry, Ink, 0.82f, 2);
 		Text(FString::Printf(TEXT("%d / %d"), R->Tally.Hits, R->Tally.Shots), X + Pw - 24.f * S, Ry, Ink, 0.82f, 2);
