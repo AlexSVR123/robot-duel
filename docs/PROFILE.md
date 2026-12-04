@@ -1,10 +1,12 @@
 # Saved pilot profile
 
-The game keeps one profile per player: experience and rank, unlocked frames and tokens, codex entries, mastery counts, contract progress and equipped cosmetics. Code: `RobotProfile.h` / `RobotProfile.cpp`; test: `RobotDuel.Profile.SaveLoad`.
+The game keeps one profile per player: experience and rank, unlocked frames and tokens, codex entries, mastery counts, contract progress, the bot campaign run and records, and equipped cosmetics. Code: `RobotProfile.h` / `RobotProfile.cpp`; test: `RobotDuel.Profile.SaveLoad`.
 
 Nothing in the profile may change a robot's numbers in a match. It is loaded and saved only on the player's own PC, is never replicated, and a host cannot write a client's profile.
 
 Mastery (`gunMastery`, `frameMastery`, `gunKills`, `frameKills`), equipped cosmetics (`cosmetics`) and granted items (`unlocked`) are described in [COSMETICS.md](COSMETICS.md). The profile never decides whether a paid cosmetic is owned: Steam does.
+
+The bot campaign's run in progress (`campaignRun`) and its records (`campaigns`) are described in [CAMPAIGN.md](CAMPAIGN.md). A run is the one thing in the profile that holds a robot's state, and only the campaign reads it: a fight gets a copy when it starts, and the run is removed when it ends.
 
 ## Where it is
 

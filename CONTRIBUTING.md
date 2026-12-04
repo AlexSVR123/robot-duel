@@ -40,6 +40,7 @@ The **Issue status** workflow (`.github/workflows/issue-status.yml`) keeps the l
 | Damage and weapons | `RobotCombat`, `RobotProjectile`, `RobotWeaponFx`, `RobotCoreArmor` |
 | AI and purchases | `RobotAIController`, `RobotWar` |
 | Match/menu/HUD | `RobotDuelGameMode`, `RobotDuelHUD`, other `RobotHud*` / `RobotMenu*` files |
+| Profile, contracts, bot campaign | `RobotProfile`, `RobotContracts`, `RobotCampaign`; [docs/PROFILE.md](docs/PROFILE.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/CAMPAIGN.md](docs/CAMPAIGN.md) |
 | Online state | `RobotNet`, `RobotNetPawn` |
 | Maps and art | `RobotArena`, map-specific `RobotVillage*`, `RobotWinter*`, `RobotTropical*`, `RobotMars*`, and `Tools/` |
 | Factory Assault prototype | `RobotFactoryLane`, `RobotMule`, `RobotMuleArt`, `RobotInfantryRewards` |

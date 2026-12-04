@@ -144,6 +144,8 @@ FString FRobotProfile::ToJson() const
 	O->SetObjectField(TEXT("frameKills"), CountObject(FrameKills));
 	O->SetObjectField(TEXT("contracts"), CountObject(Contracts));
 	O->SetArrayField(TEXT("unlocked"), IdValues(Unlocked));
+	if (CampaignRun.IsValid()) O->SetObjectField(TEXT("campaignRun"), CampaignRun);
+	O->SetObjectField(TEXT("campaigns"), CountObject(Campaigns));
 	TSharedRef<FJsonObject> Worn = MakeShared<FJsonObject>();
 	for (const TPair<FString, FString>& P : Cosmetics) Worn->SetStringField(P.Key, P.Value);
 	O->SetObjectField(TEXT("cosmetics"), Worn);
@@ -183,6 +185,11 @@ bool FRobotProfile::FromJson(const FString& Text, FRobotProfile& Out, bool* bOut
 	Out.FrameKills = TakeCounts(*Root, TEXT("frameKills"));
 	Out.Contracts = TakeCounts(*Root, TEXT("contracts"));
 	Out.Unlocked = TakeIds(*Root, TEXT("unlocked"));
+	// the campaign run is the campaign's own object: it checks every value when it reads it (FRobotCampaign::Run)
+	const TSharedPtr<FJsonObject>* Run = nullptr;
+	if (Root->TryGetObjectField(TEXT("campaignRun"), Run) && Run && Run->IsValid()) Out.CampaignRun = *Run;
+	Root->RemoveField(TEXT("campaignRun"));
+	Out.Campaigns = TakeCounts(*Root, TEXT("campaigns"));
 	Out.Cosmetics = TakeNames(*Root, TEXT("cosmetics"));
 	Out.Created = TakeString(*Root, TEXT("created"));
 	Out.Saved = TakeString(*Root, TEXT("saved"));

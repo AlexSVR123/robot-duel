@@ -156,11 +156,20 @@ FItemStateFn ARobotWar::StateFn(int32 Idx, const TMap<FString, int32>* MkOver) c
 	const TMap<FString, int32> Mk = MkOver ? *MkOver : Economy(Idx).Mk;
 	const TMap<FString, int32> Wl = Economy(Idx).Wl;
 	const int32 MaxL = URobotDuelDataSubsystem::D(this).Upgrades.MaxLevel;
-	return [Mk, Wl, MaxL](const FString& Cat, const FString& Id)
+	// Only the bots of a bot campaign fight have a gear floor; Common +0 MK1 is no floor at all.
+	const FItemState Gear = Economy(Idx).Gear;
+	const bool bGear = Gear.Grade > 0 || Gear.Level > 0 || Gear.Mk > 1;
+	return [Mk, Wl, MaxL, Gear, bGear](const FString& Cat, const FString& Id)
 	{
 		FItemState S;
 		if (Cat == TEXT("modules")) { const int32* M = Mk.Find(Id); S.Mk = M ? *M : 1; }
 		else if (Cat == TEXT("weapons")) { const int32* L = Wl.Find(Id); S.Level = FMath::Min(MaxL, L ? *L : 0); }
+		if (bGear)
+		{
+			S.Grade = FMath::Max(S.Grade, Gear.Grade);
+			S.Level = FMath::Min(MaxL, FMath::Max(S.Level, Gear.Level));
+			S.Mk = FMath::Max(S.Mk, Gear.Mk);
+		}
 		return S;
 	};
 }
@@ -220,6 +229,15 @@ void ARobotWar::Begin(ARobotDuelGameMode* InGM, bool bInWatch, const FRobotLoado
 		Sides[i] = FRobotOpeningLoadout::NewParticipant(D,
 			IndividualFrames && IndividualFrames->IsValidIndex(i) ? (*IndividualFrames)[i] : *In[i],
 			*Sk[i], ERobotWarEntry::Original);
+		Sides[i].Gear = StartGear[i];
+	}
+	// A bot campaign fight: the player's robot comes back as the last fight of the run left it (RobotCampaign.h).
+	if (CarriedStart.IsSet())
+	{
+		const FString Skill = Sides[0].Skill;
+		Sides[0] = CarriedStart.GetValue();
+		Sides[0].Skill = Skill;
+		Sides[0].Gear = StartGear[0];
 	}
 	GenOffers();
 	DropT = D.War.Drop.First;
@@ -230,6 +248,12 @@ void ARobotWar::Begin(ARobotDuelGameMode* InGM, bool bInWatch, const FRobotLoado
 	GM->Robots.Reset();
 	GM->Robots.Add(A); GM->Robots.Add(B);
 	A->Enemy = B; B->Enemy = A;
+	if (CarriedStart.IsSet())
+	{
+		// what it earned in salvage and perk rounds stays on the frame, as it does through a respawn
+		ApplySalvage(A);
+		for (const TPair<FString, int32>& Pk : Sides[0].Perks) A->AddPerk(Pk.Key, Pk.Value);
+	}
 	APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	if (bWatch || !PC) MakePilot(A, B, SkillA, 0, false);
 	else { PC->Possess(A); PC->SetControlRotation(FRotator(-12.f, 0.f, 0.f)); }
@@ -243,6 +267,7 @@ void ARobotWar::Begin(ARobotDuelGameMode* InGM, bool bInWatch, const FRobotLoado
             Economy(Idx) = FRobotOpeningLoadout::NewParticipant(D,
                 IndividualFrames && IndividualFrames->IsValidIndex(Idx) ? (*IndividualFrames)[Idx] : *In[Idx % 2],
                 *Sk[Idx % 2], ERobotWarEntry::Original);
+            Economy(Idx).Gear = StartGear[Idx % 2];
             SpawnWing(Idx);
         }
     }
