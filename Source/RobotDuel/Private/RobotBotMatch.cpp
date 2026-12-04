@@ -1,7 +1,7 @@
 // Unattended AI vs AI matches for looking at what the bots do, not only who wins.
 //   Editor / development builds, console:
 //     rd.BotMatch [map=0+2+5|all] [size=1+3+5] [rule=sector|elim] [skill=normal] [blue=normal] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N]
-//                 [layout=proving] [bluekit=<kit id|N>] [redkit=<kit id|N>] [quit]
+//                 [layout=proving] [bluekit=<kit id|N>] [redkit=<kit id|N>] [cover=0|1|2|3] [quit]
 //   player: the first robot is the local player's, standing still (for looking at the HUD while it is shot at:
 //   a rendered run saves pictures while incoming-fire arcs are up).
 //   preset=same (the default) gives both sides the same random robot each match, so a result says something
@@ -10,6 +10,8 @@
 //   (DATA.arenaLayouts, default classic) and a core kit robot per side (DATA.kitPresets); a side without a kit gets the
 //   other side's, and with neither both sides get the same random kit robot each match. Kits replace preset=, and the
 //   large maps ignore all three. The menu's own setup comes back after each match.
+//   cover= sets rd.AI.Cover for the run (fighting from cover in arena duels, RobotCoverPlan.h: 0 off, 1 both sides,
+//   2 blue only, 3 red only); each line then says the share of pilot time spent with a spot (cover=) and the steps out.
 //   Any build, including the packaged Shipping game, command line (the game quits when the matches are done):
 //     -RDBotMatch=map=2+5,size=3,time=240
 // One line per match: time to the first sighting and the first damage, time spent pushing against something,
@@ -71,6 +73,9 @@ namespace
 		/** Per side, in pilot-seconds: alive, with a trigger down, with the target in sight; and how often pilots changed target. */
 		float PilotTime[2] = { 0.f, 0.f }, Firing[2] = { 0.f, 0.f }, Sight[2] = { 0.f, 0.f };
 		int32 Retargets[2] = { 0, 0 };
+		/** Fighting from cover (RobotCoverPlan.h): pilot-seconds with a spot, and each pilot's peeks so far. */
+		float CoverTime[2] = { 0.f, 0.f };
+		TMap<const void*, int32> PeekBy[2];
 		TMap<TWeakObjectPtr<const ARobotAIController>, TWeakObjectPtr<const ARobotPawn>> LastTarget;
 		/** Sector Control: beacons taken per side, beacons that went from one side to the other, changes of the side holding the majority. */
 		int32 Taken[2] = { 0, 0 }, Flips = 0, MajorityChanges = 0, LastMajority = INDEX_NONE;
@@ -195,7 +200,7 @@ namespace
 			T0 = -1.; Waited = 0; FirstSight = FirstDamage = -1.f; Stuck = 0.f; StuckBy.Reset(); bPictured = false; NextTrace = 0.f; ArcShots = 0; ArcShotAt = -1.e9;
 			FMemory::Memzero(PlanTime);
 			ShareSum[0] = ShareSum[1] = ShareTime[0] = ShareTime[1] = 0.f;
-			for (int32 Team = 0; Team < 2; ++Team) { PilotTime[Team] = Firing[Team] = Sight[Team] = 0.f; Retargets[Team] = 0; }
+			for (int32 Team = 0; Team < 2; ++Team) { PilotTime[Team] = Firing[Team] = Sight[Team] = CoverTime[Team] = 0.f; Retargets[Team] = 0; PeekBy[Team].Reset(); }
 			LastTarget.Reset();
 			Taken[0] = Taken[1] = Flips = MajorityChanges = 0; LastMajority = INDEX_NONE; PointNow.Reset(); PointLastSide.Reset();
 			Lives.Reset(); KillSpan.Reset(); KillBurst.Reset();
@@ -232,6 +237,10 @@ namespace
 				ShareSum[0] / FMath::Max(0.01f, ShareTime[0]), ShareSum[1] / FMath::Max(0.01f, ShareTime[1]),
 				Firing[0] / FMath::Max(0.01f, PilotTime[0]), Firing[1] / FMath::Max(0.01f, PilotTime[1]), Sight[0] / FMath::Max(0.01f, PilotTime[0]), Sight[1] / FMath::Max(0.01f, PilotTime[1]),
 				Retargets[0] * 60.f / FMath::Max(0.01f, PilotTime[0]), Retargets[1] * 60.f / FMath::Max(0.01f, PilotTime[1]), *Plans[0], *Plans[1], Taken[0], Taken[1], Flips, MajorityChanges);
+			// fighting from cover (RobotCoverPlan.h): the share of pilot time with a spot, and the steps out of it
+			int32 Peeks[2] = { 0, 0 };
+			for (int32 Team = 0; Team < 2; ++Team) for (const TPair<const void*, int32>& Pk : PeekBy[Team]) Peeks[Team] += Pk.Value;
+			Line += FString::Printf(TEXT(" cover=%.2f/%.2f peeks=%d/%d"), CoverTime[0] / FMath::Max(0.01f, PilotTime[0]), CoverTime[1] / FMath::Max(0.01f, PilotTime[1]), Peeks[0], Peeks[1]);
 			// drone armour (docs/BALANCE.md): drones shot down by an enemy, how long they lasted from the first hit and from
 			// launch, their hit points, and the time from the first hit by the killer's best gun tier
 			if (const URobotModulesSubsystem* MS = URobotModulesSubsystem::Get(World.Get()))
@@ -326,6 +335,8 @@ namespace
 						if (R->bOverheated || R->Weapons.ContainsByPredicate([](const FRobotWeapon& Wp) { return Wp.bThermalLocked; })) Hot[R->Team] += Dt;
 					}
 					if (AI->HasCurrentVisual()) Sight[R->Team] += Dt;
+					if (AI->Cover.Step != ERobotCoverStep::Off) CoverTime[R->Team] += Dt;
+					PeekBy[R->Team].FindOrAdd(static_cast<const void*>(AI)) = AI->Cover.Peeks;
 					TWeakObjectPtr<const ARobotPawn>& Was = LastTarget.FindOrAdd(AI);
 					if (Was.IsValid() && AI->Target.IsValid() && Was.Get() != AI->Target.Get()) ++Retargets[R->Team];
 					Was = AI->Target.Get();
@@ -447,6 +458,10 @@ namespace
 			Run->Kit[Team] = FRobotArenaLayout::KitIndex(D, KitArg[Team]);
 			if (!KitArg[Team].IsEmpty() && Run->Kit[Team] == INDEX_NONE) UE_LOG(LogTemp, Warning, TEXT("BOT_MATCH no kit robot '%s' (DATA.kitPresets ids or numbers); using a random one"), *KitArg[Team]);
 		}
+		// cover=0|1|2|3: rd.AI.Cover for the run (fighting from cover in arena duels: off, both, blue only, red only)
+		FString CoverArg;
+		if (FParse::Value(*Line, TEXT("cover="), CoverArg))
+			if (IConsoleVariable* CoverVar = IConsoleManager::Get().FindConsoleVariable(TEXT("rd.AI.Cover"))) CoverVar->Set(FCString::Atoi(*CoverArg), ECVF_SetByConsole);
 		if (Run->bTest && !FRobotArenaLayout::Has(D, Run->Layout)) { UE_LOG(LogTemp, Warning, TEXT("BOT_MATCH no arena layout '%s'; using classic"), *Run->Layout); Run->Layout.Reset(); }
 		Run->bQuit = bQuit;
 		Run->bTrace = Line.Contains(TEXT("trace"));
@@ -489,7 +504,7 @@ bool RobotBotMatchPackageRun(UWorld* World)
 #if !UE_BUILD_SHIPPING
 namespace
 {
-	FAutoConsoleCommandWithWorldAndArgs BotMatch(TEXT("rd.BotMatch"), TEXT("Unattended AI vs AI matches with behaviour counters. [map=0+2|all] [size=1+3+5] [rule=sector|elim] [skill=..] [blue=..] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [layout=proving] [bluekit=<kit id|N>] [redkit=<kit id|N>] [quit]"),
+	FAutoConsoleCommandWithWorldAndArgs BotMatch(TEXT("rd.BotMatch"), TEXT("Unattended AI vs AI matches with behaviour counters. [map=0+2|all] [size=1+3+5] [rule=sector|elim] [skill=..] [blue=..] [time=240] [speed=4] [seed=1] [repeat=1] [preset=same|menu|N] [layout=proving] [bluekit=<kit id|N>] [redkit=<kit id|N>] [cover=0|1|2|3] [quit]"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) { StartBotMatches(W, FString::Join(Args, TEXT(" ")), Args.Contains(TEXT("quit"))); }));
 }
 #endif

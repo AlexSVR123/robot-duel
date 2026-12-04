@@ -12,6 +12,7 @@
 #include "RobotModules.h"
 #include "RobotDuelGameMode.h"
 #include "RobotWar.h"
+#include "RobotWeaponHeatBudget.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "HAL/IConsoleManager.h"
@@ -29,6 +30,12 @@ namespace
 		return FMath::Sqrt(-2.f * FMath::Loge(U)) * FMath::Cos(2.f * PI * V);
 	}
 	FVector2D V2(const FVector& V) { return FVector2D(V.X, V.Y); }
+	/** Unreal cm (X, Y) to the arena data's prototype metres (x, z), and back (RobotArenaLayout.h). */
+	FVector2D CoverMetres(const FVector2D& Cm) { return FVector2D(Cm.Y, Cm.X) / RD_M; }
+	FVector2D CoverCm(const FVector2D& Metres) { return FVector2D(Metres.Y, Metres.X) * RD_M; }
+	// Fighting from cover in arena duels (RobotCoverPlan.h, docs/AI.md). 0 = the old behaviour: only a pilot backing off
+	// to heal looks for a pillar, and two pilots in contact stand and trade.
+	TAutoConsoleVariable<int32> CVarCover(TEXT("rd.AI.Cover"), 1, TEXT("Veteran and Ace pilots in an arena duel fight from behind blocks and step out to shoot. 0 = off (old), 1 = both sides, 2 = blue only, 3 = red only."));
 	// A gun's authored range is where it is meant to be used, not where its rounds stop. Beyond it a pilot fires
 	// when enough of them can still hit, and turns to fight while walking somewhere when one of its guns can.
 	// 0 = the old behaviour: fire at any distance once lined up, face the enemy while walking only inside 40 m.
@@ -78,6 +85,7 @@ void ARobotAIController::Setup(ARobotPawn* InTarget, const FString& Level)
 	DisarmPlan = ERobotDisarmPlan::None;
 	DroneTarget.Reset();DroneRetargetT=DroneSeen=0.f;
 	Err = ErrWant = FVector::ZeroVector;
+	Cover.Reset(); CoverSpot.Reset(); CoverPickT = CoverExposed = 0.f; CoverDealt = R->Tally.Dmg; CoverHealth = R->Health01();
 }
 
 FVector ARobotAIController::TargetPoint(FName Key) const
@@ -705,6 +713,14 @@ void ARobotAIController::Tick(float Dt)
 		const float Dd = D.Size() / RD_M;
 		if (Dd < 7.f && Dd > 0.01f) Mv += D.GetSafeNormal() * ((7.f - Dd) / 7.f * 1.6f);
 	}
+	// Fighting from cover (RobotCoverPlan.h, rd.AI.Cover): in an arena duel a pilot that holds its range or kites does it
+	// from behind a block, stepping out past its end to shoot and back. It goes before the team's order to close in, which
+	// would walk it out of cover whenever the enemy is out of sight; a war goal, a script's place, a leash, backing off to
+	// heal, rushing and flanking come first.
+	const bool bCoverFight = CoverOn() && bKnown && !T->IsOut() && !T->bSafe && !Goal.IsSet() && !Scripted.MoveTo.IsSet() && !Leash.IsSet()
+		&& !bFlee && InWave <= 0.f && !R->IsImmobile() && (Tactic == TEXT("hold") || Tactic == TEXT("kite")) && Dist <= R->Reach() * 1.5f;
+	if (!bCoverFight) Cover.Drop();
+	else if (FightFromCover(P, Tp, Dt, CurrentVisual, Mv)) { Travel.Reset(); bRouted = false; }
 	// no progress toward the goal for 3 s: take a detour to one side
 	if (bRouted) ProgD = -1.f;
 	else if (Travel.IsSet())
@@ -899,6 +915,118 @@ FVector ARobotAIController::KnownTargetPoint(bool& bKnown) const
 	}
 	bKnown = false;
 	return R->GetActorLocation() + R->GetActorForwardVector() * 1200.f;
+}
+
+bool ARobotAIController::CoverOn() const
+{
+	const int32 V = CVarCover.GetValueOnGameThread();
+	const ARobotPawn* R = Robot();
+	if (!R || L.Tactics < 0.5f || !(V == 1 || (V == 2 && R->Team == 0) || (V == 3 && R->Team == 1))) return false;
+	const UWorld* W = GetWorld();
+	const ARobotDuelGameMode* G = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr;
+	const ARobotArena* A = ARobotArena::Find(this);
+	return G && A && !G->bLargeMap && !G->IsTeamBattle() && !A->bWarMap;
+}
+
+FRobotCoverRhythm::FRules ARobotAIController::CoverRules() const
+{
+	// a careful pilot (DATA.ai tactics) shows itself for less time; a slow one waits longer behind the block
+	FRobotCoverRhythm::FRules Rules;
+	const float Care = FMath::Clamp(L.Tactics, 0.f, 1.f);
+	Rules.Exposure = 1.5f + 2.f * (1.f - Care);
+	Rules.Rest = 0.6f + 0.8f * (1.f - Care) + L.Reaction;
+	return Rules;
+}
+
+FRobotCoverBody ARobotAIController::CoverBody(const ARobotPawn* Who)
+{
+	FRobotCoverBody Body;
+	if (!Who) return Body;
+	const FVector At = Who->GetActorLocation();
+	float Side = 0.f, Top = 0.f;
+	for (const FName Key : { FName(TEXT("torso")), FName(TEXT("cockpit")), FName(TEXT("armL")), FName(TEXT("armR")) })
+	{
+		if (!Who->Part(Key)) continue;
+		const FVector Pos = Who->PartPos(Key);
+		Side = FMath::Max(Side, float(FVector::Dist2D(Pos, At)));
+		Top = FMath::Max(Top, float(Pos.Z));
+	}
+	Body.Eye = float(Who->TorsoPos().Z) / RD_M;
+	Body.HalfW = Side / RD_M + 0.5f;
+	Body.Top = FMath::Max(Body.Eye, Top / RD_M) + 0.6f;
+	return Body;
+}
+
+void ARobotAIController::CoverGun(bool& bReady, bool& bHot) const
+{
+	bReady = true; bHot = false;
+	const ARobotPawn* R = Robot();
+	if (!R) return;
+	const FRobotWeapon* Main = nullptr;
+	float Biggest = -1.f;
+	for (const FRobotWeapon& W : R->Weapons)
+	{
+		const FRobotPart* Gun = R->Part(W.PartKey);
+		if (!Gun || !Gun->IsAlive()) continue;
+		const FWeaponDef& Def = W.Fit.Def;
+		const float Pull = Def.Damage * FMath::Max(1, Def.Pellets) * FMath::Max(1, Def.Salvo);
+		if (Pull > Biggest) { Biggest = Pull; Main = &W; }
+	}
+	const float Limit = R->Stats.HeatCap * FMath::Min(L.HeatLimit, 1.f);
+	bHot = R->bOverheated || R->Heat >= Limit * 0.9f || (Main && (Main->bThermalLocked || Main->HeatFraction() > 0.85f));
+	bReady = Main && Main->Cd <= 0.f && Main->RecoveryLeft <= 0.f && !Main->bThermalLocked && Main->HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*R, *Main);
+}
+
+bool ARobotAIController::FightFromCover(const FVector& P, const FVector& Tp, float Dt, bool bSees, FVector2D& Mv)
+{
+	const ARobotPawn* R = Robot();
+	const ARobotPawn* T = Target.Get();
+	const UWorld* W = GetWorld();
+	const ARobotDuelGameMode* G = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr;
+	const ARobotArena* A = ARobotArena::Find(this);
+	if (!R || !T || !G || !A) { Cover.Drop(); return false; }
+	if (CoverArena.Get() != A)
+	{
+		// the blocks as the data has them (RobotArenaLayout.h), for the layout this arena was built from
+		const FMapDef& Map = G->MapDefInPlay();
+		CoverSolids = FRobotArenaLayout::Blocks(Map);
+		CoverRadius = Map.Radius;
+		CoverArena = A;
+		CoverSpot.Reset();
+		CoverPickT = 0.f;
+	}
+	const float Health = R->Health01();
+	const bool bHurt = R->Tally.Dmg > CoverDealt + 0.01f || Health < CoverHealth - 0.001f;
+	CoverDealt = R->Tally.Dmg; CoverHealth = Health;
+	const FVector2D Enemy = CoverMetres(V2(Tp));
+	CoverPickT -= Dt;
+	// a spot is kept until the enemy has moved some way, or the pilot is seen where it hides
+	if (CoverPickT <= 0.f && (!CoverSpot.IsSet() || FVector2D::Distance(Enemy, CoverVs) > 6.f || CoverExposed > 0.8f))
+	{
+		CoverPickT = 1.f;
+		FRobotCoverAsk Ask;
+		Ask.Radius = CoverRadius;
+		Ask.MaxRange = FMath::Max(15.f, R->Reach() * 0.95f);
+		Ask.MinRange = FMath::Min(10.f, Ask.MaxRange * 0.5f);
+		Ask.WantRange = FMath::Clamp(RangeM, Ask.MinRange, Ask.MaxRange);
+		CoverSpot = FRobotCoverPlan::Pick(CoverSolids, Ask, CoverMetres(V2(P)), CoverBody(R), Enemy, CoverBody(T));
+		CoverVs = Enemy;
+		CoverExposed = 0.f;
+	}
+	if (!CoverSpot.IsSet()) { Cover.Drop(); return false; }
+	const FVector2D Hide = CoverCm(CoverSpot->Hide);
+	const bool bAtHide = FVector2D::Distance(Hide, V2(P)) < 150.f;
+	CoverExposed = Cover.Step == ERobotCoverStep::Hide && bAtHide && bSees ? CoverExposed + Dt : 0.f;
+	FRobotCoverRhythm::FInput In;
+	In.Dt = Dt; In.bAtHide = bAtHide; In.bSeen = bSees; In.Health = Health; In.bHurt = bHurt;
+	CoverGun(In.bReady, In.bHot);
+	if (!Cover.Update(In, CoverRules())) return false;
+	// to the hide spot or out to the peek, round blocks on the route grid
+	const FVector2D Want = Cover.Step == ERobotCoverStep::Out ? CoverCm(CoverSpot->Peek) : Hide;
+	FVector2D Via = Want;
+	FRobotNav::Steer(this, V2(P), Want, Via);
+	Mv = FVector2D::Distance(Want, V2(P)) < 120.f ? FVector2D::ZeroVector : (Via - V2(P)).GetSafeNormal() * 1.3f;
+	return true;
 }
 
 bool ARobotAIController::LongShots() const
