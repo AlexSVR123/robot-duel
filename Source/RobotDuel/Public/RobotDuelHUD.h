@@ -21,6 +21,8 @@ class ARobotPawn;
 class UFont;
 struct FRobotWeapon;
 struct FRobotFusionShopCache;
+struct FRobotShopKeyboardState;
+struct FWarItem;
 
 struct FRobotPartDamageFlash
 {
@@ -66,6 +68,12 @@ public:
 	bool CanvasMousePosition(FVector2D& P) const;
 	/** Catalog navigation and ingredient purchases; all transactions use War::Quote/Buy. */
 	void ShopAction(FName Action,int32 Arg);
+	/** Numbered category -> item navigation. A true return consumes the key. */
+	bool OpenShopCategory(int32 Category);
+	bool ShopNumber(int32 Digit);
+	bool ShopBack();
+	bool ShopConfirm();
+	bool ShopKeyboardPage(int32 Direction);
 	// ---- main menu (RobotMenuHUD.cpp): home screen, match setup, friends, workshop ----
 	/** A "menu_*" button was clicked (page changes, tabs, quit confirmation). */
 	void MenuAction(FName Action,int32 Arg);
@@ -90,6 +98,11 @@ public:
 	const TArray<FRobotTeamHudRegion>& ReviewTeamRegions() const{return TeamRegions;}
 	const FString& ReviewTooltip() const{return ItemTooltip.Text;}
 	const TArray<FString>& ReviewFeedMessages() const{return CombatFeedMessages;}
+	int32 ReviewShopCategory() const;
+	bool ReviewShopCategories() const;
+	bool ReviewShopConfirmation() const;
+	TArray<FString> ReviewShopNumberedIds() const;
+	FString ReviewShopNumberedMount(int32 Index) const;
 	TOptional<FVector2D> ReviewMouse;
 	/** The spectator's view outline on the minimap as last drawn (screen points: top-left, top-right, bottom-right, bottom-left); empty when not shown. */
 	TArray<FVector2D> ReviewMinimapView;
@@ -214,6 +227,10 @@ private:
 	void DrawShop(class ARobotWar* War);
 	/** A few understandable first purchases, with the full catalog always available. */
 	void DrawShopStart(class ARobotWar* War,float Y0,float X,float Width);
+	void DrawShopCategories(class ARobotWar* War,float Y0,float X,float Width);
+	void DrawShopKeys(class ARobotWar* War,float X0,float Y0);
+	bool ShopBuyExact(const FWarItem& Item,bool bConfirmed=false,int32 ExpectedCost=-1);
+	TSharedPtr<FRobotShopKeyboardState> ShopKeys;
 	void DrawFusionTree(class ARobotWar* War,float X0,float Y0,float CX,float CW,float RX,float RW);
 	TSharedPtr<FRobotFusionShopCache> FusionCache;
 	int32 ShopTab=5,ShopGroup=0,ShopPage=0,ShopSlot=-1;

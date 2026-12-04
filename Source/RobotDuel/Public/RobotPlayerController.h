@@ -113,6 +113,8 @@ public:
 	UFUNCTION(Server, Reliable) void ServerSpectate();
 	/** Item identifiers are re-quoted against this controller's own wallet on the server. */
 	UFUNCTION(Server, Reliable) void ServerShop(uint8 Kind, const FString& Slot, const FString& Id);
+	/** Quick buy is conditional on the displayed equipment and price, so stale clients never replace a new gun. */
+	UFUNCTION(Server, Reliable) void ServerShopChecked(uint8 Kind, const FString& Slot, const FString& Id, uint32 ExpectedLoadoutStamp, int32 ExpectedCost);
 	UFUNCTION(Server, Reliable) void ServerHire(int32 Offer);
 	UFUNCTION(Client, Reliable) void ClientShopResult(bool bOk, const FString& Message);
 	UPROPERTY(Replicated) FRobotPerkPick NetPerk;

@@ -31,6 +31,27 @@
 #include "GameFramework/PlayerState.h"
 #include "HAL/PlatformApplicationMisc.h"
 
+namespace
+{
+	const FKey ShopDigits[] = {EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
+	const FKey ShopPadDigits[] = {EKeys::NumPadZero,EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,EKeys::NumPadFive,EKeys::NumPadSix,EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
+	bool FreshShopKey(const ARobotPlayerController& PC,const FKey& Key)
+	{
+		return PC.IsPilotKeyDown(Key) && PC.WasInputKeyJustPressed(Key);
+	}
+	int32 FreshShopDigit(const ARobotPlayerController& PC)
+	{
+		for(int32 I=0;I<10;++I)if(FreshShopKey(PC,ShopDigits[I]) || FreshShopKey(PC,ShopPadDigits[I]))return I;
+		return INDEX_NONE;
+	}
+	bool ShopKey(const FKey& Key)
+	{
+		for(int32 I=0;I<10;++I)if(Key==ShopDigits[I] || Key==ShopPadDigits[I])return true;
+		return Key==EKeys::Enter || Key==EKeys::BackSpace || Key==EKeys::LeftBracket || Key==EKeys::RightBracket
+			|| Key==EKeys::Escape || Key==EKeys::Tab || Key==EKeys::B;
+	}
+}
+
 ARobotPlayerController::ARobotPlayerController()
 {
 	bShowMouseCursor = false;
@@ -75,6 +96,8 @@ bool ARobotPlayerController::IsPilotKeyDown(const FKey& Key) const
 
 bool ARobotPlayerController::InputKey(const FInputKeyEventArgs& Params)
 {
+	if(Params.Event==IE_Repeat && ShopKey(Params.Key))
+		if(const auto* G=GM();G && G->War && G->War->bShopOpen)return true;
 	if(Params.Event==IE_Pressed || Params.Event==IE_DoubleClick || Params.Event==IE_Released)
 		PilotKeysNeedPress.Remove(Params.Key);
 	else if(Params.Event==IE_Repeat && PilotKeysNeedPress.Contains(Params.Key))
@@ -88,6 +111,8 @@ void ARobotPlayerController::ResetPilotInput(bool bResetViewControls)
 	const FKey Controls[]={EKeys::W,EKeys::S,EKeys::A,EKeys::D,EKeys::Q,EKeys::E,
 		EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::SpaceBar,EKeys::F,EKeys::T,EKeys::Gamepad_RightShoulder};
 	for(const FKey& Key:Controls)PilotKeysNeedPress.Add(Key);
+	for(int32 I=0;I<10;++I){PilotKeysNeedPress.Add(ShopDigits[I]);PilotKeysNeedPress.Add(ShopPadDigits[I]);}
+	for(const FKey& Key:{EKeys::Enter,EKeys::BackSpace,EKeys::LeftBracket,EKeys::RightBracket,EKeys::Escape,EKeys::Tab,EKeys::B})PilotKeysNeedPress.Add(Key);
 	if(bResetViewControls)
 	{
 		const FKey ViewKeys[]={EKeys::LeftShift,EKeys::RightShift,EKeys::LeftControl,EKeys::RightControl,EKeys::LeftAlt,EKeys::RightAlt};
@@ -383,10 +408,13 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	if (G)
 	{
 		if (WasInputKeyJustPressed(EKeys::H)) RdControls();
-		if (WasInputKeyJustPressed(EKeys::P)) G->ToggleSimulationPause();
-		if (WasInputKeyJustPressed(EKeys::LeftBracket)) G->StepSimulationSpeed(-1);
-		if (WasInputKeyJustPressed(EKeys::RightBracket)) G->StepSimulationSpeed(1);
-		if (WasInputKeyJustPressed(EKeys::Backslash)) G->SetSimulationSpeed(1.f);
+		if (!bShopUp)
+		{
+			if (WasInputKeyJustPressed(EKeys::P)) G->ToggleSimulationPause();
+			if (WasInputKeyJustPressed(EKeys::LeftBracket)) G->StepSimulationSpeed(-1);
+			if (WasInputKeyJustPressed(EKeys::RightBracket)) G->StepSimulationSpeed(1);
+			if (WasInputKeyJustPressed(EKeys::Backslash)) G->SetSimulationSpeed(1.f);
+		}
 		if (G->State == ERobotMatchState::Over)
 		{
 			if (WasInputKeyJustPressed(EKeys::I)) bInspectResults = !bInspectResults;
@@ -394,12 +422,51 @@ void ARobotPlayerController::PlayerTick(float Dt)
 			TickResults(G); return;
 		}
 	}
+	ARobotWar* War = G ? G->War.Get() : nullptr;
+	auto* ShopHud=Cast<ARobotDuelHUD>(GetHUD());
+	const bool Opening=War && War->OpeningPurchasePhase();
+	const bool OpeningEnded=bOpeningShopWasActive && !Opening && War && OpeningShopSeen.Get()==War;
+	bOpeningShopWasActive=Opening;
+	if(OpeningEnded)
+	{
+		War->CloseShop();ResetPilotInput();SetUIMode(false);return;
+	}
+	auto HandleOpenShop=[&]()
+	{
+		if(!War || !War->bShopOpen)return false;
+		const int32 Digit=FreshShopDigit(*this);
+		SetUIMode(true);
+		if(auto* Pilot=Cast<ARobotPawn>(GetPawn()))Pilot->Input=FRobotInput();
+		if(FreshShopKey(*this,EKeys::B) || FreshShopKey(*this,EKeys::Tab)){War->CloseShop();return true;}
+		if(FreshShopKey(*this,EKeys::Escape))
+		{
+			if(War->bHangar || !ShopHud || !ShopHud->ShopBack())War->CloseShop();
+			return true;
+		}
+		if(!War->bHangar && ShopHud)
+		{
+			if(Digit!=INDEX_NONE){ShopHud->ShopNumber(Digit);return true;}
+			if(FreshShopKey(*this,EKeys::BackSpace)){ShopHud->ShopBack();return true;}
+			if(FreshShopKey(*this,EKeys::Enter)){ShopHud->ShopConfirm();return true;}
+			if(FreshShopKey(*this,EKeys::LeftBracket)){ShopHud->ShopKeyboardPage(-1);return true;}
+			if(FreshShopKey(*this,EKeys::RightBracket)){ShopHud->ShopKeyboardPage(1);return true;}
+		}
+		if(const FHudButton* Button=ClickedButton()){const FHudButton Copy=*Button;DoButton(G,Copy);}
+		return true;
+	};
+	// The visible shop owns its digits; an obscured War perk popup cannot also consume them.
+	if(HandleOpenShop())return;
 	// perk cards: 1 / 2 / 3 or a click. The battle-start pick holds the countdown and shows the cursor;
 	// a war perk round keeps the fight going (keys, or Alt + click)
 	if (G && G->Perk.bOpen && !G->IsSimulationPaused())
 	{
 		const FKey Keys[3] = { EKeys::One, EKeys::Two, EKeys::Three };
-		for (int32 j = 0; j < 3; ++j) if (WasInputKeyJustPressed(Keys[j])) G->PickPerk(j);
+		for (int32 j = 0; j < 3; ++j) if (FreshShopKey(*this,Keys[j]) || FreshShopKey(*this,ShopPadDigits[j+1]))
+		{
+			G->PickPerk(j);
+			if(auto* Pilot=Cast<ARobotPawn>(GetPawn()))Pilot->Input=FRobotInput();
+			return; // the same press cannot open a category even if PickPerk closes the popup
+		}
 		if (!G->Perk.bWar)
 		{
 			SetUIMode(true);
@@ -409,38 +476,33 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		}
 	}
 	// Salvage war: B opens the shop (inside a blue dome) or the hangar (at your base, or while you wait to respawn)
-	ARobotWar* War = G ? G->War.Get() : nullptr;
-	const bool Opening=War && War->OpeningPurchasePhase();
-	const bool OpeningEnded=bOpeningShopWasActive && !Opening && War && OpeningShopSeen.Get()==War;
-	bOpeningShopWasActive=Opening;
-	if (OpeningEnded)
-	{
-		War->CloseShop();
-		ResetPilotInput();
-		SetUIMode(false);
-		return;
-	}
 	if (War && !War->bWatch && Opening && OpeningShopSeen.Get()!=War
 		&& War->CanUseArmory(Cast<ARobotPawn>(GetPawn())))
 	{
 		OpeningShopSeen=War;
-		if (auto* H=Cast<ARobotDuelHUD>(GetHUD())) H->ShopAction(TEXT("shop_tab"),5);
 		if (!War->bShopOpen) War->ToggleShop();
+		if(ShopHud)ShopHud->ShopBack();
 	}
-	if (War && !War->bWatch && WasInputKeyJustPressed(EKeys::B))
+	if (War && !War->bWatch && FreshShopKey(*this,EKeys::B))
 	{
 		const FString Hint = War->ToggleShop();
+		if(War->bShopOpen && !War->bHangar && ShopHud)ShopHud->ShopBack();
 		if (!Hint.IsEmpty())
 			if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn()))
 				if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Float(P->TorsoPos() + FVector(0, 0, 260.f), Hint, FLinearColor(0.75f, 0.94f, 1.f), 1.f);
 	}
-	if (War && War->bShopOpen)
+	if(HandleOpenShop())return;
+	const int32 Category=FreshShopDigit(*this);
+	if(War && ShopHud && Category>=1 && Category<=9 && !War->bWatch && !War->bOver
+		&& !G->IsWatchMode() && !G->IsPlayerSpectating() && !G->IsSimulationPaused() && !G->Perk.bOpen
+		&& (G->State==ERobotMatchState::Fight || War->OpeningPurchasePhase())
+		&& War->CanUseArmory(Cast<ARobotPawn>(GetPawn())))
 	{
+		War->bShopOpen=true;War->bHangar=false;
+		ShopHud->OpenShopCategory(Category);
 		SetUIMode(true);
-		if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn())) P->Input = FRobotInput(); // the robot stands still while you shop
-		if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(G, Copy); }
-		if (WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::Tab)) War->CloseShop();
-		return;
+		if(auto* Pilot=Cast<ARobotPawn>(GetPawn()))Pilot->Input=FRobotInput();
+		return; // opening digit is never also an item purchase
 	}
 	const bool bInspection = G && (G->IsWatchMode() || G->IsPlayerSpectating() || G->IsSimulationPaused());
 	const bool bCursor = bInspection || IsInputKeyDown(EKeys::LeftAlt);

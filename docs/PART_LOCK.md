@@ -59,7 +59,8 @@ the **right stick** supplies
 directional gestures with a dead zone. Device feel must be checked on real input
 devices; scripted vectors do not establish that it feels good.
 
-This change uses network protocol **2**. Host and clients must run an identical
+Part targeting introduced protocol 2; the current checked shop RPCs use network
+protocol **3**. Host and clients must run an identical
 updated build; the old protocol is not a supported mixed-version match.
 
 ## Diagnostic interpretation
