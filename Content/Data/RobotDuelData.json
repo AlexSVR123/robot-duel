@@ -4993,6 +4993,8 @@
     "text": "pilot takes 5"
    }
   ],
+  "critMode": "random",
+  "bRematchBuild": false,
   "overheatResume": 0.35,
   "targetPanel": "full",
   "rewards": {

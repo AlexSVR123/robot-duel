@@ -382,6 +382,7 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	else if (B.Action == TEXT("map")) { G->MenuFocus = ERobotMenuRow::Map; G->SetMapChoice(B.Arg); }
 	else if (B.Action == TEXT("step")) { G->MenuFocus = B.Row; G->MenuStep(B.Row, B.Arg); }
 	else if (B.Action == TEXT("start") || B.Action == TEXT("rematch")) G->StartMatch();
+	else if (B.Action == TEXT("rematchrobot")) G->StepRematchRobot(B.Arg == 1 ? 1 : -1); // issue #82: another robot for the rematch
 	else if (B.Action == TEXT("menu")) G->EnterMenu();
 	else if (B.Action == TEXT("quit")) { if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) On->HostClosing(); ConsoleCommand(TEXT("quit")); }
 	else if (B.Action == TEXT("closeshop")) { if (G->War) G->War->CloseShop(); }
@@ -414,7 +415,13 @@ void ARobotPlayerController::TickResults(ARobotDuelGameMode* G)
 	SetUIMode(true);
 	if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(G, Copy); return; }
 	if (WasInputKeyJustPressed(EKeys::Enter)) { G->StartMatch(); return; }
-	if (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M) || WasInputKeyJustPressed(EKeys::Escape)) G->EnterMenu();
+	if (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M) || WasInputKeyJustPressed(EKeys::Escape)) { G->EnterMenu(); return; }
+	// issue #82: Left/Right pick another robot for the rematch while the results are on screen (not while inspecting)
+	if (!bInspectResults)
+	{
+		const int32 Dir = (WasInputKeyJustPressed(EKeys::Right) ? 1 : 0) - (WasInputKeyJustPressed(EKeys::Left) ? 1 : 0);
+		if (Dir != 0) G->StepRematchRobot(Dir);
+	}
 }
 
 void ARobotPlayerController::TickWatch(ARobotDuelGameMode* G, float Dt)

@@ -13,6 +13,7 @@
 #include "RobotDuelGameMode.h"
 #include "RobotWar.h"
 #include "RobotWeaponHeatBudget.h"
+#include "RobotCritZones.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "HAL/IConsoleManager.h"
@@ -108,6 +109,11 @@ FName ARobotAIController::PickZone() const
 	ARobotPawn* T = Target.Get();
 	if (!R || !T || FMath::FRand() > L.ZoneSmart) return TEXT("torso");
 	const float D = FVector::Dist(R->GetActorLocation(), T->GetActorLocation()) / RD_M;
+	// zone crits (RobotCritZones.h): a weak zone that a hit would set off now is worth aiming for. Random mode as before.
+	const bool bZoneCrits = FRobotCritZones::Mode(R) == ERobotCritMode::Zone;
+	const FRulesDef& Rules = URobotDuelDataSubsystem::D(this).Rules;
+	const TArray<FString> CritsTaken = bZoneCrits ? T->Facts.CritIds() : TArray<FString>();
+	const FVector Line = T->TorsoPos() - R->TorsoPos();
 	FName Best = TEXT("torso"); float Bs = -1.f;
 	for (const TPair<FName, FRobotPart>& P : T->Parts)
 	{
@@ -127,6 +133,15 @@ FName ARobotAIController::PickZone() const
 		}
 		else if (Pt.Kind == ERobotPartKind::Leg && HpFrac < 0.25f && D < 18.f && T->Vel.Size2D() > 3.f)
 			S = 1.6f + (1.f - HpFrac) * 0.4f; // finish a joint to stop a fast opponent, not merely because it has a scratch
+		if (bZoneCrits)
+		{
+			// the ammo feed costs the core 35 and may take the gun; a gyro hit slows its turning; the reactor is reached
+			// from behind only, where the core is the aim anyway; a jolt is small
+			const ERobotCritZone Weak = FRobotCritZones::ZoneOfPart(*T, P.Key, Line);
+			if (FRobotCritZones::Ripe(Weak, HpFrac, Rules, CritsTaken))
+				S = Weak == ERobotCritZone::Ammo ? FMath::Max(S, 1.9f) : Weak == ERobotCritZone::Leg ? FMath::Max(S, 1.5f)
+					: Weak == ERobotCritZone::RearHull ? S + 0.6f : FMath::Max(S, 1.2f);
+		}
 		if (S <= 0.f || !VisiblePoint(R, T, R->TorsoPos(), TargetPoint(P.Key))) continue;
 		if (S > Bs) { Bs = S; Best = P.Key; }
 	}

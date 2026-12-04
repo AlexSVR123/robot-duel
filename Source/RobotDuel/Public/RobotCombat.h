@@ -116,7 +116,11 @@ public:
 	/** Dealt damage landed on T from Src: both bank superpower recharge time (rules.superCharge). */
 	static void CreditSupers(ARobotPawn* T, ARobotPawn* Src, float Dealt);
 	void HurtPilot(ARobotPawn* T, float D, ARobotPawn* Src);
+	/** Random mode (rules.critMode, RobotCritZones.h): one of rules.crits at random. */
 	void Crit(ARobotPawn* T, ARobotPawn* Src);
+	/** Apply crit C to T: its effects, the log line and the robot's facts. Zone: the weak zone's label in zone mode,
+	 *  which also tells the attacker (empty in random mode, which logs as before). */
+	void ApplyCrit(ARobotPawn* T, ARobotPawn* Src, const FCritDef& C, const FString& Zone = FString());
 	void DestroyPart(ARobotPawn* T, FName Key, ARobotPawn* Src);
 	void DestroyRobot(ARobotPawn* T, ARobotPawn* Src);
 	void Ignite(ARobotPawn* T, FName Key, int32 Tile, float Dps, float Dur, ARobotPawn* Src, bool bQuiet, const FVector& Pt);
