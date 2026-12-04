@@ -3,6 +3,7 @@
 #include "RobotNames.h"
 #include "Templates/Function.h"
 #include "RobotWeaponReticles.h"
+#include "RobotPartLockHUD.h"
 #include "RobotHudLayout.h"
 #include "RobotWeather.h"
 #include "RobotDesertWeather.h"
@@ -405,7 +406,8 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 		if(!DrawLookAimMark(*this,*PC,W,H,S)) // crosshair and gun marks, unless the pilot's head is turned away from the guns
 		{
 		const auto HitPulse=FRobotHitFeedback::Sample(FRobotHitFeedback::Signal(Cast<ARobotPawn>(PC->GetPawn())),GetWorld()->GetRealTimeSeconds());
-		const float Cx=W*.5f,Cy=H*.5f,R=15.f*S*(1.f+.22f*HitPulse.Beat),Th=2.f*S*(1.f+.45f*HitPulse.Beat);
+		const FVector2D Sight=RobotPartLockHUD::AimScreen(*Canvas,*PC);
+		const float Cx=Sight.X,Cy=Sight.Y,R=15.f*S*(1.f+.22f*HitPulse.Beat),Th=2.f*S*(1.f+.45f*HitPulse.Beat);
 		const FLinearColor HitColor=HitPulse.Shield?FLinearColor(.35f,.9f,1.f):FLinearColor(1.f,.95f,.72f);
 		const FLinearColor AimColor(1.f,1.f,1.f,.26f);
 		FLinearColor Col=FMath::Lerp(AimColor,HitColor,HitPulse.Beat*.9f);Col.A*=HitPulse.Opacity;
@@ -450,7 +452,16 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 	{
 		const int32 N = FMath::CeilToInt(G->Countdown);
 		const float Pulse = 1.f + 0.25f * FMath::Frac(G->Countdown);
-		Text(FString::FromInt(N), W * 0.5f, H * 0.3f, Ink, 4.f * Pulse, 1, true);
+		if (G->War && G->War->OpeningPurchasePhase())
+		{
+			if (!bShop)
+			{
+				Text(TEXT("PREPARE YOUR LOADOUT"), W*.5f, H*.25f, Accent, 1.3f, 1);
+				Text(FString::FromInt(N), W*.5f, H*.31f, Ink, 2.f, 1, true);
+				Text(TEXT("B: armory / Keep your credits to save for later"), W*.5f, H*.40f, Mute, .9f, 1, false, W-40.f);
+			}
+		}
+		else Text(FString::FromInt(N), W * 0.5f, H * 0.3f, Ink, 4.f * Pulse, 1, true);
 	}
 	else if (G->State == ERobotMatchState::Fight && G->MatchTime < 0.9f)
 	{
@@ -742,7 +753,7 @@ void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* 
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const int32 N = int32(ERobotVideoRow::Count);
-	const float RowH = 44.f;
+	const float RowH = 41.f; // one extra prototype control inside the existing settings panel
 	const float Pw0 = 1040.f, Ph0 = 1136.f;
 	const float S0 = S;
 	S = FMath::Min(FMath::Clamp(H / 1080.f, 0.85f, 1.4f), FMath::Min(W / (Pw0 + 40.f), H / (Ph0 + 40.f)));
@@ -1473,7 +1484,8 @@ void ARobotDuelHUD::DrawNetBattle(ARobotNetGameState* GS)
 	{
 		if(!DrawLookAimMark(*this,*PC,W,H,S)) // as in DrawBattle
 		{
-		const float Cx = W * 0.5f, Cy = H * 0.5f, R = 15.f * S, Th = 2.f * S;
+		const FVector2D Sight=RobotPartLockHUD::AimScreen(*Canvas,*PC);
+		const float Cx = Sight.X, Cy = Sight.Y, R = 15.f * S, Th = 2.f * S;
 		const auto Pulse=FRobotHitFeedback::Sample(FRobotHitFeedback::Signal(Mine),GetWorld()->GetRealTimeSeconds());
 		const FLinearColor Col(1.f,1.f,.85f,Pulse.Opacity);
 		if(Pulse.Opacity>.01f)

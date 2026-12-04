@@ -4,6 +4,8 @@
 #include "RobotCodex.h"
 #include "RobotDiagnostics.h"
 #include "RobotAimZoom.h"
+#include "RobotPartLockTelemetry.h"
+#include "RobotOpeningLoadout.h"
 
 #include "RobotPawn.h"
 #include "Components/BoxComponent.h"
@@ -224,6 +226,15 @@ void ARobotDuelGameMode::StartPlay()
 
 void ARobotDuelGameMode::ClearBattle()
 {
+	// Include remote human controllers: their authority counters are collected
+	// from received input, not from a local player's camera tick.
+	for(FConstPlayerControllerIterator It=GetWorld()->GetPlayerControllerIterator();It;++It)
+		if(auto* PC=Cast<ARobotPlayerController>(It->Get()))
+		{
+			FRobotPartLockTelemetry::Report(*PC,TEXT("battle_cleared"));
+			FRobotPartLockTelemetry::Clear(*PC);
+			FRobotPartLock::Reset(*PC,TEXT("battle_cleared"));
+		}
 	FRobotTeamBrain::Reset(); // both sides start the next match with no sightings and no plan
 	RobotCoreDemo::Close(GetWorld());
 	if (War) { War->Destroy(); War = nullptr; } // takes its hired robots and AI pilots with it
@@ -666,7 +677,9 @@ void ARobotDuelGameMode::StartMatch()
 
 	if(IsTeamBattle() && Robots.Num()!=TeamSize()*2){UE_LOG(LogTemp,Error,TEXT("TEAM_BATTLE could not spawn all %d robots"),TeamSize()*2);EnterMenu();return;}
 	State = ERobotMatchState::Countdown;
-	Countdown = 3.f;
+	// The existing countdown keeps movement and firing inactive while everyone
+	// spends the same opening budget. Ordinary fixed-loadout duels still use 3s.
+	Countdown = War ? FRobotOpeningLoadout::PreparationSeconds(D.War) : 3.f;
 	MatchTime = 0.f;
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 	{
@@ -872,7 +885,7 @@ void ARobotDuelGameMode::Tick(float Dt)
 	if (!bPaused && State == ERobotMatchState::Countdown && !(IsOnlineHost() ? OnlinePerksPending() : (Perk.bOpen && !Perk.bWar))) // the countdown waits for the battle-start pick
 	{
 		Countdown -= CameraDt;
-		if (Countdown <= 0.f) { State = ERobotMatchState::Fight; C->bFighting = true; C->Log(TEXT("Fight!"), FLinearColor(1.f, 0.88f, 0.54f)); }
+		if (Countdown <= 0.f) { State = ERobotMatchState::Fight; C->bFighting = true; C->Log(TEXT("Fight!"), FLinearColor(1.f, 0.88f, 0.54f)); NetSeatWaitingGuests(); } // a guest who joined during the countdown flies from the first second
 	}
 	else if (!bPaused && State == ERobotMatchState::Fight)
 	{
@@ -925,6 +938,8 @@ void ARobotDuelGameMode::EndMatch(ARobotPawn* Loser, const FString& Reason)
 	if (State == ERobotMatchState::Over || State == ERobotMatchState::Menu) return;
 	if(IsTeamBattle() && !War && Loser && AliveOnTeam(Loser->Team)>0)return;
 	State = ERobotMatchState::Over;
+	for(FConstPlayerControllerIterator It=GetWorld()->GetPlayerControllerIterator();It;++It)
+		if(auto* PC=Cast<ARobotPlayerController>(It->Get()))FRobotPartLockTelemetry::ReportMatchEnd(*PC);
 	EndReason = Reason;
 	Winner = Robots.Num() == 2 ? (Robots[0] == Loser ? Robots[1] : Robots[0]) : nullptr;
 	if(War) { WinningTeam=Loser?1-Loser->Team:WinningTeam;Winner=TeamRobot(WinningTeam); }

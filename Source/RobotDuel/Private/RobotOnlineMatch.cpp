@@ -3,6 +3,7 @@
 #include "RobotLocale.h"
 #include "RobotOnline.h"
 #include "RobotWar.h"
+#include "RobotOpeningLoadout.h"
 #include "RobotWarAI.h"
 #include "RobotNet.h"
 #include "RobotPawn.h"
@@ -87,12 +88,16 @@ void ARobotDuelGameMode::PostLogin(APlayerController* NewPlayer)
 	ARobotNetGameState* GS = GetGameState<ARobotNetGameState>();
 	if (!GS || GS->Slots.Num() == 0) return; // the lobby is laid out when the game starts (StartPlay)
 	if (GS->SlotOf(NewPlayer->PlayerState) == INDEX_NONE) BuildSlots();
-	if(State==ERobotMatchState::Fight){const int32 Slot=GS->SlotOf(NewPlayer->PlayerState);const int32 Index=Slot<0?INDEX_NONE:GS->RobotIndexForSlot(Slot);if(Robots.IsValidIndex(Index))if(auto* R=Robots[Index].Get();R && !R->IsOut()){if(War)War->SetOnlinePilot(Index,NewPlayer,NewPlayer->PlayerState->GetPlayerName());else{if(auto* AI=Cast<ARobotAIController>(R->GetController())){AI->UnPossess();AIs.Remove(AI);AI->Destroy();}NewPlayer->Possess(R);R->RobotName=NewPlayer->PlayerState->GetPlayerName();R->SetNetPilot(R->RobotName);R->RefreshNetLoadout();NewPlayer->ClientSetRotation(FRotator(-12.f,FMath::RadiansToDegrees(R->TorsoYaw),0.f),true);}}}
+	NetSeatGuest(NewPlayer); // join in progress: the seat's living robot, now (or when the fight starts or it respawns)
 	if (!NewPlayer->IsLocalController())
 		if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 		{
 			C->Log(FRobotLocale::Source(TEXT("%s joined"), *PersonName(NewPlayer->PlayerState)), NetCol);
-			if (State != ERobotMatchState::Menu) C->Log(NewPlayer->GetPawn()?TEXT("They take over their AI slot now."):TEXT("They join the next match (Rematch or Lobby)."), NetCol);
+			if (State != ERobotMatchState::Menu)
+			{
+				const bool bLater = State == ERobotMatchState::Countdown || (War && State == ERobotMatchState::Fight && GS->SlotOf(NewPlayer->PlayerState) != INDEX_NONE);
+				C->Log(NewPlayer->GetPawn() ? TEXT("They take over their AI slot now.") : bLater ? TEXT("They take over their robot when it is back in the fight.") : TEXT("They join the next match (Rematch or Lobby)."), NetCol);
+			}
 		}
 }
 
@@ -119,6 +124,37 @@ void ARobotDuelGameMode::Logout(AController* Exiting)
 				C->Log(FRobotLocale::Source(TEXT("%s left: the AI takes their robot"), *PersonName(PC->PlayerState)), NetCol);
 	}
 	Super::Logout(Exiting);
+}
+
+bool ARobotDuelGameMode::NetSeatGuest(APlayerController* PC)
+{
+	ARobotNetGameState* GS = GetGameState<ARobotNetGameState>();
+	if (!IsOnlineHost() || !GS || !PC || !PC->PlayerState || State != ERobotMatchState::Fight || Cast<ARobotPawn>(PC->GetPawn())) return false;
+	const int32 Slot = GS->SlotOf(PC->PlayerState);
+	const int32 Index = Slot < 0 ? INDEX_NONE : GS->RobotIndexForSlot(Slot);
+	ARobotPawn* R = Robots.IsValidIndex(Index) ? Robots[Index].Get() : nullptr;
+	if (!R || R->IsOut() || Cast<APlayerController>(R->GetController())) return false;
+	const FString Name = PC->PlayerState->GetPlayerName();
+	if (War) War->SetOnlinePilot(Index, PC, Name);
+	else
+	{
+		if (auto* AI = Cast<ARobotAIController>(R->GetController())) { AI->UnPossess(); AIs.Remove(AI); AI->Destroy(); }
+		PC->Possess(R);
+		R->RobotName = Name; R->SetNetPilot(Name); R->RefreshNetLoadout();
+		PC->ClientSetRotation(FRotator(-12.f, FMath::RadiansToDegrees(R->TorsoYaw), 0.f), true);
+	}
+	if (PC->GetPawn() != R) return false;
+	if (auto* RPC = Cast<ARobotPlayerController>(PC); RPC && !RPC->IsLocalController()) RPC->ClientResetPilotInput(); // keys held while waiting need a fresh press
+	return true;
+}
+
+void ARobotDuelGameMode::NetSeatWaitingGuests()
+{
+	if (!IsOnlineHost() || State != ERobotMatchState::Fight) return;
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+		if (APlayerController* PC = It->Get(); PC && !PC->IsLocalController() && NetSeatGuest(PC))
+			if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
+				C->Log(FRobotLocale::Source(TEXT("%s takes over their robot"), *PersonName(PC->PlayerState)), NetCol);
 }
 
 void ARobotDuelGameMode::NetTakeSlot(APlayerState* PS, int32 Index)
@@ -283,7 +319,7 @@ void ARobotDuelGameMode::StartOnlineMatch()
   }
   else if(!War)MakeAIFor(R,R->Enemy.Get(),S.Team?Difficulty:BlueDifficulty);
  }
- State=ERobotMatchState::Countdown;Countdown=3.f;MatchTime=0.f;
+ State=ERobotMatchState::Countdown;Countdown=War?FRobotOpeningLoadout::PreparationSeconds(URobotDuelDataSubsystem::D(this).War):3.f;MatchTime=0.f;
  if(auto* C=URobotCombatSubsystem::Get(this))
  {
   C->bFighting=false;C->LogLines.Reset();C->Floaters.Reset();

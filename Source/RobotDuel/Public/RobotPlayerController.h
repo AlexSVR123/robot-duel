@@ -13,6 +13,7 @@
 #include "GameFramework/PlayerController.h"
 #include "RobotNet.h"
 #include "RobotDuelGameMode.h"
+#include "RobotPartLock.h"
 #include "RobotPlayerController.generated.h"
 
 class ARobotPawn;
@@ -25,6 +26,7 @@ class ROBOTDUEL_API ARobotPlayerController : public APlayerController
 public:
 	ARobotPlayerController();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void PlayerTick(float DeltaTime) override;
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 	virtual void FlushPressedKeys() override;
@@ -45,6 +47,8 @@ public:
 	bool bAimOnEnemy = false;
 	/** Living hostile robot currently under the crosshair, including a targeted drone's owner. */
 	TWeakObjectPtr<ARobotPawn> CrosshairRobot;
+	/** Local experimental fire-control selection. Only normal aim intent reaches the host. */
+	FRobotPartLockState PartLock;
 	ARobotPawn* TargetedEnemy() const;
 	/** Inspect the wreck after a match without the results card covering it. */
 	bool bInspectResults = false;
@@ -169,4 +173,8 @@ private:
 	TSet<FKey> PilotKeysNeedPress;
 	uint16 PilotInputContext = 0;
 	bool bPilotInputContextSet = false;
+	bool bPartLockMatchActive = false;
+	/** Open the starter armory once for this match, including a replicated client view. */
+	TWeakObjectPtr<class ARobotWar> OpeningShopSeen;
+	bool bOpeningShopWasActive = false;
 };

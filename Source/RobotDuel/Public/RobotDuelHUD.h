@@ -212,9 +212,12 @@ private:
 	void DrawControlBadge(class ARobotWar* War,int32 Point,float X,float Y,float Radius,bool bSmall=false);
 	void DrawMinimap(ARobotDuelGameMode* G, class ARobotWar* War, float Cx, float Cy, float Rpx);
 	void DrawShop(class ARobotWar* War);
+	/** A few understandable first purchases, with the full catalog always available. */
+	void DrawShopStart(class ARobotWar* War,float Y0,float X,float Width);
 	void DrawFusionTree(class ARobotWar* War,float X0,float Y0,float CX,float CW,float RX,float RW);
 	TSharedPtr<FRobotFusionShopCache> FusionCache;
-	int32 ShopTab=0,ShopGroup=0,ShopPage=0,ShopSlot=-1;
+	int32 ShopTab=5,ShopGroup=0,ShopPage=0,ShopSlot=-1;
+	bool bShopAffordableOnly=false;
 	bool bShopSlotExplicit=false;
 	FString ShopLoadoutSignature;
 	uint64 LastShopFrame=MAX_uint64;

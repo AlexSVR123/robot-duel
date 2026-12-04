@@ -55,6 +55,29 @@ namespace
 	{
 		return float(Half.X * FMath::Abs(FVector::DotProduct(Axes[0], L)) + Half.Y * FMath::Abs(FVector::DotProduct(Axes[1], L)) + Half.Z * FMath::Abs(FVector::DotProduct(Axes[2], L)));
 	}
+
+	/** The highest any corner of a box comes (cm), the box placed by Loc and Rot under a frame turned by Frame. */
+	float FitTop(const FQuat& Frame, const FVector& LocCm, const FQuat& Rot, const FVector& SizeM)
+	{
+		const FVector Half = SizeM * 50.;
+		float Top = -1.e9f;
+		for (int32 C = 0; C < 8; ++C)
+		{
+			const FVector Corner((C & 1) ? Half.X : -Half.X, (C & 2) ? Half.Y : -Half.Y, (C & 4) ? Half.Z : -Half.Z);
+			Top = FMath::Max(Top, float(Frame.RotateVector(LocCm + Rot.RotateVector(Corner)).Z));
+		}
+		return Top;
+	}
+}
+
+RobotLegFit::FKnee RobotLegFit::Knee(ELegs Legs, float HipM)
+{
+	FKnee K;
+	// half way up the leg, where the leg meshes (and the HUD picture's joint) already overlap: walkers and striders
+	// fold it forward like a person's knee, paws back like a cat's hock
+	K.AtM = HipM * 0.5f;
+	K.Way = Legs == ELegs::Paws ? -1.f : 1.f;
+	return K;
 }
 
 RobotLegFit::FShell RobotLegFit::Sole(ELegs Legs)
@@ -67,58 +90,120 @@ RobotLegFit::FShell RobotLegFit::Sole(ELegs Legs)
 	return S;
 }
 
-void RobotLegFit::Shells(ELegs Legs, bool bAegis, float HipM, float Side, TArray<FShell>& Out)
+void RobotLegFit::Bones(ELegs Legs, float HipM, TArray<FShell>& Out)
 {
-	const float H = HipM, S = Side < 0.f ? -1.f : 1.f;
-	auto Add = [&Out](const TCHAR* Name, const FVector& Loc, const FVector& Size, bool bTile, const FRotator& Rot)
+	const float H = HipM;
+	auto Add = [&Out](const TCHAR* Name, const FVector& Loc, const FVector& Size, const FRotator& Rot, bool bThigh)
 	{
 		FShell Sh;
-		Sh.Name = Name; Sh.LocM = Loc; Sh.SizeM = Size; Sh.bTile = bTile; Sh.Rot = Rot;
+		Sh.Name = Name; Sh.LocM = Loc; Sh.SizeM = Size; Sh.Rot = Rot; Sh.bTile = false; Sh.bThigh = bThigh;
 		Out.Add(Sh);
 	};
 	if (Legs == ELegs::Paws)
 	{
-		Add(TEXT("paw front plate"), FVector(0.24f, 0.f, H * 0.6f), FVector(0.08f, 0.36f, H * 0.4f), true, FRotator::ZeroRotator);
-		Add(TEXT("paw side plate"), FVector(0.f, S * 0.24f, H * 0.6f), FVector(0.34f, 0.08f, H * 0.4f), true, FRotator::ZeroRotator);
+		// a strut from the pad to the hip, cut in two at the hock
+		const float K = Knee(Legs, H).AtM;
+		Add(TEXT("lower leg"), FVector(0.f, 0.f, K * 0.5f), FVector(0.4f, 0.4f, K), FRotator::ZeroRotator, false);
+		Add(TEXT("upper leg"), FVector(0.f, 0.f, (K + H) * 0.5f), FVector(0.4f, 0.4f, H - K), FRotator::ZeroRotator, true);
+		return;
+	}
+	if (Legs != ELegs::Walker && Legs != ELegs::Strider) return;
+	const bool bStrider = Legs == ELegs::Strider;
+	Add(TEXT("thigh"), FVector(0.f, 0.f, H * 0.72f), FVector(0.6f, 0.55f, H * 0.56f), FRotator(bStrider ? 18.f : 0.f, 0.f, 0.f), true);
+	Add(TEXT("shin"), FVector(bStrider ? -0.1f : 0.f, 0.f, H * 0.28f), FVector(0.5f, 0.48f, H * 0.56f), FRotator(bStrider ? -22.f : 0.f, 0.f, 0.f), false);
+}
+
+void RobotLegFit::Shells(ELegs Legs, bool bAegis, float HipM, float Side, TArray<FShell>& Out)
+{
+	const float H = HipM, S = Side < 0.f ? -1.f : 1.f;
+	const FKnee K = Knee(Legs, H);
+	auto Add = [&Out](const TCHAR* Name, const FVector& Loc, const FVector& Size, bool bTile, const FRotator& Rot, bool bThigh)
+	{
+		FShell Sh;
+		Sh.Name = Name; Sh.LocM = Loc; Sh.SizeM = Size; Sh.bTile = bTile; Sh.Rot = Rot; Sh.bThigh = bThigh;
+		Out.Add(Sh);
+	};
+	if (Legs == ELegs::Paws)
+	{
+		// on the upper leg, above the hock
+		const float Lo = FMath::Max(H * 0.4f, K.AtM + K.GapM), Hi = H * 0.8f;
+		Add(TEXT("paw front plate"), FVector(0.24f, 0.f, (Lo + Hi) * 0.5f), FVector(0.08f, 0.36f, Hi - Lo), true, FRotator::ZeroRotator, true);
+		Add(TEXT("paw side plate"), FVector(0.f, S * 0.24f, (Lo + Hi) * 0.5f), FVector(0.34f, 0.08f, Hi - Lo), true, FRotator::ZeroRotator, true);
 		return;
 	}
 	if (Legs != ELegs::Walker && Legs != ELegs::Strider) return;
 
-	Add(TEXT("thigh front plate"), FVector(0.34f, 0.f, H * 0.7f), FVector(0.08f, 0.5f, H * 0.35f), true, FRotator::ZeroRotator);
-	Add(TEXT("thigh side plate"), FVector(0.f, S * 0.31f, H * 0.7f), FVector(0.5f, 0.08f, H * 0.35f), true, FRotator::ZeroRotator);
-	// below the knee: nothing comes lower than the shin floor, however short the legs
-	const float Floor = ShinFloorM;
+	// above the knee, clear of it
+	{
+		const float Lo = FMath::Max(H * 0.525f, K.AtM + K.GapM), Hi = H * 0.875f;
+		Add(TEXT("thigh front plate"), FVector(0.34f, 0.f, (Lo + Hi) * 0.5f), FVector(0.08f, 0.5f, Hi - Lo), true, FRotator::ZeroRotator, true);
+		Add(TEXT("thigh side plate"), FVector(0.f, S * 0.365f, (Lo + Hi) * 0.5f), FVector(0.5f, 0.08f, Hi - Lo), true, FRotator::ZeroRotator, true);
+	}
+	// below the knee: nothing comes lower than the shin floor, however short the legs, nor up to the knee
+	const float Floor = ShinFloorM, Ceil = K.AtM - K.GapM;
 	if (Legs == ELegs::Walker)
 	{
-		const float Bottom = FMath::Max(H * 0.125f, Floor), Top = FMath::Max(H * 0.475f, Bottom + 0.16f);
-		Add(TEXT("shin front plate"), FVector(0.3f, 0.f, (Top + Bottom) * 0.5f), FVector(0.08f, 0.45f, Top - Bottom), true, FRotator::ZeroRotator);
-		Add(TEXT("shin side plate"), FVector(0.f, S * 0.27f, (Top + Bottom) * 0.5f), FVector(0.45f, 0.08f, Top - Bottom), true, FRotator::ZeroRotator);
-		Add(TEXT("calf plate"), FVector(-0.34f, 0.f, H * 0.55f), FVector(0.08f, 0.5f, H * 0.4f), true, FRotator::ZeroRotator);
+		const float Bottom = FMath::Max(H * 0.125f, Floor), Top = FMath::Min(FMath::Max(H * 0.475f, Bottom + 0.16f), Ceil);
+		Add(TEXT("shin front plate"), FVector(0.3f, 0.f, (Top + Bottom) * 0.5f), FVector(0.08f, 0.45f, Top - Bottom), true, FRotator::ZeroRotator, false);
+		Add(TEXT("shin side plate"), FVector(0.f, S * 0.27f, (Top + Bottom) * 0.5f), FVector(0.45f, 0.08f, Top - Bottom), true, FRotator::ZeroRotator, false);
+		const float CalfLo = FMath::Max(H * 0.35f, Floor), CalfHi = Ceil;
+		Add(TEXT("calf plate"), FVector(-0.34f, 0.f, (CalfLo + CalfHi) * 0.5f), FVector(0.08f, 0.5f, CalfHi - CalfLo), true, FRotator::ZeroRotator, false);
 	}
 	if (bAegis)
 	{
-		// the assault frame's knee guard and the shin guard under it
-		Add(TEXT("aegis knee guard"), FVector(0.17f, 0.f, H * 0.48f), FVector(0.48f, 0.75f, 0.40f), false, FRotator(-12.f, 0.f, 0.f));
+		// the assault frame's knee guard, on the shin just under the knee, and the shin guard under it
+		const float GuardHalf = 0.246f; // half the guard's height, tipped 12 degrees
+		Add(TEXT("aegis knee guard"), FVector(0.17f, 0.f, Ceil - GuardHalf), FVector(0.48f, 0.62f, 0.40f), false, FRotator(-12.f, 0.f, 0.f), false);
 		const float Bottom = FMath::Max(H * 0.08f, Floor), Top = FMath::Max(H * 0.32f, Bottom + 0.16f);
-		Add(TEXT("aegis shin guard"), FVector(0.32f, 0.f, (Top + Bottom) * 0.5f), FVector(0.18f, 0.56f, Top - Bottom), false, FRotator::ZeroRotator);
+		Add(TEXT("aegis shin guard"), FVector(0.32f, 0.f, (Top + Bottom) * 0.5f), FVector(0.18f, 0.56f, Top - Bottom), false, FRotator::ZeroRotator, false);
 	}
 }
 
-void RobotLegFit::Pose(const FVector& UpInParent, const FQuat& ParentRot, const FQuat& SoleWorld, FQuat& Lean, FQuat& SoleInLeg)
+RobotLegFit::FPose RobotLegFit::Pose(const FVector& FootToHipCm, float HipCm, const FKnee& Knee, const FQuat& ParentRot, const FQuat& SoleWorld)
 {
-	Lean = FQuat::FindBetweenNormals(FVector::UpVector, UpInParent);
-	SoleInLeg = Lean.Inverse() * (ParentRot.Inverse() * SoleWorld);
+	FPose P;
+	const float D = float(FootToHipCm.Size());
+	const FVector U = D > 1.f ? FootToHipCm / D : FVector::UpVector;
+	// the plane the knee folds in: the leg and the hull's forward
+	FVector W = FVector::ForwardVector - U * U.X;
+	if (W.SizeSquared() < 1.e-6) W = FVector::UpVector - U * U.Z;
+	W = W.GetSafeNormal();
+	// the straight leg: Z along the leg, X in that plane, so the knee's axis is the leg's own Y
+	const FQuat Q1 = FQuat::FindBetweenNormals(FVector::UpVector, U);
+	const FVector X1 = Q1.RotateVector(FVector::ForwardVector);
+	const float Twist = FMath::Atan2(float(FVector::DotProduct(FVector::CrossProduct(X1, W), U)), float(FVector::DotProduct(X1, W)));
+	const FQuat Straight = FQuat(U, Twist) * Q1;
+	// thigh and shin: fold the knee until the top of the thigh is on the hip
+	const float L2 = Knee.AtM * 100.f, L1 = HipCm - L2;
+	float B = 0.f, G = 0.f;
+	if (D < L1 + L2)
+	{
+		B = FMath::Acos(FMath::Clamp((L2 * L2 + D * D - L1 * L1) / (2.f * L2 * D), -1.f, 1.f));
+		G = FMath::Acos(FMath::Clamp((L1 * L1 + D * D - L2 * L2) / (2.f * L1 * D), -1.f, 1.f));
+	}
+	P.Shin = Straight * FQuat(FVector(0., 1., 0.), Knee.Way * B);
+	P.Thigh = FQuat(FVector(0., 1., 0.), -Knee.Way * (B + G));
+	P.Sole = P.Shin.Inverse() * (ParentRot.Inverse() * SoleWorld);
+	P.BendDeg = FMath::RadiansToDegrees(B + G);
+	const FVector Top = P.Shin.RotateVector(FVector(0., 0., L2) + P.Thigh.RotateVector(FVector(0., 0., L1)));
+	P.HipGapCm = float((Top - FootToHipCm).Size());
+	return P;
 }
 
-float RobotLegFit::Gap(const FShell& OnLeg, const FShell& SoleBox, const FQuat& SoleInLeg)
+void RobotLegFit::Place(const FShell& Sh, const FKnee& Knee, const FPose& P, FVector& LocCm, FQuat& Rot)
 {
-	// both boxes in the leg's frame, in cm
-	const FQuat Qa(OnLeg.Rot), Qb = SoleInLeg * FQuat(SoleBox.Rot);
-	const FVector Ca = OnLeg.LocM * 100., Cb = SoleInLeg.RotateVector(SoleBox.LocM * 100.);
-	const FVector Ha = OnLeg.SizeM * 50., Hb = SoleBox.SizeM * 50.;
-	const FVector A[3] = { Qa.RotateVector(FVector(1., 0., 0.)), Qa.RotateVector(FVector(0., 1., 0.)), Qa.RotateVector(FVector(0., 0., 1.)) };
-	const FVector B[3] = { Qb.RotateVector(FVector(1., 0., 0.)), Qb.RotateVector(FVector(0., 1., 0.)), Qb.RotateVector(FVector(0., 0., 1.)) };
-	const FVector D = Cb - Ca;
+	if (!Sh.bThigh) { LocCm = Sh.LocM * 100.; Rot = FQuat(Sh.Rot); return; }
+	const FVector KneeCm(0., 0., Knee.AtM * 100.);
+	LocCm = KneeCm + P.Thigh.RotateVector(Sh.LocM * 100. - KneeCm);
+	Rot = P.Thigh * FQuat(Sh.Rot);
+}
+
+float RobotLegFit::Gap(const FVector& LocA, const FQuat& RotA, const FVector& SizeA, const FVector& LocB, const FQuat& RotB, const FVector& SizeB)
+{
+	const FVector Ha = SizeA * 50., Hb = SizeB * 50.;
+	const FVector A[3] = { RotA.RotateVector(FVector(1., 0., 0.)), RotA.RotateVector(FVector(0., 1., 0.)), RotA.RotateVector(FVector(0., 0., 1.)) };
+	const FVector B[3] = { RotB.RotateVector(FVector(1., 0., 0.)), RotB.RotateVector(FVector(0., 1., 0.)), RotB.RotateVector(FVector(0., 0., 1.)) };
+	const FVector D = LocB - LocA;
 	float Best = -1.e9f;
 	auto Try = [&](const FVector& Axis)
 	{
@@ -134,12 +219,18 @@ float RobotLegFit::Gap(const FShell& OnLeg, const FShell& SoleBox, const FQuat& 
 	return Best;
 }
 
+float RobotLegFit::Gap(const FShell& OnLeg, const FShell& SoleBox, const FQuat& SoleInLeg)
+{
+	return Gap(OnLeg.LocM * 100., FQuat(OnLeg.Rot), OnLeg.SizeM, SoleInLeg.RotateVector(SoleBox.LocM * 100.), SoleInLeg * FQuat(SoleBox.Rot), SoleBox.SizeM);
+}
+
 RobotLegFit::FFit RobotLegFit::Walk(const FBuild& Build, const TArray<FShell>* Only)
 {
 	FFit Fit;
 	if (Build.Legs != ELegs::Walker && Build.Legs != ELegs::Strider && Build.Legs != ELegs::Paws) return Fit;
 	const bool bPads = Build.Legs == ELegs::Paws;
 	const FShell SoleBox = Sole(Build.Legs);
+	const FKnee Kn = Knee(Build.Legs, Build.HipM);
 	TArray<FShell> Legs[2];
 	if (Only) Legs[0] = Legs[1] = *Only;
 	else
@@ -147,6 +238,8 @@ RobotLegFit::FFit RobotLegFit::Walk(const FBuild& Build, const TArray<FShell>* O
 		Shells(Build.Legs, Build.bAegis, Build.HipM, -1.f, Legs[0]);
 		Shells(Build.Legs, Build.bAegis, Build.HipM, 1.f, Legs[1]);
 	}
+	TArray<FShell> LegBones;
+	Bones(Build.Legs, Build.HipM, LegBones);
 
 	// the feet as ARobotPawn::BuildModel lays them out, the walk as ARobotPawn::UpdateGait sets it up
 	FVector2D Rest[FRobotGait::MaxFeet];
@@ -175,6 +268,7 @@ RobotLegFit::FFit RobotLegFit::Walk(const FBuild& Build, const TArray<FShell>* O
 	};
 	const float Paces[] = { 0.7f, 1.f, 1.35f };
 	const float Dts[] = { 1.f / 60.f, 1.f / 30.f, 0.05f };
+	const float HipCm = Build.HipM * 100.f;
 	for (const FGroundCase& Gc : Grounds)
 		for (const FFitMove& M : FitMoves)
 			for (const float Pace : Paces)
@@ -199,23 +293,64 @@ RobotLegFit::FFit RobotLegFit::Walk(const FBuild& Build, const TArray<FShell>* O
 						In.Dt = Dt;
 						G.Update(In, Ground);
 						++Fit.Frames;
-						// each leg posed as UpdateGait poses it: stiff from its foot up to its hip, the sole flat on the ground
+						// each leg posed as UpdateGait poses it: the shin on its foot, the thigh up to the hip, the sole flat on the ground
 						const FQuat ParentRot(FVector::UpVector, Hull.Yaw);
 						for (int32 I = 0; I < G.NumFeet; ++I)
 						{
 							const FRobotGaitFoot& F = G.Feet[I];
 							const FVector Foot(F.Pos.X, F.Pos.Y, F.Z);
 							const FVector Hip = In.Hull + ParentRot.RotateVector(FVector(Rest[I].X, Rest[I].Y, G.BodyCm));
-							const FVector Up = ParentRot.UnrotateVector((Hip - Foot).GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
+							const FVector FootToHip = ParentRot.UnrotateVector(Hip - Foot);
 							const FQuat SoleWorld = FQuat::FindBetweenNormals(FVector::UpVector, UpHere) * FQuat(FRotator(FMath::RadiansToDegrees(F.Pitch), FMath::RadiansToDegrees(F.Yaw), 0.f));
-							FQuat Lean, SoleInLeg;
-							Pose(Up, ParentRot, SoleWorld, Lean, SoleInLeg);
-							const FVector SoleUp = SoleInLeg.RotateVector(FVector::UpVector);
-							Fit.LeanDeg = FMath::Max(Fit.LeanDeg, FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(SoleUp.Z), -1.f, 1.f))));
-							for (const FShell& Sh : Legs[Side[I]])
+							FPose P;
+							if (Build.bStiff)
 							{
-								const float Gp = Gap(Sh, SoleBox, SoleInLeg);
-								if (Gp < Fit.GapCm) { Fit.GapCm = Gp; Fit.Shell = Sh.Name; Fit.Move = M.Name; }
+								// the old way: one rod from the foot towards the hip, as long as the hip is high
+								P.Shin = FQuat::FindBetweenNormals(FVector::UpVector, FootToHip.GetSafeNormal(UE_SMALL_NUMBER, FVector::UpVector));
+								P.Sole = P.Shin.Inverse() * (ParentRot.Inverse() * SoleWorld);
+								P.HipGapCm = FMath::Abs(HipCm - float(FootToHip.Size()));
+							}
+							else P = Pose(FootToHip, HipCm, Kn, ParentRot, SoleWorld);
+
+							const FVector SoleUp = P.Sole.RotateVector(FVector::UpVector);
+							Fit.LeanDeg = FMath::Max(Fit.LeanDeg, FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(SoleUp.Z), -1.f, 1.f))));
+							Fit.BendDeg = FMath::Max(Fit.BendDeg, P.BendDeg);
+							const FVector ThighUp = P.Shin.RotateVector(P.Thigh.RotateVector(FVector::UpVector));
+							Fit.ThighDeg = FMath::Max(Fit.ThighDeg, FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(float(ThighUp.Z), -1.f, 1.f))));
+							// the top of the leg stays on its hip while the foot is within reach
+							if (FootToHip.Size() <= HipCm) Fit.HipGapCm = FMath::Max(Fit.HipGapCm, P.HipGapCm);
+
+							const FVector SoleLoc = P.Sole.RotateVector(SoleBox.LocM * 100.);
+							const FQuat SoleRot = P.Sole * FQuat(SoleBox.Rot);
+							const TArray<FShell>& Mine = Legs[Side[I]];
+							for (int32 A = 0; A < Mine.Num(); ++A)
+							{
+								FVector La; FQuat Ra;
+								Place(Mine[A], Kn, P, La, Ra);
+								// clear of the foot
+								const float Gp = Gap(La, Ra, Mine[A].SizeM, SoleLoc, SoleRot, SoleBox.SizeM);
+								if (Gp < Fit.GapCm) { Fit.GapCm = Gp; Fit.Shell = Mine[A].Name; Fit.Move = M.Name; }
+								// clear of the plates across the knee
+								if (Mine[A].bThigh)
+									for (int32 B = 0; B < Mine.Num(); ++B)
+									{
+										if (Mine[B].bThigh) continue;
+										FVector Lb; FQuat Rb;
+										Place(Mine[B], Kn, P, Lb, Rb);
+										const float Kg = Gap(La, Ra, Mine[A].SizeM, Lb, Rb, Mine[B].SizeM);
+										if (Kg < Fit.KneeGapCm) { Fit.KneeGapCm = Kg; Fit.KneeShells[0] = Mine[A].Name; Fit.KneeShells[1] = Mine[B].Name; Fit.KneeMove = M.Name; }
+									}
+								// and out of the hull: how high above the hip it comes
+								const float Rise = FitTop(P.Shin, La, Ra, Mine[A].SizeM) - float(FootToHip.Z);
+								if (Rise > Fit.HipRiseCm) { Fit.HipRiseCm = Rise; Fit.HipPart = Mine[A].Name; Fit.HipMove = M.Name; }
+							}
+							for (const FShell& Bn : LegBones)
+							{
+								FVector Lb; FQuat Rb;
+								if (Build.bStiff) { Lb = Bn.LocM * 100.; Rb = FQuat(Bn.Rot); }
+								else Place(Bn, Kn, P, Lb, Rb);
+								const float Rise = FitTop(P.Shin, Lb, Rb, Bn.SizeM) - float(FootToHip.Z);
+								if (Rise > Fit.HipRiseCm) { Fit.HipRiseCm = Rise; Fit.HipPart = Bn.Name; Fit.HipMove = M.Name; }
 							}
 						}
 					}

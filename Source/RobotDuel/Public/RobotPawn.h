@@ -152,6 +152,9 @@ struct FRobotInput
 	UPROPERTY(BlueprintReadWrite) bool bHasAim = false;
 	/** World-space aim point (cm). */
 	UPROPERTY(BlueprintReadWrite) FVector Aim = FVector::ZeroVector;
+	/** Experimental assisted aim is currently visible. Velocity is observed target motion in m/s. */
+	bool bPartLock = false;
+	FVector PartLockVelocity = FVector::ZeroVector;
 	UPROPERTY(BlueprintReadWrite) bool bFireL = false;
 	UPROPERTY(BlueprintReadWrite) bool bFireR = false;
 	UPROPERTY(BlueprintReadWrite) bool bFireS = false;
@@ -413,6 +416,14 @@ public:
 	/** Server: the friend's name on the robot. */
 	void SetNetPilot(const FString& PilotName) { NetSpawn.Pilot = PilotName; }
 	void RefreshNetLoadout() { NetWriteSpawn(); ForceNetUpdate(); }
+	/** Server: a new pilot (or none) takes this robot. A friend's game numbers its moves from 1 again, so the last
+	 *  pilot's acknowledgement, held buttons and lock target must not carry over (PossessedBy / UnPossessed). */
+	void NetResetPilot();
+	/** Server: a friend whose moves stopped arriving (a frozen game, a dropped link) lets go of the controls until
+	 *  they arrive again, instead of firing on until the connection times out. */
+	void NetDropStaleInput();
+	/** Server: seconds without moves from the friend flying this robot before its controls are let go. */
+	static constexpr float NetStaleInputSeconds = 0.5f;
 
 	// ---- mastery tallies (RobotMastery.h): this match's damage and kills per gun, and per frame flown ----
 	/** "gun:<id>" for every gun, and "frame:<id>" for frames flown earlier in the match (a war refit). */
@@ -464,8 +475,12 @@ protected:
 	UStaticMeshComponent* AddCyl(USceneComponent* Parent, const FVector& LocM, float RadiusM, float LengthM, const FLinearColor& Color, FName Zone, bool bAlongX = true);
 	USceneComponent* AddPivot(USceneComponent* Parent, const FVector& LocM, FName Name);
 	void AddPlate(USceneComponent* Parent, FName Zone, const FVector& LocM, const FVector& SizeM, bool bFront);
-	/** The plates and guards of one stepping leg (RobotLegFit::Shells: proven clear of the foot by RobotLegFitTest). */
-	void AddLegShells(USceneComponent* Leg, FName Zone, RobotLegFit::ELegs Legs, bool bAegis, float LegHipM, float Side);
+	/**
+	 * The bones, plates and guards of one stepping leg (RobotLegFit::Bones and Shells: proven clear of the foot, of
+	 * each other across the knee and of the hull by RobotLegFitTest). Shin: the leg pivot at the ankle; Thigh: the
+	 * pivot at the knee, under it.
+	 */
+	void AddLegParts(USceneComponent* Shin, USceneComponent* Thigh, FName Zone, RobotLegFit::ELegs Legs, bool bAegis, float LegHipM, float Side);
 	void BuildWeapon(const FFittedWeapon& W, USceneComponent* Mount, FName Zone, float Scale);
 	/** Tier II/III fusion guns (RobotWeaponLook.cpp): rotary barrel clusters, muzzle brakes, coil rings, tesla stacks,
 	 *  fuel tanks, missile tubes... on top of the gun body, Front = the muzzle (m, before scale). */
@@ -513,10 +528,25 @@ protected:
 	/** The walk (RobotGait.h): where the cycle is (0..1) and how much it is walking (0..1), as the cabin reads them. */
 	float GaitPhase = 0.f, GaitWeight = 0.f;
 	bool bGaitInit = false;
-	/** One leg as the walk poses it: stiff from sole to hip, it turns about its foot; the sole stays flat on the ground. */
+	/** An actuator across a knee (the Aegis legs): a rod from a point on the thigh to one on the shin, and its sleeve. */
+	struct FLegRod
+	{
+		TWeakObjectPtr<USceneComponent> Rod, Sleeve;
+		/** its ends on the straight leg (cm, in the shin's frame): Top rides on the thigh */
+		FVector Top = FVector::ZeroVector, Low = FVector::ZeroVector;
+		/** the sleeve's centre, along the rod from Top (cm) */
+		float SleeveAtCm = 0.f;
+	};
+	/**
+	 * One leg as the walk poses it (RobotLegFit::Pose): the shin turns about the foot, the thigh about the knee, so
+	 * that the top of the thigh stays on the hip; the sole stays flat on the ground.
+	 */
 	struct FLegRig
 	{
-		TWeakObjectPtr<USceneComponent> Leg, Sole;
+		/** the shin (the leg's pivot, at the ankle), the thigh (at the knee) and the sole */
+		TWeakObjectPtr<USceneComponent> Leg, Thigh, Sole;
+		RobotLegFit::FKnee Knee;
+		TArray<FLegRod> Rods;
 		/** under its hip, in the model's frame (cm) */
 		FVector Rest = FVector::ZeroVector;
 		int32 Group = 0;
@@ -584,6 +614,8 @@ protected:
 	int32 NetUnsent = 0;
 	uint16 NetSeq = 0, NetLastAck = 0;
 	float NetSendT = 0.f, NetBudget = 0.f, NetBudgetT = -1.f, NetMoveT = 0.f;
+	/** Server: when this robot last ran a dash or pounce. Its pilot's game sends no moves during one (NetMove.bForced). */
+	float NetForcedT = -1.f;
 	TArray<FRobotNetMove> NetBuffer;
 	TArray<FRobotNetGunPose> NetVisualGuns;
 	FVector NetSmooth = FVector::ZeroVector, NetSmoothApplied = FVector::ZeroVector;

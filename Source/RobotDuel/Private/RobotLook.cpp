@@ -158,12 +158,14 @@ void ARobotPawn::RefreshPilotLook()
 void ARobotPawn::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
+	if (!FRobotNet::IsClient(this)) NetResetPilot(); // the same robot can change hands mid-fight (join in progress, AI takeover)
 	RefreshPilotLook();
 }
 
 void ARobotPawn::UnPossessed()
 {
 	Super::UnPossessed();
+	if (!FRobotNet::IsClient(this)) NetResetPilot(); // a leaving pilot's held buttons do not stay pressed
 	RefreshPilotLook();
 }
 

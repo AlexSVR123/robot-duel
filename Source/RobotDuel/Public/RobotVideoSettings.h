@@ -12,7 +12,7 @@ enum class ERobotVideoRow : uint8
 {
 	Brightness, Gamma, Contrast, Bloom, MotionBlur,
 	Quality, Resolution, WindowMode, RenderScale, VSync, FrameLimit,
-	UiSize, HudText, Volume, MusicVolume, AmbienceVolume, Controls, MouseSens, View, CockpitMotion, Language,
+	UiSize, HudText, Volume, MusicVolume, AmbienceVolume, Controls, MouseSens, View, CockpitMotion, Language, PartLock,
 	Count
 };
 
@@ -41,6 +41,8 @@ struct ROBOTDUEL_API FRobotVideo
 	/** Arcade: W/A/S/D move relative to the camera and the legs turn by themselves. Off = classic tank steering. */
 	bool bArcadeControls = true;
 	float MouseSens = 1.f;    // multiplier on the mouse look speed
+	/** Experimental hold-T target/part selection; CVar rd.PartLock can override this. */
+	bool bPartLock = false;
 	/** Fly from inside the cabin (RobotCockpit.h). V switches in a fight. Off = the camera behind the robot. */
 	bool bCockpitView = false;
 	/** How much the cabin throws the pilot's head about: 0 = a steady picture, 1 = as designed, up to 1.5. */
