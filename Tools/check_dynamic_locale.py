@@ -261,29 +261,83 @@ def lower_start(text):
     return text
 
 
+def log_template_entries():
+    """The LogTemplates array of RobotLocale.cpp: {pattern: (robot bits, kind)}."""
+    found = getattr(log_template_entries, "cache", None)
+    if found is None:
+        text = LOCALE_CPP.read_text(encoding="utf-8")
+        block = re.search(r"LogTemplates\[\]\s*=\s*\{(.*?)\n\t\};", text, re.S)
+        rows = re.findall(r'\{TEXT\("((?:[^"\\]|\\.)*)"\),\s*(0x[0-9A-Fa-f]+),\s*EGameArg::(\w+)\}', block.group(1)) if block else ()
+        found = {key: (int(bits, 16), kind) for key, bits, kind in rows}
+        log_template_entries.cache = found
+    return found
+
+
+def folded_of(table):
+    """Entries without a format token, keyed without case; a key that meets another is left out."""
+    cache = getattr(folded_of, "cache", None)
+    if cache is not None and cache[0] is table:
+        return cache[1]
+    folded = {}
+    twice = set()
+    for key, value in table.items():
+        if "%" in key:
+            continue
+        low = key.lower()
+        if low in folded:
+            twice.add(low)
+        else:
+            folded[low] = value
+    for low in twice:
+        folded.pop(low, None)
+    folded_of.cache = (table, folded)
+    return folded
+
+
 def localize_gear(table, pattern, caps):
-    """Only a %s that is an exact catalog entry is a system name. Numbers stay as printed."""
-    if pattern not in gear_template_keys():
+    """Only a %s that is an exact catalog entry is a system name. Numbers stay as printed.
+
+    A battle-log sentence (LogTemplates) copies its robots' names; a folded
+    name is looked up without case; a list is translated item by item.
+    """
+    entry = log_template_entries().get(pattern)
+    if entry is None and pattern not in gear_template_keys():
         return caps
-    args = [(kind, spec) for kind, spec in tokenize(pattern) if kind == "arg"]
+    robots, kind = entry if entry else (0, "Exact")
+    args = [(kind_tok, spec) for kind_tok, spec in tokenize(pattern) if kind_tok == "arg"]
     shown = list(caps)
     lower = pattern in gear_lower_keys()
     for i, (_kind, spec) in enumerate(args):
         if i >= len(shown) or not spec.endswith("s"):
             continue
+        if entry and i < 32 and robots & (1 << i):
+            continue
+        if entry and kind == "List":
+            items = shown[i].split(", ")
+            if len(items) <= SPLIT_CAP:
+                prepared = prepare(table)
+                shown[i] = ", ".join(translate(table, prepared, item) for item in items)
+            continue
         hit = table.get(shown[i])
+        if hit is None and entry and kind == "Folded":
+            hit = folded_of(table).get(shown[i].lower())
         if hit is None:
             continue
         shown[i] = lower_start(hit) if lower else hit
     return shown
 
 
-def apply_template(prepared, source, not_name_led=False, table=None):
-    """not_name_led leaves out the templates that begin with %s."""
+def apply_template(prepared, source, not_name_led=False, table=None, lead=None):
+    """not_name_led leaves out the templates that begin with %s.
+
+    lead: the character TrLine put in place of the robot's name at the start
+    of the line. A template that begins with %s must capture it alone.
+    """
     if len(source) > SEARCH_MAX:
         return None
     for key, _value, src, dst, literal, anchor in prepared:
-        if not_name_led and src and src[0][0] == "arg" and src[0][1].endswith("s"):
+        name_led = bool(src) and src[0][0] == "arg" and src[0][1].endswith("s")
+        if not_name_led and name_led:
             continue
         if literal > len(source):
             continue
@@ -292,6 +346,8 @@ def apply_template(prepared, source, not_name_led=False, table=None):
         caps = []
         tries = [0]
         if not match(src, 0, source, 0, caps, tries):
+            continue
+        if lead is not None and name_led and not (caps and caps[0] == lead):
             continue
         if table is not None:
             caps = localize_gear(table, key, caps)
@@ -551,7 +607,26 @@ def translate_line(table, prepared, source, people=(), labels=(), language="ru")
         mark += 1
         cursor = at + length
     masked.append(source[cursor:])
-    translated = translate(table, prepared, "".join(masked))
+    masked = "".join(masked)
+    # "Red 2: Machine gun salvage 2/3, Autocannon salvage 1/3": when no
+    # sentence of the catalog covers the line, each item after the name and
+    # the colon is translated on its own.
+    head = marks[0] + ": "
+    covered = None
+    if masked not in table and spots[0][0] == 0:
+        covered = apply_template(prepared, masked, table=table, lead=marks[0])
+    if masked in table:
+        translated = translate(table, prepared, masked)
+    elif covered is not None:
+        translated = covered
+    elif spots[0][0] == 0 and masked.startswith(head):
+        items = masked[len(head):].split(", ")
+        if len(items) > SPLIT_CAP:
+            translated = translate(table, prepared, masked)
+        else:
+            translated = head + ", ".join(translate(table, prepared, item) for item in items)
+    else:
+        translated = translate(table, prepared, masked)
     out = []
     restored = 0
     for char in translated:
@@ -715,7 +790,7 @@ def case_groups(table):
 # robot, a mastery grade. They are shown exactly as typed.
 PEOPLE = ["Major", "General", "Core", "Commander", "Recruit", "Иван Петров", "Ann Lee", "Machine gun"]
 # Labels the game gives to its own robots. They are translated.
-LABELS = ["You", "Red 2", "Blue AI 1", "Red 3"]
+LABELS = ["You", "Red 2", "Blue AI 1", "Red 3", "Your Scrapper", "Enemy Hound"]
 
 LABEL_CASES = {
     "You": "Вы",
@@ -766,9 +841,32 @@ LINE_CASES = {
     "Red 2 > Major": "Красный 2 > Major",
     "Major > Red 2": "Major > Красный 2",
     "Blue AI 1 > Red 3": "Синий ИИ 1 > Красный 3",
-    "You (Bastion) vs Red 3 (Bastion)": "Вы (Бастион) vs Красный 3 (Бастион)",
-    "Major (Bastion) vs General (Bastion)": "Major (Бастион) vs General (Бастион)",
-    "Major wins: Core destroyed": "Major побеждает: ядро уничтожено",
+    "You (Bastion) vs Red 3 (Bastion)": "Вы (Бастион) — Красный 3 (Бастион)",
+    "Major (Bastion) vs General (Bastion)": "Major (Бастион) — General (Бастион)",
+    "Major wins: Core destroyed": "Победитель: Major (ядро уничтожено)",
+    "You wins: Time up: 5 kills to 3": "Победитель: Вы (время вышло, счёт убийств 5:3)",
+    # DUEL-003.3.4: the battle log
+    "Red 2: left arm destroyed": "Красный 2: левая рука уничтожена",
+    "Red 2: left arm destroyed, machine gun lost": "Красный 2: левая рука уничтожена, потеряно орудие «Пулемёт»",
+    "Major: right arm destroyed, rotary cannon lost": "Major: правая рука уничтожена, потеряно орудие «Роторная пушка»",
+    "Red 2: right legs destroyed, immobilised": "Красный 2: правые ноги уничтожены, робот обездвижен",
+    "Red 2: left track destroyed, immobilised": "Красный 2: левая гусеница уничтожена, робот обездвижен",
+    "Red 2: machine gun destroyed": "Красный 2: орудие «Пулемёт» уничтожено",
+    "General: unknown thing destroyed": "General: орудие «unknown thing» уничтожено",
+    "Red 2 took the perk: Coolant pump": "Красный 2: выбран перк «Насос охлаждения»",
+    "Major took the perk: Coolant pump MK2": "Major: выбран перк «Насос охлаждения» MK2",
+    "Red 2: Beam lance overheated, emitter shut down to cool": "Красный 2: перегрев орудия «Лучевое копьё», излучатель отключён для охлаждения",
+    "You launched a kamikaze drone": "Вы: запуск дрона-камикадзе",
+    "You pops smoke": "Вы: дымовая завеса",
+    "Red 2 bought repairs, Machine gun, Coolant pump MK2": "Красный 2: куплено — ремонт, Пулемёт, Насос охлаждения MK2",
+    "Major bought Machine gun": "Major: куплено — Пулемёт",
+    "Red 2: Machine gun salvage 2/3": "Красный 2: Пулемёт — утиль 2/3",
+    "Red 2: Machine gun salvage 2/3, Brawler arm salvage 1/3": "Красный 2: Пулемёт — утиль 2/3, Рука рамы «Боец» — утиль 1/3",
+    "Red 2: Machine gun is now MK3, Autocannon salvage 1/3": "Красный 2: Пулемёт теперь MK3, Автопушка — утиль 1/3",
+    "Red 2: Reactor breach (rear hull hit)": "Красный 2: пробой реактора (попадание в корму)",
+    "Red 2: Machine gun (already MK6), Autocannon salvage 2/3": "Красный 2: Пулемёт (уже MK6), Автопушка — утиль 2/3",
+    "Red 2 > Your Scrapper": "Красный 2 > Ваш Утильщик",
+    "Your Scrapper > Enemy Hound": "Ваш Утильщик > Вражеский Пёс",
     "General joined": "General подключился",
     "Recruit left: the AI takes their robot": "Recruit вышел: его робота забирает ИИ",
     "Core: Rotary cannon MK2": "Core: Роторная пушка MK2",
@@ -1030,15 +1128,33 @@ def style_errors(table, gear):
     return errors
 
 
+# Capture points of every map with control points (RobotCity.cpp, RobotDesert.cpp,
+# RobotMars.cpp, RobotTropical.cpp, RobotVillageBattle.h, RobotWinter.cpp,
+# RobotSectorControl.cpp). The battle log names them in "Red captured %s".
+CAPTURE_POINTS = (
+    "West yard", "Skybridge crossing", "East yard", "Core breach", "Drive well", "Salvage rig",
+    "Loading pad", "Pump station", "Research module", "South drill rig", "North drill rig",
+    "Tidal battery", "Relay market", "Sun temple", "South sluice", "North sluice",
+    "Farm yard", "Water tower", "Cottage yard", "Avalanche Relay", "Glacier Works", "Old Mine",
+    "West relay", "Central relay", "East relay", "South relay", "North relay",
+)
+# Call signs of hired robots (war.hangar.names in RobotDuelData.json, "Drifter" in RobotWar.cpp).
+MERC_NAMES = {
+    "Scrapper": "Утильщик", "Runner": "Бегун", "Raider": "Рейдер", "Lancer": "Копейщик", "Hound": "Пёс",
+    "Brute": "Громила", "Warden": "Страж", "Breaker": "Крушитель", "Bulwark": "Оплот", "Reaper": "Жнец",
+    "Stalker": "Сталкер", "Hammer": "Молот", "Drifter": "Бродяга",
+}
+
+
 # English sentences as the game builds them, with the numbers and names it
 # puts in. Numbers must come through unchanged and names must not be translated.
 DYNAMIC_CASES = [
     ("Time up: 5 kills to 3", "Время вышло: счёт убийств 5:3"),
     ("Time up: 4 kills each, more damage dealt", "Время вышло: убийств поровну (4), нанесено больше урона"),
     ("Salvage war won 5 to 2", "Бой за утиль выигран со счётом 5:2"),
-    ("Scout wins: Core destroyed", "Scout побеждает: ядро уничтожено"),
-    ("Scout wins: Time up: 5 kills to 3", "Scout побеждает: время вышло, счёт убийств 5:3"),
-    ("Scout wins: Sector Control: enemy reserves exhausted", "Scout побеждает: контроль секторов, резерв врага исчерпан"),
+    ("Scout wins: Core destroyed", "Победитель: Scout (ядро уничтожено)"),
+    ("Scout wins: Time up: 5 kills to 3", "Победитель: Scout (время вышло, счёт убийств 5:3)"),
+    ("Scout wins: Sector Control: enemy reserves exhausted", "Победитель: Scout (контроль секторов, резерв врага исчерпан)"),
     ("Scout: core destroyed", "Scout: ядро уничтожено"),
     ("Scout: pilot knocked out", "Scout: пилот выведен из строя"),
     ("Core: core destroyed", "Core: ядро уничтожено"),
@@ -1195,8 +1311,25 @@ def main():
         check(f"joined search {name!r}", translate(table, prepared, f"{name} joined"), f"{name} подключился")
         check(f"joined format {name!r}", format_display(table, "%s joined", [name]), f"{name} подключился")
     check("left", translate(table, prepared, "Scout left: the AI takes their robot"), "Scout вышел: его робота забирает ИИ")
-    check("captured", translate(table, prepared, "Red captured West relay"), "Красные захватили West relay")
-    check("lost", translate(table, prepared, "Blue team lost Inner ring"), "Синие потеряли Inner ring")
+    # A capture point's name is a name of the game: the stored English line is
+    # drawn with the Russian name (DUEL-003.3.4). An unknown name is copied.
+    check("captured", translate(table, prepared, "Red captured West relay"), "Красные захватили точку «Западный маяк»")
+    check("captured, feminine name", translate(table, prepared, "Blue captured Water tower"), "Синие захватили точку «Водонапорная башня»")
+    check("lost", translate(table, prepared, "Blue team lost Inner ring"), "Синие потеряли точку «Внутреннее кольцо»")
+    check("lost, unknown point", translate(table, prepared, "Red team lost Point 9"), "Красные потеряли точку «Point 9»")
+    for zone in CAPTURE_POINTS:
+        if zone not in table:
+            errors.append(f"capture point {zone!r} has no translation")
+        check(f"captured {zone!r}", translate(table, prepared, f"Red captured {zone}"), f"Красные захватили точку «{table.get(zone, zone)}»")
+    for side, shown in (("Red squad", "Отряд красных атакует"), ("The enemy group", "Группа врага атакует"),
+                        ("Your hired robots", "Ваши нанятые роботы атакуют")):
+        check(f"squad {side!r}", translate(table, prepared, f"{side} attacks together (3 robots)"), f"{shown} единым строем (роботов: 3)")
+    for team, shown in (("Red", "красных"), ("Blue", "синих")):
+        check(f"team plan {team}", translate(table, prepared, f"{team} team moves up"), f"Команда {shown} выдвигается вперёд")
+    for merc, shown in MERC_NAMES.items():
+        check(f"merc {merc!r}", translate(table, prepared, merc), shown)
+        for prefix, word in (("Your", "Ваш"), ("Enemy", "Вражеский"), ("Red", "Красный"), ("Blue", "Синий")):
+            check(f"merc label {prefix} {merc}", translate(table, prepared, f"{prefix} {merc}"), f"{word} {shown}")
     check("reactor", translate(table, prepared, "Scout: Reactor breach"), "Scout: пробой реактора")
     check("reactor name with separator", translate(table, prepared, "Ann: Bob: Reactor breach"), "Ann: Bob: пробой реактора")
     check("kill feed", translate(table, prepared, "Scout > Red"), "Scout > Red")
@@ -1211,8 +1344,10 @@ def main():
           "Уничтожение: первая сторона до 5 убийств побеждает. Роботы возрождаются. Лимит 12 мин.")
     check("ip", translate(table, prepared, "Friends join by IP: 203.0.113.8  (UDP port 7777)"),
           "Друзья заходят по IP: 203.0.113.8  (порт UDP 7777)")
-    check("hired", translate(table, prepared, "You hired Scout (12 credits)"), "Вы наняли Scout (12 кр.)")
-    check("hired format keeps the name", format_display(table, "You hired %s (%d credits)", ["Goal", "1"]), "Вы наняли Goal (1 кр.)")
+    check("hired", translate(table, prepared, "You hired Scrapper (300 credits)"), "Вы наняли робота «Утильщик» (300 кр.)")
+    check("hired by the red side", translate(table, prepared, "Red side hired Hound (250 credits)"), "Красные наняли робота «Пёс» (250 кр.)")
+    check("hired, unknown call sign", translate(table, prepared, "You hired Zed (12 credits)"), "Вы наняли робота «Zed» (12 кр.)")
+    check("hired format", format_display(table, "You hired %s (%d credits)", ["Drifter", "1"]), "Вы наняли робота «Бродяга» (1 кр.)")
 
     for source, wanted in STATIC_CASES.items():
         check(f"static {source!r}", translate(table, prepared, source), wanted)
@@ -1232,7 +1367,13 @@ def main():
     for pattern, args, wanted in NAME_FORMATS:
         check(f"name format {pattern!r}", format_display(table, pattern, args), wanted)
     check("watch duel line", translate_line(table, prepared, "Blue Veteran (Bastion) vs Red Ace (Bastion)", [], ["Blue Veteran", "Red Ace"]),
-          "Синий ветеран (Бастион) vs Красный ас (Бастион)")
+          "Синий ветеран (Бастион) — Красный ас (Бастион)")
+    # Without the names of the match a typed name in a log sentence is still copied.
+    check("duel line, names unknown", translate(table, prepared, "Major (Scout frame) vs General (Raider frame)"),
+          "Major (Рама «Разведчик») — General (Рама «Рейдер»)")
+    check("perk, name unknown", translate(table, prepared, "Major took the perk: Coolant pump"), "Major: выбран перк «Насос охлаждения»")
+    check("part, name unknown", translate(table, prepared, "Major: machine gun destroyed"), "Major: орудие «Пулемёт» уничтожено")
+    check("purchase, name unknown", translate(table, prepared, "Major bought Machine gun, repairs"), "Major: куплено — Пулемёт, ремонт")
     for word, wanted in WORD_CASES.items():
         check(f"word {word!r}", translate(table, prepared, word), wanted)
     for source, wanted in LINE_CASES.items():
