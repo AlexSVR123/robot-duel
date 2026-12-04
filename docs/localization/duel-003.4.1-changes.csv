@@ -68,6 +68,8 @@
 "add","Online %s / %s: %d humans, %d AI","","Сеть %s / %s: людей %d, ИИ %d"
 "add","Auto: %s","","Авто: %s"
 "add","TIER%s   |   %s","","УРОВЕНЬ%s   |   %s"
+"add","%s (bots only)","","%s (только у ботов)"
+"add","Full-size frame / scale reference","","Полноразмерная рама / эталон масштаба"
 "add","Rotary line complete","","Роторная ветвь завершена"
 "add","Rotary line complete: Reaper emblem","","Роторная ветвь завершена: Эмблема «Жнец»"
 "add","Fire line complete","","Огненная ветвь завершена"

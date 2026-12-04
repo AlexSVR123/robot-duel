@@ -514,6 +514,8 @@ namespace
 			TEXT("Auto: %s"),
 			TEXT("Online %s / %s: %d humans, %d AI"),
 			TEXT("TIER%s   |   %s"),
+			// enemy gear of a contract rung (RobotContractsHUD.cpp): a gear grade
+			TEXT("%s (bots only)"),
 			// bot campaign lines: the name of a fight or of a campaign (RobotCampaign.cpp)
 			TEXT("Campaign fight %d of %d won: %s"),
 			TEXT("Campaign fight %d of %d: %s"),

@@ -1593,6 +1593,7 @@ def main():
         "TIER II   |   Fire line": "УРОВЕНЬ II   |   Огненная ветвь",
         "Fire line complete: Phoenix emblem": "Огненная ветвь завершена: Эмблема «Феникс»",
         "Arc line complete": "Дуговая ветвь завершена",
+        "Epic +5 (bots only)": "Эпик +5 (только у ботов)",
     }
     for source, wanted in composed.items():
         check(f"duel-003.4.1 {source!r}", translate(table, prepared, source), wanted)

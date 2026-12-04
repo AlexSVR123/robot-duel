@@ -18,10 +18,10 @@ Issue: #32. База: `origin/main` 96483c2. Один PR вместо неско
 | Модули в подсказке | `Laser x2`, `Kamikaze %d`, `Smoke ready`, `Smoke %ds`, `PD on`, `Drone rebuild …`, `Drone laser`, `Drone rocket` | D3-168…D3-173 |
 | Криты | названия и эффекты из `rules.crits` | AUD-001, AUD-002 |
 | Переназначение клавиш | `Binding cancelled.`, `Key saved.`, `That key is reserved …` | AUD-005 |
-| Прочее | `Rematch robot  (Left/Right)` → «(влево/вправо)», `Online %s / %s: %d humans, %d AI`, `Auto: %s`, `TIER%s   |   %s`, завершённые ветви кодекса | AUD-007, D3-205 |
+| Прочее | `Rematch robot  (Left/Right)` → «(влево/вправо)», `Online %s / %s: %d humans, %d AI`, `Auto: %s`, `TIER%s   |   %s`, завершённые ветви кодекса, `%s (bots only)` | AUD-007, D3-205, D3-112 |
 | Factory Assault и MULE | состояния MULE, `Infantry core`, `Mule light machine gun`, вводная волны, `Core … | Shots … | Hits … | Target … HP` | D3-274…D3-276, AUD-008 |
 
-Полный список ключей: `duel-003.4.1-changes.csv` (94 новых, 1 правка).
+Полный список ключей: `duel-003.4.1-changes.csv` (96 новых, 1 правка).
 
 ## Изменения C++
 
@@ -53,6 +53,9 @@ Issue: #32. База: `origin/main` 96483c2. Один PR вместо неско
 
 ## Реестр
 
-`duel-003-registry.*` в этом PR не меняется: его же меняют #136 и #139, третья правка тех же
-строк дала бы конфликт. Статусы D3-* и строки AUD-* переносятся в реестр отдельным коммитом
-после слияния #136, #139 и #142.
+После слияния #136, #139 и #142 реестр обновлён в этом же PR:
+
+- 34 строки (D3-* и VIS-038) получили статус `fixed_003_4_1` (поля `status_before_003_4_1`, `update_003_4_1`);
+- добавлены AUD-001…AUD-008: пять исправлены (`fixed_003_4_1`), AUD-003, AUD-004 и AUD-006 закрыты как ложные срабатывания (`closed_003_4_1`);
+- раздел `duel_003_4_1` в `duel-003-registry.json` — область, механизм, список ключей;
+- `audit-baseline.json` пересоздан: в базовой линии осталось 18 строк (недостижимые описания режимов, ложные срабатывания по составным строкам).
