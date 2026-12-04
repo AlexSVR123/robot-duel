@@ -83,6 +83,9 @@ class LauncherTests {
                 updater.CleanupUnused();
                 Check(!Directory.Exists(orphan) && File.Exists(Path.Combine(saves,"save")),"legacy orphan cleanup preserves saves and active/rollback versions");
                 Check(Updater.RequiredSpace(c,c.Full,false)-Updater.RequiredSpace(c,c.Full,true)==c.Full.Bytes,"disk requirement includes uncached download plus output and reserve");
+                var oversized=Json.Read<Manifest>(Json.Write(c));oversized.SourceUrl=c.SourceUrl;oversized.Files[0].Bytes=Int64.MaxValue/4;
+                Reject(()=>updater.Install(oversized,new UpdatePlan(),CancellationToken.None).GetAwaiter().GetResult(),"insufficient disk space rejects before downloading or staging");
+                Check(updater.State.CurrentDirectory==activeBefore && Directory.GetDirectories(Path.Combine(root,"versions")).Length==2,"space rejection preserves installed and rollback builds");
             }
             string failedRoot=Path.Combine(fixtures,"failed-chain");
             Cache(failedRoot,Path.Combine(fixtures,"v1"),a.Full);
@@ -94,6 +97,12 @@ class LauncherTests {
                 Reject(()=>failed.Install(badTarget,Updater.Plan(badTarget,"v1",new[]{b,a}),CancellationToken.None).GetAwaiter().GetResult(),"later hop verification failure is rejected");
                 Check(failed.State.CurrentDirectory==original && Directory.GetDirectories(Path.Combine(failedRoot,"versions")).Length==1,"failed multi-hop update removes all intermediates and preserves original game");
                 Updater.VerifyTree(failed.VersionPath(original),a,CancellationToken.None);
+            }
+            using(var cancel=new CancellationTokenSource())
+            using(var interrupted=new Updater(failedRoot,(message,percent)=>{if(message=="Applying patch to v3...")cancel.Cancel();})) {
+                Cache(failedRoot,Path.Combine(fixtures,"v2"),b.Patch);Cache(failedRoot,Path.Combine(fixtures,"v3"),c.Patch);
+                Reject(()=>interrupted.Install(c,Updater.Plan(c,"v1",new[]{b,a}),cancel.Token).GetAwaiter().GetResult(),"cancellation during later patch hop stops safely");
+                Check(interrupted.State.Current=="v1" && Directory.GetDirectories(Path.Combine(failedRoot,"versions")).Length==1,"cancelled multi-hop update cleans all temporary game copies");
             }
             using(var reopened=new Updater(root,null))Check(reopened.State.Current=="v3","installed state survives restart");
             string branch="feature/menu-war-audio";
