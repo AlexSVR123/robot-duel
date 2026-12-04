@@ -19,7 +19,7 @@ enum class ERobotVideoRow : uint8
 {
 	Brightness, Gamma, Contrast, Bloom, MotionBlur,
 	Quality, Resolution, WindowMode, RenderScale, VSync, FrameLimit,
-	UiSize, HudText, Volume, MusicVolume, AmbienceVolume, Controls, MouseSens, View, CockpitMotion, Language, PartLock,
+	UiSize, HudText, Volume, MusicVolume, AmbienceVolume, Announcer, Controls, MouseSens, View, CockpitMotion, Language, PartLock,
 	PartLockKey, PartLockLeftKey, PartLockRightKey, PartLockSensitivity,
 	Count
 };
@@ -45,6 +45,8 @@ struct ROBOTDUEL_API FRobotVideo
 	float Volume = 1.f;          // everything
 	float MusicVolume = 0.7f;    // the menu theme, on top of Volume
 	float AmbienceVolume = 0.7f; // the menu's hangar ambience, on top of Volume
+	/** Fight callouts (RobotHitCallouts.h): -1 off, 0 text only, above 0 the announcer's volume on top of Volume. */
+	float AnnouncerLevel = 1.f;
 	// controls
 	/** Arcade: W/A/S/D move relative to the camera and the legs turn by themselves. Off = classic tank steering. */
 	bool bArcadeControls = true;

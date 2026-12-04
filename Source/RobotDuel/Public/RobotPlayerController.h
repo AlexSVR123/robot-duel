@@ -66,6 +66,9 @@ public:
 	int32 SettingsRow = 0;
 	bool bAimSettingsOpen = false;
 	int32 AimSettingsRow = 0;
+	/** Hidden hit-feedback tuning page (Ctrl+Shift+H on the settings screen, RobotHitCallouts.h). */
+	bool bHitsDevOpen = false;
+	int32 HitsDevRow = 0;
 	bool bRebindingPartLock = false;
 	int32 PartLockRebindAction = 0;
 	FString PartLockBindMessage;
@@ -157,6 +160,12 @@ public:
 	UFUNCTION(Client, Reliable) void ClientPartLost(const FString& Victim, const FString& Gun, const FString& Arm, bool bMainGun);
 	/** Your hit on an enemy's weak zone set off a crit (zone mode, RobotCritZones.h): the HUD names the crit and the zone. */
 	UFUNCTION(Client, Reliable) void ClientCritDealt(const FString& Victim, const FString& Crit, const FString& Zone);
+	/** Running total of the damage your fire has dealt to Victim (RobotHitCallouts.h). Cumulative, so a lost update
+	 *  is made good by the next one. */
+	UFUNCTION(Client, Unreliable) void ClientDamageDealt(ARobotPawn* Victim, float Total);
+	/** A hit-feedback fact about your fight: Kind is an ERobotHitEvent, Count its number (multi-kill, streak,
+	 *  burst tier...), Name the enemy or point it names. */
+	UFUNCTION(Client, Reliable) void ClientHitEvent(uint8 Kind, int32 Count, ARobotPawn* Victim, const FString& Name);
 	/** Cosmetics (RobotCosmetics.h). A client tells the host which slots it wears; the host checks every id against
 	 *  its own data before any robot is dressed in them. Looks only: nothing here reaches a robot's numbers. */
 	UFUNCTION(Server, Reliable) void ServerSetCosmetics(const TArray<FString>& Slots, const TArray<FString>& Items);
