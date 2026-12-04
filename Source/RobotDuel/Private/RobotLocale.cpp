@@ -50,7 +50,9 @@ namespace
 			TEXT("Ready"), TEXT("Close"), TEXT("Watch"), TEXT("Start"), TEXT("Match"), TEXT("Frame"),
 			TEXT("Legs"), TEXT("Super"), TEXT("Pilot"), TEXT("Drone"), TEXT("Mouse"), TEXT("Space"),
 			TEXT("Shift"), TEXT("Fight"), TEXT("Steam"), TEXT("Join"), TEXT("Leave"), TEXT("Rare"),
-			TEXT("alive"), TEXT("kills"), TEXT("wave"), TEXT("damage"), TEXT("none")
+			TEXT("alive"), TEXT("kills"), TEXT("wave"), TEXT("damage"), TEXT("none"),
+			// weather words: whole on the weather line, never inside a sentence
+			TEXT("Clear"), TEXT("Night"), TEXT("Morning"), TEXT("Dusk"), TEXT("Sunset"), TEXT("Daylight")
 		};
 		for (const TCHAR* Word : Block) if (Key == Word) return true;
 		return false;
@@ -481,6 +483,39 @@ namespace
 			TEXT("Trade-in: %s / -%d cr"),
 			TEXT("Reuses: %s"),
 			TEXT("Not yours yet: %s"),
+			// contracts and mastery after a match (RobotContracts.cpp, RobotMastery.cpp): a contract, a weekly
+			// contract, a gun, a frame, a mastery level or a cosmetic; the rung line names a map, a rule, a bot
+			// skill and a gear grade
+			TEXT("Contract %d cleared: %s"),
+			TEXT("Contract %d not cleared: %s. It stays open."),
+			TEXT("Contract %d: %s. Your robot is on basic gear."),
+			TEXT("Next contract: %s"),
+			TEXT("Weekly: %s   %s / %s"),
+			TEXT("Weekly contract done: %s"),
+			TEXT("Unlocked for %d weekly contracts: %s"),
+			TEXT("Unlocked: %s"),
+			TEXT("%s   |   %d vs %d %s   |   %s bots"),
+			TEXT("%s   |   %d vs %d %s   |   %s bots   |   enemy gear %s"),
+			TEXT("%s mastery %d: %s"),
+			TEXT("%s mastery +%s   (level %d, %s / %s)"),
+			TEXT("%s mastery +%s   (level %d, top)"),
+			TEXT("Unlocked for %s: %s"),
+			// weather on the winter and tropical maps (RobotWeather.cpp, RobotTropicalWeather.cpp)
+			TEXT("%s  %.0f C  calm"),
+			TEXT("%s  %.0f C  breeze"),
+			TEXT("%s  %.0f C  gale"),
+			TEXT("%s  %.0f C  calm  |  whiteout %d:%02d"),
+			TEXT("%s  %.0f C  breeze  |  whiteout %d:%02d"),
+			TEXT("%s  %.0f C  gale  |  whiteout %d:%02d"),
+			TEXT("%s %02d:%02d / sea breeze"),
+			TEXT("%s %02d:%02d / sea gusts"),
+			TEXT("%s %02d:%02d / squall"),
+			// a fusion picked for a side, an online match, a codex tier with its branch
+			TEXT("Auto: %s"),
+			TEXT("Online %s / %s: %d humans, %d AI"),
+			TEXT("TIER%s   |   %s"),
+			// enemy gear of a contract rung (RobotContractsHUD.cpp): a gear grade
+			TEXT("%s (bots only)"),
 			// bot campaign lines: the name of a fight or of a campaign (RobotCampaign.cpp)
 			TEXT("Campaign fight %d of %d won: %s"),
 			TEXT("Campaign fight %d of %d: %s"),

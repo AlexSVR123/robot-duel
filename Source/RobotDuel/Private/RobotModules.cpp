@@ -10,6 +10,7 @@
 #include "RobotMuzzleFlash.h"
 #include "RobotArt.h"
 #include "RobotSound.h"
+#include "RobotLocale.h"
 #include "RobotAtmosphere.h"
 #include "RobotWar.h"
 #include "RobotNet.h"
@@ -1180,6 +1181,8 @@ FString URobotModuleComponent::StatusLine() const
 	if (bSmk) Bits.Add(SmkCd <= 0.f ? FString(TEXT("Smoke ready")) : FString::Printf(TEXT("Smoke %ds"), FMath::CeilToInt(SmkCd)));
 	if (bPd) Bits.Add(TEXT("PD on"));
 	if(MissingDrones()>0)Bits.Insert(FString::Printf(TEXT("Drone rebuild %.0f%% / %ds (%d queued)"),DroneBuildProgress*100.f,FMath::CeilToInt(DroneRebuildSeconds()),MissingDrones()),0);
+	// Each piece is translated on its own: the joined line is no catalog entry, and "Smoke 4s" has a number inside.
+	for (FString& Piece : Bits) Piece = FRobotLocale::Tr(Piece);
 	return FString::Join(Bits, TEXT("   "));
 }
 
