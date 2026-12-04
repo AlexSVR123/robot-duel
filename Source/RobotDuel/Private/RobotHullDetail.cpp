@@ -176,7 +176,11 @@ void ARobotPawn::BuildHullDetails()
 			UStaticMeshComponent* Guard=NewObject<UStaticMeshComponent>(this);
 			Guard->ComponentTags.Add(TEXT("RobotModel"));Guard->ComponentTags.Add(TEXT("RDHullDetail"));Guard->ComponentTags.Add(TEXT("RDHullGuard"));
 			Guard->SetupAttachment(TorsoPivot);Guard->SetStaticMesh(Mesh);Guard->SetHiddenInGame(true);Guard->SetCastShadow(false);
-			SetupHitMesh(Guard);Guard->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			// Match the client guard's shot-only collision without creating cosmetic components.
+			Guard->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+			Guard->SetCollisionObjectType(ECC_WorldDynamic);
+			Guard->SetCollisionResponseToAllChannels(ECR_Ignore);
+			Guard->SetCollisionResponseToChannel(ECC_Visibility,ECR_Block);
 			Guard->SetGenerateOverlapEvents(false);Guard->SetCanEverAffectNavigation(false);Guard->RegisterComponent();
 			HitZones.Add(Guard,FHitZoneRef{HullZone,INDEX_NONE});
 			if(FRobotPart* Core=Parts.Find(HullZone))Core->Meshes.Add(Guard);

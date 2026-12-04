@@ -191,7 +191,7 @@ namespace
   {
    const FString Context=FString::Printf(TEXT("%s %.1fx"),View?TEXT("cockpit"):TEXT("chase"),Levels[Level]);
    Check(FMath::IsNearlyEqual(FRobotAimZoom::Magnification(*PC()),Levels[Level],.003f),Context+TEXT(" optical lens reaches chosen level"));
-   const FMinimalViewInfo& POV=M()->GetCameraCachePOV();
+   const FMinimalViewInfo& POV=M()->GetCameraCacheView();
    Check(POV.bUseFirstPersonParameters,Context+TEXT(" renderer uses separate weapon projection"));
    Check(FTransform(POV.Rotation,POV.Location).Equals(CameraPose,.05f),Context+TEXT(" camera pose stays fixed"));
    int32 W=0,H=0;PC()->GetViewportSize(W,H);
@@ -309,7 +309,7 @@ namespace
      Check(Gone,TEXT("detaching the real gun removes its local optical reference"));Part->bDetached=false;
     }
     Key(false);Steps(50);Check(Copies().Num()==0,TEXT("release destroys all owner-only reference components"));
-    Check(!M()->GetCameraCachePOV().bUseFirstPersonParameters,TEXT("release restores camera projection settings"));
+    Check(!M()->GetCameraCacheView().bUseFirstPersonParameters,TEXT("release restores camera projection settings"));
     // Exercise the real cockpit transition while the zoom snapshot owns the
     // same hull flags, in both directions, rather than testing cleanup alone.
     Key(true);Steps(35);
