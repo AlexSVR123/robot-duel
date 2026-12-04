@@ -125,6 +125,13 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Robot Duel") bool bCityMap = false;
 	/** The war map in play: the city park or the salvage yard. */
 	const FMapDef& WarMapDef() const;
+	/** The layout the duel arena (map 0) is built with: "" or "classic" = DATA.arena, else an id of DATA.arenaLayouts
+	 *  (RobotArenaLayout.h). Set by test duels and bot runs; online always plays the classic arena. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Robot Duel") FString ArenaLayout;
+	/** The duel arena as it is built now: DATA.arena, or the chosen layout offline. */
+	const FMapDef& ArenaDef() const;
+	/** The map in play: the war map on the large maps, else the arena layout. */
+	const FMapDef& MapDefInPlay() const { return bLargeMap ? WarMapDef() : ArenaDef(); }
 	/** Map card index: 0 arena duel, 1 Salvage war, 2 city park war. */
 	/** The village map (from the satellite picture) instead of the salvage yard. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Robot Duel") bool bVillageMap = false;
@@ -241,6 +248,28 @@ public:
 
 	FString PresetName(int32 Index) const;
 
+	// ---- test duels (RobotTestDuel.cpp, docs/TACTICS.md) ----
+	/** A test duel is running: core kit robots (DATA.kitPresets) on an arena layout, no perks, fusion or gear steps,
+	 *  nothing paid and the profile left alone. Offline only. Rematch keeps it; the menu ends it. */
+	bool bTestDuel = false;
+	/** The menu's choices for the next test duel (Workshop page): layout, kit robot per side (indexes into
+	 *  DATA.kitPresets) and the bot level. */
+	FString TestLayout = TEXT("proving");
+	int32 TestBlueKit = 0, TestRedKit = 1;
+	FString TestSkill = TEXT("normal");
+	/** The kit robots of the test duel in play, INDEX_NONE outside one. */
+	int32 TestKitInPlay[2] = { INDEX_NONE, INDEX_NONE };
+	/** Start a test duel from the menu on map 0 with this layout, these kit robots and this level for the red bots.
+	 *  InMode: VsAI or Watch (bot runs may ask for the team modes too). False when it cannot start: online, not in the
+	 *  menu, a contract or training running, an unknown layout or kit robot; nothing is changed then. */
+	bool StartTestDuel(ERobotMatchMode InMode, const FString& Layout, int32 BlueKit, int32 RedKit, const FString& Skill);
+	/** The menu's test duel: TestLayout, TestBlueKit, TestRedKit, TestSkill, you against the bot. */
+	bool StartMenuTestDuel() { return StartTestDuel(ERobotMatchMode::VsAI, TestLayout, TestBlueKit, TestRedKit, TestSkill); }
+	/** Put the menu's own setup back (EnterMenu calls this). */
+	void EndTestDuel();
+	/** The kit robot's name, "?" when there is none. */
+	FString KitName(int32 Index) const;
+
 	// ---- perks (RobotPerks.cpp) ----
 	/** The player's open perk offer (nothing open when bOpen is false). */
 	FRobotPerkPick Perk;
@@ -318,8 +347,9 @@ private:
 	FDelegateHandle OutHandle;
 	UPROPERTY() TObjectPtr<ARobotArena> Arena;
 	UPROPERTY() TArray<TObjectPtr<ARobotAIController>> AIs;
-	/** Which map the arena actor was built for (MapChoice), -1 = none yet. */
+	/** Which map the arena actor was built for (MapChoice), -1 = none yet, and with which arena layout. */
 	int32 ArenaBuiltFor = -1;
+	FString ArenaBuiltLayout;
 	int32 ArenaVillageLayer = -1;
 	// Plain value data only: comparison cache has no UObject references to retain.
 	mutable FMapDef VillageReviewMap;
