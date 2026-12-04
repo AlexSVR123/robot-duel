@@ -4,6 +4,7 @@
 #include "RobotDuelData.h"
 #include "RobotBallistics.h"
 #include "RobotCombat.h"
+#include "RobotHudInput.h"
 #include "Engine/Canvas.h"
 
 namespace
@@ -19,6 +20,8 @@ namespace
 	int32 GunGroup(const FWeaponDef& W){return W.Kind==TEXT("flame") || W.Pellets>1?4:W.IsEnergy()?2:W.IsSplashy()?3:1;}
 	FString MountName(const FString& S){return S==TEXT("armL")?TEXT("Left arm"):S==TEXT("armR")?TEXT("Right arm"):S==TEXT("shoulderL")?TEXT("L shoulder"):S==TEXT("shoulderR")?TEXT("R shoulder"):S;}
 	FString ShortMount(const FString& S){return S==TEXT("armL")?TEXT("L HAND"):S==TEXT("armR")?TEXT("R HAND"):S==TEXT("shoulderL")?TEXT("L SHLDR"):S==TEXT("shoulderR")?TEXT("R SHLDR"):S;}
+	TCHAR MountInput(const FString& S){return S==TEXT("armL")?'L':S==TEXT("armR")?'R':'S';}
+	int32 DisplayCost(const FWarQuote& Q,int32 CatalogPrice){return Q.bOk || Q.bShort || Q.Cost>0?Q.Cost:CatalogPrice;}
 	FString GunName(const FRobotDuelData& D,const FString& Id,bool Short=false){const auto* W=D.Weapons.Find(Id);return W?(Short && !W->bFused && !W->ShortName.IsEmpty()?W->ShortName:W->Name):TEXT("EMPTY");}
 	const FFusionRecipe* Recipe(const FRobotDuelData& D,const FString& Id){const int32 I=Id.StartsWith(TEXT("f:"))?FCString::Atoi(*Id.Mid(2)):-1;return D.Fusions.IsValidIndex(I)?&D.Fusions[I]:nullptr;}
 	bool ReadyPair(const FWarSide& P,const FFusionRecipe& F){const FString A=P.Lo.Weapons.FindRef(TEXT("armL")),B=P.Lo.Weapons.FindRef(TEXT("armR"));return (A==F.A && B==F.B) || (A==F.B && B==F.A);}
@@ -38,6 +41,14 @@ namespace
 
 void ARobotDuelHUD::ShopAction(FName Action,int32 Arg)
 {
+	if(Action==TEXT("shop_start_pick"))
+	{
+		if(!ShopCardIds.IsValidIndex(Arg))return;
+		const FString Entry=ShopCardIds[Arg];if(!Entry.StartsWith(TEXT("w:")) && !Entry.StartsWith(TEXT("m:")))return;
+		ShopTab=Entry.StartsWith(TEXT("m:"))?1:0;ShopGroup=ShopPage=0;ShopSelection=Entry.Mid(2);
+		bShopAffordableOnly=false;bShopFocusSelection=true;ShopRecipeHistory.Reset();return;
+	}
+	if(Action==TEXT("shop_affordable")){bShopAffordableOnly=!bShopAffordableOnly;ShopPage=0;ShopSelection.Reset();bShopFocusSelection=false;return;}
 	if(Action==TEXT("shop_hangar"))
 	{
 		if(auto* W=ARobotWar::Find(this); W && W->UsesTeamCourtyards() && !W->HasFixedTeams() && W->HangarOpen())
@@ -58,18 +69,66 @@ void ARobotDuelHUD::ShopAction(FName Action,int32 Arg)
 		const auto Fit=IngredientFit(D,War->Economy(War->LocalEconomyIndex()),D.Fusions[RecipeIndex],Part);
 		if(Action==TEXT("shop_ingredient_open"))
 		{
-			if(D.War.Prices.Weapons.Contains(Fit.Id)){const int32 AssemblyHand=ShopSlot;ShopRecipeHistory.Add(ShopSelection);ShopTab=ShopGroup=ShopPage=0;ShopSelection=Fit.Id;bShopFocusSelection=true;const auto* Ch=D.Chassis.Find(War->Economy(War->LocalEconomyIndex()).Lo.Chassis);if(Ch){ShopSlot=Ch->Slots.IsValidIndex(AssemblyHand)?AssemblyHand:Ch->Slots.Find(Fit.Slot);bShopSlotExplicit=ShopSlot>=0;RememberHand(this);}}
+			if(D.War.Prices.Weapons.Contains(Fit.Id)){const int32 AssemblyHand=ShopSlot;ShopRecipeHistory.Add(ShopSelection);ShopTab=ShopGroup=ShopPage=0;ShopSelection=Fit.Id;bShopAffordableOnly=false;bShopFocusSelection=true;const auto* Ch=D.Chassis.Find(War->Economy(War->LocalEconomyIndex()).Lo.Chassis);if(Ch){ShopSlot=Ch->Slots.IsValidIndex(AssemblyHand)?AssemblyHand:Ch->Slots.Find(Fit.Slot);bShopSlotExplicit=ShopSlot>=0;RememberHand(this);}}
 			else for(int32 I=0;I<D.Fusions.Num();++I)if(D.Fusions[I].Result==Fit.Id){ShopAction(TEXT("shop_recipe_open"),I);break;}
 			return;
 		}
-		auto* R=War->Commander(War->LocalEconomyIndex());if(!War->bShopOpen || War->bHangar || War->bWatch || !R || R->IsOut() || !R->bSafe || Fit.Have || !Fit.TwoHands || Fit.Slot.IsEmpty() || !D.War.Prices.Weapons.Contains(Fit.Id))return;
+		auto* R=War->Commander(War->LocalEconomyIndex());if(!War->bShopOpen || War->bHangar || War->bWatch || !R || R->IsOut() || !War->CanUseArmory(R) || Fit.Have || !Fit.TwoHands || Fit.Slot.IsEmpty() || !D.War.Prices.Weapons.Contains(Fit.Id))return;
 		const auto Q=War->Buy(War->LocalEconomyIndex(),FWarItem::Gun(Fit.Slot,Fit.Id));if(Q.bOk){bShopFocusSelection=true;if(auto* C=URobotCombatSubsystem::Get(this))C->Log(FString::Printf(TEXT("Bought ingredient: %s (%d credits)"),*GunName(D,Fit.Id),Q.Cost),ShopGold);}return;
 	}
-	if(Action==TEXT("shop_tab")){ShopRecipeHistory.Reset();bShopFocusSelection=false;ShopTab=FMath::Clamp(Arg,0,4);ShopGroup=0;ShopPage=0;ShopSelection.Reset();}
+	if(Action==TEXT("shop_tab")){ShopRecipeHistory.Reset();bShopFocusSelection=false;ShopTab=FMath::Clamp(Arg,0,5);ShopGroup=0;ShopPage=0;ShopSelection.Reset();}
 	else if(Action==TEXT("shop_group")){ShopGroup=FMath::Max(0,Arg);ShopPage=0;ShopSelection.Reset();}
 	else if(Action==TEXT("shop_page")){ShopPage=FMath::Max(0,ShopPage+Arg);if(ShopTab!=4)ShopSelection.Reset();}
 	else if(Action==TEXT("shop_select") && ShopCardIds.IsValidIndex(Arg)){ShopSelection=ShopCardIds[Arg];if(ShopTab==4){ShopPage=0;bShopFocusSelection=true;}if(ShopTab==2 && ShopSelection==TEXT("fusion")){ShopTab=4;ShopGroup=ShopPage=0;ShopSelection.Reset();}}
 	else if(Action==TEXT("shop_slot")){ShopSlot=FMath::Max(0,Arg);bShopSlotExplicit=true;RememberHand(this);if(ShopTab!=0 && ShopTab!=4){ShopTab=ShopGroup=ShopPage=0;ShopSelection.Reset();}}
+}
+
+void ARobotDuelHUD::DrawShopStart(ARobotWar* War,float Y0,float X,float Width)
+{
+	const auto& D=URobotDuelDataSubsystem::D(this);const int32 Economy=War->LocalEconomyIndex();const auto& P=War->Economy(Economy);
+	const auto* Ch=D.Chassis.Find(P.Lo.Chassis);if(!Ch)return;
+	Text(TEXT("CHOOSE YOUR OPENING"),X,Y0+91.f*S,ShopInk,1.f,0,false,Width);
+	Text(TEXT("Pick an upgrade, or save. The complete catalog is always available."),X,Y0+130.f*S,ShopMuted,.88f,0,false,Width);
+	bool HasStarter=false;for(const auto& Gun:P.Lo.Weapons)HasStarter|=Gun.Value==TEXT("basicMg");
+	const float SaveY=Y0+172.f*S;Panel(X,SaveY,Width,152.f*S,ShopCard,ShopEdge);
+	DrawLoadoutIcon(HasStarter?TEXT("basicMg"):TEXT("armor"),!HasStarter,X+17.f*S,SaveY+24.f*S,58.f*S,ShopInk);
+	Text(TEXT("Save for later"),X+94.f*S,SaveY+16.f*S,ShopInk,1.f,0,false,Width-360.f*S);
+	Text(FString::Printf(TEXT("Keep %d cr"),FMath::FloorToInt(P.Credits)),X+Width-18.f*S,SaveY+16.f*S,ShopGold,.95f,2,false,240.f*S);
+	Text(TEXT("Keep your equipment and all unspent credits."),X+94.f*S,SaveY+53.f*S,ShopMuted,.88f,0,false,Width-400.f*S);
+	const auto Saving=Wrap(HasStarter?TEXT("The free starter MG can fight while you save. Fusion uses purchased weapons."):TEXT("Unspent credits stay with you after death. Purchases and upgrades carry through respawn."),.82f,Width-400.f*S);
+	for(int32 I=0;I<FMath::Min(2,Saving.Num());++I)Text(FRobotDisplay::Ready(Saving[I]),X+94.f*S,SaveY+(85.f+I*24.f)*S,ShopMuted,.82f,0,false,Width-400.f*S);
+	TextButton(X+Width-276.f*S,SaveY+98.f*S,258.f*S,38.f*S,TEXT("Keep credits / close"),TEXT("closeshop"),0,ShopCard,ShopBlue,.9f);
+	struct FStartChoice{const TCHAR* Id;const TCHAR* Role;const TCHAR* Hint;bool Module;};
+	const FStartChoice Choices[]={
+		{TEXT("mg"),TEXT("Crossfire"),TEXT("Add a second gun and keep a cash reserve."),false},
+		{TEXT("scatter"),TEXT("Close pressure"),TEXT("A close-range option. Spread reduces distant hits."),false},
+		{TEXT("laser"),TEXT("Precision"),TEXT("Direct energy fire. Damage weakens with distance."),false},
+		{TEXT("coolant"),TEXT("Cooling"),TEXT("Improve cooling while keeping your current weapons."),true}
+	};
+	const float CardW=(Width-14.f*S)*.5f,CardH=168.f*S;
+	for(int32 I=0;I<UE_ARRAY_COUNT(Choices);++I)
+	{
+		const auto& Choice=Choices[I];const FString Id=Choice.Id;const auto* Gun=D.Weapons.Find(Id);const auto* Mod=D.Modules.Find(Id);
+		if(Choice.Module?!Mod:!Gun)continue;
+		const float CX=X+(I%2)*(CardW+14.f*S),CY=Y0+(345.f+(I/2)*182.f)*S;Panel(CX,CY,CardW,CardH,ShopCard,ShopEdge);
+		const FString Slot=Ch->Slots.IsValidIndex(ShopSlot)?Ch->Slots[ShopSlot]:FString();
+		const FWarItem Item=Choice.Module?(P.Lo.Modules.Contains(Id)?FWarItem::MkUp(Id):FWarItem::Mod(Id)):FWarItem::Gun(Slot,Id);
+		const auto Q=War->Quote(Economy,Item);const int32 BasePrice=Choice.Module?D.War.Prices.Modules.FindRef(Id):D.War.Prices.Weapons.FindRef(Id);
+		const int32 Price=DisplayCost(Q,BasePrice);
+		DrawLoadoutIcon(Id,Choice.Module,CX+16.f*S,CY+18.f*S,42.f*S,ShopInk);
+		Text(Choice.Role,CX+76.f*S,CY+15.f*S,ShopBlue,.96f,0,false,CardW-200.f*S);
+		Text(FString::Printf(TEXT("%d cr"),Price),CX+CardW-16.f*S,CY+17.f*S,ShopGold,.9f,2,false,115.f*S);
+		Text(Choice.Module?Mod->Name:Gun->Name,CX+76.f*S,CY+45.f*S,ShopInk,.86f,0,false,CardW-235.f*S);
+		const FString Balance=Q.bOk?FString::Printf(TEXT("%d cr left"),FMath::FloorToInt(P.Credits-Q.Cost)):Q.bShort?FString::Printf(TEXT("Save %d cr"),FMath::CeilToInt(Q.Cost-P.Credits)):Q.Why;
+		Text(Balance,CX+CardW-16.f*S,CY+45.f*S,Q.bOk?ShopMuted:ShopGold,.82f,2,false,140.f*S);
+		const auto Hint=Wrap(Choice.Hint,.82f,CardW-32.f*S);for(int32 L=0;L<FMath::Min(2,Hint.Num());++L)Text(FRobotDisplay::Ready(Hint[L]),CX+16.f*S,CY+(77.f+L*22.f)*S,ShopMuted,.82f,0,false,CardW-32.f*S);
+		const int32 Token=ShopCardIds.Add((Choice.Module?TEXT("m:"):TEXT("w:"))+Id);
+		TextButton(CX+16.f*S,CY+127.f*S,CardW-32.f*S,29.f*S,TEXT("View / choose mount"),TEXT("shop_start_pick"),Token,ShopCard,ShopInk,.85f);
+		if(Hovered(CX,CY,CardW,CardH))ItemTooltip=Q.bOk?FString::Printf(TEXT("After purchase: %d cr"),FMath::FloorToInt(P.Credits-Q.Cost)):Q.Why;
+	}
+	TextButton(X,Y0+720.f*S,240.f*S,38.f*S,TEXT("All weapons"),TEXT("shop_tab"),0,ShopCard,ShopBlue,.88f);
+	TextButton(X+254.f*S,Y0+720.f*S,240.f*S,38.f*S,TEXT("All modules"),TEXT("shop_tab"),1,ShopCard,ShopBlue,.88f);
+	Text(TEXT("Opening money is granted once per match. Saving is a valid choice."),X,Y0+771.f*S,ShopMuted,.82f,0,false,Width);
 }
 
 void ARobotDuelHUD::DrawShop(ARobotWar* War)
@@ -88,20 +147,21 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 	S=FMath::Min(OldS,FMath::Min(Canvas->ClipX/(PW+20.f),Canvas->ClipY/(PH+20.f)));
 	const float X0=(Canvas->ClipX-PW*S)*.5f,Y0=(Canvas->ClipY-PH*S)*.5f;
 	Panel(X0,Y0,PW*S,PH*S,FLinearColor(.025f,.038f,.05f,.98f),ShopEdge);DrawRect(ShopBlue,X0,Y0,PW*S,3.f*S);
-	Text(TEXT("SALVAGE / ARMORY"),X0+22.f*S,Y0+16.f*S,ShopInk,1.18f);
+	Text(War->OpeningPurchasePhase()?TEXT("PREPARE YOUR LOADOUT"):TEXT("SALVAGE / ARMORY"),X0+22.f*S,Y0+16.f*S,ShopInk,1.12f,0,false,470.f*S);
+	if(War->OpeningPurchasePhase())if(const auto* G=ARobotDuelGameMode::View(this))Text(FString::Printf(TEXT("Battle in %d s"),FMath::CeilToInt(G->Countdown)),X0+700.f*S,Y0+20.f*S,ShopBlue,.94f,2,false,200.f*S);
 	if(War->UsesTeamCourtyards() && !War->HasFixedTeams() && War->HangarOpen() && R && War->AtBase(R) && R->IsShopSafe())
 		TextButton(X0+510.f*S,Y0+14.f*S,190.f*S,40.f*S,TEXT("Hire robots"),TEXT("shop_hangar"),0,ShopCard,ShopInk,.9f);
 	Text(FString::Printf(TEXT("%d cr"),FMath::FloorToInt(P.Credits)),X0+920.f*S,Y0+20.f*S,ShopGold,1.05f,2);
 	TextButton(X0+1088.f*S,Y0+14.f*S,150.f*S,40.f*S,TEXT("Close  [B]"),TEXT("closeshop"),0,ShopCard,ShopInk,.9f);
 	DrawRect(ShopEdge,X0+20.f*S,Y0+68.f*S,1220.f*S,1.f);
 	// Fixed-size window: categories and pages replace the former dense all-items list.
-	const TCHAR* Tabs[]={TEXT("Weapons"),TEXT("Modules"),TEXT("Fusion"),TEXT("Service"),TEXT("MK levels")};const int32 TabIds[]={0,1,4,2,3};
-	const TCHAR* TabIcons[]={TEXT("mg"),TEXT("coolant"),TEXT("autocannon"),TEXT("repairDrone"),TEXT("armor")};
-	for(int32 I=0;I<5;++I)
+	const TCHAR* Tabs[]={TEXT("Start here"),TEXT("Weapons"),TEXT("Modules"),TEXT("Fusion"),TEXT("Service"),TEXT("MK levels")};const int32 TabIds[]={5,0,1,4,2,3};
+	const TCHAR* TabIcons[]={TEXT("basicMg"),TEXT("mg"),TEXT("coolant"),TEXT("autocannon"),TEXT("repairDrone"),TEXT("armor")};
+	for(int32 I=0;I<6;++I)
 	{
-		const float Y=Y0+(92.f+I*54.f)*S;const bool Sel=ShopTab==TabIds[I];
-		DrawRect(Sel?FLinearColor(.10f,.25f,.31f):ShopCard,X0+16.f*S,Y,164.f*S,46.f*S);if(Sel)DrawRect(ShopBlue,X0+16.f*S,Y,3.f*S,46.f*S);
-		DrawLoadoutIcon(TabIcons[I],I==1 || I>=3,X0+27.f*S,Y+11.f*S,25.f*S,Sel?ShopBlue:ShopMuted,true);Text(Tabs[I],X0+61.f*S,Y+13.f*S,Sel?ShopInk:ShopMuted,.88f,0,false,113.f*S);AddButton(X0+16.f*S,Y,164.f*S,46.f*S,TEXT("shop_tab"),TabIds[I]);
+		const float Y=Y0+(92.f+I*45.f)*S;const bool Sel=ShopTab==TabIds[I];
+		DrawRect(Sel?FLinearColor(.10f,.25f,.31f):ShopCard,X0+16.f*S,Y,164.f*S,40.f*S);if(Sel)DrawRect(ShopBlue,X0+16.f*S,Y,3.f*S,40.f*S);
+		DrawLoadoutIcon(TabIcons[I],I==2 || I>=4,X0+27.f*S,Y+8.f*S,25.f*S,Sel?ShopBlue:ShopMuted,true);Text(Tabs[I],X0+61.f*S,Y+10.f*S,Sel?ShopInk:ShopMuted,.88f,0,false,113.f*S);AddButton(X0+16.f*S,Y,164.f*S,40.f*S,TEXT("shop_tab"),TabIds[I]);
 	}
 	Text(TEXT("YOUR FRAME"),X0+25.f*S,Y0+380.f*S,ShopMuted,.82f);
 	Text(Ch->Name,X0+25.f*S,Y0+409.f*S,ShopInk,.9f,0,false,150.f*S);
@@ -112,24 +172,30 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 	{
 		const FString Id=P.Lo.Weapons.FindRef(Ch->Slots[I]);const bool Empty=Id.IsEmpty();const float X=X0+23.f*S,Y=Y0+(530.f+I*64.f)*S;
 		const auto C=Empty?FLinearColor(.37f,.94f,.62f):ShopInk;Panel(X,Y,155.f*S,62.f*S,ShopCard,ShopSlot==I?ShopBlue:Empty?C:ShopEdge);
-		Text(ShortMount(Ch->Slots[I]),X+6.f*S,Y+3.f*S,ShopMuted,.82f,0,false,143.f*S);
+		Text(ShortMount(Ch->Slots[I]),X+6.f*S,Y+3.f*S,ShopMuted,.82f,0,false,87.f*S);RobotHudInput::Draw(*this,MountInput(Ch->Slots[I]),X+100.f*S,Y+3.f*S,47.f*S,20.f*S,ShopMuted);
 		if(!Empty)DrawLoadoutIcon(Id,false,X+6.f*S,Y+31.f*S,18.f*S,MkColor(P.Wl.FindRef(Id)+1));
 		Text(Empty?TEXT("EMPTY"):GunName(D,Id),X+(Empty?6.f:30.f)*S,Y+31.f*S,C,.82f,0,false,(Empty?143.f:120.f)*S);AddButton(X,Y,155.f*S,62.f*S,TEXT("shop_slot"),I);
 		if(Hovered(X,Y,155.f*S,62.f*S))ItemTooltip=MountName(Ch->Slots[I])+TEXT(": ")+GunName(D,Id)+(Empty?TEXT(" - free mount"):FString::Printf(TEXT(" MK%d"),P.Wl.FindRef(Id)+1));
 	}
 	const float CX=X0+204.f*S,CW=746.f*S,RX=X0+974.f*S,RW=264.f*S;
+	if(ShopTab==5){DrawShopStart(War,Y0,CX,RX+RW-CX);S=OldS;return;}
 	if(ShopTab==4){DrawFusionTree(War,X0,Y0,CX,CW,RX,RW);S=OldS;return;}
 	const TCHAR* Title=ShopTab==0?TEXT("WEAPON CATALOG"):ShopTab==1?TEXT("MODULE CATALOG"):ShopTab==2?TEXT("FIELD SERVICE"):ShopTab==4?TEXT("FUSION TIERS I / II / III"):TEXT("WEAPON MK UPGRADES");
 	Text(Title,CX,Y0+91.f*S,ShopInk,1.f);
-	if(!ShopRecipeHistory.IsEmpty())TextButton(CX+CW-210.f*S,Y0+86.f*S,210.f*S,34.f*S,TEXT("Back to recipe"),TEXT("shop_recipe_back"),0,ShopCard,ShopBlue,.82f);
+	if(ShopTab==0 || ShopTab==1)TextButton(CX+CW-240.f*S,Y0+86.f*S,240.f*S,34.f*S,bShopAffordableOnly?TEXT("Affordable only: ON"):TEXT("Affordable only: OFF"),TEXT("shop_affordable"),0,bShopAffordableOnly?FLinearColor(.12f,.33f,.40f):ShopCard,bShopAffordableOnly?ShopInk:ShopMuted,.82f);
 	TArray<FString> Items;
 	if(ShopTab==0)
 	{
 		const TCHAR* Groups[]={TEXT("All"),TEXT("Kinetic"),TEXT("Energy"),TEXT("Explosive"),TEXT("Close range")};
 		const float Widths[]={72,133,122,152,180};float GX=CX;
 		for(int32 I=0;I<5;++I){TextButton(GX,Y0+128.f*S,Widths[I]*S,40.f*S,Groups[I],TEXT("shop_group"),I,ShopGroup==I?FLinearColor(.12f,.33f,.40f):ShopCard,ShopGroup==I?ShopInk:ShopMuted,.85f);GX+=(Widths[I]+9.f)*S;}
-		for(const auto& Price:D.War.Prices.Weapons)if(const auto* W=D.Weapons.Find(Price.Key))if(!W->bWarOnly && (!ShopGroup || GunGroup(*W)==ShopGroup))Items.Add(Price.Key);
-		Items.Sort([&](const FString& A,const FString& B){return D.War.Prices.Weapons.FindRef(A)<D.War.Prices.Weapons.FindRef(B);});
+		for(const auto& Price:D.War.Prices.Weapons)if(const auto* W=D.Weapons.Find(Price.Key))if(!W->bWarOnly && (!ShopGroup || GunGroup(*W)==ShopGroup))
+		{
+			if(!bShopAffordableOnly){Items.Add(Price.Key);continue;}
+			const FString Slot=Ch->Slots.IsValidIndex(ShopSlot)?Ch->Slots[ShopSlot]:FString();const auto Q=War->Quote(War->LocalEconomyIndex(),FWarItem::Gun(Slot,Price.Key));
+			if(DisplayCost(Q,Price.Value)<=P.Credits)Items.Add(Price.Key);
+		}
+		Items.Sort([&](const FString& A,const FString& B){const int32 AP=D.War.Prices.Weapons.FindRef(A),BP=D.War.Prices.Weapons.FindRef(B);if(AP!=BP)return AP<BP;const int32 Name=D.Weapons.FindChecked(A).Name.Compare(D.Weapons.FindChecked(B).Name,ESearchCase::IgnoreCase);return Name?Name<0:A<B;});
 	}
 	else if(ShopTab==1)
 	{
@@ -137,9 +203,13 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 		for(int32 I=0;I<4;++I)TextButton(CX+I*150.f*S,Y0+128.f*S,138.f*S,40.f*S,Groups[I],TEXT("shop_group"),I,ShopGroup==I?FLinearColor(.12f,.33f,.40f):ShopCard,ShopGroup==I?ShopInk:ShopMuted,.85f);
 		for(const auto& Price:D.War.Prices.Modules)if(const auto* M=D.Modules.Find(Price.Key))if(!M->Mk.IsEmpty())
 		{
-			const int32 Group=M->Type==TEXT("drone")?3:M->Type==TEXT("active")?2:1;if(!ShopGroup || ShopGroup==Group)Items.Add(Price.Key);
+			const int32 Group=M->Type==TEXT("drone")?3:M->Type==TEXT("active")?2:1;
+			if(ShopGroup && ShopGroup!=Group)continue;
+			if(!bShopAffordableOnly){Items.Add(Price.Key);continue;}
+			const auto Q=War->Quote(War->LocalEconomyIndex(),P.Lo.Modules.Contains(Price.Key)?FWarItem::MkUp(Price.Key):FWarItem::Mod(Price.Key));
+			if(DisplayCost(Q,Price.Value)<=P.Credits)Items.Add(Price.Key);
 		}
-		Items.Sort([&](const FString& A,const FString& B){return D.War.Prices.Modules.FindRef(A)<D.War.Prices.Modules.FindRef(B);});
+		Items.Sort([&](const FString& A,const FString& B){const int32 AP=D.War.Prices.Modules.FindRef(A),BP=D.War.Prices.Modules.FindRef(B);if(AP!=BP)return AP<BP;const int32 Name=D.Modules.FindChecked(A).Name.Compare(D.Modules.FindChecked(B).Name,ESearchCase::IgnoreCase);return Name?Name<0:A<B;});
 	}
 	else if(ShopTab==4)
 	{
@@ -159,13 +229,18 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 	constexpr int32 PerPage=8;const int32 Pages=FMath::Max(1,FMath::DivideAndRoundUp(Items.Num(),PerPage));ShopPage=FMath::Clamp(ShopPage,0,Pages-1);
 	if(bShopFocusSelection){const int32 Selected=Items.Find(ShopSelection);if(Selected>=0)ShopPage=Selected/PerPage;bShopFocusSelection=false;}
 	const int32 First=ShopPage*PerPage,Last=FMath::Min(Items.Num(),First+PerPage);if(!Items.Contains(ShopSelection) && !Items.IsEmpty())ShopSelection=Items[First];
+	if(Items.IsEmpty())
+	{
+		ShopSelection.Reset();Text(TEXT("No items match these filters."),CX,Y0+228.f*S,ShopMuted,.94f,0,false,CW);
+		if(bShopAffordableOnly)TextButton(CX,Y0+271.f*S,240.f*S,40.f*S,TEXT("Show all prices"),TEXT("shop_affordable"),0,ShopCard,ShopBlue,.88f);
+	}
 	const float CardW=(CW-14.f*S)*.5f,CardH=118.f*S,GridY=Y0+190.f*S;
 	for(int32 I=First;I<Last;++I)
 	{
 		const FString& Id=Items[I];const int32 Local=I-First;const float X=CX+(Local%2)*(CardW+14.f*S),Y=GridY+(Local/2)*(CardH+12.f*S);const bool Selected=Id==ShopSelection;
 		Panel(X,Y,CardW,CardH,Selected?FLinearColor(.075f,.17f,.21f,.98f):ShopCard,Selected?ShopBlue:ShopEdge);
 		FString Name,Sub,Price,Icon=Id;int32 MK=1;bool Module=ShopTab==1;
-		if(ShopTab==0){const auto& V=D.Weapons.FindChecked(Id);Name=V.Name;Sub=FString::Printf(TEXT("Best %.0fm / %.1ft"),V.Range,V.Weight);Price=FString::Printf(TEXT("%d cr"),D.War.Prices.Weapons.FindRef(Id));MK=P.Wl.FindRef(Id)+1;}
+		if(ShopTab==0){const auto& V=D.Weapons.FindChecked(Id);Name=V.Name;Sub=FString::Printf(TEXT("Best %.0fm / %.1ft"),V.Range,V.Weight);const FString Slot=Ch->Slots.IsValidIndex(ShopSlot)?Ch->Slots[ShopSlot]:FString();const auto Q=War->Quote(War->LocalEconomyIndex(),FWarItem::Gun(Slot,Id));Price=FString::Printf(TEXT("%d cr"),DisplayCost(Q,D.War.Prices.Weapons.FindRef(Id)));MK=P.Wl.FindRef(Id)+1;}
 		else if(ShopTab==4){const auto* F=Recipe(D,Id);const auto& V=D.Weapons.FindChecked(F->Result);Name=TEXT("Tier ")+TierName(V.FuseTier)+TEXT(": ")+V.Name;Sub=GunName(D,F->A)+TEXT(" + ")+GunName(D,F->B);Price=ReadyPair(P,*F)?TEXT("READY"):FString::Printf(TEXT("%d cr"),URobotDuelDataSubsystem::FusionCost(D,*F));Icon=F->Result;}
 		else if(ShopTab==1){const auto& V=D.Modules.FindChecked(Id);Name=V.Name;MK=FMath::Max(1,P.Mk.FindRef(Id));Sub=FString::Printf(TEXT("%s  /  %.1f t"),*V.Type,V.Weight);Price=P.Lo.Modules.Contains(Id)?FString::Printf(TEXT("MK%d fitted"),MK):FString::Printf(TEXT("%d cr"),D.War.Prices.Modules.FindRef(Id));}
 		else if(ShopTab==2){Name=Id==TEXT("repair")?TEXT("Full repair"):TEXT("Weapon fusion");Sub=Id==TEXT("repair")?TEXT("Parts, plates and pilot"):TEXT("Combine matching arm guns");Price=Id==TEXT("repair")?FString::Printf(TEXT("%d cr"),War->RepairCost(R)):TEXT("View recipe");Icon=Id==TEXT("repair")?TEXT("repairDrone"):TEXT("autocannon");Module=Id==TEXT("repair");}
@@ -176,6 +251,7 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 		const int32 Index=ShopCardIds.Add(Id);AddButton(X,Y,CardW,CardH,TEXT("shop_select"),Index);if(Hovered(X,Y,CardW,CardH))ItemTooltip=FRobotDisplay::Ready(FRobotLocale::Tr(Name)+TEXT(" | ")+FRobotLocale::Tr(Sub));
 	}
 	Text(FString::Printf(TEXT("%d items"),Items.Num()),CX,Y0+728.f*S,ShopMuted,.82f);
+	if(!ShopRecipeHistory.IsEmpty())TextButton(CX+180.f*S,Y0+718.f*S,210.f*S,38.f*S,TEXT("Back to recipe"),TEXT("shop_recipe_back"),0,ShopCard,ShopBlue,.82f);
 	TextButton(CX+CW-228.f*S,Y0+718.f*S,54.f*S,38.f*S,TEXT("<"),TEXT("shop_page"),-1,ShopCard,ShopInk,.9f);Text(FString::Printf(TEXT("%d / %d"),ShopPage+1,Pages),CX+CW-113.f*S,Y0+729.f*S,ShopMuted,.85f,1);TextButton(CX+CW-54.f*S,Y0+718.f*S,54.f*S,38.f*S,TEXT(">"),TEXT("shop_page"),1,ShopCard,ShopInk,.9f);
 	Panel(RX,Y0+91.f*S,RW,665.f*S,FLinearColor(.045f,.065f,.082f,.98f),ShopEdge);
 	if(!ShopSelection.IsEmpty())

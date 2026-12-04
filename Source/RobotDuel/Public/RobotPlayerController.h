@@ -180,4 +180,7 @@ private:
 	uint16 PilotInputContext = 0;
 	bool bPilotInputContextSet = false;
 	bool bPartLockMatchActive = false;
+	/** Open the starter armory once for this match, including a replicated client view. */
+	TWeakObjectPtr<class ARobotWar> OpeningShopSeen;
+	bool bOpeningShopWasActive = false;
 };

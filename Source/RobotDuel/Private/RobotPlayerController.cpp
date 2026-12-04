@@ -428,6 +428,23 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	}
 	// Salvage war: B opens the shop (inside a blue dome) or the hangar (at your base, or while you wait to respawn)
 	ARobotWar* War = G ? G->War.Get() : nullptr;
+	const bool Opening=War && War->OpeningPurchasePhase();
+	const bool OpeningEnded=bOpeningShopWasActive && !Opening && War && OpeningShopSeen.Get()==War;
+	bOpeningShopWasActive=Opening;
+	if (OpeningEnded)
+	{
+		War->CloseShop();
+		ResetPilotInput();
+		SetUIMode(false);
+		return;
+	}
+	if (War && !War->bWatch && Opening && OpeningShopSeen.Get()!=War
+		&& War->CanUseArmory(Cast<ARobotPawn>(GetPawn())))
+	{
+		OpeningShopSeen=War;
+		if (auto* H=Cast<ARobotDuelHUD>(GetHUD())) H->ShopAction(TEXT("shop_tab"),5);
+		if (!War->bShopOpen) War->ToggleShop();
+	}
 	if (War && !War->bWatch && WasInputKeyJustPressed(EKeys::B))
 	{
 		const FString Hint = War->ToggleShop();

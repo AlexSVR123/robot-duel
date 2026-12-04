@@ -3,6 +3,7 @@
 #include "RobotLocale.h"
 #include "RobotOnline.h"
 #include "RobotWar.h"
+#include "RobotOpeningLoadout.h"
 #include "RobotWarAI.h"
 #include "RobotNet.h"
 #include "RobotPawn.h"
@@ -318,7 +319,7 @@ void ARobotDuelGameMode::StartOnlineMatch()
   }
   else if(!War)MakeAIFor(R,R->Enemy.Get(),S.Team?Difficulty:BlueDifficulty);
  }
- State=ERobotMatchState::Countdown;Countdown=3.f;MatchTime=0.f;
+ State=ERobotMatchState::Countdown;Countdown=War?FRobotOpeningLoadout::PreparationSeconds(URobotDuelDataSubsystem::D(this).War):3.f;MatchTime=0.f;
  if(auto* C=URobotCombatSubsystem::Get(this))
  {
   C->bFighting=false;C->LogLines.Reset();C->Floaters.Reset();

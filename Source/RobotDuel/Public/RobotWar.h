@@ -88,6 +88,8 @@ struct FWarSide
 	int32 Kills = 0, Hired = 0;
 	TArray<FWarItem> Plan;
 	bool bPlanMade = false;
+	/** Authority-only: a non-human original pilot gets one bounded preparation shop visit. */
+	bool bOpeningBought = false;
 	float ShopCd = 0.f;
 	/** salvage pieces collected toward the next MK, by key ("w:mg", "arm:brawler", "leg:walker") */
 	TMap<FString, int32> Salv;
@@ -274,6 +276,9 @@ public:
 	bool ShopContains(const FVector2D& PosCm, int32 Team = INDEX_NONE, float PadM = 0.f) const;
 	bool IsShopProtected(const ARobotPawn* R) const;
 	bool AtBase(const ARobotPawn* R) const;
+	/** Only the original countdown, never a respawn or later refit. */
+	bool OpeningPurchasePhase() const;
+	bool CanUseArmory(const ARobotPawn* R) const;
 	bool HangarOpen() const;
 	/** Kills to win and the time limit, from the menu's rounds selector. */
 	int32 KillTarget() const;
