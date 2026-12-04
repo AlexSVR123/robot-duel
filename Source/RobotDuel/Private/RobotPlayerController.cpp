@@ -36,6 +36,7 @@ namespace
 {
 	const FKey ShopDigits[] = {EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
 	const FKey ShopPadDigits[] = {EKeys::NumPadZero,EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,EKeys::NumPadFive,EKeys::NumPadSix,EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
+	constexpr int32 ShopBackInput=10,ShopPreviousPageInput=11,ShopNextPageInput=12,ShopConfirmInput=13;
 	bool FreshShopKey(const ARobotPlayerController& PC,const FKey& Key)
 	{
 		return PC.IsPilotKeyDown(Key) && PC.WasInputKeyJustPressed(Key);
@@ -121,11 +122,18 @@ bool ARobotPlayerController::InputKey(const FInputKeyEventArgs& Params)
 			&& !G->IsSimulationPaused() && !IsInputKeyDown(EKeys::LeftAlt) && !Console && !ARobotWeaponRange::Find(this)
 			&& (War->bShopOpen || !G->Perk.bOpen) && (G->State==ERobotMatchState::Fight || War->OpeningPurchasePhase())
 			&& War->CanUseArmory(Pilot))
-			for(int32 I=0;I<10;++I)if(Params.Key==ShopDigits[I] || Params.Key==ShopPadDigits[I])
+		{
+			int32 Input=INDEX_NONE;
+			for(int32 I=0;I<10;++I)if(Params.Key==ShopDigits[I] || Params.Key==ShopPadDigits[I]){Input=I;break;}
+			if(War->bShopOpen)
 			{
-				if(ShopDigitQueue.Num()<4)ShopDigitQueue.Emplace(I,FPlatformTime::Seconds());
-				break;
+				if(Params.Key==EKeys::BackSpace)Input=ShopBackInput;
+				else if(Params.Key==EKeys::LeftBracket)Input=ShopPreviousPageInput;
+				else if(Params.Key==EKeys::RightBracket)Input=ShopNextPageInput;
+				else if(Params.Key==EKeys::Enter)Input=ShopConfirmInput;
 			}
+			if(Input!=INDEX_NONE && ShopInputQueue.Num()<4)ShopInputQueue.Emplace(Input,FPlatformTime::Seconds());
+		}
 	}
 	if(Params.Event==IE_Repeat && ShopKey(Params.Key))
 		if(const auto* G=GM();G && G->War && G->War->bShopOpen)return true;
@@ -136,12 +144,14 @@ bool ARobotPlayerController::InputKey(const FInputKeyEventArgs& Params)
 	return Super::InputKey(Params);
 }
 
-int32 ARobotPlayerController::TakeShopDigit(bool bPageReady)
+int32 ARobotPlayerController::TakeShopInput(bool bPageReady)
 {
 	const double Now=FPlatformTime::Seconds();
-	while(!ShopDigitQueue.IsEmpty() && Now-ShopDigitQueue[0].Value>2.)ShopDigitQueue.RemoveAt(0);
-	if(ShopDigitQueue.IsEmpty() || (!bPageReady && ShopDigitQueue[0].Key!=0))return INDEX_NONE;
-	const int32 Digit=ShopDigitQueue[0].Key;ShopDigitQueue.RemoveAt(0);return Digit;
+	while(!ShopInputQueue.IsEmpty() && Now-ShopInputQueue[0].Value>2.)ShopInputQueue.RemoveAt(0);
+	if(ShopInputQueue.IsEmpty())return INDEX_NONE;
+	const int32 Next=ShopInputQueue[0].Key;
+	if(!bPageReady && ((Next>=1 && Next<=9) || Next==ShopConfirmInput))return INDEX_NONE;
+	const int32 Digit=ShopInputQueue[0].Key;ShopInputQueue.RemoveAt(0);return Digit;
 }
 
 void ARobotPlayerController::ResetPilotInput(bool bResetViewControls)
@@ -192,14 +202,14 @@ void ARobotPlayerController::RefreshPilotInputContext()
 	if(Changed)
 	{
 		// Opening a shop retains the following quick item tap; all other handovers cancel typeahead.
-		if((Changed & ~uint16(4)) || !(Context & 4))ShopDigitQueue.Reset();
+		if((Changed & ~uint16(4)) || !(Context & 4))ShopInputQueue.Reset();
 		PilotInputContext=Context;ResetPilotInput((Changed & ~Paused)!=0);
 	}
 }
 
 void ARobotPlayerController::FlushPressedKeys()
 {
-	ShopDigitQueue.Reset();
+	ShopInputQueue.Reset();
 	if(bRebindingPartLock){bRebindingPartLock=false;PartLockBindMessage=TEXT("Binding cancelled.");}
 	Super::FlushPressedKeys();
 	// Unreal calls this when the viewport loses focus. Ignore repeats until a
@@ -517,27 +527,28 @@ void ARobotPlayerController::PlayerTick(float Dt)
 	bOpeningShopWasActive=Opening;
 	if(OpeningEnded)
 	{
-		ShopDigitQueue.Reset();War->CloseShop();ResetPilotInput();SetUIMode(false);return;
+		ShopInputQueue.Reset();War->CloseShop();ResetPilotInput();SetUIMode(false);return;
 	}
 	auto HandleOpenShop=[&]()
 	{
 		if(!War || !War->bShopOpen)return false;
 		SetUIMode(true);
 		if(auto* Pilot=Cast<ARobotPawn>(GetPawn()))Pilot->Input=FRobotInput();
-		if(FreshShopKey(*this,FRobotVideo::BindingKey(ERobotAimBinding::Shop)) || FreshShopKey(*this,EKeys::Tab)){War->CloseShop();return true;}
+		if(FreshShopKey(*this,FRobotVideo::BindingKey(ERobotAimBinding::Shop)) || FreshShopKey(*this,EKeys::Tab)){ShopInputQueue.Reset();War->CloseShop();return true;}
 		if(FreshShopKey(*this,EKeys::Escape))
 		{
+			ShopInputQueue.Reset();
 			if(War->bHangar || !ShopHud || !ShopHud->ShopBack())War->CloseShop();
 			return true;
 		}
 		if(!War->bHangar && ShopHud)
 		{
-			const int32 Digit=TakeShopDigit(ShopHud->ShopKeyboardReady());
-			if(Digit!=INDEX_NONE){ShopHud->ShopNumber(Digit);return true;}
-			if(FreshShopKey(*this,EKeys::BackSpace)){ShopHud->ShopBack();return true;}
-			if(FreshShopKey(*this,EKeys::Enter)){ShopHud->ShopConfirm();return true;}
-			if(FreshShopKey(*this,EKeys::LeftBracket)){ShopHud->ShopKeyboardPage(-1);return true;}
-			if(FreshShopKey(*this,EKeys::RightBracket)){ShopHud->ShopKeyboardPage(1);return true;}
+			if(const FHudButton* Button=ClickedButton()){ShopInputQueue.Reset();const FHudButton Copy=*Button;DoButton(G,Copy);return true;}
+			const int32 Input=TakeShopInput(ShopHud->ShopKeyboardReady());
+			if(Input==ShopBackInput){ShopHud->ShopBack();return true;}
+			if(Input==ShopConfirmInput){ShopHud->ShopConfirm();return true;}
+			if(Input==ShopPreviousPageInput || Input==ShopNextPageInput){ShopHud->ShopKeyboardPage(Input==ShopPreviousPageInput?-1:1);return true;}
+			if(Input>=0 && Input<=9){ShopHud->ShopNumber(Input);return true;}
 		}
 		if(const FHudButton* Button=ClickedButton()){const FHudButton Copy=*Button;DoButton(G,Copy);}
 		return true;
@@ -586,7 +597,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 				if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this)) C->Float(P->TorsoPos() + FVector(0, 0, 260.f), Hint, FLinearColor(0.75f, 0.94f, 1.f), 1.f);
 	}
 	if(HandleOpenShop())return;
-	const int32 Category=TakeShopDigit();
+	const int32 Category=TakeShopInput();
 	if(War && ShopHud && Category>=1 && Category<=9 && !War->bWatch && !War->bOver
 		&& !G->IsWatchMode() && !G->IsPlayerSpectating() && !G->IsSimulationPaused() && !G->Perk.bOpen
 		&& (G->State==ERobotMatchState::Fight || War->OpeningPurchasePhase())

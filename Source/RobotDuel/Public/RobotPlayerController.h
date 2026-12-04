@@ -184,9 +184,9 @@ private:
 	void ResetPilotInput(bool bResetViewControls = true);
 	void RefreshPilotInputContext();
 	TSet<FKey> PilotKeysNeedPress;
-	/** Fresh numeric events in arrival order; retain category -> item taps across one rendered page. */
-	TArray<TPair<int32,double>> ShopDigitQueue;
-	int32 TakeShopDigit(bool bPageReady = true);
+	/** Fresh numeric/navigation events in arrival order; retain category -> item taps across a rendered page. */
+	TArray<TPair<int32,double>> ShopInputQueue;
+	int32 TakeShopInput(bool bPageReady = true);
 	uint16 PilotInputContext = 0;
 	bool bPilotInputContextSet = false;
 	bool bPartLockMatchActive = false;

@@ -171,6 +171,20 @@ struct FShopKeysReview
 				TEXT("the queued fresh item tap buys from the newly rendered category exactly once"));
 			War()->Economy(0)=TypeaheadBefore;War()->SwapRobot(0,false);Quiet();War()->CloseShop();PC()->FlushPressedKeys();Frame();
 		});
+		Add(TEXT("fast-navigation-prefix"), [this]
+		{
+			Tap(EKeys::One);Before=War()->Economy(0).Credits;
+			Key(EKeys::BackSpace,IE_Pressed);Key(EKeys::BackSpace,IE_Released);
+			Key(EKeys::Three,IE_Pressed);Key(EKeys::Three,IE_Released);Frame();
+			Check(HUD()->ReviewShopCategories() && War()->Economy(0).Credits==Before,
+				TEXT("a fast Backspace then category digit processes navigation before any old-page purchase"));
+		});
+		Add(TEXT("fast-navigation-category"), [this]
+		{
+			Frame();Check(HUD()->ReviewShopCategory()==3 && War()->Economy(0).Credits==Before,
+				TEXT("the following queued digit opens Energy from categories without spending"));
+			War()->CloseShop();PC()->FlushPressedKeys();Frame();
+		});
 		Add(TEXT("01-numbered-guns"), [this]
 		{
 			Before = War()->Sides[0].Credits;
