@@ -23,6 +23,8 @@ struct FOnlineCheck : TSharedFromThis<FOnlineCheck>
  bool Server=false,Finished=false;int32 Phase=0,Case=0,Passed=0,Failed=0,ClientCase=-1;
  double Started=0,At=0;TWeakObjectPtr<ARobotPawn> Before;
  float Money=0,OtherMoney=0;FVector Position;bool SawDamage=false,SawOut=false,SawBuy=false;
+ // rejoins (#3): case 0 reconnects into its living arena robot, case 1 while its war robot is out
+ TWeakObjectPtr<APlayerController> FirstGuest;bool RejoinChecked=false,HeldRespawn=false,RejoinedAlive=false,RejoinedOut=false;double RejoinBy=0;
  void Check(bool Good,const TCHAR* Text){Good?++Passed:++Failed;UE_LOG(LogTemp,Display,TEXT("ONLINE_TEST %s %s: %s"),Server?TEXT("SERVER"):TEXT("CLIENT"),Good?TEXT("PASS"):TEXT("FAIL"),Text);}
  void End()
  {
@@ -72,7 +74,7 @@ struct FOnlineCheck : TSharedFromThis<FOnlineCheck>
    Check(bool(G->War)==(Case%4!=0),TEXT("large maps run war rules; arena runs elimination"));
    for(ARobotPawn* Bot:G->Robots)if(Bot)
    {if(auto* AI=Cast<ARobotAIController>(Bot->GetController()))AI->SetActorTickEnabled(false);Bot->Input=FRobotInput();}
-   Before=R;Position=R->GetActorLocation();
+   Before=R;Position=R->GetActorLocation();FirstGuest=PC;
    if(G->War)
    {
     const int32 I=G->War->EconomyIndex(R);
@@ -99,12 +101,42 @@ struct FOnlineCheck : TSharedFromThis<FOnlineCheck>
    R->Place(ARobotArena::ToUE(20.f,10.f),0.f);Damage(R,G->Robots[0],.2f);
    Phase=6;At=Now+2.;return;
   }
+  if(Phase==6 && Case==0 && !RejoinChecked)
+  {
+   // the client reconnects once it sees the damage (StepClient); the host hands the same living robot to the new connection
+   if(RejoinBy==0)RejoinBy=Now+60.;
+   if(PC==FirstGuest.Get() || !R)
+   {if(Now>RejoinBy){Check(false,TEXT("a guest who rejoins mid-fight gets their living robot back"));RejoinChecked=true;}return;}
+   Check(R==Before.Get() && !R->IsOut(),TEXT("a guest who rejoins mid-fight gets their living robot back"));
+   Position=R->GetActorLocation();RejoinChecked=true;Phase=60;At=Now+3.;return;
+  }
+  if(Phase==60)
+  {
+   if(Now<At || !R)return;
+   Check(FVector::Dist2D(Position,R->GetActorLocation())>60.f,TEXT("the rejoined guest's first inputs move that robot (the last pilot's acknowledgement does not block them)"));
+   Phase=6;At=Now;return;
+  }
   if(Phase==6 && Now>=At && R)
   {
    Damage(R,G->Robots[0],100.f);Check(R->IsOut(),TEXT("native damage knocks out the remote-controlled robot"));
    if(!G->War){Phase=7;At=Now+3.;}
    else {Before=R;Phase=7;At=Now+1.;}
    return;
+  }
+  if(Phase==7 && Case==1 && G->War && Now>=At)
+  {
+   // the client reconnects once it sees its knockout: the respawn waits until the new connection is in, so the guest
+   // joins while the seat's robot is out and must get the robot the AI respawns (NetSeatWaitingGuests)
+   ARobotWar* W=G->War.Get();const int32 I=1; // the remote red seat of a duel (checked below: EconomyIndex)
+   if(!HeldRespawn){if(W->Economy(I).RespawnAt<0.f)return;W->Economy(I).RespawnAt=1e9f;HeldRespawn=true;RejoinBy=Now+60.;return;}
+   if(W->Economy(I).RespawnAt>1e8f)
+   {
+    if(PC!=FirstGuest.Get() && !Cast<ARobotPawn>(PC->GetPawn())){W->Economy(I).RespawnAt=W->T;RejoinBy=Now+30.;}
+    else if(Now>RejoinBy){Check(false,TEXT("the client rejoins while its war robot is out"));W->Economy(I).RespawnAt=W->T;RejoinBy=Now+30.;}
+    return;
+   }
+   if(!R && Now>RejoinBy){Check(false,TEXT("a guest who rejoined while their robot was out flies its respawn"));Phase=8;At=Now;return;}
+   if(R && R!=Before.Get() && !R->IsOut())Check(PC!=FirstGuest.Get(),TEXT("a guest who rejoined while their robot was out flies its respawn"));
   }
   if(Phase==7 && Now>=At)
   {
@@ -158,8 +190,10 @@ struct FOnlineCheck : TSharedFromThis<FOnlineCheck>
    {Check(true,TEXT("client receives the purchased weapon, new pawn and reduced wallet"));Check(W->Economy(I).Purchases.ContainsByPredicate([&](const FWarPurchaseNotice& N){return N.IconId==TEXT("mg") && N.Opacity(World->GetRealTimeSeconds())>.9f;}),TEXT("purchase receipts reach the client with a valid fading clock"));SawBuy=true;Before=R;}
   }
   if(R->Torso().Hp<R->Torso().MaxHp*.95f && !R->IsOut() && !SawDamage)
-  {Check(true,TEXT("accepted damage replicates to the client's part health"));SawDamage=true;R->Input=FRobotInput();}
-  if(R->IsOut() && !SawOut){Check(true,TEXT("remote client sees its authoritative knockout"));SawOut=true;}
+  {Check(true,TEXT("accepted damage replicates to the client's part health"));SawDamage=true;R->Input=FRobotInput();
+   if(ClientCase==0 && !RejoinedAlive){RejoinedAlive=true;Rejoin(TEXT("living arena robot"));return;}}
+  if(R->IsOut() && !SawOut){Check(true,TEXT("remote client sees its authoritative knockout"));SawOut=true;
+   if(ClientCase==1 && !RejoinedOut){RejoinedOut=true;Rejoin(TEXT("war robot out"));return;}}
   if(SawOut && W && R!=Before.Get() && !R->IsOut())
   {
    Check(R->Loadout.Weapons.FindRef(TEXT("armL"))==TEXT("mg"),TEXT("client regains control of its refitted respawn"));
@@ -173,11 +207,17 @@ struct FOnlineCheck : TSharedFromThis<FOnlineCheck>
    }
   }
  }
+ void Rejoin(const TCHAR* Why)
+ {
+  // leave and come back on the same address (the engine's reconnect): a new connection, controller and player state
+  UE_LOG(LogTemp,Display,TEXT("ONLINE_TEST CLIENT rejoining: %s"),Why);
+  if(GEngine && World.IsValid())GEngine->Exec(World.Get(),TEXT("reconnect"));
+ }
  void Step()
  {
   if(!World.IsValid())return;
   const double Now=World->GetRealTimeSeconds();
-  if(Now-Started>240.){Check(false,TEXT("two-process checks complete within 240 seconds"));End();return;}
+  if(Now-Started>300.){Check(false,TEXT("two-process checks complete within 300 seconds"));End();return;}
   if(Server)StepServer(Now);else StepClient(Now);
  }
 };
