@@ -4,6 +4,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RobotCoverPlan.h"
 #include "AIController.h"
 #include "RobotDuelTypes.h"
 #include "RobotAIController.generated.h"
@@ -76,6 +77,9 @@ public:
 
 	/** Set by the tactical stand for one episode; null otherwise. */
 	TSharedPtr<IRobotPilotScript> Script;
+	/** Fighting from cover in an arena duel (RobotCoverPlan.h, rd.AI.Cover): where the pilot is in the rhythm of hiding
+	 *  and stepping out, how often it stepped out and how long it fought from a spot. */
+	FRobotCoverRhythm Cover;
 
 	// Salvage war hooks (set by the war mode): travel to a point instead of fighting, run when fleeing, stay in a group attack.
 	TOptional<FVector2D> Goal;
@@ -133,4 +137,23 @@ protected:
 	double LastSeenAt=-1.e9;
 	float SlideSide = 0.f, SlideT = -9.f, ProgT = 0.f, ProgD = -1.f, LastThr = 1.f;
 	TOptional<FRobotDetour> Detour;
+	/** Fighting from cover: the spot (prototype metres), the blocks of the arena it was picked among, the radius of that
+	 *  arena, where the enemy was when it was picked, and when to look again. CoverExposed: seconds seen while hiding at
+	 *  the spot (the numbers missed something: look for another). CoverDealt and CoverHealth tell a hurt either way. */
+	TOptional<FRobotCoverSpot> CoverSpot;
+	TArray<FRobotArenaLayout::FBlock> CoverSolids;
+	TWeakObjectPtr<const class ARobotArena> CoverArena;
+	FVector2D CoverVs = FVector2D::ZeroVector;
+	float CoverRadius = 34.f, CoverPickT = 0.f, CoverExposed = 0.f, CoverDealt = 0.f, CoverHealth = 1.f;
+	/** rd.AI.Cover applies to this pilot's side, its level thinks tactically (DATA.ai tactics >= 0.5) and it fights a duel
+	 *  in the arena (map 0, any layout; not a team battle, not a war map). */
+	bool CoverOn() const;
+	FRobotCoverRhythm::FRules CoverRules() const;
+	/** A robot's body as RobotPerception sees it: its torso, cockpit and arms. */
+	static FRobotCoverBody CoverBody(const ARobotPawn* Who);
+	/** The main gun (the biggest single pull) can fire now; the robot runs hot (core or main gun). */
+	void CoverGun(bool& bReady, bool& bHot) const;
+	/** Picks or keeps a spot, runs the rhythm and sets Mv toward the spot or the peek. False: no spot, or giving the
+	 *  cover up for a while; Mv is left as it was. P and Tp: the robot and where it believes its target is (cm). */
+	bool FightFromCover(const FVector& P, const FVector& Tp, float Dt, bool bSees, FVector2D& Mv);
 };
