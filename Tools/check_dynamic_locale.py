@@ -1148,6 +1148,10 @@ DYNAMIC_CASES = [
     ("Base DPS", "Базовый урон/с"),
     ("Nominal DPS", "Номинальный урон/с"),
     ("Machine gun  MK2 / FUSION  II", "Пулемёт  MK2 / СЛИЯНИЕ  II"),
+    # Weapon lab (DUEL-008): an angle button and the stored status after a recorded run.
+    ("30 deg", "30°"),
+    ("Recorded: plate -12.5 | structure -3.0 | 7 rounds | mark aspect 1.25x",
+     "Записано: плита -12.5 | основа -3.0 | выстрелов: 7 | соотношение сторон следа 1.25"),
 ]
 
 
@@ -1218,6 +1222,12 @@ def main():
     check("ip", translate(table, prepared, "Friends join by IP: 203.0.113.8  (UDP port 7777)"),
           "Друзья заходят по IP: 203.0.113.8  (порт UDP 7777)")
     check("hired", translate(table, prepared, "You hired Scout (12 credits)"), "Вы наняли Scout (12 кр.)")
+    lab = "%.0f deg | path %.2f cm, armour %.1f | %d cuts, %d rejected | removed %.2f kg | backer %.0f HP | cut %.1f / collision %.1f ms"
+    check("lab dynamic line", format_display(table, lab, ["75", "8.00", "20.0", "3", "0", "0.42", "1950", "1.3", "0.8"]),
+          "75° | путь 8.00 см, броня 20.0 | вырезов 3, отклонено 0 | снято 0.42 кг | прочность основы 1950 | вырез 1.3 / коллизия 0.8 мс")
+    check("lab suite line", format_display(table, "%s   case %d / %d   |   %s", ["0.25x", "3", "20", "Ручная стрельба"]),
+          "0.25x   испытание 3 / 20   |   Ручная стрельба")
+    check("lab english", format_display(table, "Ready | %d rounds fired", ["4"], "en"), "Ready | 4 rounds fired")
     check("hired format keeps the name", format_display(table, "You hired %s (%d credits)", ["Goal", "1"]), "Вы наняли Goal (1 кр.)")
 
     for source, wanted in STATIC_CASES.items():

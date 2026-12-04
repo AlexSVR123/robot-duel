@@ -2,6 +2,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "RobotPawn.h"
+#include "RobotLocale.h"
 #include "RobotWeaponRange.generated.h"
 
 class UCanvas;
@@ -69,7 +70,7 @@ private:
 	void CleanFlight();
 	void CancelManualFire();
 	void TickManualFire(float Now);
-	FString ManualFireStatus() const;
+	FRobotDisplay ManualFireStatus() const;
 	FString CaseName() const;
 	FString Label() const;
 	TArray<FString> SelectedIds() const;
