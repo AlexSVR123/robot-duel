@@ -21,6 +21,8 @@ public:
 	virtual void Tick(float Dt) override;
 	static ARobotTropicalWeather* Find(const UObject* Context);
 	FString Label() const;
+	/** Cosmetic ambient reference: a warm day cooling toward night, lower in a squall. */
+	float TemperatureC() const { return FMath::Lerp(30.f, 24.f, CycleProgress) - Rain * 3.f; }
 	void SetSquall(float Value) { Target = FMath::Clamp(Value, 0.f, 1.f); NextIn = 150.f; }
 	/** Negative restores the live match clock; 0 is morning, 1 is night. */
 	void SetDayPreview(float Value);
