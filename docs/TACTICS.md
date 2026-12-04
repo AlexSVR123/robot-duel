@@ -138,10 +138,11 @@ rd.BotMatch map=0 layout=proving size=1 bluekit=kit_brawler_gun redkit=kit_brawl
 
 A packaged build takes the same with commas: `-RDBotMatch=map=0,layout=proving,size=1,skill=normal,repeat=10`.
 
-`cover=0|1|2|3` sets `rd.AI.Cover` for the run (fighting from cover, [AI.md](AI.md): off, both sides, blue only, red
-only); the value stays set after the run. Every `BOT_MATCH` line carries `cover=` (the share of each side's pilot time
-spent with a spot, blue/red) and `peeks=` (how often each side stepped out to shoot). For an A/B run of the cover
-itself, `cover=2` against `cover=3` with the same kits on both sides.
+`cover=0|1|2|3` sets `rd.AI.Cover` for the run (fighting from cover, [AI.md](AI.md): off, which is the default, both
+sides, blue only, red only); the value stays set after the run. Every `BOT_MATCH` line carries `cover=` (the share of
+each side's pilot time spent with a spot, blue/red), `hide=` (the share spent standing at the hide spot), `peeks=`
+(how often each side stepped out to shoot) and `spots=` (how often a pilot was given another spot). For an A/B run of
+the cover itself, `cover=2` against `cover=3` with the same kits on both sides.
 
 ## The tactical stand
 
