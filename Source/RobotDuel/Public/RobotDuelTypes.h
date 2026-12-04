@@ -562,6 +562,8 @@ struct FRulesDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CritChance = 0.08f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CritBelowCore = 0.6f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCritDef> Crits;
+	/** Overheat latch: a gun whose shot leaves no room for its next pulse, or a core that no gun fits any more, stays
+	 *  locked until it has cooled to this share of its capacity. 0 = locked only until the next shot fits. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OverheatResume = 0.35f;
 	/** What the target panel shows about an enemy: "full" (exact heat and part numbers) or "cues" (only what can be
 	 *  seen on the robot). rd.TargetPanel overrides it; see RobotTargetPanel.h. */
@@ -584,6 +586,15 @@ struct FAIDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Orbit = 0.8f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ShootDrones = 0.6f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Tactics = 0.75f;
+	/** A prepared shot: this pilot stepped into the line to a target that is where it remembered it (it moved, the
+	 *  target did not). Its reaction is multiplied by this; the pilot who only sees the other appear reacts in full. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PeekReaction = 1.f;
+	/** Aim settling: right after a sighting the aim error is up to 1+settleAmp times larger, by how far the aim had to
+	 *  jump to the target (none within 1 m, all from 4 m), and it settles back with time constant settleTime (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SettleAmp = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SettleTime = 0.7f;
+	/** Moving at full speed makes the aim error 1+moveBloom times larger (in proportion to speed). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MoveBloom = 0.f;
 };
 
 // ---------------------------------------------------------------- loadouts

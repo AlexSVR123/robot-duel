@@ -18,12 +18,27 @@ float FRobotWeapon::HeatFraction() const { return FMath::Clamp(LocalHeat / Therm
 
 bool FRobotWeapon::HasShotHeatRoom(float Tolerance) const
 {
-	const auto P=ThermalProfile();return LocalHeat+P.PulseHeat<=P.Capacity+FMath::Max(0.f,Tolerance);
+	const auto P=ThermalProfile();const float Tol=FMath::Max(0.f,Tolerance);
+	return LocalHeat+P.PulseHeat<=P.Capacity+Tol && (!bHeatLatched || HeatResume<=0.f || LocalHeat<=LatchHeat()+Tol);
+}
+
+float FRobotWeapon::LatchHeat() const
+{
+	const auto P=ThermalProfile();
+	return FMath::Clamp(FMath::Min(FMath::Max(0.f,HeatResume)*P.Capacity,P.Capacity-P.PulseHeat),0.f,P.Capacity);
+}
+
+bool FRobotWeapon::LatchBites() const
+{
+	const auto P=ThermalProfile();
+	return HeatResume>0.f && LatchHeat()<P.Capacity-P.PulseHeat-KINDA_SMALL_NUMBER;
 }
 
 float FRobotWeapon::HeatWaitSeconds() const
 {
-	const auto P=ThermalProfile();return FMath::Max(0.f,LocalHeat+P.PulseHeat-P.Capacity)/FMath::Max(.001f,P.Cooling);
+	const auto P=ThermalProfile();
+	const float Unlock=bHeatLatched && HeatResume>0.f?LatchHeat():P.Capacity-P.PulseHeat;
+	return FMath::Max(0.f,LocalHeat-Unlock)/FMath::Max(.001f,P.Cooling);
 }
 
 void FRobotWeapon::CoolWeapon(float Dt, float CoolingScale)
@@ -32,6 +47,7 @@ void FRobotWeapon::CoolWeapon(float Dt, float CoolingScale)
 	const FRobotThermalProfile P = ThermalProfile();
 	RecoveryLeft = FMath::Max(0.f, RecoveryLeft - Dt);
 	LocalHeat = FMath::Max(0.f, LocalHeat - P.Cooling * FMath::Max(0.f, CoolingScale) * Dt);
+	if (bHeatLatched && (HeatResume <= 0.f || LocalHeat <= LatchHeat() + KINDA_SMALL_NUMBER)) bHeatLatched = false;
 	bThermalLocked=!HasShotHeatRoom();
 }
 
@@ -40,5 +56,8 @@ void FRobotWeapon::AddShotHeat()
 	const FRobotThermalProfile P = ThermalProfile();
 	LocalHeat = FMath::Min(P.Capacity, LocalHeat + P.PulseHeat);
 	RecoveryLeft = FMath::Max(RecoveryLeft, P.Recovery);
+	// The shot that leaves no room for another pulse overheats the gun: it stays locked until it has cooled to
+	// HeatResume of its capacity (rules.overheatResume), so riding the limit costs a real pause.
+	if (HeatResume > 0.f && LocalHeat + P.PulseHeat > P.Capacity + KINDA_SMALL_NUMBER) bHeatLatched = true;
 	bThermalLocked=!HasShotHeatRoom();
 }

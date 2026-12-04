@@ -153,6 +153,7 @@ namespace
 				G.LastShot = T0 >= 0. && W.LastShot >= T0 ? float(W.LastShot - T0) : -1.f;
 				G.Heat = W.HeatFraction();
 				G.Alpha = D.Damage * FMath::Max(1, D.Pellets) * FMath::Max(1, D.Salvo);
+				G.Shot = D.Damage * FMath::Max(1, D.Pellets);
 				G.Dps = URobotDuelDataSubsystem::WeaponDps(D);
 			}
 			return S;
@@ -279,7 +280,7 @@ namespace
 		double EpisodeWall = 0.;
 		TWeakObjectPtr<ARobotPawn> Subject, Enemy;
 		TSharedPtr<IRobotTacticalPolicy> SubjectPolicy, EnemyPolicy;
-		float FoeCoreFull = 1.f, FoeCoreStart = 0.f;
+		float FoeCoreFull = 1.f, FoeCoreStart = 0.f, SubCoreFull = 1.f, SubCoreStart = 0.f;
 
 		// values of the data changed for the run, with what they were
 		TArray<TPair<FString, double>> Overridden;
@@ -510,6 +511,8 @@ namespace
 			if (X.EnemyCore < 1.f) WeakenCore(*Foe, FMath::Clamp(X.EnemyCore, 0.01f, 1.f));
 			FoeCoreFull = CoreFull(*Foe);
 			FoeCoreStart = CoreNow(*Foe);
+			SubCoreFull = CoreFull(*Sub);
+			SubCoreStart = CoreNow(*Sub);
 			Subject = Sub; Enemy = Foe;
 
 			// control: A against A, to see how far apart two runs of the same play land
@@ -559,8 +562,11 @@ namespace
 			const bool bAlive = bStarted && Sub && !Sub->IsOut();
 			const bool bFoeOut = bStarted && (!Foe || Foe->IsOut());
 			const float CoreLost = bStarted && Foe ? FMath::Max(0.f, FoeCoreStart - CoreNow(*Foe)) / FoeCoreFull : 0.f;
+			// the subject's own core: what it gave for it (a dead subject has lost it all)
+			const float OwnLost = !bStarted ? 0.f : !Sub ? 1.f : Sub->IsOut() ? 1.f : FMath::Max(0.f, SubCoreStart - CoreNow(*Sub)) / SubCoreFull;
 			bool bSuccess = false;
 			if (Sc.Metric == TEXT("alive_core")) bSuccess = bAlive && (bFoeOut || (T >= Sc.Window - 0.05f && CoreLost >= Sc.CoreShare));
+			else if (Sc.Metric == TEXT("trade")) bSuccess = bAlive && (bFoeOut || (T >= Sc.Window - 0.05f && CoreLost >= Sc.CoreShare && CoreLost > OwnLost));
 			else bSuccess = bAlive && bFoeOut && T <= Sc.Window + 0.05f;
 			// stopping a run cuts the episode short: it is written down but does not count
 			const bool bCounts = bStarted && FCString::Strcmp(End, TEXT("stopped")) != 0 && FCString::Strcmp(End, TEXT("aborted")) != 0;
@@ -590,7 +596,7 @@ namespace
 				FString::Printf(TEXT("%.0f"), Sub ? Sub->Tally.Dmg : 0.f), FString::Printf(TEXT("%.0f"), Foe ? Foe->Tally.Dmg : 0.f),
 				FString::FromInt(Sub ? Sub->Tally.Shots : 0), FString::FromInt(Sub ? Sub->Tally.Hits : 0),
 				Csv(SubjectPolicy.IsValid() ? SubjectPolicy->Notes() : FString()), Csv(EnemyPolicy.IsValid() ? EnemyPolicy->Notes() : FString()),
-				FString::Printf(TEXT("%.2f"), FPlatformTime::Seconds() - EpisodeWall) }, TEXT(","));
+				FString::Printf(TEXT("%.2f"), FPlatformTime::Seconds() - EpisodeWall), FString::Printf(TEXT("%.3f"), OwnLost) }, TEXT(","));
 			FFileHelper::SaveStringToFile(Row + LINE_TERMINATOR, *(Dir / TEXT("episodes.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 			UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB_EPISODE %d/%d %s %s %s %s block=%d seed=%d %s subject=%s success=%d end=%s t=%.1f core_lost=%.2f"),
 				Index + 1, Plan.Num(), *Sc.Id, Sw ? *FString::Printf(TEXT("%s=%g"), *Sw->Knob, Variants[E.Variant].Value) : TEXT("base"), *E.Level,
@@ -721,7 +727,9 @@ namespace
 				R += FString::Printf(TEXT("## %s %s (v%d): %s\n\n%s\n\n"), *Sc.Id, *Sc.Name, Sc.Version, *Headline, *Sc.Question);
 				if (Missing) { R += FString::Printf(TEXT("Policy `%s` is not in the code, so nothing was run.\n\n"), **Missing); continue; }
 				R += FString::Printf(TEXT("A: `%s`, B: `%s`. Success: %s. Window %.0f s.\n\n"), *Sc.A.Policy, bControl ? *Sc.A.Policy : *Sc.B.Policy,
-					Sc.Metric == TEXT("alive_core") ? *FString::Printf(TEXT("alive at the end with at least %.0f%% of the enemy core (torso and its plates) taken, or the enemy out"), Sc.CoreShare * 100.f) : TEXT("the enemy is out and the subject is not"),
+					Sc.Metric == TEXT("alive_core") ? *FString::Printf(TEXT("alive at the end with at least %.0f%% of the enemy core (torso and its plates) taken, or the enemy out"), Sc.CoreShare * 100.f)
+					: Sc.Metric == TEXT("trade") ? *FString::Printf(TEXT("alive at the end having taken at least %.0f%% of the enemy core (torso and its plates) and more of it than of its own, or the enemy out"), Sc.CoreShare * 100.f)
+					: TEXT("the enemy is out and the subject is not"),
 					Sc.Window);
 				for (const FTacticalStandSituation& X : Sc.Situations)
 					R += FString::Printf(TEXT("- %s: %s (subject %s, enemy %s, enemy plays `%s`%s)\n"), *X.Role, *X.Name, *X.SubjectKit, *X.EnemyKit, *X.EnemyPolicy.Policy,
@@ -1004,7 +1012,7 @@ namespace
 		Run->SavedBlueSkill = M->BlueDifficulty;
 		Run->StartedUtc = FDateTime::UtcNow();
 		Run->Wall0 = FPlatformTime::Seconds();
-		FFileHelper::SaveStringToFile(TEXT("run_id,scenario,scenario_version,sweep,knob,value,level,ai_level,enemy_ai_level,observe,situation,block,seed,arm,policy,subject_side,subject_kit,enemy_kit,counted,success,subject_alive,enemy_out,core_lost,duration_s,end,dealt,taken,shots,hits,subject_notes,enemy_notes,wall_s") LINE_TERMINATOR,
+		FFileHelper::SaveStringToFile(TEXT("run_id,scenario,scenario_version,sweep,knob,value,level,ai_level,enemy_ai_level,observe,situation,block,seed,arm,policy,subject_side,subject_kit,enemy_kit,counted,success,subject_alive,enemy_out,core_lost,duration_s,end,dealt,taken,shots,hits,subject_notes,enemy_notes,wall_s,own_core_lost") LINE_TERMINATOR,
 			*(Run->Dir / TEXT("episodes.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		Run->WriteManifest(TEXT("running"), 0.);
 		UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB start run=%s episodes=%d scenarios=%d levels=%s dir=%s commit=%s"), *Run->RunId, Run->Plan.Num(), Run->Scenarios.Num(), *FString::Join(Run->Levels, TEXT("+")), *Run->Dir, *Run->Commit);
