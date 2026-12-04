@@ -83,8 +83,8 @@ namespace
 				if (auto* Hud = Cast<ARobotDuelHUD>(Player->GetHUD()))
 				{
 					int32 Width = 0, Height = 0; Player->GetViewportSize(Width, Height);
-					const float S = FMath::Min(FMath::Clamp(Height / 1080.f, 0.6f, 2.5f) * Hud->UiScale, Width / 650.f);
-					const FVector2D Button((Width - 500.f * S) / 2.f + 68.f * S, Height - 208.f * S + 82.f * S);
+					const float S = FMath::Min(FMath::Clamp(Height / 1080.f, 0.6f, 2.5f) * Hud->UiScale, Width / 710.f);
+					const FVector2D Button((Width - 560.f * S) / 2.f + 68.f * S, Height - 208.f * S + 82.f * S);
 					const FHudButton* Found = Hud->ButtonAt(Button);
 					Check(Found && Found->Action == TEXT("pause"), TEXT("the visible speed toolbar is clickable while paused"));
 				}

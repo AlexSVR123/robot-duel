@@ -148,7 +148,7 @@ void ARobotDuelHUD::DrawObjectives(ARobotDuelGameMode* G,ARobotWar* War)
 		float By=H*.69f;
 		if(const auto* Pilot=Cast<ARobotPlayerController>(PC);Pilot && Pilot->bInspectionControlsVisible && (G->IsWatchMode() || G->IsPlayerSpectating() || G->IsSimulationPaused() || G->State==ERobotMatchState::Over)) // the camera panel is only up outside live piloting
 		{
-			const float ControlScale=FMath::Min(OriginalScale,W/650.f);
+			const float ControlScale=FMath::Min(OriginalScale,W/710.f); // as DrawInspectionControls
 			float ControlTop=H-258.f*ControlScale;
 			if(H<900.f)ControlTop=FMath::Min(ControlTop,H-310.f*ControlScale);
 			By=FMath::Min(H-84*S,ControlTop+142.f*ControlScale+10*S);
