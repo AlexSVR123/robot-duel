@@ -5,6 +5,7 @@
 #include "RobotDiagnostics.h"
 #include "RobotAimZoom.h"
 #include "RobotPartLockTelemetry.h"
+#include "RobotOpeningLoadout.h"
 
 #include "RobotPawn.h"
 #include "Components/BoxComponent.h"
@@ -676,7 +677,9 @@ void ARobotDuelGameMode::StartMatch()
 
 	if(IsTeamBattle() && Robots.Num()!=TeamSize()*2){UE_LOG(LogTemp,Error,TEXT("TEAM_BATTLE could not spawn all %d robots"),TeamSize()*2);EnterMenu();return;}
 	State = ERobotMatchState::Countdown;
-	Countdown = 3.f;
+	// The existing countdown keeps movement and firing inactive while everyone
+	// spends the same opening budget. Ordinary fixed-loadout duels still use 3s.
+	Countdown = War ? FRobotOpeningLoadout::PreparationSeconds(D.War) : 3.f;
 	MatchTime = 0.f;
 	if (URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this))
 	{
