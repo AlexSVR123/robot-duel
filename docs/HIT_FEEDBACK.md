@@ -32,7 +32,14 @@ The hidden setting `CounterPlace` chooses:
 
 ## The voice
 
-Lines are `Content/Audio/Announcer/<id>.wav`, made by `Tools/make_announcer.py` (see the script for setup). The calls are our own words, spoken by the open Kokoro-82M text-to-speech model and processed into a bigger, harder arena voice; see `THIRD_PARTY_NOTICES.md`. English only for now.
+Lines are `Content/Audio/Announcer/<id>.wav`, made by `Tools/make_announcer.py` (see the script for setup). The calls are our own words, spoken by the open Kokoro-82M text-to-speech model and reshaped into a deep, commanding arena voice; see `THIRD_PARTY_NOTICES.md`. English only for now.
+
+How the script shapes the delivery:
+
+- The pitch is retargeted around 68 Hz and the formants are lowered, so the voice sits well below the stock voices. A second and third take, a few cents apart, and a quiet layer an octave down make it bigger.
+- The stress falls on the first syllable: it is the highest, loudest and longest part of the line; the rest is about 12% shorter and falls away.
+- Each line has an intensity from 1 to 3 in `LINES`. Higher intensity means a bigger pitch jump on the stress, more drive and more hall: a plain kill is 1, "Doomsday!", "Scrap storm!" and "Victory!" are 3. "Point lost!" and "Defeat!" use a falling, heavier contour instead.
+- Saturation, a presence lift, parallel compression and a look-ahead limiter keep the voice dense and loud enough to cut through gunfire.
 
 | Id | Line | Id | Line |
 | --- | --- | --- | --- |
