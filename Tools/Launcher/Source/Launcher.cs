@@ -267,7 +267,52 @@ namespace RobotDuelLauncher {
             File.WriteAllText(temp,Json.Write(State),new UTF8Encoding(false));
             if(File.Exists(state)) File.Replace(temp,state,state+".backup"); else File.Move(temp,state);
         }
+        static void RemoveTree(string path) {
+            if(!Directory.Exists(path)) return;
+            // Never follow junctions out of the launcher's storage directory.
+            if((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return;
+            foreach(string child in Directory.GetDirectories(path)) RemoveTree(child);
+            foreach(string file in Directory.GetFiles(path)) File.Delete(file);
+            Directory.Delete(path,false);
+        }
+        void TryRemoveTree(string path) {
+            try { RemoveTree(path); } catch(IOException) {} catch(UnauthorizedAccessException) {}
+        }
+        public void CleanupUnused() {
+            var keep=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if(State.Current != null) keep.Add(State.CurrentDirectory ?? State.Current);
+            if(State.Previous != null) keep.Add(State.PreviousDirectory ?? State.Previous);
+            foreach(string path in Directory.GetDirectories(System.IO.Path.Combine(Root,"versions"))) {
+                string name=System.IO.Path.GetFileName(path);
+                if(!keep.Contains(name) && Regex.IsMatch(name,@"\A[A-Za-z0-9._-]+\.(install|staging)-[a-f0-9]{8}\z")) TryRemoveTree(path);
+            }
+        }
+        void PruneDownloads(IEnumerable<string> hashes) {
+            var keep=new HashSet<string>(hashes.Select(h=>h.ToLowerInvariant()+".bin"),StringComparer.OrdinalIgnoreCase);
+            foreach(string path in Directory.GetFiles(System.IO.Path.Combine(Root,"downloads"))) {
+                string name=System.IO.Path.GetFileName(path);
+                if(!keep.Contains(name) && Regex.IsMatch(name,@"\A[a-fA-F0-9]{64}\.bin(\.partial)?\z")) {
+                    try { File.Delete(path); } catch(IOException) {} catch(UnauthorizedAccessException) {}
+                }
+            }
+        }
+        public static long RequiredSpace(Manifest step, Asset asset, bool cached) {
+            // Existing installations are already on disk. Allow one new output plus
+            // its download and a reserve; intermediate outputs are deleted per hop.
+            return checked(step.Files.Sum(f=>f.Bytes) + (cached ? 0 : asset.Bytes) + 256L*1024*1024);
+        }
         public async Task Install(Manifest latest, UpdatePlan plan, CancellationToken ct) {
+            var created=new List<string>();
+            try { await InstallCore(latest,plan,ct,created); }
+            finally {
+                foreach(string path in created) {
+                    string name=System.IO.Path.GetFileName(path);
+                    if(name != State.CurrentDirectory && name != State.PreviousDirectory) TryRemoveTree(path);
+                }
+                PruneDownloads(new string[0]);
+            }
+        }
+        async Task InstallCore(Manifest latest, UpdatePlan plan, CancellationToken ct, List<string> created) {
             CheckManifest(latest); CheckBranch(latest);
             foreach(var step in plan.Steps) {CheckManifest(step);CheckBranch(step);}
             string initial=State.Current;
@@ -284,13 +329,21 @@ namespace RobotDuelLauncher {
                   catch(System.Runtime.Serialization.SerializationException) { plan = new UpdatePlan {Bytes=latest.Full.Bytes}; }
             }
             var steps = plan.UsePatches ? plan.Steps : new List<Manifest> { latest };
+            CleanupUnused();
+            PruneDownloads(steps.Select(s=>(plan.UsePatches ? s.Patch : s.Full).Hash));
             foreach(var step in steps) {
                 ct.ThrowIfCancellationRequested();
                 var asset=plan.UsePatches ? step.Patch : step.Full;
+                string cached=SafePath(System.IO.Path.Combine(Root,"downloads"),asset.Hash.ToLowerInvariant()+".bin");
+                bool cacheValid=File.Exists(cached) && new FileInfo(cached).Length==asset.Bytes && HashFile(cached).Equals(asset.Hash,StringComparison.OrdinalIgnoreCase);
+                long required=RequiredSpace(step,asset,cacheValid);
+                long free=new DriveInfo(System.IO.Path.GetPathRoot(Root)).AvailableFreeSpace;
+                if(free < required) throw new IOException(String.Format("Not enough disk space. This update step needs {0:F2} GiB free; {1:F2} GiB is available.",required/1073741824.0,free/1073741824.0));
                 string download=await Download(step,asset,ct);
                 string folder=step.Version+".install-"+Guid.NewGuid().ToString("N").Substring(0,8);
                 string final=VersionPath(folder);
                 string stage=VersionPath(step.Version+".staging-"+Guid.NewGuid().ToString("N").Substring(0,8));
+                created.Add(stage); created.Add(final);
                 if(plan.UsePatches) {
                     report("Applying patch to " + step.Version + "...",0);
                     string patcher=System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"hpatchz.exe");
@@ -298,7 +351,7 @@ namespace RobotDuelLauncher {
                         UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=Root
                     };
                     using(var process=Process.Start(start)) {
-                        await Task.Run(() => { while(!process.WaitForExit(200)) { if(ct.IsCancellationRequested) { process.Kill(); ct.ThrowIfCancellationRequested(); } } },ct);
+                        await Task.Run(() => { while(!process.WaitForExit(200)) { if(ct.IsCancellationRequested) { process.Kill(); process.WaitForExit(); ct.ThrowIfCancellationRequested(); } } });
                         if(process.ExitCode != 0) throw new InvalidDataException("Patch failed; current game is unchanged. Use Repair to download a full build.");
                     }
                 } else {
@@ -310,12 +363,16 @@ namespace RobotDuelLauncher {
                 var embedded=Json.Read<Manifest>(File.ReadAllText(System.IO.Path.Combine(stage,"build-manifest.json")));
                 CheckBranch(embedded);
                 if(embedded.Version != step.Version || embedded.Commit != step.Commit) throw new InvalidDataException("Packaged version does not match release.");
-                Directory.Move(stage,final); previousPath=final;
+                Directory.Move(stage,final);
+                if(created.Contains(previousPath)) TryRemoveTree(previousPath);
+                previousPath=final;
+                File.Delete(download);
             }
             // Commit only after every step has passed verification. Existing versions and saves remain intact.
             var before=State;
             State=new Installed {Branch=Branch,Current=latest.Version,CurrentDirectory=System.IO.Path.GetFileName(previousPath),Previous=initial,PreviousDirectory=before.CurrentDirectory ?? initial,AutoUpdate=before.AutoUpdate};
             try { SaveState(); } catch { State=before; throw; }
+            CleanupUnused();
             report("Ready to play",100);
         }
         public void Rollback() {
