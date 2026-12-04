@@ -494,7 +494,7 @@ void ARobotDuelHUD::DrawMenuGarage(ARobotDuelGameMode* G)
 		// record
 		const FGarageRules& Rules = D.Garage;
 		const int32 Marks = FRobotGarage::Marks(Rules, R.Record);
-		MenuText(TEXT("RECORD"), MX + Pad, My, GMute, 15.f, 0, Inner);
+		MenuText(TEXT("ROBOT RECORD"), MX + Pad, My, GMute, 15.f, 0, Inner);
 		My += GarageFont(15.f) * 1.5f;
 		MenuText(FRobotLocale::Format(TEXT("%d matches   |   %d wins   |   %d kills   |   %d parts destroyed"), R.Record.Matches, R.Record.Wins, R.Record.Kills, R.Record.Parts), MX + Pad, My, GInk, 17.f, 0, Inner);
 		My += GarageFont(17.f) * 1.45f;

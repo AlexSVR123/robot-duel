@@ -370,7 +370,7 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	}
 	if (B.Action == TEXT("vclose")) { CloseSettings(); return; }
 	if (B.Action == TEXT("vdefaults")) { FRobotVideo::ResetDefaults(GetWorld()); return; }
-	if (B.Action == TEXT("vmenu")) { CloseSettings(); if (G) G->EnterMenu(); return; }
+	if (B.Action == TEXT("vmenu")) { CloseSettings(); if (G && G->AskLeaveCampaign()) G->EnterMenu(); return; } // a campaign fight asks twice: leaving loses it
 	if (B.Action == TEXT("perk")) { if (G) G->PickPerk(B.Arg); return; }
 	if (B.Action == TEXT("pause")) { G->ToggleSimulationPause(); return; }
 	if (B.Action == TEXT("speed")) { if (ARobotDuelGameMode::SimulationSpeeds().IsValidIndex(B.Arg)) G->SetSimulationSpeed(ARobotDuelGameMode::SimulationSpeeds()[B.Arg]); return; }
@@ -384,7 +384,7 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	else if (B.Action == TEXT("step")) { G->MenuFocus = B.Row; G->MenuStep(B.Row, B.Arg); }
 	else if (B.Action == TEXT("start") || B.Action == TEXT("rematch")) G->StartMatch();
 	else if (B.Action == TEXT("rematchrobot")) G->StepRematchRobot(B.Arg == 1 ? 1 : -1); // issue #82: another robot for the rematch
-	else if (B.Action == TEXT("menu")) G->EnterMenu();
+	else if (B.Action == TEXT("menu")) { if (G->AskLeaveCampaign()) G->EnterMenu(); }
 	else if (B.Action == TEXT("quit")) { if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) On->HostClosing(); ConsoleCommand(TEXT("quit")); }
 	else if (B.Action == TEXT("closeshop")) { if (G->War) G->War->CloseShop(); }
 	else if(B.Action.ToString().StartsWith(TEXT("shop_"))){if(auto* H=Cast<ARobotDuelHUD>(GetHUD()))H->ShopAction(B.Action,B.Arg);}
@@ -660,7 +660,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 			if (ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn())) Pilot->Input = FRobotInput();
 			return;
 		}
-	if (G && (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M))) { G->EnterMenu(); return; } // Esc opens the settings now
+	if (G && (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M))) { if (G->AskLeaveCampaign()) G->EnterMenu(); return; } // Esc opens the settings now; a campaign fight asks twice
 	if (bInspection)
 	{
 		if (ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn())) Pilot->Input = FRobotInput();

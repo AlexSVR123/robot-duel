@@ -461,6 +461,11 @@ namespace
 			TEXT("Trade-in: %s / -%d cr"),
 			TEXT("Reuses: %s"),
 			TEXT("Not yours yet: %s"),
+			// bot campaign lines: the name of a fight or of a campaign (RobotCampaign.cpp)
+			TEXT("Campaign fight %d of %d won: %s"),
+			TEXT("Campaign fight %d of %d: %s"),
+			TEXT("Campaign won: %s"),
+			TEXT("Next fight: %s"),
 		};
 		for (const TCHAR* Item : GearTemplates) if (Key.Equals(Item, ESearchCase::CaseSensitive)) return true;
 		return false;

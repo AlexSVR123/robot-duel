@@ -16,6 +16,7 @@
 // controller and the review commands keep working; page changes use "menu_*" actions handled in MenuAction.
 #include "RobotDuelHUD.h"
 #include "RobotArenaLayout.h"
+#include "RobotCampaign.h"
 #include "RobotLocale.h"
 #include "RobotDuelGameMode.h"
 #include "RobotDuelData.h"
@@ -53,7 +54,9 @@ namespace
 	const FLinearColor MRed(0.9f, 0.4f, 0.3f);
 	const FLinearColor MTeal(0.16f, 0.3f, 0.4f, 0.95f);
 
-	enum { PageHome, PagePlay, PageFriends, PageWorkshop, PageCodex, PageHangar, PageContracts };
+	enum { PageHome, PagePlay, PageFriends, PageWorkshop, PageCodex, PageHangar, PageContracts, PageCampaign };
+	/** Rows of the home screen, QUIT last. */
+	constexpr int32 HomeRows = 9;
 	enum { TabLoadout, TabGear, TabLobby };
 	/** Keyboard focus on the Play page, in reading order. */
 	enum { FSize, FPilot, FMap, FObjective, FRounds, FEnemyAI, FAllyAI, FBlue, FRed, FBlueGear, FRedGear, FBlueFusion, FRedFusion, FStart };
@@ -324,9 +327,10 @@ void ARobotDuelHUD::DrawMenu(ARobotDuelGameMode* G)
 		// the game opens on the home screen; coming back from a match returns to the setup that was played
 		MenuSeenEntries = G->MenuEntries;
 		if (G->IsOnlineHost()) { MenuPage = PagePlay; MenuTab = TabLobby; }
-		else MenuPage = G->MenuEntries <= 1 ? PageHome : G->bMenuOpenContracts ? PageContracts : PagePlay; // back from a contract: its page
+		else MenuPage = G->MenuEntries <= 1 ? PageHome : G->bMenuOpenContracts ? PageContracts : G->bMenuOpenCampaign ? PageCampaign : PagePlay; // back from a contract or a campaign fight: its page
 		MenuFocusItem = FStart;
 		G->bMenuOpenContracts = false;
+		G->bMenuOpenCampaign = false;
 	}
 	if (G->IsOnlineHost() && MenuPage == PageFriends) { MenuPage = PagePlay; MenuTab = TabLobby; }
 	if (MenuTab == TabLobby && !G->IsOnlineHost()) MenuTab = TabLoadout;
@@ -341,6 +345,7 @@ void ARobotDuelHUD::DrawMenu(ARobotDuelGameMode* G)
 	case PageCodex: DrawMenuCodex(G); break;
 	case PageHangar: DrawMenuHangar(G); break;
 	case PageContracts: DrawMenuContracts(G); break;
+	case PageCampaign: DrawMenuCampaign(G); break;
 	default: DrawMenuHome(G); break;
 	}
 	DrawMenuNotice();
@@ -375,10 +380,12 @@ void ARobotDuelHUD::DrawMenuHome(ARobotDuelGameMode* G)
 	const bool bHost = G->IsOnlineHost();
 	const double Now = GetWorld()->GetRealTimeSeconds();
 	const bool bAsk = Now - MenuQuitAsk < 6.;
-	const TCHAR* Labels[] = { TEXT("PLAY"), TEXT("CONTRACTS"), bHost ? TEXT("ONLINE LOBBY") : TEXT("PLAY ONLINE"), TEXT("WORKSHOP"), TEXT("CODEX"), TEXT("HANGAR"), TEXT("SETTINGS"), TEXT("QUIT") };
-	const TCHAR* Subs[] = { TEXT("Duels and team battles against the AI"), TEXT("A ladder of bot fights and weekly contracts"), bHost ? TEXT("You are hosting: seats, invites, start") : TEXT("Find a public lobby, or host and join with friends"), TEXT("Weapon lab and experiments"), TEXT("The fusion tree and what you have built"), TEXT("Mastery, paint, skins, banner and title"), TEXT("Picture, display, controls and sound"), TEXT("") };
-	const float Bw = 480.f, Bh = 68.f, Gap = 8.f;
-	const int32 QuitRow = 7;
+	const TCHAR* Labels[] = { TEXT("PLAY"), TEXT("CAMPAIGN"), TEXT("CONTRACTS"), bHost ? TEXT("ONLINE LOBBY") : TEXT("PLAY ONLINE"), TEXT("WORKSHOP"), TEXT("CODEX"), TEXT("HANGAR"), TEXT("SETTINGS"), TEXT("QUIT") };
+	const TCHAR* Subs[] = { TEXT("Duels and team battles against the AI"), TEXT("A run of bot fights; your robot keeps what it earns"), TEXT("A ladder of bot fights and weekly contracts"), bHost ? TEXT("You are hosting: seats, invites, start") : TEXT("Find a public lobby, or host and join with friends"), TEXT("Weapon lab and experiments"), TEXT("The fusion tree and what you have built"), TEXT("Mastery, paint, skins, banner and title"), TEXT("Picture, display, controls and sound"), TEXT("") };
+	static_assert(UE_ARRAY_COUNT(Labels) == HomeRows && UE_ARRAY_COUNT(Subs) == HomeRows, "one label and one line per home row");
+	const int32 QuitRow = HomeRows - 1;
+	// the rows give up a little height when the screen is short, so the last-setup line under them stays on it
+	const float Bw = 480.f, Gap = 8.f, Bh = FMath::Clamp((MDH - 312.f - 54.f - 64.f - Gap * QuitRow) / QuitRow, 54.f, 68.f);
 	float Y = 312.f;
 	for (int32 i = 0; i <= QuitRow; ++i)
 	{
@@ -870,7 +877,19 @@ void ARobotDuelHUD::MenuAction(FName Action, int32 Arg)
 		}
 		else if (Action == TEXT("menu_test_start")) G->StartMenuTestDuel();
 	}
-	else if (Action == TEXT("menu_page")) { MenuPage = FMath::Clamp(Arg, 0, 6); MenuQuitAsk = -100.; if (MenuPage == PagePlay) MenuFocusItem = FStart; }
+	else if (Action == TEXT("menu_campaign")) CampaignSelection = Arg;
+	else if (Action == TEXT("menu_campaign_robot")) { if (G && !G->IsOnlineHost()) G->MenuStep(ERobotMenuRow::BlueRobot, Arg); }
+	else if (Action == TEXT("menu_campaign_start")) { CampaignAbandonAsk = -100.; FRobotCampaign::MenuStart(G, Arg); }
+	else if (Action == TEXT("menu_campaign_next")) { CampaignAbandonAsk = -100.; if (G) G->StartCampaignFight(); }
+	else if (Action == TEXT("menu_campaign_repair")) FRobotCampaign::MenuRepair(G);
+	else if (Action == TEXT("menu_campaign_abandon"))
+	{
+		// asked twice: the run ends and pays what it has won
+		const double Now = GetWorld()->GetRealTimeSeconds();
+		if (Arg && Now - CampaignAbandonAsk < 6.) { CampaignAbandonAsk = -100.; FRobotCampaign::MenuAbandon(G); }
+		else CampaignAbandonAsk = Arg ? Now : -100.;
+	}
+	else if (Action == TEXT("menu_page")) { MenuPage = FMath::Clamp(Arg, 0, int32(PageCampaign)); MenuQuitAsk = -100.; if (MenuPage == PagePlay) MenuFocusItem = FStart; }
 	else if (Action == TEXT("menu_online3")) { if(G)G->SetMode(G->IsWatchMode()?ERobotMatchMode::Team3v3Watch:ERobotMatchMode::Team3v3); }
 	else if (Action == TEXT("menu_tab")) MenuTab = FMath::Clamp(Arg, 0, 2);
 	else if (Action == TEXT("menu_lobbypage")) LobbyPage = FMath::Max(0, LobbyPage + Arg);
@@ -879,17 +898,18 @@ void ARobotDuelHUD::MenuAction(FName Action, int32 Arg)
 	else if (Action == TEXT("menu_quit")) MenuQuitAsk = Arg ? GetWorld()->GetRealTimeSeconds() : -100.;
 	else if (Action == TEXT("menu_home"))
 	{
-		MenuHomeSel = FMath::Clamp(Arg, 0, 7);
+		MenuHomeSel = FMath::Clamp(Arg, 0, HomeRows - 1);
 		ARobotPlayerController* PC = Cast<ARobotPlayerController>(GetOwningPlayerController());
 		switch (MenuHomeSel)
 		{
 		case 0: MenuPage = PagePlay; MenuFocusItem = FStart; break;
-		case 1: MenuPage = PageContracts; break;
-		case 2: if (G && G->IsOnlineHost()) { MenuPage = PagePlay; MenuTab = TabLobby; } else MenuPage = PageFriends; break;
-		case 3: MenuPage = PageWorkshop; break;
-		case 4: MenuPage = PageCodex; break;
-		case 5: MenuPage = PageHangar; HangarShow(G); break;
-		case 6: if (PC) PC->RdSettings(); break;
+		case 1: MenuPage = PageCampaign; CampaignAbandonAsk = -100.; break;
+		case 2: MenuPage = PageContracts; break;
+		case 3: if (G && G->IsOnlineHost()) { MenuPage = PagePlay; MenuTab = TabLobby; } else MenuPage = PageFriends; break;
+		case 4: MenuPage = PageWorkshop; break;
+		case 5: MenuPage = PageCodex; break;
+		case 6: MenuPage = PageHangar; HangarShow(G); break;
+		case 7: if (PC) PC->RdSettings(); break;
 		default: MenuQuitAsk = GetWorld()->GetRealTimeSeconds(); break;
 		}
 	}
@@ -912,12 +932,12 @@ void ARobotDuelHUD::MenuKeys(ARobotPlayerController* PC, ARobotDuelGameMode* G)
 	{
 		const bool bAsk = GetWorld()->GetRealTimeSeconds() - MenuQuitAsk < 6.;
 		if (bBack) { MenuQuitAsk = -100.; return; }
-		if (bUp) MenuHomeSel = (MenuHomeSel + 7) % 8;
-		if (bDown) MenuHomeSel = (MenuHomeSel + 1) % 8;
+		if (bUp) MenuHomeSel = (MenuHomeSel + HomeRows - 1) % HomeRows;
+		if (bDown) MenuHomeSel = (MenuHomeSel + 1) % HomeRows;
 		if (bUp || bDown) MenuQuitAsk = -100.;
 		if (bGo)
 		{
-			if (MenuHomeSel == 7 && bAsk) { if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) On->HostClosing(); PC->ConsoleCommand(TEXT("quit")); }
+			if (MenuHomeSel == HomeRows - 1 && bAsk) { if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) On->HostClosing(); PC->ConsoleCommand(TEXT("quit")); }
 			else MenuAction(TEXT("menu_home"), MenuHomeSel);
 		}
 		return;
@@ -926,6 +946,7 @@ void ARobotDuelHUD::MenuKeys(ARobotPlayerController* PC, ARobotDuelGameMode* G)
 	if (MenuPage == PageCodex) { CodexKeys(Dir, (bDown ? 1 : 0) - (bUp ? 1 : 0)); return; }
 	if (MenuPage == PageHangar) { HangarKeys(Dir, (bDown ? 1 : 0) - (bUp ? 1 : 0)); return; }
 	if (MenuPage == PageContracts) { ContractKeys(G, Dir, (bDown ? 1 : 0) - (bUp ? 1 : 0), bGo); return; }
+	if (MenuPage == PageCampaign) { CampaignKeys(PC, G, Dir, (bDown ? 1 : 0) - (bUp ? 1 : 0), bGo); return; }
 	if (MenuPage != PagePlay) return;
 
 	const TArray<int32> Items = PlayItems(G, MenuTab);
@@ -982,14 +1003,14 @@ namespace
 		ARobotDuelGameMode* G = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr;
 		if (!H || !G) return;
 		H->MenuSeenEntries = G->MenuEntries;
-		H->MenuPage = Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 6) : 1;
+		H->MenuPage = Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, int32(PageCampaign)) : 1;
 		if (Args.Num() > 1) H->MenuTab = FMath::Clamp(FCString::Atoi(*Args[1]), 0, 2);
 		if (Args.Num() > 1 && H->MenuPage == PageHangar) H->HangarTab = FMath::Clamp(FCString::Atoi(*Args[1]), 0, 3); // hangar: 0 frames, 1 guns, 2 pilot, 3 garage
 		if (Args.Num() > 2) G->MenuShowTeam = FCString::Atoi(*Args[2]) ? 1 : 0;
 		if (Args.Num() > 3) G->SetMode(ERobotMatchMode(FMath::Clamp(FCString::Atoi(*Args[3]), 0, 5)));
 		if (Args.Num() > 4) G->SetMapChoice(FCString::Atoi(*Args[4]));
 	}
-	FAutoConsoleCommandWithWorldAndArgs MenuPageCommand(TEXT("rd.MenuPage"), TEXT("Open a main menu page: 0 home, 1 play, 2 friends, 3 workshop, 4 codex, 5 hangar, 6 contracts. [tab 0-2] [team on camera 0/1] [mode 0-5] [map 0-7]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuPageCmd));
+	FAutoConsoleCommandWithWorldAndArgs MenuPageCommand(TEXT("rd.MenuPage"), TEXT("Open a main menu page: 0 home, 1 play, 2 friends, 3 workshop, 4 codex, 5 hangar, 6 contracts, 7 campaign. [tab 0-2] [team on camera 0/1] [mode 0-5] [map 0-7]"), FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&MenuPageCmd));
 
 	/** rd.MenuShot <name> [seconds] [quit]: save Saved/MenuReview/<name>.png after a delay (works with -RenderOffscreen). */
 	void MenuShotCmd(const TArray<FString>& Args, UWorld* W)

@@ -80,7 +80,7 @@ public:
 	void MenuAction(FName Action,int32 Arg);
 	/** Keyboard navigation of the current menu page; called by the player controller every menu frame. */
 	void MenuKeys(class ARobotPlayerController* PC,ARobotDuelGameMode* G);
-	/** 0 home, 1 match setup, 2 play online (public lobbies, host, join), 3 workshop, 4 codex, 5 hangar, 6 contracts. */
+	/** 0 home, 1 match setup, 2 play online (public lobbies, host, join), 3 workshop, 4 codex, 5 hangar, 6 contracts, 7 campaign. */
 	int32 MenuPage=0;
 	/** Hangar page: 0 frames, 1 guns, 2 pilot, 3 garage. */
 	int32 HangarTab=0;
@@ -127,6 +127,13 @@ private:
 	void DrawMenuContracts(ARobotDuelGameMode* G);
 	void ContractKeys(ARobotDuelGameMode* G,int32 DirX,int32 DirY,bool bGo);
 	int32 ContractSelection=-1;
+	/** The bot campaign page (RobotCampaignHUD.cpp): start a run, or between fights what the robot carries, the repair
+	 *  and the next enemy. */
+	void DrawMenuCampaign(ARobotDuelGameMode* G);
+	void CampaignKeys(class ARobotPlayerController* PC,ARobotDuelGameMode* G,int32 DirX,int32 DirY,bool bGo);
+	/** The campaign on show when no run is open (an index into DATA.campaigns), and the second press that abandons a run. */
+	int32 CampaignSelection=0;
+	double CampaignAbandonAsk=-100.;
 	/** The hangar page (RobotHangarHUD.cpp): mastery of every frame and gun, and the cosmetics worn on each. */
 	void DrawMenuHangar(ARobotDuelGameMode* G);
 	void HangarAction(FName Action,int32 Arg);

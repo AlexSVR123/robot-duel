@@ -12,6 +12,8 @@
 // BOUNDARY. The profile belongs to the person at this PC. It is read and written only on their own machine,
 // is never replicated, and no host or RPC can write it. Match rules that decide combat (damage, prices,
 // starting credits, loadouts, AI) must never read it: everything here is progress and display only.
+// The rule and its table are in docs/PROFILE.md; Tools/check_repository.py lets only the files in its PROFILE_USERS
+// name this header or its types, and fails when a file that decides a fight starts to read the profile.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -64,9 +66,6 @@ struct ROBOTDUEL_API FRobotProfile
 	/** Pilot experience and the rank it has reached (rank thresholds live in RobotDuelData.json). */
 	int64 Experience = 0;
 	int32 Rank = 0;
-	/** Frames unlocked by play, and the tokens that unlock them. */
-	TArray<FString> Frames;
-	int32 Tokens = 0;
 	/** Codex entries seen. */
 	TArray<FString> Codex;
 	/** Mastery per gun id and per frame id: career damage dealt with it, and career kills (RobotMastery.h). */
@@ -85,6 +84,12 @@ struct ROBOTDUEL_API FRobotProfile
 	TArray<FRobotGarageRobot> Garage;
 	/** The number the next garage robot's id gets. */
 	int32 GarageNext = 1;
+	/** The bot campaign run in progress, as the campaign wrote it (RobotCampaign.h); null when no run is open. Only the
+	    campaign reads it, and only for its own fights against bots; it is cleared when the run ends. The campaign
+	    replaces the object and never changes it in place, so a copy of the profile keeps the run it was copied with. */
+	TSharedPtr<FJsonObject> CampaignRun;
+	/** Campaign records that outlive a run: "runs:<id>" runs started, "best:<id>" most fights won, "done:<id>" runs won. */
+	TMap<FString, int32> Campaigns;
 	/** ISO 8601 UTC, for support only. */
 	FString Created, Saved;
 	/** Top-level fields this build does not know; written back as they were. */

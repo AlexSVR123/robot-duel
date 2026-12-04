@@ -1,5 +1,6 @@
 #include "RobotGarage.h"
 #if WITH_DEV_AUTOMATION_TESTS
+#include "RobotCampaign.h"
 #include "RobotCosmetics.h"
 #include "RobotDuelData.h"
 #include "RobotProfile.h"
@@ -291,6 +292,30 @@ bool FRobotGarageTest::RunTest(const FString&)
 			TestEqual(TEXT("found by its preset"), FRobotGarage::PresetIndex(D, E.Garage[0].Preset, E.Garage[0].Frame, E.Garage[0].Legs), 1);
 		}
 		TestEqual(TEXT("ids in use are never handed out again"), E.GarageNext, 8);
+	}
+
+	// ---- garage and bot campaign share one profile without replacing each other's state ----
+	{
+		const FString Dir = Base / TEXT("campaign-and-garage");
+		FRobotProfile Both;
+		const FString Id = FRobotGarage::Create(D, Both, 0, TEXT("Together"));
+		TestFalse(TEXT("a garage robot exists beside the campaign"), Id.IsEmpty());
+		TestTrue(TEXT("a campaign starts beside the garage"), FRobotCampaign::StartRun(D, Both, 0, TEXT("Duelist"), TEXT("2026-12-04T12:00:00.000Z")));
+		const TMap<FString, int32> Records = Both.Campaigns;
+		TestTrue(TEXT("save the garage and campaign together"), FRobotProfileStore::Save(Dir, Both));
+		FRobotProfile Loaded;
+		TestTrue(TEXT("the combined profile loads without another migration"), FRobotProfileStore::Load(Dir, Loaded) == ERobotProfileLoad::Loaded);
+		FRobotCampaignRun Run;
+		TestTrue(TEXT("the campaign run survives the garage save"), FRobotCampaign::Read(D, Loaded, Run) && Run.Preset == TEXT("Duelist") && Run.Won == 0);
+		TestTrue(TEXT("campaign records survive the garage save"), Loaded.Campaigns.OrderIndependentCompareEqual(Records));
+		TestTrue(TEXT("the garage and its next id survive the campaign save"), Loaded.Garage.Num() == 1 && Loaded.Garage[0].Id == Id && Loaded.Garage[0].Name == TEXT("Together") && Loaded.GarageNext == Both.GarageNext);
+		TestTrue(TEXT("a garage rename still works during a campaign"), FRobotGarage::Rename(D, Loaded, Id, TEXT("Renamed")));
+		TestTrue(TEXT("abandoning the campaign succeeds"), FRobotCampaign::Abandon(D, Loaded, false));
+		TestTrue(TEXT("save after the campaign ends"), FRobotProfileStore::Save(Dir, Loaded));
+		FRobotProfile Ended;
+		TestTrue(TEXT("reload after the campaign ends"), FRobotProfileStore::Load(Dir, Ended) == ERobotProfileLoad::Loaded);
+		TestFalse(TEXT("the abandoned run is gone"), Ended.CampaignRun.IsValid());
+		TestTrue(TEXT("the renamed garage robot remains after the run ends"), Ended.Garage.Num() == 1 && Ended.Garage[0].Id == Id && Ended.Garage[0].Name == TEXT("Renamed"));
 	}
 
 	// ---- a version 1 profile migrates and keeps every cosmetic it wore ----

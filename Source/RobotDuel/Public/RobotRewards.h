@@ -55,6 +55,12 @@ struct FRobotMatchSummary
 	TArray<FString> Contracts;
 };
 
+class ARobotDuelGameMode;
+struct FRobotProfile;
+/** ARobotDuelGameMode::OnLocalReward. Runs on the local player's PC after their experience is added and before the
+    profile is saved. Declared here, not with the game mode, because match rules never name the profile (docs/PROFILE.md). */
+DECLARE_MULTICAST_DELEGATE_ThreeParams(FRobotMatchRewardHook, ARobotDuelGameMode*, FRobotProfile&, FRobotMatchSummary&);
+
 struct ROBOTDUEL_API FRobotRewards
 {
 	/** Experience for a match; the lines add up to the result. */

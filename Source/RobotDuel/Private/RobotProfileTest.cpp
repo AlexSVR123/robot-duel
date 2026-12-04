@@ -21,8 +21,7 @@ bool FRobotProfileTest::RunTest(const FString&)
 		FRobotProfile P;
 		TestTrue(TEXT("no file is a new profile"), FRobotProfileStore::Load(Dir, P) == ERobotProfileLoad::Fresh);
 		TestFalse(TEXT("loading writes nothing"), FRobotProfileStore::HasFiles(Dir));
-		P.Experience = 5000000000LL; P.Rank = 7; P.Tokens = 3;
-		P.Frames = { TEXT("scout"), TEXT("aegis") };
+		P.Experience = 5000000000LL; P.Rank = 7;
 		P.Codex = { TEXT("plasmaH") };
 		P.GunMastery.Add(TEXT("mg"), 42); P.FrameMastery.Add(TEXT("aegis"), 5); P.Contracts.Add(TEXT("daily-1"), 2);
 		P.Cosmetics.Add(TEXT("paint"), TEXT("ember"));
@@ -33,8 +32,6 @@ bool FRobotProfileTest::RunTest(const FString&)
 		TestTrue(TEXT("saved file loads"), FRobotProfileStore::Load(Dir, L) == ERobotProfileLoad::Loaded);
 		TestEqual(TEXT("experience above 32 bits"), L.Experience, P.Experience);
 		TestEqual(TEXT("rank"), L.Rank, 7);
-		TestEqual(TEXT("tokens"), L.Tokens, 3);
-		TestTrue(TEXT("frames"), L.Frames == P.Frames);
 		TestTrue(TEXT("codex"), L.Codex == P.Codex);
 		TestEqual(TEXT("gun mastery"), L.GunMastery.FindRef(TEXT("mg")), 42);
 		TestEqual(TEXT("frame mastery"), L.FrameMastery.FindRef(TEXT("aegis")), 5);
@@ -92,7 +89,6 @@ bool FRobotProfileTest::RunTest(const FString&)
 		TestTrue(TEXT("unversioned file migrates"), FRobotProfileStore::Load(Dir, P) == ERobotProfileLoad::Migrated);
 		TestEqual(TEXT("migrated version"), P.Version, FRobotProfile::CurrentVersion);
 		TestEqual(TEXT("migrated experience"), P.Experience, 1200LL);
-		TestEqual(TEXT("migrated frames"), P.Frames.Num(), 1);
 		TestEqual(TEXT("migrated mastery"), P.GunMastery.FindRef(TEXT("mg")), 9);
 		TestTrue(TEXT("save migrated"), FRobotProfileStore::Save(Dir, P));
 		TestTrue(TEXT("migrated file is current"), FRobotProfileStore::Load(Dir, P) == ERobotProfileLoad::Loaded && P.Experience == 1200);
@@ -109,8 +105,6 @@ bool FRobotProfileTest::RunTest(const FString&)
 		TestFalse(TEXT("current version is not a migration"), bMigrated);
 		TestEqual(TEXT("negative experience"), P.Experience, 0LL);
 		TestEqual(TEXT("text rank"), P.Rank, 0);
-		TestEqual(TEXT("huge tokens are capped"), P.Tokens, 1000000000);
-		TestEqual(TEXT("frames of the wrong type"), P.Frames.Num(), 0);
 		TestTrue(TEXT("codex keeps valid unique ids"), P.Codex.Num() == 1 && P.Codex[0] == TEXT("a"));
 		TestEqual(TEXT("negative mastery"), P.GunMastery.FindRef(TEXT("mg")), 0);
 		TestEqual(TEXT("fractional mastery"), P.GunMastery.FindRef(TEXT("laser")), 7);
@@ -119,6 +113,37 @@ bool FRobotProfileTest::RunTest(const FString&)
 		TestTrue(TEXT("cosmetics keep valid entries"), P.Cosmetics.Num() == 1 && P.Cosmetics.FindRef(TEXT("decal")) == TEXT("skull"));
 		TestFalse(TEXT("an array is not a profile"), FRobotProfile::FromJson(TEXT("[1,2]"), P));
 		TestFalse(TEXT("a bare word is not a profile"), FRobotProfile::FromJson(TEXT("null"), P));
+	}
+
+	// ---- frames and tokens are retired (all 13 frames are open): an old profile that has them loads, and they are
+	//      kept as fields this build does not know, written back as they were ----
+	{
+		const FString Dir = Base / TEXT("retired");
+		Write(Dir / TEXT("profile.json"), TEXT("{\"version\":1,\"experience\":300,\"rank\":1,\"frames\":[\"scout\",\"aegis\"],\"tokens\":2,\"codex\":[\"mg\"]}"));
+		FRobotProfile P;
+		TestTrue(TEXT("a version 1 profile with frames and tokens migrates"), FRobotProfileStore::Load(Dir, P) == ERobotProfileLoad::Migrated);
+		TestEqual(TEXT("retired fields survive the garage migration"), P.Version, FRobotProfile::CurrentVersion);
+		TestEqual(TEXT("the rest of it is read"), P.Experience, 300LL);
+		TestTrue(TEXT("codex beside the retired fields"), P.Codex.Num() == 1 && P.Codex[0] == TEXT("mg"));
+		auto Kept = [this](const FRobotProfile& Q, const TCHAR* When)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Frames = nullptr;
+			double Tokens = 0.;
+			TestTrue(FString(TEXT("retired frames kept ")) + When, Q.Unknown.IsValid() && Q.Unknown->TryGetArrayField(TEXT("frames"), Frames) && Frames && Frames->Num() == 2);
+			TestTrue(FString(TEXT("retired tokens kept ")) + When, Q.Unknown.IsValid() && Q.Unknown->TryGetNumberField(TEXT("tokens"), Tokens) && Tokens == 2.);
+		};
+		Kept(P, TEXT("on load"));
+		TestTrue(TEXT("save with the retired fields"), FRobotProfileStore::Save(Dir, P));
+		FRobotProfile Q;
+		TestTrue(TEXT("reload with the retired fields"), FRobotProfileStore::Load(Dir, Q) == ERobotProfileLoad::Loaded);
+		Kept(Q, TEXT("after a save"));
+		const FString Fresh = FRobotProfile().ToJson();
+		TestFalse(TEXT("a new profile writes no frames or tokens"), Fresh.Contains(TEXT("\"frames\"")) || Fresh.Contains(TEXT("\"tokens\"")));
+		// a hand-edited value of either keeps its shape: this build does not read it
+		FRobotProfile E;
+		TestTrue(TEXT("odd retired values load"), FRobotProfile::FromJson(TEXT("{\"version\":1,\"tokens\":1e30,\"frames\":\"all\"}"), E));
+		FString All;
+		TestTrue(TEXT("odd retired values are kept as they were"), E.Unknown.IsValid() && E.Unknown->TryGetStringField(TEXT("frames"), All) && All == TEXT("all") && E.Unknown->HasField(TEXT("tokens")));
 	}
 
 	// ---- a file from a newer build keeps its version and the fields this build does not know ----

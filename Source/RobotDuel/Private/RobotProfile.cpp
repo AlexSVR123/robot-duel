@@ -234,8 +234,6 @@ FString FRobotProfile::ToJson() const
 	O->SetNumberField(TEXT("version"), FMath::Max(Version, CurrentVersion));
 	O->SetNumberField(TEXT("experience"), double(FMath::Max<int64>(Experience, 0)));
 	O->SetNumberField(TEXT("rank"), FMath::Max(Rank, 0));
-	O->SetArrayField(TEXT("frames"), IdValues(Frames));
-	O->SetNumberField(TEXT("tokens"), FMath::Max(Tokens, 0));
 	O->SetArrayField(TEXT("codex"), IdValues(Codex));
 	O->SetObjectField(TEXT("gunMastery"), CountObject(GunMastery));
 	O->SetObjectField(TEXT("frameMastery"), CountObject(FrameMastery));
@@ -243,6 +241,8 @@ FString FRobotProfile::ToJson() const
 	O->SetObjectField(TEXT("frameKills"), CountObject(FrameKills));
 	O->SetObjectField(TEXT("contracts"), CountObject(Contracts));
 	O->SetArrayField(TEXT("unlocked"), IdValues(Unlocked));
+	if (CampaignRun.IsValid()) O->SetObjectField(TEXT("campaignRun"), CampaignRun);
+	O->SetObjectField(TEXT("campaigns"), CountObject(Campaigns));
 	TSharedRef<FJsonObject> Worn = MakeShared<FJsonObject>();
 	for (const TPair<FString, FString>& P : Cosmetics) Worn->SetStringField(P.Key, P.Value);
 	O->SetObjectField(TEXT("cosmetics"), Worn);
@@ -277,8 +277,6 @@ bool FRobotProfile::FromJson(const FString& Text, FRobotProfile& Out, bool* bOut
 	Out.Version = FMath::Max(FileVersion, CurrentVersion);
 	Out.Experience = int64(TakeNumber(*Root, TEXT("experience"), MaxExperience));
 	Out.Rank = int32(TakeNumber(*Root, TEXT("rank"), MaxCount));
-	Out.Frames = TakeIds(*Root, TEXT("frames"));
-	Out.Tokens = int32(TakeNumber(*Root, TEXT("tokens"), MaxCount));
 	Out.Codex = TakeIds(*Root, TEXT("codex"));
 	Out.GunMastery = TakeCounts(*Root, TEXT("gunMastery"));
 	Out.FrameMastery = TakeCounts(*Root, TEXT("frameMastery"));
@@ -286,6 +284,11 @@ bool FRobotProfile::FromJson(const FString& Text, FRobotProfile& Out, bool* bOut
 	Out.FrameKills = TakeCounts(*Root, TEXT("frameKills"));
 	Out.Contracts = TakeCounts(*Root, TEXT("contracts"));
 	Out.Unlocked = TakeIds(*Root, TEXT("unlocked"));
+	// the campaign run is the campaign's own object: it checks every value when it reads it (FRobotCampaign::Read)
+	const TSharedPtr<FJsonObject>* Run = nullptr;
+	if (Root->TryGetObjectField(TEXT("campaignRun"), Run) && Run && Run->IsValid()) Out.CampaignRun = *Run;
+	Root->RemoveField(TEXT("campaignRun"));
+	Out.Campaigns = TakeCounts(*Root, TEXT("campaigns"));
 	Out.Cosmetics = TakeNames(*Root, TEXT("cosmetics"));
 	Out.Garage = TakeGarage(*Root, TEXT("garage"));
 	Out.GarageNext = FMath::Max(1, int32(TakeNumber(*Root, TEXT("garageNext"), MaxCount)));

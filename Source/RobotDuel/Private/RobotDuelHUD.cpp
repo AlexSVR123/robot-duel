@@ -713,7 +713,8 @@ void ARobotDuelHUD::DrawResults(ARobotDuelGameMode* G)
 	}
 	DrawExperience(G, Bx + 40.f * S, By + Bh - 74.f * S - Xp, Bw - 80.f * S); // takes the place of the old "+credits" line and the room added to the panel
 	const float Btw = 250.f * S, Bth = 50.f * S, Bty = By + Bh - 70.f * S;
-	TextButton(W * 0.5f - Btw - 10.f * S, Bty, Btw, Bth, TEXT("Rematch  (Enter)"), TEXT("rematch"), 0, FLinearColor(Accent.R, Accent.G, Accent.B, 0.95f), FLinearColor(0.05f, 0.05f, 0.05f), 1.f);
+	// a campaign fight is fought once: Enter goes on to the run's page (StartMatch sends it there)
+	TextButton(W * 0.5f - Btw - 10.f * S, Bty, Btw, Bth, G->CampaignFight != INDEX_NONE ? TEXT("Continue  (Enter)") : TEXT("Rematch  (Enter)"), TEXT("rematch"), 0, FLinearColor(Accent.R, Accent.G, Accent.B, 0.95f), FLinearColor(0.05f, 0.05f, 0.05f), 1.f);
 	TextButton(W * 0.5f + 10.f * S, Bty, Btw, Bth, TEXT("Main menu  (Tab)"), TEXT("menu"), 0, FLinearColor(0.16f, 0.19f, 0.22f, 0.95f), Ink, 1.f);
 }
 

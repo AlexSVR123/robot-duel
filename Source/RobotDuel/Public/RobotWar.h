@@ -105,6 +105,9 @@ struct FWarSide
 	TArray<TPair<FString, int32>> Perks;
 	int32 LastDrones = 0;
 	TArray<FWarPurchaseNotice> Purchases;
+	/** A gear step this economy's items never fall below (grade, gun level, module MK). Only the bots' side of a bot
+	 *  campaign fight has one (RobotCampaign.h); every other war leaves it at Common +0 MK1, which changes nothing. */
+	FItemState Gear;
 };
 
 struct FWarOffer
@@ -182,6 +185,11 @@ public:
 
 	static ARobotWar* Find(const UObject* WorldContext);
 
+	/** Set before Begin, offline and only by a bot campaign fight (RobotCampaign.h): the economy the local player's robot
+	 *  starts with instead of a fresh participant (what the last fight of the run left it), and the gear step every
+	 *  robot a side starts the war with gets (the bots' side only). Unset in every other war. */
+	TOptional<FWarSide> CarriedStart;
+	FItemState StartGear[2];
 	/** Set up both sides. Robots are spawned by Begin (they replace GM->Robots). */
 	void Begin(ARobotDuelGameMode* InGM, bool bInWatch, const FRobotLoadout& FrameA, const FRobotLoadout& FrameB, const FString& SkillA, const FString& SkillB, const FString& NameA, const FString& NameB, const TArray<FRobotLoadout>* IndividualFrames = nullptr);
 	/** A robot is down (from the combat subsystem). */
@@ -336,7 +344,8 @@ public:
 	void OnPerkPicked(int32 Idx, const FString& Id, int32 Mk);
 	void OnPerkSkipped(int32 Idx);
 
-	/** Item state for a side: bought guns common + salvage level, modules at the MK bought here. */
+	/** Item state for a side: bought guns common + salvage level, modules at the MK bought here, never below the
+	 *  economy's Gear. */
 	FItemStateFn StateFn(int32 Idx, const TMap<FString, int32>* MkOver = nullptr) const;
 
 private:
