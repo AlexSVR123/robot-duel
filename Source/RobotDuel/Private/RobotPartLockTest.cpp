@@ -253,4 +253,170 @@ bool FRobotPartLockGestureTimingTest::RunTest(const FString&)
 	}
 	return true;
 }
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotPartLockZoomAndSidesTest, "RobotDuel.PartLock.ZoomAndSides",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotPartLockZoomAndSidesTest::RunTest(const FString&)
+{
+	// The engine reports mouse counts multiplied by the camera field of view. The scale
+	// undoes that, so one hand movement is the same gesture at every zoom level.
+	TestEqual(TEXT("the unzoomed chase camera is the reference"), FRobotPartLock::GestureInputScale(true, 70.f), 1.f);
+	for (const float Fov : {100.f, 70.f, 46.f, 31.3f, 13.3f})
+		TestTrue(FString::Printf(TEXT("%.1f degrees: reported travel times the scale equals unzoomed travel"), Fov),
+			FMath::IsNearlyEqual(Fov * FRobotPartLock::GestureInputScale(true, Fov), 70.f, .001f));
+	TestEqual(TEXT("with the engine's field-of-view scaling off there is nothing to undo"), FRobotPartLock::GestureInputScale(false, 20.f), 1.f);
+	TestEqual(TEXT("an unusable field of view leaves the input alone"), FRobotPartLock::GestureInputScale(true, 0.f), 1.f);
+	TestEqual(TEXT("an invalid field of view leaves the input alone"),
+		FRobotPartLock::GestureInputScale(true, std::numeric_limits<float>::quiet_NaN()), 1.f);
+	TestEqual(TEXT("an extreme zoom is bounded"), FRobotPartLock::GestureInputScale(true, 1.f), 40.f);
+
+	// A robot facing the player has its own left arm on the right of the screen.
+	TArray<FRobotPartLockCandidate> Facing = {
+		{TEXT("torso"), FVector2D(500, 400), FVector::ZeroVector},
+		{TEXT("armL"), FVector2D(610, 380), FVector::ZeroVector},
+		{TEXT("armR"), FVector2D(390, 380), FVector::ZeroVector},
+		{TEXT("legL"), FVector2D(600, 540), FVector::ZeroVector},
+		{TEXT("legR"), FVector2D(400, 540), FVector::ZeroVector}
+	};
+	TestEqual(TEXT("facing: the left key takes the arm on the left of the screen"),
+		FRobotPartLock::SidePart(Facing, false, -1), FName(TEXT("armR")));
+	TestEqual(TEXT("facing: the right key takes the arm on the right of the screen"),
+		FRobotPartLock::SidePart(Facing, false, 1), FName(TEXT("armL")));
+	TestEqual(TEXT("facing: the left key takes the leg on the left of the screen"),
+		FRobotPartLock::SidePart(Facing, true, -1), FName(TEXT("legR")));
+	TestEqual(TEXT("facing: the right key takes the leg on the right of the screen"),
+		FRobotPartLock::SidePart(Facing, true, 1), FName(TEXT("legL")));
+	for (auto& Part : Facing) Part.Screen.X = 1000. - Part.Screen.X;
+	TestEqual(TEXT("from behind: the left key takes the robot's own left arm"),
+		FRobotPartLock::SidePart(Facing, false, -1), FName(TEXT("armL")));
+	TestEqual(TEXT("from behind: the right key takes the robot's own right leg"),
+		FRobotPartLock::SidePart(Facing, true, 1), FName(TEXT("legR")));
+	TestTrue(TEXT("no side asked for selects nothing"), FRobotPartLock::SidePart(Facing, false, 0).IsNone());
+	Facing.RemoveAll([](const auto& P) { return P.Key == TEXT("armL"); });
+	TestEqual(TEXT("the only visible arm answers the left key"), FRobotPartLock::SidePart(Facing, false, -1), FName(TEXT("armR")));
+	TestEqual(TEXT("the only visible arm answers the right key"), FRobotPartLock::SidePart(Facing, false, 1), FName(TEXT("armR")));
+	Facing.RemoveAll([](const auto& P) { return P.Key == TEXT("armR"); });
+	TestTrue(TEXT("with no arm in view an arm key selects nothing"), FRobotPartLock::SidePart(Facing, false, 1).IsNone());
+	TestEqual(TEXT("the legs are still selectable"), FRobotPartLock::SidePart(Facing, true, -1), FName(TEXT("legL")));
+	const TArray<FRobotPartLockCandidate> EdgeOn = {
+		{TEXT("armL"), FVector2D(500.2, 380), FVector::ZeroVector},
+		{TEXT("armR"), FVector2D(500.6, 380), FVector::ZeroVector}
+	};
+	TestEqual(TEXT("edge-on, the robot's own sides decide"), FRobotPartLock::SidePart(EdgeOn, false, -1), FName(TEXT("armL")));
+	TestEqual(TEXT("edge-on, the right key takes the robot's own right arm"), FRobotPartLock::SidePart(EdgeOn, false, 1), FName(TEXT("armR")));
+
+	// When the selected part is hidden or destroyed the lock stays on the robot.
+	TArray<FRobotPartLockCandidate> Visible = {
+		{TEXT("cockpit"), FVector2D(500, 320), FVector::ZeroVector},
+		{TEXT("armL"), FVector2D(610, 380), FVector::ZeroVector},
+		{TEXT("legR"), FVector2D(400, 540), FVector::ZeroVector},
+		{TEXT("w_armL"), FVector2D(600, 400), FVector::ZeroVector}
+	};
+	TestEqual(TEXT("without the core in view the nearest visible part takes over, never a gun"),
+		FRobotPartLock::FallbackPart(Visible, FVector2D(600, 400)), FName(TEXT("armL")));
+	TestEqual(TEXT("nearest is measured from where the lost part was last seen"),
+		FRobotPartLock::FallbackPart(Visible, FVector2D(420, 520)), FName(TEXT("legR")));
+	Visible.Add({TEXT("torso"), FVector2D(500, 400), FVector::ZeroVector});
+	TestEqual(TEXT("a visible core is the neutral place to wait"),
+		FRobotPartLock::FallbackPart(Visible, FVector2D(600, 400)), FName(TEXT("torso")));
+	TestTrue(TEXT("nothing in view means no fallback, so the lock is released"),
+		FRobotPartLock::FallbackPart({}, FVector2D(600, 400)).IsNone());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotPartLockSweepTest, "RobotDuel.PartLock.SweepEscape",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotPartLockSweepTest::RunTest(const FString&)
+{
+	float Earliest = 1.f, Latest = 0.f;
+	for (const int32 Hz : {30, 60, 144, 240})
+	{
+		const float Dt = 1.f / Hz;
+		// 300 counts/s is a quarter of the flick speed, so only its length can hand the view back:
+		// five default gestures, 80 counts, after about 0.27 s.
+		FRobotPartLockState Long;
+		Long.Key = TEXT("torso"); Long.bVisible = true; Long.bWasHeld = true;
+		bool Flicked = false;
+		float LeftAt = -1.f;
+		for (int32 I = 0; I < Hz && LeftAt < 0.f; ++I)
+		{
+			const FVector2D Motion(300. * Dt, 0.);
+			Flicked |= FRobotPartLock::ConsumeFlick(Long, Motion, Dt);
+			if (!Flicked && FRobotPartLock::ConsumeSweep(Long, Motion, Dt)) LeftAt = (I + 1) * Dt;
+		}
+		TestFalse(FString::Printf(TEXT("%d Hz: an unhurried movement is not a flick"), Hz), Flicked);
+		TestTrue(FString::Printf(TEXT("%d Hz: a long unhurried movement hands the view back after five gestures of travel"), Hz),
+			LeftAt >= 80.f / 300.f - .002f && LeftAt <= 80.f / 300.f + Dt + .002f);
+		if (LeftAt > 0.f) { Earliest = FMath::Min(Earliest, LeftAt); Latest = FMath::Max(Latest, LeftAt); }
+		TestTrue(TEXT("a sweep clears the selection and its input window"), Long.Key.IsNone() && !Long.bVisible && Long.SweepSamples.IsEmpty());
+		TestTrue(TEXT("a sweep keeps the fresh-press barrier, like a flick"), Long.bNeedsRelease && Long.bWasHeld && Long.bAutoNeedsQuiet);
+		TestEqual(TEXT("the sweep reason is explicit"), Long.ReleaseReason, FName(TEXT("mouse_sweep")));
+
+		// Three separate gestures, each well past the 16-count threshold, with a pause between.
+		FRobotPartLockState Steps;
+		bool StepsLeft = false;
+		for (int32 Gesture = 0; Gesture < 3; ++Gesture)
+		{
+			for (int32 I = 0; I < FMath::CeilToInt(.1f * Hz); ++I) StepsLeft |= FRobotPartLock::ConsumeSweep(Steps, FVector2D(0., -240. * Dt), Dt);
+			for (int32 I = 0; I < FMath::CeilToInt(.3f * Hz); ++I) StepsLeft |= FRobotPartLock::ConsumeSweep(Steps, FVector2D::ZeroVector, Dt);
+		}
+		TestFalse(FString::Printf(TEXT("%d Hz: separate part-switch gestures keep the lock"), Hz), StepsLeft);
+
+		FRobotPartLockState Drift;
+		bool DriftLeft = false;
+		for (int32 I = 0; I < 2 * Hz; ++I) DriftLeft |= FRobotPartLock::ConsumeSweep(Drift, FVector2D(100. * Dt, 0.), Dt);
+		TestFalse(FString::Printf(TEXT("%d Hz: a slow drift never adds up inside the window"), Hz), DriftLeft);
+
+		FRobotPartLockState Jitter;
+		bool JitterLeft = false;
+		for (int32 I = 0; I < Hz; ++I)
+			JitterLeft |= FRobotPartLock::ConsumeSweep(Jitter, FVector2D((I % 2) ? 8. : -8., (I % 2) ? -3. : 3.), Dt);
+		TestFalse(FString::Printf(TEXT("%d Hz: reversing jitter has no travel"), Hz), JitterLeft);
+
+		// Out and straight back: 60 counts each way inside the window. Net travel never reaches 80.
+		FRobotPartLockState Reverse;
+		bool ReverseLeft = false;
+		for (int32 I = 0; I < FMath::CeilToInt(.15f * Hz); ++I) ReverseLeft |= FRobotPartLock::ConsumeSweep(Reverse, FVector2D(400. * Dt, 0.), Dt);
+		for (int32 I = 0; I < FMath::CeilToInt(.15f * Hz); ++I) ReverseLeft |= FRobotPartLock::ConsumeSweep(Reverse, FVector2D(-400. * Dt, 0.), Dt);
+		TestFalse(FString::Printf(TEXT("%d Hz: a reversed gesture cancels itself"), Hz), ReverseLeft);
+
+		// A key that found no enemy keeps looking while it is held, about ten times a second.
+		FRobotPartLockState Empty;
+		Empty.bWasHeld = true; Empty.bNeedsRelease = true; Empty.ReleaseReason = TEXT("no_visible_target");
+		Empty.AutoRetrySeconds = .1f;
+		int32 Attempts = 0;
+		for (int32 I = 0; I < Hz; ++I) Attempts += FRobotPartLock::HoldRetryDue(Empty, true, true, Dt) ? 1 : 0;
+		TestTrue(FString::Printf(TEXT("%d Hz: a held key that found nothing retries about ten times a second"), Hz), Attempts >= 8 && Attempts <= 11);
+	}
+	TestTrue(TEXT("an identical sweep is detected within one 30 Hz input frame at every frame rate"), Latest - Earliest <= 1.f / 30.f + .005f);
+
+	FRobotPartLockState Wide;
+	bool WideLeft = false;
+	for (int32 I = 0; I < 60; ++I) WideLeft |= FRobotPartLock::ConsumeSweep(Wide, FVector2D(5., 0.), 1.f / 60.f, 140.f, .35f);
+	TestFalse(TEXT("a longer configured travel is not reached by the same movement"), WideLeft);
+	FRobotPartLockState Off;
+	TestFalse(TEXT("zero travel disables the sweep"), FRobotPartLock::ConsumeSweep(Off, FVector2D(500., 0.), 1.f / 60.f, 0.f, .35f));
+	TestTrue(TEXT("a disabled sweep keeps no input"), Off.SweepSamples.IsEmpty());
+	FRobotPartLockState Bad;
+	FRobotPartLock::ConsumeSweep(Bad, FVector2D(30., 0.), 1.f / 60.f);
+	TestFalse(TEXT("an invalid time step is ignored"),
+		FRobotPartLock::ConsumeSweep(Bad, FVector2D(500., 0.), std::numeric_limits<float>::quiet_NaN()));
+	TestTrue(TEXT("an invalid time step clears the window"), Bad.SweepSamples.IsEmpty());
+
+	FRobotPartLockState Held;
+	Held.bWasHeld = true; Held.bNeedsRelease = true;
+	for (const TCHAR* Reason : {TEXT("mouse_flick"), TEXT("mouse_sweep"), TEXT("visibility_lost"), TEXT("part_destroyed"), TEXT("free_look")})
+	{
+		Held.ReleaseReason = FName(Reason); Held.AutoRetrySeconds = 0.f;
+		TestFalse(FString::Printf(TEXT("%s keeps its fresh-press barrier while the key stays down"), Reason),
+			FRobotPartLock::HoldRetryDue(Held, true, true, 1.f / 60.f));
+	}
+	Held.ReleaseReason = TEXT("no_visible_target");
+	TestFalse(TEXT("a released key never retries"), FRobotPartLock::HoldRetryDue(Held, false, true, 1.f / 60.f));
+	TestFalse(TEXT("the press frame itself belongs to the first search"), FRobotPartLock::HoldRetryDue(Held, true, false, 1.f / 60.f));
+	TestFalse(TEXT("an invalid time step never retries"),
+		FRobotPartLock::HoldRetryDue(Held, true, true, std::numeric_limits<float>::quiet_NaN()));
+	TestTrue(TEXT("an empty first search retries while the key stays down"), FRobotPartLock::HoldRetryDue(Held, true, true, 1.f / 60.f));
+	TestFalse(TEXT("retries are spaced out in real time"), FRobotPartLock::HoldRetryDue(Held, true, true, 1.f / 60.f));
+	return true;
+}
 #endif

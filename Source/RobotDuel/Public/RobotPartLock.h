@@ -54,6 +54,19 @@ struct ROBOTDUEL_API FRobotPartLockState
 	float AutoInhibitSeconds = 0.f;
 	float AutoQuietSeconds = 0.f;
 	FName ReleaseReason;
+	/** The part the player asked for. Key may rest on another visible part of the same robot while this one is hidden. */
+	FName Wanted;
+	float WantedSeenSeconds = 0.f;
+	/** Real seconds after a selection in which hand movement neither steps away nor counts as a sweep. */
+	float SettleSeconds = 0.f;
+	/** Longer real-time window than FlickSamples: total unhurried travel that hands the view back. */
+	TArray<FRobotPartLockMotionSample> SweepSamples;
+	/** Real seconds of the latest selection change; the HUD emphasises a fresh selection briefly. */
+	double ChangedAt = -1.;
+	/** Automatic moves to another part of the same robot after the selected one was hidden or destroyed. */
+	int32 Fallbacks = 0;
+	/** Part name as it was last seen, by ScreenLabel. The HUD never projects a hidden part for it. */
+	FString Label;
 	bool Active() const { return Target.IsValid() && !Key.IsNone(); }
 };
 
@@ -63,12 +76,21 @@ struct ROBOTDUEL_API FRobotPartLock
 	static bool Enabled();
 	/** Enabled automatic mode; otherwise the configured physical activation key must be held. */
 	static bool AlwaysMode();
-	/** ScreenGesture is raw relative mouse travel, positive Y down. Returns whether look was consumed. */
-	static bool Update(ARobotPlayerController& PC, float GameDt, const FVector2D& ScreenGesture, bool Held, float RealInputDt = -1.f);
+	/**
+	 * MouseGesture is relative mouse travel, positive Y down, already multiplied by GestureInputScale.
+	 * StickGesture steps between parts as well, but never counts as a flick or a sweep.
+	 * Returns whether look was consumed.
+	 */
+	static bool Update(ARobotPlayerController& PC, float GameDt, const FVector2D& MouseGesture, bool Held,
+		float RealInputDt = -1.f, const FVector2D& StickGesture = FVector2D::ZeroVector);
 	/** Explicit left/right visible robot selection. No wrap, no hidden target or automatic hopping. */
 	static bool CycleTarget(ARobotPlayerController& PC, int32 Direction);
 	/** Select a live visible major part on the current robot, without acquiring or changing robots. */
 	static bool SelectPart(ARobotPlayerController& PC, FName Key);
+	/** Arm or leg by where it is on the screen (Side < 0 left), matching the gestures; see SidePart. */
+	static bool SelectSide(ARobotPlayerController& PC, bool Legs, int32 Side);
+	/** Part name for the HUD. Arms and legs are named by the side of the screen they are on, like the keys. */
+	static FString ScreenLabel(const ARobotPlayerController& PC, const ARobotPawn& Target, FName Key);
 	/** Apply after the normal camera ray. Hidden/grace frames never receive an assisted aim or homing target. */
 	static bool ApplyAim(ARobotPlayerController& PC, ARobotPawn& Pilot);
 	static void Reset(ARobotPlayerController& PC, const TCHAR* Reason);
@@ -85,16 +107,36 @@ struct ROBOTDUEL_API FRobotPartLock
 	/** Closest horizontal neighbour strictly on the requested side; candidates must already be visible. */
 	static int32 DirectionalTarget(const TArray<FVector2D>& Centres, const FVector2D& Origin, int32 Direction);
 	static float GestureThreshold(float Sensitivity, float Override = -1.f);
+	/**
+	 * The engine multiplies mouse axes by the camera field of view when FOV scaling is enabled, so the
+	 * same hand movement reports less travel while zoomed. Multiply by this to get zoom-independent travel.
+	 */
+	static float GestureInputScale(bool bFovScaling, float FovDegrees, float ReferenceFovDegrees = 70.f);
+	/** Visible arm (or leg) on the requested side of the screen. A single visible one answers both sides. */
+	static FName SidePart(const TArray<FRobotPartLockCandidate>& Visible, bool Legs, int32 Side);
+	/** Where selection goes when its part is hidden or destroyed: the core, else the nearest visible part. */
+	static FName FallbackPart(const TArray<FRobotPartLockCandidate>& Visible, const FVector2D& LastScreen);
 	static bool ConsumeGesture(FRobotPartLockState& State, const FVector2D& Delta, float Dt,
 		FVector2D& Direction, float ThresholdPixels = 16.f, float RepeatDelay = .10f);
 	/** A strong directional flick releases selection and requires a fresh press. Small reversing jitter does not. */
 	static bool ConsumeFlick(FRobotPartLockState& State, const FVector2D& Delta, float RealDt,
 		float Speed = 1200.f, float MinTravel = 48.f, float WindowSeconds = .08f);
+	/**
+	 * A long movement in one direction hands the view back even when it is not fast: small movements
+	 * step between parts, a large one leaves. Reversing or circling travel cancels itself out.
+	 */
+	static bool ConsumeSweep(FRobotPartLockState& State, const FVector2D& Delta, float RealDt,
+		float Travel = 80.f, float WindowSeconds = .35f);
 	/** Called once per eligible automatic frame; empty-space searches are throttled in real time. */
 	static bool AdvanceAutomatic(FRobotPartLockState& State, const FVector2D& Delta, float RealDt, bool HasTarget,
 		float RetrySeconds = .10f, float QuietSeconds = .12f, float QuietSpeed = 80.f);
 	static void InhibitAutomatic(FRobotPartLockState& State, float DelaySeconds = .35f);
 	static bool HoldAcquisitionAllowed(const FRobotPartLockState& State, bool Held, bool WasHeld);
+	/**
+	 * A key pressed before any enemy was in reach keeps looking while it stays down, throttled in real
+	 * time. A lock that was flicked away, swept away or lost still needs a fresh press.
+	 */
+	static bool HoldRetryDue(FRobotPartLockState& State, bool Held, bool WasHeld, float RealDt, float RetrySeconds = .10f);
 	/** Updates visibility age only; true means the grace period expired. */
 	static bool AdvanceVisibility(FRobotPartLockState& State, bool Visible, float Dt, float Grace);
 };

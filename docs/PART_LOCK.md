@@ -1,7 +1,8 @@
 # Player part targeting prototype
 
 Issues: [#114](https://github.com/AlexSVR123/robot-duel/issues/114),
-[#119](https://github.com/AlexSVR123/robot-duel/issues/119).
+[#119](https://github.com/AlexSVR123/robot-duel/issues/119),
+[#126](https://github.com/AlexSVR123/robot-duel/issues/126).
 
 This is an experimental player control, disabled by default. It does not change
 weapon damage, spread, heat, prices or AI accuracy. A selected part is an aiming
@@ -20,20 +21,30 @@ decide where a shot goes. There is no weapon-range cutoff on selection.
    (default **Y**). In Always mode no activation key is needed: acquisition scans
    near the crosshair when a visible enemy is available. The visible major part nearest the
    crosshair is selected. The selectable parts are core, cabin, arms and legs;
-   separate guns and armour plates are not additional gesture stops.
+   separate guns and armour plates are not additional gesture stops. A key pressed
+   a moment before the enemy is in reach keeps looking while it is held.
 4. Move the mouse slowly or moderately in a part's direction on the screen to
    move the selection. Up from a leg leads to the core, then the cabin; a diagonal
    from the core selects a visible arm. Small movements are ignored. One
    deliberate movement causes one transition, rather than running through the
-   whole robot.
+   whole robot. For a fifth of a second after a lock or a part key lands, hand
+   movement is ignored, so the movement that was still under way does not step
+   the selection on. A gesture needs the same hand movement at every zoom level.
 5. Use **Q/E** by default to select the next visible enemy on the left/right.
-   Use **R/T/F/G/C/V** to request head/core/left arm/right arm/left leg/right leg
-   directly on the tracked robot. Hidden or destroyed parts cannot be selected.
+   Use **R/T** to request the head or the core, **F/G** for the arm and **C/V**
+   for the leg on the left/right **of the screen**, directly on the tracked robot.
+   Like the gestures, these four keys follow what you see: an enemy facing you has
+   its own right arm on your left, and **F** takes it. With only one arm or leg in
+   view, either key takes it. The HUD names arms and legs the same way.
+   Hidden or destroyed parts cannot be selected.
    These are configurable pilot actions, not extra damage or teleporting weapons.
    The thin red outline shows the selected part. The existing two-hand diamond
    shows the real guns' aim/readiness. Left/right mouse still fire the two hands.
 6. A fast, forceful mouse flick breaks the lock and applies that same movement
    to normal camera look immediately, even while the activation key remains held.
+   So does a long movement in one direction that is not fast: about five gestures
+   of travel within a third of a second. Small movements step between parts, a
+   large one leaves. Movements that reverse or circle cancel out.
    The part outline disappears and the diamond returns to free aim. In Hold mode,
    release and press the activation key again when looking at the next enemy.
    In Always mode, a short delay and quiet mouse interval are required before
@@ -42,15 +53,28 @@ decide where a shot goes. There is no weapon-range cutoff on selection.
    to disable automatic acquisition. The enemy does not get a new indicator
    saying which part is selected.
 
-The prototype outline is a contour of the projected mesh bounds, with individual
-spans clipped against scene depth. It is not a pixel-perfect post-process
-silhouette of the visible metal surface.
+The outline is drawn on the HUD from the selected part as it is that frame: each
+of its meshes, its surviving plates and a gun mounted on it contributes its own
+silhouette, taken from the mesh's hit shapes where it has them and from its
+bounding box otherwise. The contour is the outer boundary of those pieces a few
+pixels outside them, with rounded corners and soft edges. Anything between the
+camera and a stretch of the contour fades that stretch out; the robot's own body
+does not. It follows what a shot can strike. It is not a pixel-perfect
+post-process silhouette of the visible metal surface: that needs an authored
+material asset, which this change does not add. `rd.PartLock.Outline 1` draws
+one box per mesh, `0` hides the contour.
 
 The selection keeps the same part when its robot turns. Obstruction immediately
 stops visible tracking and the outline; a brief grace period retains the choice,
-not the hidden position. A long loss, destroyed part or invalid target releases
-the lock. Hold mode requires a fresh activation press after a forced release;
-Always mode waits for its rearming conditions.
+not the hidden position. When only the selected part is hidden or destroyed and
+the rest of the robot is still in view, the lock stays on that robot: it moves to
+the core, or to the nearest visible part when the core is hidden too. A hidden
+part remains the wanted one, and selection returns to it once it has been in
+view again for a moment. A robot that is hidden entirely, or an invalid target,
+releases the lock. `rd.PartLock.Fallback 0` restores the earlier rule, where a
+hidden or destroyed selected part released the lock by itself. Hold mode requires
+a fresh activation press after a forced release; Always mode waits for its
+rearming conditions.
 
 ## Pilot bindings
 
@@ -66,8 +90,8 @@ The HUD displays the current binding instead of assuming these defaults.
 | Q / E | Previous / next visible enemy |
 | R | Head / cabin |
 | T | Core |
-| F / G | Left / right arm |
-| C / V | Left / right leg |
+| F / G | Arm on the left / right of the screen |
+| C / V | Leg on the left / right of the screen |
 | J | Robot ability |
 | K | Pilot view switch |
 | N | Hold free look; middle mouse is a fixed alternative |
@@ -85,7 +109,12 @@ These are prototype settings, not validated balance targets:
 | Console variable | Meaning |
 | --- | --- |
 | `rd.PartLock` | `-1`: saved setting, `0`: off, `1`: on |
-| `rd.PartLock.GesturePixels` | Deliberate gesture threshold in sensitivity-scaled relative mouse travel |
+| `rd.PartLock.GesturePixels` | Deliberate gesture threshold in sensitivity-scaled relative mouse travel, the same at every zoom level |
+| `rd.PartLock.Settle` | Real seconds after a lock or a part key in which hand movement does not step away |
+| `rd.PartLock.SweepSteps` | Length of a one-direction movement that releases the lock, in gestures; `0` disables |
+| `rd.PartLock.SweepWindow` | Real seconds in which that long movement has to happen |
+| `rd.PartLock.Fallback` | `1`: a hidden or destroyed selected part moves the lock to another visible part of the same robot; `0`: it releases the lock |
+| `rd.PartLock.Outline` | `2`: contour from each mesh's hit shapes; `1`: one box per mesh; `0`: no contour |
 | `rd.PartLock.FlickSpeed` | Minimum net mouse speed for breaking lock, relative counts per real second |
 | `rd.PartLock.FlickTravel` | Minimum net travel in the detection window, rejecting small fast jitter |
 | `rd.PartLock.FlickWindow` | Short detection window in real seconds, independent of simulation speed |
@@ -100,8 +129,15 @@ These are prototype settings, not validated balance targets:
 
 The default gamepad binding is **Right Shoulder** for holding the lock;
 the **right stick** supplies
-directional gestures with a dead zone. Device feel must be checked on real input
-devices; scripted vectors do not establish that it feels good.
+directional gestures with a dead zone. A held stick never counts as a flick or a
+long movement: release the shoulder button to leave. Device feel must be checked
+on real input devices; scripted vectors do not establish that it feels good.
+
+The engine multiplies mouse axes by the camera's field of view
+(`bEnableFOVScaling`), so the same hand movement reports less travel while
+zoomed. The controller divides that out for gestures, flicks and long movements,
+with the unzoomed 70 degree chase camera as the reference. Camera look keeps the
+engine's value.
 
 Part targeting introduced protocol 2; the current checked shop RPCs use network
 protocol **3**. Host and clients must run an identical
@@ -151,7 +187,10 @@ real key state, initial leg selection, deliberate up and
 diagonal gestures, jitter, retained identity through movement and turns, close
 approach, a real obstruction, grace recovery and expiry, destroyed part, release,
 focus-loss key flushing, a fast flick with immediate free-camera turning, and
-fresh-press requirements after that flick. The flick fixture contrasts distributed
+fresh-press requirements after that flick. Steps 24c and 24d cover the long
+movement release and the move to another part of the same robot; the older steps
+pin `rd.PartLock.SweepSteps 0` and `rd.PartLock.Fallback 0` and keep checking the
+release rules they were written for. The flick fixture contrasts distributed
 300-count/second selection motion with a rapid 180-count input packet.
 Camera/weapon limits are checked in the native
 runtime where possible. Read the recorded outcomes; this list is a test plan,
@@ -196,8 +235,21 @@ scripted screenshots. Record the exact build and outcome when trying them:
   Make a rapid turn while holding the configured activation key: the lock should break immediately, leaving
   you free to look at another enemy; a release and fresh press must acquire it.
   Check that moderate selection motion does not cause an unwanted release.
+  Make a long unhurried movement: it should hand the view back. Step two or
+  three parts with separate gestures: it should not. Press a part key while the
+  hand is still moving: the selection should stay on that part.
+- **Arm and leg keys:** on an enemy facing you and on one seen from behind,
+  check that F/G and C/V take the arm and leg on that side of the screen and that
+  the HUD name agrees.
+- **Losing a part:** shoot off the selected arm, and let a selected arm turn
+  out of view. The lock should stay on the robot, and return to the arm when it
+  shows again.
+- **Outline:** look at the contour on every part, with a gun mounted, at range
+  and close up, partly behind cover and in front of the robot's own body. Check
+  that it is steady while the robot walks and that nothing is drawn through a wall.
 - **Field of view and zoom:** repeat in cockpit and chase views, unzoomed and
-  at the supported zoom levels. Check small distant robots, 1280x720 and
+  at the supported zoom levels. A gesture and a flick should need the same hand
+  movement at each. Check small distant robots, 1280x720 and
   1920x1080, and non-default Windows scaling.
 - **Input lifecycle:** release the configured activation key while firing;
   open/close shop or settings with that key held; Alt-Tab; die and respawn;
