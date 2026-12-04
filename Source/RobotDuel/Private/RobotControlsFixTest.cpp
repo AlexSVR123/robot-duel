@@ -18,8 +18,14 @@ namespace
   auto Check=[&](bool Good,const FString& Label){Good?++Pass:++Fail;UE_LOG(LogTemp,Display,TEXT("CONTROLS_FIX_TEST %s: %s"),Good?TEXT("PASS"):TEXT("FAIL"),*Label);};
   const auto Offline=RobotControlHints::Pilot(true,false,false),Online=RobotControlHints::Pilot(true,true,true);
   Check(Offline.Contains(TEXT("WASD move")) && Online.Contains(TEXT("WASD move")) && !Online.Contains(TEXT("A/D turn")),TEXT("online and offline Arcade hints agree with movement"));
-  Check(RobotControlHints::Pilot(false,false,false).Contains(TEXT("A/D turn")) && RobotControlHints::Pilot(false,true,true).Contains(TEXT("Q/E sidestep")),TEXT("both Classic hints describe tank steering"));
-  Check(Online.Contains(TEXT("B shop")) && Online.Contains(TEXT("Esc settings")) && Offline.Contains(TEXT("Tab menu")),TEXT("hints retain mode-specific menu and shop keys"));
+  Check(RobotControlHints::Pilot(false,false,false).Contains(TEXT("A/D turn")) && RobotControlHints::Pilot(false,true,true).Contains(TEXT("Z/X sidestep")),TEXT("both Classic hints describe tank steering with the fixed strafe keys"));
+  Check(Online.Contains(RobotControlHints::Key(ERobotAimBinding::Shop)+TEXT(" shop")) && Online.Contains(TEXT("Esc settings")) && Offline.Contains(TEXT("Tab menu")),TEXT("hints retain mode-specific menu and the configured shop key"));
+  const FRobotVideo VideoBefore=FRobotVideo::Get();ON_SCOPE_EXIT{FRobotVideo::Get()=VideoBefore;};
+  FRobotVideo::Get().PowerKeyName=EKeys::U.GetFName();FRobotVideo::Get().CockpitViewKeyName=EKeys::Y.GetFName();FRobotVideo::Get().FreeLookKeyName=EKeys::L.GetFName();FRobotVideo::Get().ShopKeyName=EKeys::G.GetFName();
+  const auto RemappedHints=RobotControlHints::Pilot(false,true,true);
+  Check(RemappedHints.Contains(TEXT("U power")) && RemappedHints.Contains(TEXT("Y cockpit")) && RemappedHints.Contains(TEXT("L/MMB look around")) && RemappedHints.Contains(TEXT("G shop")),TEXT("pilot hints read remapped ability/view/free-look/shop keys without saving settings"));
+  Check(!RobotControlHints::Pilot(true,false,true,true).Contains(TEXT("Y cockpit")),TEXT("cockpit-only matches omit the configured but unavailable view-switch action"));
+  FRobotVideo::Get()=VideoBefore;
   auto* Settings=GetMutableDefault<UInputSettings>();TArray<FInputActionKeyMapping> Original;
   Settings->GetActionMappingByName(TEXT("RobotZoom"),Original);
   for(const auto& B:Original)Settings->RemoveActionMapping(B,false);

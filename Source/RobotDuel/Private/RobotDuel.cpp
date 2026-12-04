@@ -10,10 +10,10 @@ class FRobotDuelModule : public FDefaultGameModuleImpl
 public:
 	virtual void StartupModule() override
 	{
-		// FRobotNetInput now carries optional observed motion for part targeting.
-		// Reject old wire layouts at the handshake, even with the prototype off.
-		FNetworkVersion::SetGameNetworkProtocolVersion(2);
-		FNetworkVersion::SetGameCompatibleNetworkProtocolVersion(2);
+		// Checked quick-buy RPCs add an equipment/price precondition. Both peers
+		// must understand the same shop contract.
+		FNetworkVersion::SetGameNetworkProtocolVersion(3);
+		FNetworkVersion::SetGameCompatibleNetworkProtocolVersion(3);
 		FRobotDiagnostics::Start(nullptr);
 #if WITH_EDITOR
 		if (GIsEditor && !IsRunningCommandlet())
