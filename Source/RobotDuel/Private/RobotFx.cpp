@@ -7,6 +7,7 @@
 #include "RobotFireAir.h"
 #include "RobotGunFeel.h"
 #include "RobotMetalSparks.h"
+#include "RobotMuzzleFlash.h"
 
 #include "RobotArt.h"
 #include "RobotAtmosphere.h"
@@ -482,20 +483,16 @@ void FRobotFx::Muzzle(const UObject* W, const FVector& Pos, const FVector& Direc
 	ARobotFxHost* H = ARobotFxHost::Get(W); if (!H) return;
 	const float S = FMath::Clamp(Scale, .65f, 1.5f);
 	const FVector Axis = Direction.GetSafeNormal(UE_SMALL_NUMBER, FVector::ForwardVector);
-	// The muzzle is a tiny, short gas/lens pulse. Impact sparks belong at the hit,
-	// never a long-lived radial shower around the shooter's own armour.
-	for (int32 I = 0; I < (bEnergy ? 1 : 3); ++I)
+	// The muzzle is a short, torn flash (RobotMuzzleFlash.cpp): a tongue with uneven petals for powder, a spiky
+	// corona for energy guns, never a ball of light. Impact sparks belong at the hit.
+	const FVector Carry = RobotMuzzleFlash::CarryOf(W);
+	if (bEnergy) RobotMuzzleFlash::Corona(W, Pos, Axis, Color, .3f * S, 6, .04f, 8.f, Carry);
+	else
 	{
-		const FVector D = I == 0 ? Axis : RandDir(Axis, .18f);
-		FRobotParticle P; P.Shape = ERobotFxShape::Sphere;
-		P.Pos = Pos + D * (I == 0 ? 9.f : 15.f) * S;
-		P.Rot = D.ToOrientationQuat(); P.Vel = D * 2.f;
-		P.Size0 = FVector(I == 0 ? .24f : .14f, .055f, .055f) * S;
-		P.Size1 = P.Size0 * .3f;
-		P.Color0 = Hot(Color, .15f, bEnergy ? 2.5f : 3.5f);
-		P.Color1 = Color * .5f; P.Alpha0 = .75f;
-		P.Life = bEnergy ? .035f : R(.022f, .035f);
-		H->Spawn(P);
+		// Scale is .8 + damage * .004: a light machine gun is about .82, a cannon 1.2 and more
+		FRobotMuzzleFlash F = RobotMuzzleFlash::ForKick(FMath::Clamp((S - .76f) / .6f, .05f, 1.f));
+		F.Color = Color; F.Carry = Carry;
+		RobotMuzzleFlash::Draw(W, Pos, Axis, F);
 	}
 	H->Flash(Pos + Axis * 12.f, Color, .3f * S, 2.5f, .035f);
 }
@@ -948,12 +945,13 @@ void FRobotFx::BlastAt(const UObject* W, const FVector& Pos, float RadiusM, cons
 	}
 }
 
-void FRobotFx::Flash(const UObject* W, const FVector& Pos, const FLinearColor& Color, float Intensity, float RadiusM)
+void FRobotFx::Flash(const UObject* W, const FVector& Pos, const FLinearColor& Color, float Intensity, float RadiusM, bool bGlowBall)
 {
-	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::Flash); E.SetA(Pos).SetCol(Color).SetF(0, Intensity).SetF(1, RadiusM); return E; });
+	FRobotNetFxScope NetRec(W, [&]{ FRobotNetEvent E(ERobotNetEv::Flash); E.SetA(Pos).SetCol(Color).SetF(0, Intensity).SetF(1, RadiusM).SetFlag(FRobotNetEvent::FB1, !bGlowBall); return E; });
 	ARobotFxHost* H = ARobotFxHost::Get(W);
 	if (!H) return;
 	H->Flash(Pos, Color, Intensity, RadiusM, 0.1f);
+	if (!bGlowBall) return;
 	FRobotParticle F;
 	F.Pos = Pos;
 	F.Size0 = FVector(0.25f + 0.05f * Intensity);
