@@ -105,6 +105,11 @@ bool ARobotPlayerController::InputKey(const FInputKeyEventArgs& Params)
 			{
 				bRebindingPartLock=false;PartLockBindMessage=TEXT("Binding cancelled.");
 			}
+			// Backspace is never a binding itself, so it can unassign an optional one.
+			else if(Params.Key==EKeys::BackSpace && FRobotVideo::ClearAimKey(ERobotAimBinding(PartLockRebindAction)))
+			{
+				bRebindingPartLock=false;PartLockBindMessage=TEXT("Key cleared.");
+			}
 			else if(FRobotVideo::SetAimKey(Params.Key,ERobotAimBinding(PartLockRebindAction)))
 			{
 				bRebindingPartLock=false;PartLockBindMessage=TEXT("Key saved.");
@@ -256,7 +261,8 @@ void ARobotPlayerController::BeginAimKeyBinding(int32 Binding)
 {
 	if(!bSettingsOpen || Binding<0 || Binding>=int32(ERobotAimBinding::Count))return;
 	bAimSettingsOpen=true;PartLockRebindAction=Binding;AimSettingsRow=Binding+1;
-	bRebindingPartLock=true;PartLockBindMessage=TEXT("Press a key... Esc cancels");
+	bRebindingPartLock=true;
+	PartLockBindMessage=FRobotVideo::IsOptionalBinding(ERobotAimBinding(Binding)) ? TEXT("Press a key. Backspace leaves it unassigned, Escape cancels.") : TEXT("Press a key... Esc cancels");
 	ResetPilotInput();
 }
 
@@ -275,11 +281,14 @@ void ARobotPlayerController::TickSettings(ARobotDuelGameMode* G)
 		if(WasInputKeyJustPressed(EKeys::Down) || WasInputKeyJustPressed(EKeys::S))AimSettingsRow=(AimSettingsRow+1)%N;
 		if(AimSettingsRow!=PreviousRow)PartLockBindMessage.Reset();
 		const int32 Dir=(WasInputKeyJustPressed(EKeys::Right)?1:0)-(WasInputKeyJustPressed(EKeys::Left)?1:0);
-		if(Dir && (AimSettingsRow==0 || AimSettingsRow==N-1))FRobotVideo::Step(GetWorld(),AimSettingsRow==0?ERobotVideoRow::PartLock:ERobotVideoRow::PartLockSensitivity,Dir);
+		const ERobotVideoRow Setting=FRobotVideo::AimRowSetting(AimSettingsRow);
+		ERobotAimBinding Binding=ERobotAimBinding::Activate;
+		const bool KeyRow=FRobotVideo::AimRowBinding(AimSettingsRow,Binding);
+		if(Dir && !KeyRow && Setting!=ERobotVideoRow::Count)FRobotVideo::Step(GetWorld(),Setting,Dir);
 		if(WasInputKeyJustPressed(EKeys::Enter))
 		{
-			if(AimSettingsRow>0 && AimSettingsRow<N-1)BeginAimKeyBinding(AimSettingsRow-1);
-			else FRobotVideo::Step(GetWorld(),AimSettingsRow==0?ERobotVideoRow::PartLock:ERobotVideoRow::PartLockSensitivity,1);
+			if(KeyRow)BeginAimKeyBinding(int32(Binding));
+			else if(Setting!=ERobotVideoRow::Count)FRobotVideo::Step(GetWorld(),Setting,1);
 		}
 		if(WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::BackSpace)){bAimSettingsOpen=false;PartLockBindMessage.Reset();}
 		else if(WasInputKeyJustPressed(EKeys::O))CloseSettings();
@@ -365,7 +374,7 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	if (B.Action == TEXT("vset"))
 	{
 		SettingsRow=B.Arg/2;
-		if(bAimSettingsOpen){AimSettingsRow=SettingsRow==int32(ERobotVideoRow::PartLock)?0:FRobotVideo::AimRowCount()-1;PartLockBindMessage.Reset();}
+		if(bAimSettingsOpen){AimSettingsRow=FMath::Max(0,FRobotVideo::AimRowOf(ERobotVideoRow(SettingsRow)));PartLockBindMessage.Reset();}
 		FRobotVideo::Step(GetWorld(),ERobotVideoRow(SettingsRow),(B.Arg%2)?1:-1);return;
 	}
 	if (B.Action == TEXT("vclose")) { CloseSettings(); return; }
@@ -706,7 +715,10 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		Locked=FRobotPartLock::Update(*this,Dt,MouseGesture,LockHeld,RealInputDt,StickGesture);
 		if(!PartLock.bFlickReleasedThisUpdate && FRobotPartLock::Enabled() && (LockHeld || FRobotPartLock::AlwaysMode()))
 		{
-			if(FreshBinding(ERobotAimBinding::LeftTarget))Locked=FRobotPartLock::CycleTarget(*this,-1) || Locked;
+			// Drop target: aim by hand at once, from this very frame's mouse movement.
+			if(FRobotVideo::BindingKey(ERobotAimBinding::Dismount).IsValid() && FreshBinding(ERobotAimBinding::Dismount))
+			{if(FRobotPartLock::Dismount(*this))Locked=false;}
+			else if(FreshBinding(ERobotAimBinding::LeftTarget))Locked=FRobotPartLock::CycleTarget(*this,-1) || Locked;
 			else if(FreshBinding(ERobotAimBinding::RightTarget))Locked=FRobotPartLock::CycleTarget(*this,1) || Locked;
 			else if(FreshBinding(ERobotAimBinding::Cockpit))Locked=FRobotPartLock::SelectPart(*this,TEXT("cockpit")) || Locked;
 			else if(FreshBinding(ERobotAimBinding::Core))Locked=FRobotPartLock::SelectPart(*this,TEXT("torso")) || Locked;

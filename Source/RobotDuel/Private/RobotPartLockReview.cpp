@@ -60,7 +60,7 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 	bool bWasFighting = false, bWasTest = false, bWasGameTick = true, bWasControllerTick = true;
 	bool bWasHud = true, bWasInspectionControls = true, bHaveScene = false;
 	bool bHaveAimSettings = false, bWasPartLock = false, bWasAlways = false;
-	float WasPartSensitivity = 1.f;
+	float WasPartSensitivity = 1.f, WasReleaseSensitivity = 1.f, WasLockRadius = 1.f;
 	FName WasActivationKey;
 	FName ChosenArm;
 
@@ -246,9 +246,11 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 		auto& Video = FRobotVideo::Get();
 		bWasPartLock = Video.bPartLock; bWasAlways = Video.bPartLockAlways;
 		WasPartSensitivity = Video.PartLockSensitivity; WasActivationKey = Video.PartLockKeyName;
+		WasReleaseSensitivity = Video.PartLockReleaseSensitivity; WasLockRadius = Video.PartLockRadius;
 		bHaveAimSettings = true;
 		Video.bPartLock = true; Video.bPartLockAlways = false;
 		Video.PartLockSensitivity = 1.f; Video.PartLockKeyName = TEXT("Y");
+		Video.PartLockReleaseSensitivity = Video.PartLockRadius = 1.f;
 		bWasGameTick = G()->IsActorTickEnabled(); bWasControllerTick = PC()->IsActorTickEnabled();
 		bWasTest = G()->bTestDuel; bWasFighting = URobotCombatSubsystem::Get(W())->bFighting;
 		bWasInspectionControls = PC()->bInspectionControlsVisible;
@@ -308,11 +310,14 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 			Variable(TEXT("rd.PartLock.AutoRearmDelay"), TEXT("0.35")) &&
 			Variable(TEXT("rd.PartLock.AutoQuietTime"), TEXT("0.12")) &&
 			Variable(TEXT("rd.PartLock.AutoQuietSpeed"), TEXT("80")) &&
-			// The steps written before the sweep and the part fallback existed keep checking
-			// the release rules they describe. Steps 24c and 24d switch the newer rules on.
+			// The steps written before the sweep, the part fallback and the push past the edge
+			// existed keep checking the release rules they describe. Steps 24c to 24e switch the
+			// newer rules on.
 			Variable(TEXT("rd.PartLock.Settle"), TEXT("0.2")) &&
 			Variable(TEXT("rd.PartLock.SweepSteps"), TEXT("0")) &&
 			Variable(TEXT("rd.PartLock.SweepWindow"), TEXT("0.35")) &&
+			Variable(TEXT("rd.PartLock.EdgeSteps"), TEXT("0")) &&
+			Variable(TEXT("rd.PartLock.EdgeWindow"), TEXT("1")) &&
 			Variable(TEXT("rd.PartLock.Fallback"), TEXT("0"));
 	}
 	void Plan()
@@ -528,6 +533,7 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 			const bool Consumed = Step(false, FVector2D(180.f, 0.f), 1.f / 60.f, 1.f / 60.f);
 			Check(!Consumed && !PC()->PartLock.Active() && PC()->PartLock.bFlickReleasedThisUpdate,
 				TEXT("an Always-mode flick immediately releases and explicitly preserves free camera input for the controller"));
+			Check(PC()->PartLock.Dismissed.Get() == Enemy.Get(), TEXT("the flick remembers the robot the player let go of"));
 			Look(Point(TEXT("torso"))); Step(false);
 			Check(!PC()->PartLock.Active(), TEXT("Always mode cannot regrab on the frame after a flick"));
 			bool RegrabbedWhileTurning = false;
@@ -537,8 +543,14 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 				RegrabbedWhileTurning |= PC()->PartLock.Active();
 			}
 			Check(!RegrabbedWhileTurning, TEXT("an enemy under the crosshair cannot rearm Always while mouse turning continues"));
-			Look(Point(TEXT("torso"))); Frames(12, false);
-			Check(Locked(TEXT("torso")), TEXT("the visible enemy can be acquired after the camera settles and quiet time passes"));
+			Look(Point(TEXT("torso"))); Frames(15, false);
+			Check(!PC()->PartLock.Active() && PC()->PartLock.Dismissed.Get() == Enemy.Get(),
+				TEXT("a crosshair that stays on the robot it was flicked off does not take it back, even with quiet hands"));
+			Look(Point(TEXT("torso")) + FVector(0.f, 3000.f, 0.f)); Step(false);
+			Check(!PC()->PartLock.Dismissed.IsValid() && !PC()->PartLock.Active(),
+				TEXT("turning the crosshair off the robot ends that, without locking anything"));
+			Look(Point(TEXT("torso"))); Frames(15, false);
+			Check(Locked(TEXT("torso")), TEXT("the visible enemy is acquired again once the crosshair comes back and the camera settles"));
 		});
 		Add(TEXT("22-always-wall-loss"), [this]
 		{
@@ -754,6 +766,78 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 			// The key stays down so that this step's picture shows the contour on the fallback part.
 			Variable(TEXT("rd.PartLock.Fallback"), TEXT("0"));
 		});
+		Add(TEXT("24e-push-past-edge-release"), [this]
+		{
+			TGuardValue<bool> HoldMode(FRobotVideo::Get().bPartLockAlways, false);
+			// The target-cycle fixtures would sit inside the hold radius once the enemy is let go of.
+			for (TActorIterator<ARobotPawn> It(W()); It; ++It)
+				if (*It != Pilot.Get() && *It != Enemy.Get()) It->Place(Stage + FVector2D(0.f, 40000.f), PI);
+			Variable(TEXT("rd.PartLock.EdgeSteps"), TEXT("2"));
+			Enemy->Place(Stage, PI); Acquire(TEXT("torso")); Frames(30);
+			Check(Locked(TEXT("torso")), TEXT("edge fixture starts from a settled core lock"));
+			// 300 counts/s, a quarter of the flick speed, with the long-movement release off: before
+			// the edge rule this slow movement stopped on the cabin for as long as the hand kept going.
+			SlowGesture(FVector2D(0.f, -1.f));
+			Check(Locked(TEXT("cockpit")), TEXT("a slow upward gesture still steps from core to cabin"));
+			SlowGesture(FVector2D(0.f, -1.f));
+			Check(Locked(TEXT("cockpit")) && PC()->PartLock.EdgePushes == 1,
+				TEXT("one push above the cabin, where there is no part, keeps the lock"));
+			const FRotator Before = PC()->GetControlRotation();
+			SlowGesture(FVector2D(0.f, -1.f));
+			Check(!PC()->PartLock.Active() && PC()->PartLock.ReleaseReason == TEXT("mouse_edge") && PC()->PartLock.bNeedsRelease
+				&& PC()->PartLock.Dismissed.Get() == Enemy.Get() && !Pilot->AimTarget.IsSet(),
+				TEXT("a second slow push past the edge lets go of the robot"));
+			Check(FMath::Abs(FMath::FindDeltaAngleDegrees(Before.Pitch, PC()->GetControlRotation().Pitch)) > 1.f,
+				TEXT("the hand movement after letting go turns the free camera"));
+			Look(Point(TEXT("torso"))); Frames(15);
+			Check(!PC()->PartLock.Active(), TEXT("a held key cannot grab the view back after a push past the edge"));
+			Acquire(TEXT("torso"));
+			Check(Locked(TEXT("torso")) && !PC()->PartLock.Dismissed.IsValid(),
+				TEXT("a fresh press is an explicit request and takes the robot that was let go of"));
+			FRobotVideo::Get().PartLockReleaseSensitivity = 2.f;
+			Frames(30); SlowGesture(FVector2D(0.f, -1.f));
+			Check(Locked(TEXT("cockpit")), TEXT("the highest release sensitivity keeps part switching"));
+			SlowGesture(FVector2D(0.f, -1.f));
+			Check(!PC()->PartLock.Active() && PC()->PartLock.ReleaseReason == TEXT("mouse_edge"),
+				TEXT("at the highest release sensitivity one push past the edge lets go"));
+			FRobotVideo::Get().PartLockReleaseSensitivity = 1.f;
+			Step(false);
+			Variable(TEXT("rd.PartLock.EdgeSteps"), TEXT("0"));
+		}, false);
+		Add(TEXT("24f-drop-target-exit-and-entry"), [this]
+		{
+			TGuardValue<bool> AutoMode(FRobotVideo::Get().bPartLockAlways, true);
+			Enemy->Place(Stage, PI);
+			const FVector Aside = Point(TEXT("torso")) + FVector(0.f, 3000.f, 0.f);
+			// The previous step let go of this robot; looking away first ends that.
+			Look(Aside); Step(false); Look(Point(TEXT("torso"))); Frames(30, false);
+			Check(Locked(TEXT("torso")), TEXT("drop target fixture starts from an automatic core lock"));
+			Check(FRobotPartLock::Dismount(*PC()) && !PC()->PartLock.Active() && PC()->PartLock.ReleaseReason == TEXT("dismount")
+				&& PC()->PartLock.Dismissed.Get() == Enemy.Get() && !Pilot->AimTarget.IsSet() && !Pilot->Input.bPartLock,
+				TEXT("the drop target action lets go of the robot and of weapon guidance"));
+			Check(!FRobotPartLock::Dismount(*PC()), TEXT("with nothing locked the drop target action does nothing"));
+			Look(Point(TEXT("cockpit"))); Frames(30, false);
+			Check(!PC()->PartLock.Active() && PC()->PartLock.Dismissed.Get() == Enemy.Get(),
+				TEXT("aiming by hand at another part of the dropped robot does not lock it again"));
+			Look(Aside); Step(false);
+			Check(!PC()->PartLock.Dismissed.IsValid() && !PC()->PartLock.Active(), TEXT("moving the crosshair off the robot ends the drop"));
+			Look(Point(TEXT("torso"))); Frames(15, false);
+			Check(Locked(TEXT("torso")), TEXT("bringing the crosshair back onto the robot locks it again"));
+			{
+				TGuardValue<bool> HoldMode(FRobotVideo::Get().bPartLockAlways, false);
+				Acquire(TEXT("torso")); Frames(20);
+				Check(Locked(TEXT("torso")), TEXT("held drop fixture starts from a Hold-mode core lock"));
+				Check(FRobotPartLock::Dismount(*PC()) && !PC()->PartLock.Active(),
+					TEXT("the drop target action also lets go while the hold key stays down"));
+				Look(Point(TEXT("torso"))); Frames(30);
+				Check(!PC()->PartLock.Active(), TEXT("the held key does not take the dropped robot back while the crosshair stays on it"));
+				Look(Aside); Step(true);
+				Check(!PC()->PartLock.Dismissed.IsValid(), TEXT("leaving the robot with the key held ends the drop"));
+				Look(Point(TEXT("torso"))); Frames(15);
+				Check(Locked(TEXT("torso")), TEXT("with the key still held, coming back onto the robot locks it again"));
+				Step(false);
+			}
+		});
 		Add(TEXT("25-off-again"), [this]
 		{
 			Variable(TEXT("rd.PartLock"), TEXT("0"));
@@ -767,6 +851,7 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 		auto& Video = FRobotVideo::Get();
 		Video.bPartLock = bWasPartLock; Video.bPartLockAlways = bWasAlways;
 		Video.PartLockSensitivity = WasPartSensitivity; Video.PartLockKeyName = WasActivationKey;
+		Video.PartLockReleaseSensitivity = WasReleaseSensitivity; Video.PartLockRadius = WasLockRadius;
 	}
 	void Restore()
 	{

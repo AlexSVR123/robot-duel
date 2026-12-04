@@ -67,6 +67,15 @@ struct ROBOTDUEL_API FRobotPartLockState
 	int32 Fallbacks = 0;
 	/** Part name as it was last seen, by ScreenLabel. The HUD never projects a hidden part for it. */
 	FString Label;
+	/**
+	 * The robot the player let go of by hand: a flick, a sweep, a push past its edge or the drop target
+	 * key. Acquisition passes over it until the crosshair has left it once.
+	 */
+	TWeakObjectPtr<ARobotPawn> Dismissed;
+	/** Part gestures in a row that found no part on their side of the robot. */
+	int32 EdgePushes = 0;
+	FVector2D EdgeDirection = FVector2D::ZeroVector;
+	double LastEdgeAt = -1.;
 	bool Active() const { return Target.IsValid() && !Key.IsNone(); }
 };
 
@@ -78,11 +87,16 @@ struct ROBOTDUEL_API FRobotPartLock
 	static bool AlwaysMode();
 	/**
 	 * MouseGesture is relative mouse travel, positive Y down, already multiplied by GestureInputScale.
-	 * StickGesture steps between parts as well, but never counts as a flick or a sweep.
-	 * Returns whether look was consumed.
+	 * StickGesture steps between parts as well, but never counts as a flick or a sweep; held past the
+	 * robot's edge it leaves like the mouse. Returns whether look was consumed.
 	 */
 	static bool Update(ARobotPlayerController& PC, float GameDt, const FVector2D& MouseGesture, bool Held,
 		float RealInputDt = -1.f, const FVector2D& StickGesture = FVector2D::ZeroVector);
+	/**
+	 * Drop target key: lets go of the current robot so the player aims by hand. Acquisition takes it
+	 * again only after the crosshair has left it and come back. Returns whether a lock was dropped.
+	 */
+	static bool Dismount(ARobotPlayerController& PC);
 	/** Explicit left/right visible robot selection. No wrap, no hidden target or automatic hopping. */
 	static bool CycleTarget(ARobotPlayerController& PC, int32 Direction);
 	/** Select a live visible major part on the current robot, without acquiring or changing robots. */
@@ -108,6 +122,15 @@ struct ROBOTDUEL_API FRobotPartLock
 	static int32 DirectionalTarget(const TArray<FVector2D>& Centres, const FVector2D& Origin, int32 Direction);
 	static float GestureThreshold(float Sensitivity, float Override = -1.f);
 	/**
+	 * Saved "lock release sensitivity" as a divisor of the flick, sweep and edge thresholds:
+	 * 2 leaves with half the movement, 0.5 needs twice as much. Invalid values mean 1.
+	 */
+	static float ReleaseScale(float Sensitivity);
+	/** Saved "lock-on radius" as a factor on the hold and Always acquisition radii. Invalid values mean 1. */
+	static float RadiusScale(float Setting);
+	/** Pushes past the edge that release the lock at a release sensitivity; 0 when Base is 0 (off). */
+	static int32 EdgeSteps(int32 Base, float ReleaseSensitivity);
+	/**
 	 * The engine multiplies mouse axes by the camera field of view when FOV scaling is enabled, so the
 	 * same hand movement reports less travel while zoomed. Multiply by this to get zoom-independent travel.
 	 */
@@ -127,6 +150,13 @@ struct ROBOTDUEL_API FRobotPartLock
 	 */
 	static bool ConsumeSweep(FRobotPartLockState& State, const FVector2D& Delta, float RealDt,
 		float Travel = 80.f, float WindowSeconds = .35f);
+	/**
+	 * A part gesture that found no part on its side of the robot. Steps of them in about the same
+	 * direction, each within WindowSeconds of the last, leave the lock whatever the speed: small movements
+	 * inside the robot switch parts, a movement past its edge hands the view back.
+	 */
+	static bool ConsumeEdge(FRobotPartLockState& State, const FVector2D& Direction, double NowSeconds,
+		int32 Steps = 2, float WindowSeconds = 1.f);
 	/** Called once per eligible automatic frame; empty-space searches are throttled in real time. */
 	static bool AdvanceAutomatic(FRobotPartLockState& State, const FVector2D& Delta, float RealDt, bool HasTarget,
 		float RetrySeconds = .10f, float QuietSeconds = .12f, float QuietSpeed = 80.f);
@@ -134,7 +164,7 @@ struct ROBOTDUEL_API FRobotPartLock
 	static bool HoldAcquisitionAllowed(const FRobotPartLockState& State, bool Held, bool WasHeld);
 	/**
 	 * A key pressed before any enemy was in reach keeps looking while it stays down, throttled in real
-	 * time. A lock that was flicked away, swept away or lost still needs a fresh press.
+	 * time. A lock that was flicked away, swept away, pushed off its edge or lost still needs a fresh press.
 	 */
 	static bool HoldRetryDue(FRobotPartLockState& State, bool Held, bool WasHeld, float RealDt, float RetrySeconds = .10f);
 	/** Updates visibility age only; true means the grace period expired. */

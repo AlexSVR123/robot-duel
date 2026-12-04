@@ -2,7 +2,8 @@
 
 Issues: [#114](https://github.com/AlexSVR123/robot-duel/issues/114),
 [#119](https://github.com/AlexSVR123/robot-duel/issues/119),
-[#126](https://github.com/AlexSVR123/robot-duel/issues/126).
+[#126](https://github.com/AlexSVR123/robot-duel/issues/126),
+[#150](https://github.com/AlexSVR123/robot-duel/issues/150).
 
 This is an experimental player control, disabled by default. It does not change
 weapon damage, spread, heat, prices or AI accuracy. A selected part is an aiming
@@ -45,11 +46,26 @@ decide where a shot goes. There is no weapon-range cutoff on selection.
    So does a long movement in one direction that is not fast: about five gestures
    of travel within a third of a second. Small movements step between parts, a
    large one leaves. Movements that reverse or circle cancel out.
+   A slow movement leaves too, once it goes past the edge of the robot: a gesture
+   that finds no part on its side is a push past the edge, and two pushes in about
+   the same direction, each within a second of the last, hand the view back at any
+   speed. Before #150 a slow turn stopped on the outermost part for as long as the
+   hand kept moving.
    The part outline disappears and the diamond returns to free aim. In Hold mode,
    release and press the activation key again when looking at the next enemy.
    In Always mode, a short delay and quiet mouse interval are required before
    automatic acquisition resumes; it does not grab the view back during the turn.
-7. In Hold mode, release the activation key for normal mouse aiming. Select Off
+   The robot that was let go of by hand (a flick, a long movement, a push past
+   its edge or the drop target key) is not taken again while the crosshair is still
+   on it or within the acquisition radius of it: the crosshair has to leave it and
+   come back. Other enemies can be acquired meanwhile, and a fresh Hold press or
+   **Q/E** can take it at once.
+7. The optional **Drop target key** (unassigned by default) lets go of the current
+   robot so that you can aim by hand, for example to choose your own line of fire.
+   The same leave-and-come-back rule applies. In Hold mode with the activation key
+   still held, acquisition resumes under the Always-mode rules (short delay, quiet
+   hands, the dropped robot only after it was left), without a fresh press.
+8. In Hold mode, release the activation key for normal mouse aiming. Select Off
    to disable automatic acquisition. The enemy does not get a new indicator
    saying which part is selected.
 
@@ -78,9 +94,10 @@ rearming conditions.
 
 ## Pilot bindings
 
-All thirteen pilot actions below can be rebound in **Auto aim and controls**. Click a row
+All fourteen pilot actions below can be rebound in **Auto aim and controls**. Click a row
 or focus it and press Enter, then press an unused keyboard key or mouse side
-button. Escape cancels. Reserved gameplay/menu controls and duplicate bindings
+button. Escape cancels. The drop target action is optional: Backspace while
+assigning it leaves it without a key. Reserved gameplay/menu controls and duplicate bindings
 are rejected; move the conflicting action first when reusing its old key.
 The HUD displays the current binding instead of assuming these defaults.
 
@@ -88,6 +105,7 @@ The HUD displays the current binding instead of assuming these defaults.
 | --- | --- |
 | Y | Hold auto aim |
 | Q / E | Previous / next visible enemy |
+| (none) | Drop target: let go of the current robot until the crosshair leaves it and comes back |
 | R | Head / cabin |
 | T | Core |
 | F / G | Arm on the left / right of the screen |
@@ -100,7 +118,12 @@ The HUD displays the current binding instead of assuming these defaults.
 Classic steering uses fixed **Z/X** for sidestepping. Spectator, menu and lab
 contexts keep their own controls. **Part switch sensitivity** changes the mouse
 travel required for a part-selection gesture independently of camera sensitivity;
-it does not increase muzzle traverse speed or weapon accuracy.
+it does not increase muzzle traverse speed or weapon accuracy. **Lock release
+sensitivity** (50 to 200%) divides every threshold for leaving the lock: the flick
+speed and travel, the long-movement travel and the number of pushes past the edge
+(two at 100%, one at 200%, four at 50%). **Lock-on radius** (50 to 300%)
+multiplies both acquisition radii below; the crosshair directly on an enemy
+always locks. Both are saved with the other auto aim settings.
 
 ## Tuning
 
@@ -113,6 +136,8 @@ These are prototype settings, not validated balance targets:
 | `rd.PartLock.Settle` | Real seconds after a lock or a part key in which hand movement does not step away |
 | `rd.PartLock.SweepSteps` | Length of a one-direction movement that releases the lock, in gestures; `0` disables |
 | `rd.PartLock.SweepWindow` | Real seconds in which that long movement has to happen |
+| `rd.PartLock.EdgeSteps` | Part gestures past the edge of the robot (no part on that side) that release the lock at any speed, before the release sensitivity setting; `0` disables |
+| `rd.PartLock.EdgeWindow` | Real seconds allowed between those pushes |
 | `rd.PartLock.Fallback` | `1`: a hidden or destroyed selected part moves the lock to another visible part of the same robot; `0`: it releases the lock |
 | `rd.PartLock.Outline` | `2`: contour from each mesh's hit shapes; `1`: one box per mesh; `0`: no contour |
 | `rd.PartLock.FlickSpeed` | Minimum net mouse speed for breaking lock, relative counts per real second |
@@ -120,8 +145,8 @@ These are prototype settings, not validated balance targets:
 | `rd.PartLock.FlickWindow` | Short detection window in real seconds, independent of simulation speed |
 | `rd.PartLock.FollowSpeed` | Camera follow ceiling in degrees/second, also bounded by the robot's existing traverse rate |
 | `rd.PartLock.Grace` | Seconds of lost visibility before release |
-| `rd.PartLock.AcquireRadius` | Acquisition radius relative to the smaller screen dimension |
-| `rd.PartLock.AutoAcquireRadius` | Smaller acquisition cone for Always mode |
+| `rd.PartLock.AcquireRadius` | Acquisition radius relative to the smaller screen dimension, times the lock-on radius setting |
+| `rd.PartLock.AutoAcquireRadius` | Smaller acquisition cone for Always mode, times the lock-on radius setting |
 | `rd.PartLock.AutoAcquireHz` | Limit on automatic empty-space searches per real second |
 | `rd.PartLock.AutoRearmDelay` | Minimum real-time delay after a release or control handover |
 | `rd.PartLock.AutoQuietTime` | Quiet mouse interval required before automatic rearming |
@@ -130,7 +155,8 @@ These are prototype settings, not validated balance targets:
 The default gamepad binding is **Right Shoulder** for holding the lock;
 the **right stick** supplies
 directional gestures with a dead zone. A held stick never counts as a flick or a
-long movement: release the shoulder button to leave. Device feel must be checked
+long movement, but held past the edge of the robot it leaves like the mouse;
+releasing the shoulder button also leaves. Device feel must be checked
 on real input devices; scripted vectors do not establish that it feels good.
 
 The engine multiplies mouse axes by the camera's field of view
@@ -187,10 +213,14 @@ real key state, initial leg selection, deliberate up and
 diagonal gestures, jitter, retained identity through movement and turns, close
 approach, a real obstruction, grace recovery and expiry, destroyed part, release,
 focus-loss key flushing, a fast flick with immediate free-camera turning, and
-fresh-press requirements after that flick. Steps 24c and 24d cover the long
-movement release and the move to another part of the same robot; the older steps
-pin `rd.PartLock.SweepSteps 0` and `rd.PartLock.Fallback 0` and keep checking the
-release rules they were written for. The flick fixture contrasts distributed
+fresh-press requirements after that flick. Step 21 checks that Always mode does
+not take back a robot it was flicked off until the crosshair has left it. Steps
+24c and 24d cover the long movement release and the move to another part of the
+same robot; 24e a slow push past the cabin, also at the highest release
+sensitivity; 24f the drop target action in Always mode and with the Hold key
+held. The older steps pin `rd.PartLock.SweepSteps 0`, `rd.PartLock.EdgeSteps 0`
+and `rd.PartLock.Fallback 0` and keep checking the release rules they were
+written for. The flick fixture contrasts distributed
 300-count/second selection motion with a rapid 180-count input packet.
 Camera/weapon limits are checked in the native
 runtime where possible. Read the recorded outcomes; this list is a test plan,
@@ -238,6 +268,14 @@ scripted screenshots. Record the exact build and outcome when trying them:
   Make a long unhurried movement: it should hand the view back. Step two or
   three parts with separate gestures: it should not. Press a part key while the
   hand is still moving: the selection should stay on that part.
+- **Leaving slowly (#150):** turn slowly off a locked enemy, sideways and
+  upwards, in Hold and Always modes: the lock should step to the outer part and
+  then let go. In Always mode keep the crosshair on that enemy afterwards: it
+  should stay free until the crosshair leaves and comes back. Try the release
+  sensitivity at 50% and 200%, and the lock-on radius at 50% and 300%.
+- **Drop target key:** assign it, drop a locked enemy, aim by hand at another
+  part of it and fire; move off and back: auto aim should take it again. Clear
+  the key with Backspace and check it shows as not set.
 - **Arm and leg keys:** on an enemy facing you and on one seen from behind,
   check that F/G and C/V take the arm and leg on that side of the screen and that
   the HUD name agrees.
