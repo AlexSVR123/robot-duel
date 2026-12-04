@@ -1,4 +1,6 @@
 #include "RobotProjectile.h"
+#include "RobotPartLockTelemetry.h"
+#include "RobotWeaponAim.h"
 #include "RobotPerception.h"
 #include "RobotVillageScenery.h"
 #include "RobotSound.h"
@@ -196,6 +198,7 @@ void ARobotProjectile::NetAnnounce()
 
 void ARobotProjectile::EndPlay(const EEndPlayReason::Type Reason)
 {
+	if (!bCosmetic) FRobotPartLockTelemetry::FinishedRound(Shot);
 	// the clients' copy of this round stops where the server's did
 	if (NetId && !bCosmetic && Reason == EEndPlayReason::Destroyed && FRobotNet::HasRemotes(this))
 		FRobotNet::Record(this, MoveTemp(FRobotNetEvent(ERobotNetEv::ProjEnd).SetU(NetId)));
@@ -596,7 +599,7 @@ void ARobotProjectile::Steer(float Dt)
 	ARobotPawn* T = HomingTarget.Get();
 	if (!T || T->bDead || T->IsCamoHidden()) { bHoming = false; return; }
 	const FRobotPart* P = T->Part(HomingKey);
-	const FVector Tp = (P && !P->bDetached) ? T->PartPos(HomingKey) : T->TorsoPos();
+	const FVector Tp = (P && !P->bDetached) ? RobotWeaponAim::PartPoint(*T,HomingKey) : T->TorsoPos();
 	const FVector To = (Tp - GetActorLocation()).GetSafeNormal();
 	const float Sp = Vel.Size();
 	const FVector Hc = Vel / FMath::Max(Sp, 0.001f);
@@ -915,6 +918,7 @@ void ARobotProjectile::Tick(float Dt)
 					for (int32 i = 0; i < FMath::Clamp(D.Cluster.N, 0, 12); ++i)
 					{
 						FRobotShot Bomblet = Shot;
+						Bomblet.PartLockSample = 0; // secondary fragments are not primary aiming samples
 						Bomblet.WeaponKey = TEXT("cluster_bomblet"); Bomblet.bNoMods = true; Bomblet.bPastShield = false;
 						Bomblet.Damage = Bomblet.Def.Damage = D.Cluster.Damage; Bomblet.Pen *= 0.5f;
 						Bomblet.Def.Kind = TEXT("shell"); Bomblet.Def.Splash = D.Cluster.Splash;
