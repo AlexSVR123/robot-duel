@@ -258,7 +258,7 @@ void URobotOnlineSubsystem::Host(ARobotDuelGameMode* G, bool bSteam)
 		// remember the menu: the listen server is a fresh load of the map
 		Setup.bSet = true;
 		Setup.Mode = G->Mode; Setup.Map=G->MapChoice(); Setup.Rounds=G->WarRounds;Setup.BattleRule=G->BattleRule;
-		Setup.PlayerPreset = G->PlayerPreset; Setup.EnemyPreset = G->EnemyPreset;
+		Setup.PlayerPreset = G->PlayerPreset; Setup.PlayerGarage = G->PlayerGarage; Setup.EnemyPreset = G->EnemyPreset;
 		Setup.BlueGear = G->BlueGear; Setup.RedGear = G->RedGear;
 		Setup.BlueFusion = G->BlueFusion; Setup.RedFusion = G->RedFusion;
 		Setup.Difficulty = G->Difficulty; Setup.BlueDifficulty = G->BlueDifficulty;

@@ -39,6 +39,8 @@ Code: `RobotCosmetics.h` / `RobotCosmetics.cpp` (rules), `RobotLook.cpp` (the ro
 
 The profile's `cosmetics` map holds slot to item id. What is worn is decided every time from that map (`FRobotCosmetics::Worn`): an entry only shows while the item exists, fits the slot and is owned. Nothing is deleted from the profile when an item stops being owned.
 
+A garage robot keeps its own `paint`, `finish` and gun slots in its `look` (see [GARAGE.md](GARAGE.md)) and wears them instead of the pilot's, checked by the same rules (`FRobotGarage::Worn`). The banner and title stay the pilot's on every robot.
+
 ### An item
 
 One object in `cosmetics.items` of `RobotDuelData.json`, or in a pack file:
@@ -89,19 +91,19 @@ Paid items come in packs. A pack is one file in `Content/Data/Cosmetics/`:
 
 ### Online
 
-A client sends the slots it wears to the host once after joining, and again only if they change (`ARobotPlayerController::ServerSetCosmetics`). The host keeps at most 160 entries, drops every id its own data does not have or that does not fit its slot, drops items of a pack that is not on sale, and drops a pack item when Steam tells the host outright that this player has no licence for the add-on (`ISteamUser::UserHasLicenseForApp`). When a person takes a robot (`ARobotPawn::PossessedBy`) the host works out what that robot wears (`FRobotCosmetics::Resolve`) and puts it in the robot's spawn record (`FRobotNetLook`: up to four item ids and one per gun), so every client draws the same robot. Bots wear nothing.
+A client sends the slots it wears to the host once after joining, and again only if they change (`ARobotPlayerController::ServerSetCosmetics`). The host keeps at most 160 entries, drops every id its own data does not have or that does not fit its slot, drops items of a pack that is not on sale, and drops a pack item when Steam tells the host outright that this player has no licence for the add-on (`ISteamUser::UserHasLicenseForApp`). When a person takes a robot (`ARobotPawn::PossessedBy`) the host works out what that robot wears (`FRobotCosmetics::Resolve`) and puts it in the robot's spawn record (`FRobotNetLook`: up to four item ids and one per gun, and a garage robot's name and marks), so every client draws the same robot. Bots wear nothing.
 
 A host cannot grant a paid item: it never tells a client what that client owns. What a host can do is refuse to show one.
 
 ## The hangar
 
-Main menu, Hangar. Three tabs: frames, guns, pilot. The list shows the mastery level of every frame and gun; the panel beside it shows the selected one's damage, kills and progress, and its slots as cards. A card is worn, can be worn, or says how the item is obtained. Clicking a card wears it; clicking the worn card takes it off.
+Main menu, Hangar. Four tabs: frames, guns, pilot and the garage ([GARAGE.md](GARAGE.md)). The list shows the mastery level of every frame and gun; the panel beside it shows the selected one's damage, kills and progress, and its slots as cards. A card is worn, can be worn, or says how the item is obtained. Clicking a card wears it; clicking the worn card takes it off.
 
 Picking a frame or a gun puts a preset robot that has it on show, dressed in what is worn. The robot chosen for the match is put back when the page is left.
 
 In a Development build:
 
-- `rd.MenuPage 5 [tab]` opens the page (tab 0 frames, 1 guns, 2 pilot).
+- `rd.MenuPage 5 [tab]` opens the page (tab 0 frames, 1 guns, 2 pilot, 3 garage).
 - `rd.LookPreview paint.veteran,finish.satin,gun.brass` dresses the blue robot on show in those items whatever the profile says. Display only; use it to review art. Change the robot or the map in the match setup to apply it again.
 
 ## Cost

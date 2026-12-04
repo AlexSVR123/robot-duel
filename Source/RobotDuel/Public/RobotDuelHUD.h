@@ -82,7 +82,7 @@ public:
 	void MenuKeys(class ARobotPlayerController* PC,ARobotDuelGameMode* G);
 	/** 0 home, 1 match setup, 2 play online (public lobbies, host, join), 3 workshop, 4 codex, 5 hangar, 6 contracts, 7 campaign. */
 	int32 MenuPage=0;
-	/** Hangar page: 0 frames, 1 guns, 2 pilot. */
+	/** Hangar page: 0 frames, 1 guns, 2 pilot, 3 garage. */
 	int32 HangarTab=0;
 	/** Right panel of the match setup: 0 loadouts, 1 gear and fusion, 2 online lobby. */
 	int32 MenuTab=0;
@@ -144,10 +144,25 @@ private:
 	FString HangarFrame,HangarGun,HangarNote; // HangarNote is the English reason; it is translated when drawn.
 	double HangarNoteAt=-100.;
 	int32 HangarSavedPreset=MIN_int32;
+	FString HangarSavedGarage;
+	/** The hangar's garage tab (RobotGarageHUD.cpp): the person's own robots, with their names, looks, records and
+	 *  saved builds. The selected robot is put on show; HangarLeave puts the match's robot back unless it was chosen. */
+	void DrawMenuGarage(ARobotDuelGameMode* G);
+	void GarageAction(FName Action,int32 Arg);
+	void GarageKeys(int32 DirY);
+	void GarageShow(ARobotDuelGameMode* G);
+	/** Close the name box without saving. */
+	void GarageTypingEnd();
+	FString GarageSel,GarageNote; // GarageNote is English source; it is translated when drawn
+	double GarageNoteAt=-100.,GarageDeleteAsk=-100.;
 	/** A pilot's banner in a rectangle (pixels); nothing is drawn for null. The banner and title a robot wears. */
 	void DrawBanner(const struct FCosmeticItem* Banner,float X,float Y,float W,float H,float Alpha=1.f);
 	const struct FCosmeticItem* RobotBanner(const ARobotPawn& R) const;
 	FString RobotTitle(const ARobotPawn& R) const;
+	/** The name plate line, ready to draw: the pilot or robot name, a garage robot's own name, then the title. */
+	FString RobotPlate(const ARobotPawn& R) const;
+	/** A garage robot's marks (RobotGarage.h) as tally strokes from X to the right, in pixels. Returns the width used. */
+	float DrawMarks(int32 Marks,float X,float Y,float H,const FLinearColor& Col);
 	void DrawMenuRobotTag(ARobotDuelGameMode* G,float CenterX,float Bottom);
 	/** Menu drawing works in design units (1920 x 1080 fitted inside the screen, MU pixels each) so no state can resize it. */
 	float MenuText(const FRobotDisplay& Line,float X,float Y,const FLinearColor& Col,float Px,int32 Align=0,float MaxW=0.f,bool bLarge=false);
@@ -164,7 +179,7 @@ private:
 	void MenuButton(float X,float Y,float W,float H,const FString& Label,FName Action,int32 Arg=0,int32 Style=0,bool bFocus=false,bool bEnabled=true,float Px=20.f);
 	void MenuCard(float X,float Y,float W,float H,const FString& Title,const FRobotDisplay& Sub,bool bSelected,bool bFocus,FName Action,int32 Arg,bool bEnabled=true);
 	/** "Label  < value >" with an optional wrapped note underneath. */
-	void MenuStepper(float X,float Y,float W,float H,const FString& Label,const FLinearColor& LabelCol,const FString& Value,const FString& Note,ERobotMenuRow Row,bool bFocus,bool bEnabled=true,float LabelW=150.f);
+	void MenuStepper(float X,float Y,float W,float H,const FString& Label,const FLinearColor& LabelCol,const FRobotDisplay& Value,const FString& Note,ERobotMenuRow Row,bool bFocus,bool bEnabled=true,float LabelW=150.f);
 	/** SubW wraps the subtitle in that width. Zero keeps the original single line with no limit. */
 	void MenuHeader(const FString& Title,const FString& Sub,float SubW=0.f);
 	void MenuBackdrop(float Strength);
@@ -241,6 +256,9 @@ private:
 	void DrawShopStart(class ARobotWar* War,float Y0,float X,float Width);
 	void DrawShopCategories(class ARobotWar* War,float Y0,float X,float Width);
 	void DrawShopKeys(class ARobotWar* War,float X0,float Y0);
+	/** Under the shop window: the next step of the saved build of the garage robot in play (RobotGarage.h). It
+	 *  points; "shop_plan" opens that item in the catalog, and buying it is still the person's own click. */
+	void DrawShopPlan(class ARobotWar* War,float X0,float Y,float W);
 	bool ShopBuyExact(const FWarItem& Item,bool bConfirmed=false,int32 ExpectedCost=-1);
 	TSharedPtr<FRobotShopKeyboardState> ShopKeys;
 	void DrawFusionTree(class ARobotWar* War,float X0,float Y0,float CX,float CW,float RX,float RW);

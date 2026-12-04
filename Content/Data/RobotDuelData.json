@@ -7416,6 +7416,13 @@
   "frame": [5000, 20000, 60000, 150000, 400000],
   "levelNames": ["Trained", "Proven", "Veteran", "Expert", "Master"]
  },
+ "garage": {
+  "slots": 6,
+  "nameLength": 20,
+  "killsPerMark": 5,
+  "maxMarks": 10,
+  "buildSteps": 24
+ },
  "cosmetics": {
   "rules": {
    "maxPrimaryMix": 0.25,

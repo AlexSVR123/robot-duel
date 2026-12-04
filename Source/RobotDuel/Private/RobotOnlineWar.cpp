@@ -92,6 +92,7 @@ void ARobotDuelGameMode::TickPresentation(float Dt)
 {
  if(!bClientPresentation)return;
  FRobotCodex::Observe(this); // a client records its own fused guns in its own profile
+ FRobotGarage::Observe(this); // and its own garage robot's record and shop steps
  if(!SpecCam)
  {
   SpecCam=GetWorld()->SpawnActor<ACameraActor>();
