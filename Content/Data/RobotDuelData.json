@@ -5509,6 +5509,510 @@
    "impulse": 70
   }
  },
+ "arenaLayouts": {
+  "proving": {
+   "name": "Proving ground",
+   "radius": 40,
+   "wallHeight": 3.4,
+   "spawnDistance": 30,
+   "pillars": [
+    {
+     "x": 14,
+     "y": -27
+    },
+    {
+     "x": 20,
+     "y": -6
+    },
+    {
+     "x": 14,
+     "y": 27
+    },
+    {
+     "x": 20,
+     "y": 6
+    }
+   ],
+   "lowWalls": [
+    {
+     "x": 0,
+     "z": -7,
+     "length": 4,
+     "rot": 0
+    },
+    {
+     "x": 26.5,
+     "z": -13,
+     "length": 5,
+     "rot": 90
+    },
+    {
+     "x": 0,
+     "z": 7,
+     "length": 4,
+     "rot": 0
+    },
+    {
+     "x": 26.5,
+     "z": 13,
+     "length": 5,
+     "rot": 90
+    }
+   ],
+   "containers": [
+    {
+     "x": -2.75,
+     "z": 0,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": 2.75,
+     "z": 0,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": -15,
+     "z": 0,
+     "rot": 90,
+     "height": 3,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": -23.8,
+     "z": 0,
+     "rot": 0,
+     "height": 2,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": -29.9,
+     "z": 0,
+     "rot": 0,
+     "height": 2,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": -35.6,
+     "z": 0,
+     "rot": 0,
+     "height": 2,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": -15,
+     "z": -5.9,
+     "rot": 90,
+     "height": 3,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": -15,
+     "z": -11.8,
+     "rot": 90,
+     "height": 3,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": -8.0,
+     "z": -16,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": -13.5,
+     "z": -16,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": 8.0,
+     "z": -16,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": 13.5,
+     "z": -16,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": -27,
+     "z": -15,
+     "rot": 90,
+     "height": 2,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": -21,
+     "z": -25,
+     "rot": 0,
+     "height": 2,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": -15,
+     "z": 5.9,
+     "rot": 90,
+     "height": 3,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": -15,
+     "z": 11.8,
+     "rot": 90,
+     "height": 3,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": -8.0,
+     "z": 16,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": -13.5,
+     "z": 16,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": 8.0,
+     "z": 16,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": 13.5,
+     "z": 16,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": -27,
+     "z": 15,
+     "rot": 90,
+     "height": 2,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": -21,
+     "z": 25,
+     "rot": 0,
+     "height": 2,
+     "colorIdx": 2,
+     "twist": 0
+    }
+   ],
+   "crates": [
+    {
+     "x": -23,
+     "z": -19,
+     "stack": 0
+    },
+    {
+     "x": -23.8,
+     "z": -19.9,
+     "stack": 0
+    },
+    {
+     "x": -23.4,
+     "z": -19.4,
+     "stack": 1
+    },
+    {
+     "x": -31,
+     "z": -10,
+     "stack": 0
+    },
+    {
+     "x": -28,
+     "z": -24.5,
+     "stack": 0
+    },
+    {
+     "x": -33,
+     "z": -14,
+     "stack": 0
+    },
+    {
+     "x": -29.5,
+     "z": -21,
+     "stack": 0
+    },
+    {
+     "x": -23,
+     "z": 19,
+     "stack": 0
+    },
+    {
+     "x": -23.8,
+     "z": 19.9,
+     "stack": 0
+    },
+    {
+     "x": -23.4,
+     "z": 19.4,
+     "stack": 1
+    },
+    {
+     "x": -31,
+     "z": 10,
+     "stack": 0
+    },
+    {
+     "x": -28,
+     "z": 24.5,
+     "stack": 0
+    },
+    {
+     "x": -33,
+     "z": 14,
+     "stack": 0
+    },
+    {
+     "x": -29.5,
+     "z": 21,
+     "stack": 0
+    }
+   ],
+   "barrels": [],
+   "shops": [],
+   "barrel": {
+    "hp": 25,
+    "radius": 5.5,
+    "damage": 45,
+    "impulse": 70
+   },
+   "marks": [
+    {
+     "name": "cover_bw",
+     "cx": -10.75,
+     "cz": -19.0,
+     "r": 1.6
+    },
+    {
+     "name": "cover_be",
+     "cx": 10.75,
+     "cz": -19.0,
+     "r": 1.6
+    },
+    {
+     "name": "cover_rw",
+     "cx": -10.75,
+     "cz": 19.0,
+     "r": 1.6
+    },
+    {
+     "name": "cover_re",
+     "cx": 10.75,
+     "cz": 19.0,
+     "r": 1.6
+    },
+    {
+     "name": "choke",
+     "cx": -18.5,
+     "cz": 0,
+     "r": 2.25
+    },
+    {
+     "name": "mid_blue",
+     "cx": -9.5,
+     "cz": -5,
+     "r": 1
+    },
+    {
+     "name": "mid_red",
+     "cx": -9.5,
+     "cz": 5,
+     "r": 1
+    },
+    {
+     "name": "lane_s",
+     "cx": 25,
+     "cz": -27,
+     "r": 1
+    },
+    {
+     "name": "lane_n",
+     "cx": 25,
+     "cz": 27,
+     "r": 1
+    },
+    {
+     "name": "flank_s",
+     "cx": -22,
+     "cz": -10,
+     "r": 1
+    },
+    {
+     "name": "flank_n",
+     "cx": -22,
+     "cz": 10,
+     "r": 1
+    },
+    {
+     "name": "cq_blue",
+     "cx": -26,
+     "cz": -19,
+     "r": 6
+    },
+    {
+     "name": "cq_red",
+     "cx": -26,
+     "cz": 19,
+     "r": 6
+    }
+   ]
+  }
+ },
+ "kitPresets": [
+  {
+   "id": "kit_scout_close",
+   "name": "Scout / scatter + MG",
+   "loadout": {
+    "chassis": "scout",
+    "legs": "hover",
+    "reactor": "standard",
+    "armor": "light",
+    "weapons": {
+     "armL": "mg",
+     "armR": "scatter"
+    },
+    "modules": []
+   }
+  },
+  {
+   "id": "kit_scout_laser",
+   "name": "Scout / twin laser",
+   "loadout": {
+    "chassis": "scout",
+    "legs": "walker",
+    "reactor": "standard",
+    "armor": "light",
+    "weapons": {
+     "armL": "laser",
+     "armR": "laser"
+    },
+    "modules": []
+   }
+  },
+  {
+   "id": "kit_brawler_gun",
+   "name": "Brawler / autocannon",
+   "loadout": {
+    "chassis": "brawler",
+    "legs": "walker",
+    "reactor": "standard",
+    "armor": "composite",
+    "weapons": {
+     "armL": "autocannon",
+     "armR": "mg",
+     "shoulderR": "rockets"
+    },
+    "modules": []
+   }
+  },
+  {
+   "id": "kit_brawler_laser",
+   "name": "Brawler / laser",
+   "loadout": {
+    "chassis": "brawler",
+    "legs": "walker",
+    "reactor": "standard",
+    "armor": "composite",
+    "weapons": {
+     "armL": "laser",
+     "armR": "laser",
+     "shoulderR": "rockets"
+    },
+    "modules": []
+   }
+  },
+  {
+   "id": "kit_brawler_rail",
+   "name": "Brawler / railgun",
+   "loadout": {
+    "chassis": "brawler",
+    "legs": "walker",
+    "reactor": "standard",
+    "armor": "composite",
+    "weapons": {
+     "armL": "railgun",
+     "armR": "autocannon",
+     "shoulderR": "rockets"
+    },
+    "modules": []
+   }
+  },
+  {
+   "id": "kit_jugg_rail",
+   "name": "Juggernaut / railgun battery",
+   "loadout": {
+    "chassis": "juggernaut",
+    "legs": "tracks",
+    "reactor": "heavy",
+    "armor": "heavy",
+    "weapons": {
+     "armL": "autocannon",
+     "armR": "autocannon",
+     "shoulderL": "railgun",
+     "shoulderR": "rockets"
+    },
+    "modules": []
+   }
+  },
+  {
+   "id": "kit_jugg_close",
+   "name": "Juggernaut / close assault",
+   "loadout": {
+    "chassis": "juggernaut",
+    "legs": "walker",
+    "reactor": "heavy",
+    "armor": "heavy",
+    "weapons": {
+     "armL": "scatter",
+     "armR": "scatter",
+     "shoulderL": "mg",
+     "shoulderR": "rockets"
+    },
+    "modules": []
+   }
+  }
+ ],
  "warMap": {
   "radius": 105,
   "wallHeight": 4.2,

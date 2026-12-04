@@ -82,6 +82,8 @@ pilots walking back and forth between two beacons.
   Both sides get the same random robot each match (`preset=same`), so a result says something about the pilots.
   Add `trace` for one `BOT_TRACE` line per robot every ten seconds: where it is, its war mode, goal and route
   length, its target, whether it sees and shoots it, and who stands on which beacon.
+  `layout=proving bluekit=<kit robot> redkit=<kit robot>` turns the arena matches into test duels: an arena
+  layout and a fixed core kit robot per side, no perks or fusion ([TACTICS.md](TACTICS.md)).
 - The packaged Shipping game has no console. Start it with `-RDBotMatch=map=2+5,size=3,time=240` for the same
   matches: the lines go to `Saved/Diagnostics` (`event=bot_match`), a picture of each match to `Saved/BotMatch`,
   and the game quits when they are done.
