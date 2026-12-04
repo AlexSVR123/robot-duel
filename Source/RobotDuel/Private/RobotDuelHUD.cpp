@@ -636,7 +636,13 @@ void ARobotDuelHUD::DrawResults(ARobotDuelGameMode* G)
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.35f), 0.f, 0.f, W, H);
 	const float Xp = ExperienceHeight(G);
-	const float Bw = 600.f * S, Bh = (G->War || G->IsTeamBattle() ? 450.f : 390.f) * S + FMath::Max(0.f, Xp - 30.f * S), Bx = W * 0.5f - Bw * 0.5f, By = H * 0.5f - Bh * 0.5f;
+	// issue #82, behind rules.bRematchBuild / rd.RematchBuild: the main cause of a loss in one line, and the robot the
+	// rematch will give the player (offline duels against the AI only; the online host is told so)
+	const FString Cause = G->LossCauseLine();
+	const bool bPickRobot = G->CanChangeRematchRobot();
+	const bool bOfflineOnly = !bPickRobot && G->RematchBuildEnabled() && G->IsOnlineHost();
+	const float CauseH = Cause.IsEmpty() ? 0.f : 28.f * S, PickH = bPickRobot || bOfflineOnly ? 44.f * S : 0.f;
+	const float Bw = 600.f * S, Bh = (G->War || G->IsTeamBattle() ? 450.f : 390.f) * S + FMath::Max(0.f, Xp - 30.f * S) + CauseH + PickH, Bx = W * 0.5f - Bw * 0.5f, By = H * 0.5f - Bh * 0.5f;
 	const bool bVsAI = !G->IsWatchMode() && G->LocalRobot();
 	const bool bWon = bVsAI && ((G->War || G->IsTeamBattle())?G->WinningTeam==G->LocalRobot()->Team:G->Winner == G->LocalRobot());
 	const FLinearColor Band = bVsAI ? (bWon ? FLinearColor(0.3f, 0.75f, 0.45f) : FLinearColor(0.85f, 0.3f, 0.22f)) : (G->Winner ? G->Winner->TeamColor : Mute);
@@ -645,7 +651,8 @@ void ARobotDuelHUD::DrawResults(ARobotDuelGameMode* G)
 	const FRobotDisplay Title = bVsAI ? FRobotDisplay(bWon ? TEXT("VICTORY") : TEXT("DEFEAT")) : G->IsTeamBattle() && G->WinningTeam>=0?FRobotDisplay(G->WinningTeam==0?TEXT("BLUE TEAM WINS"):TEXT("RED TEAM WINS")):(G->Winner?FRobotLocale::Format(TEXT("%s WINS"),*Upper(RobotNames::Shown(*G->Winner))):FRobotDisplay(TEXT("DRAW")));
 	Text(Title, W * 0.5f, By + 22.f * S, Ink, 2.f, 1, true);
 	Text(FRobotDisplay::Ready(RobotNames::Line(GetWorld(), G->EndReason)), W * 0.5f, By + 82.f * S, Mute, 0.9f, 1);
-	float Ry = By + 118.f * S;
+	if (!Cause.IsEmpty()) Text(Cause, W * 0.5f, By + 110.f * S, Warn, 0.82f, 1, false, Bw - 48.f * S);
+	float Ry = By + 118.f * S + CauseH;
 	if(G->IsTeamBattle())
 	{
 		FRobotTally Totals[2];for(const ARobotPawn* R:G->Robots)if(R && R->Team>=0 && R->Team<2)
@@ -690,6 +697,20 @@ void ARobotDuelHUD::DrawResults(ARobotDuelGameMode* G)
 		Line(TEXT("Plates broken"), FString::FromInt(A->Tally.Plates), FString::FromInt(B->Tally.Plates));
 		Line(TEXT("Ricochets taken"), FString::FromInt(A->Tally.Rics), FString::FromInt(B->Tally.Rics));
 		Line(TEXT("Match time"), FString::Printf(TEXT("%d:%02d"), FMath::FloorToInt(G->MatchTime / 60.f), FMath::FloorToInt(G->MatchTime) % 60), FString());
+	}
+	if (PickH > 0.f)
+	{
+		const float Py = By + Bh - 74.f * S - Xp - PickH + 4.f * S, Ah = 32.f * S, Aw = 44.f * S;
+		if (bPickRobot)
+		{
+			const FLinearColor ArrowFill(0.16f, 0.19f, 0.22f, 0.95f);
+			const float Nx = Bx + 250.f * S, Nw = Bw - 250.f * S - 40.f * S;
+			Text(TEXT("Rematch robot  (Left/Right)"), Bx + 30.f * S, Py + 6.f * S, Mute, 0.82f);
+			TextButton(Nx, Py, Aw, Ah, TEXT("<"), TEXT("rematchrobot"), 0, ArrowFill, Ink, 0.9f);
+			Text(FRobotDisplay(G->RematchRobotName()), Nx + Nw * 0.5f, Py + 6.f * S, G->RematchRobotChanged() ? Warn : Ink, 0.85f, 1, false, Nw - Aw * 2.f - 12.f * S);
+			TextButton(Nx + Nw - Aw, Py, Aw, Ah, TEXT(">"), TEXT("rematchrobot"), 1, ArrowFill, Ink, 0.9f);
+		}
+		else Text(TEXT("Robot change for the rematch is offline only: online, each player picks a robot in the lobby"), W * 0.5f, Py + 6.f * S, Mute, 0.78f, 1, false, Bw - 48.f * S);
 	}
 	DrawExperience(G, Bx + 40.f * S, By + Bh - 74.f * S - Xp, Bw - 80.f * S); // takes the place of the old "+credits" line and the room added to the panel
 	const float Btw = 250.f * S, Bth = 50.f * S, Bty = By + Bh - 70.f * S;

@@ -969,6 +969,7 @@ void ARobotDuelGameMode::EndMatch(ARobotPawn* Loser, const FString& Reason)
 	if (State == ERobotMatchState::Over || State == ERobotMatchState::Menu) return;
 	if(IsTeamBattle() && !War && Loser && AliveOnTeam(Loser->Team)>0)return;
 	State = ERobotMatchState::Over;
+	RematchPlayed = RematchPick(); // the results screen marks a different robot picked for the rematch
 	for(FConstPlayerControllerIterator It=GetWorld()->GetPlayerControllerIterator();It;++It)
 		if(auto* PC=Cast<ARobotPlayerController>(It->Get()))FRobotPartLockTelemetry::ReportMatchEnd(*PC);
 	EndReason = Reason;

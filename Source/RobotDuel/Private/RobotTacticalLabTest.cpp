@@ -102,6 +102,11 @@ bool FRobotTacticalDataTest::RunTest(const FString&)
 	const TArray<FString> Problems = FRobotTacticalLab::Validate(S, D);
 	for (const FString& P : Problems) AddError(P);
 	TestTrue(TEXT("the stand's data checks against the game's data"), Problems.IsEmpty());
+	// a fixed step keeps the machine's load out of the results (docs/TACTICS.md "Fixed step")
+	TestTrue(TEXT("the stand runs with a fixed step"), S.TickRate >= 20 && S.TickRate <= 240);
+	FTacticalStandDef Coarse = S;
+	Coarse.TickRate = 5;
+	TestFalse(TEXT("a tick rate too coarse to fight in is refused"), FRobotTacticalLab::Validate(Coarse, D).IsEmpty());
 
 	FString Error;
 	FTacticalStandDef Bad;

@@ -562,6 +562,14 @@ struct FRulesDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CritChance = 0.08f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CritBelowCore = 0.6f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FCritDef> Crits;
+	/** What sets off a crit (issue #82): "random" (default, as before: a hit on the core below critBelowCore rolls
+	 *  critChance) or "zone" (the same effects, every time, from a hit that reaches a named weak zone below
+	 *  critBelowCore, once per effect and robot). rd.CritMode overrides it; see RobotCritZones.h. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString CritMode = TEXT("random");
+	/** Rematch with a build change (issue #82): the results screen of an offline duel against the AI offers another
+	 *  robot for the rematch and names the main cause of a loss in one line. Off (default) = the results screen as
+	 *  before. rd.RematchBuild overrides it; see RobotLossCause.h. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) bool bRematchBuild = false;
 	/** Overheat latch: a gun whose shot leaves no room for its next pulse, or a core that no gun fits any more, stays
 	 *  locked until it has cooled to this share of its capacity. 0 = locked only until the next shot fits. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OverheatResume = 0.35f;

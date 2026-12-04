@@ -31,6 +31,7 @@
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
 #include "Misc/DateTime.h"
@@ -271,6 +272,10 @@ namespace
 		bool bQuit = false, bControl = false, bStop = false, bDone = false;
 		int32 BlocksArg = 0;
 		float Speed = 4.f;
+		/** Ticks per game second with a fixed step (FTacticalStandDef::TickRate); 0: real time times Speed. */
+		int32 TickRate = 0;
+		bool bFixedStepSet = false, bSavedFixedStep = false;
+		double SavedFixedDt = 0.;
 
 		// the episode in flight
 		enum class EPhase : uint8 { Next, Starting, Fighting };
@@ -365,6 +370,25 @@ namespace
 			return true;
 		}
 
+		/** With a fixed step every tick advances exactly 1/TickRate s of game time and the engine does not wait for the
+		 *  wall clock, so the machine's load changes how long a run takes, never what the robots do in it. */
+		void FixStep()
+		{
+			if (TickRate <= 0 || bFixedStepSet) return;
+			bSavedFixedStep = FApp::UseFixedTimeStep();
+			SavedFixedDt = FApp::GetFixedDeltaTime();
+			FApp::SetUseFixedTimeStep(true);
+			FApp::SetFixedDeltaTime(1. / double(TickRate));
+			bFixedStepSet = true;
+		}
+		void RestoreStep()
+		{
+			if (!bFixedStepSet) return;
+			FApp::SetUseFixedTimeStep(bSavedFixedStep);
+			FApp::SetFixedDeltaTime(SavedFixedDt);
+			bFixedStepSet = false;
+		}
+
 		void RestoreAll()
 		{
 			RestoreVariant();
@@ -439,7 +463,7 @@ namespace
 				if (M->State == ERobotMatchState::Fight)
 				{
 					if (Clock->T0 < 0.) Clock->T0 = Now;
-					UGameplayStatics::SetGlobalTimeDilation(W, Speed);
+					UGameplayStatics::SetGlobalTimeDilation(W, TickRate > 0 ? 1.f : Speed);
 					Phase = EPhase::Fighting;
 				}
 				else if (M->State == ERobotMatchState::Menu || ++Waited > 100) EndEpisode(TEXT("no_start"));
@@ -700,9 +724,10 @@ namespace
 #endif
 				*FEngineVersion::Current().ToString());
 			R += FString::Printf(TEXT("- Data: RobotDuelData.json version %d; TacticalStand.json version %d (crc %08x)\n"), D ? D->Version : 0, Def.Version, FCrc::StrCrc32(*DataText));
-			R += FString::Printf(TEXT("- %s; levels: %s; the enemy flies at %s; speed %.0fx\n"), SweepArg.IsEmpty() ? *FString::Printf(TEXT("Suite %s"), *Suite) : *FString::Printf(TEXT("Sweep %s"), *SweepArg),
+			const FString Pace = TickRate > 0 ? FString::Printf(TEXT("fixed step of 1/%d s, as fast as the machine allows"), TickRate) : FString::Printf(TEXT("speed %.0fx of real frame time"), Speed);
+			R += FString::Printf(TEXT("- %s; levels: %s; the enemy flies at %s; %s\n"), SweepArg.IsEmpty() ? *FString::Printf(TEXT("Suite %s"), *Suite) : *FString::Printf(TEXT("Sweep %s"), *SweepArg),
 				*FString::JoinBy(Levels, TEXT(", "), [&](const FString& L) { return FString::Printf(TEXT("%s (ai %s)"), *L, *AiOf(L)); }),
-				Def.EnemyLevel.IsEmpty() ? TEXT("the subject's level") : *FString::Printf(TEXT("%s (ai %s)"), *Def.EnemyLevel, *AiOf(Def.EnemyLevel)), Speed);
+				Def.EnemyLevel.IsEmpty() ? TEXT("the subject's level") : *FString::Printf(TEXT("%s (ai %s)"), *Def.EnemyLevel, *AiOf(Def.EnemyLevel)), *Pace);
 			FString Ov;
 			for (const TPair<FString, float>& O : Def.Overrides) Ov += FString::Printf(TEXT("%s`%s` = %g"), Ov.IsEmpty() ? TEXT("") : TEXT(", "), *O.Key, O.Value);
 			R += FString::Printf(TEXT("- Overrides for the run (put back at the end, never saved): %s\n"), Ov.IsEmpty() ? TEXT("none") : *Ov);
@@ -829,7 +854,8 @@ namespace
 			J->SetStringField(TEXT("sweep"), SweepArg);
 			J->SetBoolField(TEXT("control"), bControl);
 			J->SetStringField(TEXT("layout"), Def.Layout);
-			J->SetNumberField(TEXT("speed"), Speed);
+			J->SetNumberField(TEXT("speed"), TickRate > 0 ? 1.f : Speed);
+			J->SetNumberField(TEXT("tickRate"), TickRate);
 			J->SetStringField(TEXT("decideLevel"), Def.DecideLevel);
 			J->SetStringField(TEXT("enemyLevel"), Def.EnemyLevel);
 			TSharedRef<FJsonObject> Lv = MakeShared<FJsonObject>();
@@ -887,6 +913,7 @@ namespace
 			// the game's own data first, then the menu: its preview robots are built from the real numbers again
 			RestoreAll();
 			if (W) UGameplayStatics::SetGlobalTimeDilation(W, 1.f);
+			RestoreStep();
 			if (ARobotDuelGameMode* M = G())
 			{
 				M->EnterMenu();
@@ -963,6 +990,9 @@ namespace
 		Run->Speed = Def.Speed;
 		FParse::Value(*Line, TEXT("speed="), Run->Speed);
 		Run->Speed = FMath::Clamp(Run->Speed, 1.f, 16.f);
+		Run->TickRate = Def.TickRate;
+		FParse::Value(*Line, TEXT("tick="), Run->TickRate);
+		if (Run->TickRate != 0) Run->TickRate = FMath::Clamp(Run->TickRate, 20, 240);
 
 		TArray<FString> Ids = ListArg(Line, TEXT("scenario="));
 		if (Ids.IsEmpty() || Ids.Contains(TEXT("all"))) { Ids.Reset(); for (const FTacticalStandScenario& S : Def.Scenarios) Ids.Add(S.Id); }
@@ -1010,6 +1040,7 @@ namespace
 			Run->Overridden.Add(TPair<FString, double>(O.Key, Old));
 		}
 		Run->SavedBlueSkill = M->BlueDifficulty;
+		Run->FixStep();
 		Run->StartedUtc = FDateTime::UtcNow();
 		Run->Wall0 = FPlatformTime::Seconds();
 		FFileHelper::SaveStringToFile(TEXT("run_id,scenario,scenario_version,sweep,knob,value,level,ai_level,enemy_ai_level,observe,situation,block,seed,arm,policy,subject_side,subject_kit,enemy_kit,counted,success,subject_alive,enemy_out,core_lost,duration_s,end,dealt,taken,shots,hits,subject_notes,enemy_notes,wall_s,own_core_lost") LINE_TERMINATOR,
