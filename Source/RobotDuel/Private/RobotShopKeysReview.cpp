@@ -46,6 +46,7 @@ struct FShopKeysReview
 	FRobotLoadout OldPlayer, OldEnemy;
 	FWarSide TypeaheadBefore;
 	FRobotVideo VideoBefore;
+	bool TraceKeys=false;
 
 	UWorld* W() const { return World.Get(); }
 	ARobotPlayerController* PC() const { return Controller.Get(); }
@@ -89,9 +90,20 @@ struct FShopKeysReview
 	}
 	void Frame()
 	{
-		PC()->PlayerInput->ProcessInputStack(TArray<UInputComponent*>(), 1.f / 60.f, W()->IsPaused());
+		if(TraceKeys)InputTrace(TEXT("before-tick"));
+		// PlayerTick's parent processes the engine stack once; a second explicit
+		// ProcessInputStack would erase fresh-key edges before the pilot sees them.
 		PC()->PlayerTick(1.f / 60.f);
+		if(TraceKeys)InputTrace(TEXT("after-tick"));
 		Quiet(); // buying replaces the pawn; freeze that new pawn too
+	}
+	void InputTrace(const TCHAR* When)
+	{
+		Line(FString::Printf(TEXT("SHOP_INPUT %s paused=%d settings=%d state=%d watch=%d shop=%d perk=%d picked=%d credits=%.0f before=%.0f one=%d/%d/%d four=%d/%d/%d bind=%s shopkey=%d/%d/%d"),
+			When,W()->IsPaused(),PC()->bSettingsOpen,int32(G()->State),G()->IsWatchMode(),War()->bShopOpen,G()->Perk.bOpen,G()->Perk.Picked,War()->Economy(0).Credits,Before,
+			PC()->IsInputKeyDown(EKeys::One),PC()->IsPilotKeyDown(EKeys::One),PC()->WasInputKeyJustPressed(EKeys::One),
+			PC()->IsInputKeyDown(EKeys::Four),PC()->IsPilotKeyDown(EKeys::Four),PC()->WasInputKeyJustPressed(EKeys::Four),
+			*FRobotVideo::BindingKey(ERobotAimBinding::Shop).ToString(),PC()->IsInputKeyDown(FRobotVideo::BindingKey(ERobotAimBinding::Shop)),PC()->IsPilotKeyDown(FRobotVideo::BindingKey(ERobotAimBinding::Shop)),PC()->WasInputKeyJustPressed(FRobotVideo::BindingKey(ERobotAimBinding::Shop))));
 	}
 	void Press(const FKey& Input) { Key(Input, IE_Pressed); Frame(); }
 	void Release(const FKey& Input) { Key(Input, IE_Released); Frame(); }
@@ -314,7 +326,7 @@ struct FShopKeysReview
 			Check(War()->Sides[0].Lo.Modules.Contains(FirstModuleId) && War()->Sides[0].Credits == Before - ModuleCost,
 				TEXT("a new affordable module buys directly through its numbered card"));
 			War()->CloseShop(); Frame(); G()->BeginPerkOffer(true, 1); Before = War()->Sides[0].Credits;
-			PC()->OpenSettings(); Tap(EKeys::One);
+			TraceKeys=true;PC()->OpenSettings(); Tap(EKeys::One);
 			Check(PC()->bSettingsOpen && !War()->bShopOpen && G()->Perk.Picked < 0 && War()->Sides[0].Credits == Before,
 				TEXT("Settings consumes digits without opening an armory, spending or picking an obscured perk"));
 			PC()->CloseSettings(); Frame();
@@ -325,7 +337,8 @@ struct FShopKeysReview
 			Tap(EKeys::One);
 			Check(G()->Perk.Picked == 0 && !War()->bShopOpen && War()->Sides[0].Credits == Before,
 				TEXT("a closed-shop perk digit chooses the perk and cannot also open Guns"));
-			G()->FinishPerks(); Pilot()->Place(FVector2D(160000.f, 160000.f), 0.f); Pilot()->bSafe = false; Frame();
+			G()->FinishPerks();Before=War()->Economy(0).Credits; // an unpicked War offer legitimately awards skip credits
+			Pilot()->Place(FVector2D(160000.f, 160000.f), 0.f); Pilot()->bSafe = false; Frame();
 			Check(!War()->CanUseArmory(Pilot()), TEXT("the pilot has left every legal armory"));
 			Tap(EKeys::Four);
 			Check(!War()->bShopOpen && War()->Sides[0].Credits == Before, TEXT("category shortcuts cannot buy or open an armory in the field"));

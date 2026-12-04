@@ -893,7 +893,7 @@ void ARobotDuelHUD::DrawAimSettings(ARobotDuelGameMode* G, ARobotPlayerControlle
 		HintY+=24.f*S;
 	}
 	const float By=Py+Ph-62.f*S, Bw=250.f*S, Bh=42.f*S, Bx=Px+Pw-24.f*S-Bw;
-	if(!Capturing) TextButton(Bx,By,Bw,Bh,TEXT("Back to settings  (Esc)"),TEXT("vaim_close"),0,FLinearColor(Accent.R,Accent.G,Accent.B,.95f),FLinearColor(.05f,.05f,.05f),.9f);
+	if(!Capturing) TextButton(Bx,By,Bw,Bh,TEXT("Back (Esc)"),TEXT("vaim_close"),0,FLinearColor(Accent.R,Accent.G,Accent.B,.95f),FLinearColor(.05f,.05f,.05f),.9f);
 	else
 	{
 		DrawRect(FLinearColor(.16f,.19f,.22f,.9f),Bx,By,Bw,Bh);

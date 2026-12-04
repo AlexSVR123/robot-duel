@@ -407,6 +407,9 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 		});
 		Add(TEXT("13-fresh-press"), [this]
 		{
+			// The wall fixture moved the robot sideways. Restore the frontal angle
+			// where the requested arm is visible instead of asking to see through core.
+			Enemy->Place(Stage, PI);
 			Acquire(TEXT("armL")); Check(Locked(TEXT("armL")), TEXT("release and a fresh press can acquire again"));
 		});
 		Add(TEXT("14-runtime-shot-attribution"), [this] { TelemetryShots(); });
@@ -587,17 +590,38 @@ struct FPartLockReview : TSharedFromThis<FPartLockReview>
 		Add(TEXT("24b-controller-key-routing"), [this]
 		{
 			TGuardValue<bool> ReviewInput(PC()->bPartLockReviewInput, true);
+			int32 RoutingFrame = 0;
 			auto RawKey = [this](const FKey& Key, EInputEvent Event)
 			{
+				Line(FString::Printf(TEXT("ROUTING_KEY key=%s event=%d raw_before=%d pilot_before=%d"),
+					*Key.GetFName().ToString(), int32(Event), PC()->IsInputKeyDown(Key), PC()->IsPilotKeyDown(Key)));
 				PC()->InputKey(FInputKeyEventArgs(W()->GetGameViewport()->Viewport,
 					FInputDeviceId::CreateFromInternalId(0), Key, Event, FPlatformTime::Cycles64()));
 			};
-			auto Frame = [this]
+			auto LogRouting = [this, &RoutingFrame](const TCHAR* Phase)
 			{
+				const auto& S = PC()->PartLock;
+				Line(FString::Printf(TEXT("ROUTING_FRAME frame=%d phase=%s target=%s part=%s visible=%d held=%d needs_release=%d reason=%s settings=%d paused=%d"),
+					RoutingFrame, Phase, S.Target.IsValid() ? *S.Target->RobotName : TEXT("none"), *S.Key.ToString(),
+					S.bVisible, S.bWasHeld, S.bNeedsRelease, *S.ReleaseReason.ToString(), PC()->bSettingsOpen, W()->IsPaused()));
+				for (int32 I = 0; I < FRobotVideo::BindingCount(); ++I)
+				{
+					const auto Action = ERobotAimBinding(I); const FKey Key = FRobotVideo::BindingKey(Action);
+					if (PC()->IsInputKeyDown(Key) || PC()->WasInputKeyJustPressed(Key))
+						Line(FString::Printf(TEXT("ROUTING_INPUT phase=%s action=%s key=%s raw=%d pilot=%d pressed=%d"),
+							Phase, *FRobotVideo::BindingName(Action), *Key.GetFName().ToString(), PC()->IsInputKeyDown(Key),
+							PC()->IsPilotKeyDown(Key), PC()->WasInputKeyJustPressed(Key)));
+				}
+			};
+			auto Frame = [this, &RoutingFrame, &LogRouting]
+			{
+				++RoutingFrame; LogRouting(TEXT("before_tick"));
 				Camera->SetActorRotation(PC()->GetControlRotation()); Manager()->UpdateCamera(1.f / 60.f);
-				PC()->PlayerInput->ProcessInputStack(TArray<UInputComponent*>(), 1.f / 60.f, W()->IsPaused());
+				// Super::PlayerTick performs TickPlayerInput/ProcessInputStack exactly once.
+				// Processing it here too would erase fresh-press edges before our route reads them.
 				PC()->PlayerTick(1.f / 60.f);
 				Camera->SetActorRotation(PC()->GetControlRotation()); Manager()->UpdateCamera(1.f / 60.f);
+				LogRouting(TEXT("after_tick"));
 			};
 			auto Press = [&RawKey, &Frame](ERobotAimBinding Binding)
 			{

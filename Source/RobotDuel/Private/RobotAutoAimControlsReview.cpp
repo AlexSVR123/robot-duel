@@ -34,13 +34,13 @@ struct FAutoAimControlsReview
 	TWeakObjectPtr<ARobotPlayerController> Controller;
 	TArray<FStep> Steps;
 	TArray<FString> Images;
-	FString Dir,IniBefore,ScratchIni,IniContentsBefore,LanguageBefore;
+	FString Dir,IniBefore,ScratchIni,IniContentsBefore,LanguageBefore,CommandLineBefore;
 	FRobotVideo VideoBefore;
 	FRobotLoadout PlayerBefore,EnemyBefore;
 	ERobotMatchMode ModeBefore=ERobotMatchMode::VsAI;
 	int32 MapBefore=0,Passed=0,Failed=0,Index=-1;
 	double Began=0.,Ready=0.;uint64 PhaseFrame=0;
-	bool Capture=false,Quit=false,Finished=false,Queued=false,HaveSettings=false,HaveFixture=false,HadIni=false;
+	bool Capture=false,Quit=false,Finished=false,Queued=false,HaveSettings=false,HaveFixture=false,HadIni=false,HaveCommandLineOverride=false;
 	bool WasGameTick=true,WasControllerTick=true,WasTest=false,WasCustom=false,WasHud=true;
 	float SpeedBefore=1.f;
 	~FAutoAimControlsReview(){Restore();}
@@ -60,7 +60,7 @@ struct FAutoAimControlsReview
 	}
 	void Frame()
 	{
-		PC()->PlayerInput->ProcessInputStack(TArray<UInputComponent*>(),1.f/60.f,W()->IsPaused());PC()->PlayerTick(1.f/60.f);
+		PC()->PlayerTick(1.f/60.f); // Super::PlayerTick processes the engine input stack exactly once.
 	}
 	void Press(const FKey& Input){Key(Input,IE_Pressed);Frame();Key(Input,IE_Released);Frame();}
 	void CheckBounds(bool Listening)
@@ -76,11 +76,19 @@ struct FAutoAimControlsReview
 	}
 	bool SetUp()
 	{
-		if(!G() || !PC() || !HUD() || !PC()->PlayerInput || !W()->GetGameViewport())return false;
+		if(!G() || !PC() || !HUD() || !PC()->PlayerInput || !W()->GetGameViewport() || !GConfig)return false;
 		// Finish the ordinary read-only settings load before redirecting any saves.
 		FRobotVideo::LoadAndApply(W());VideoBefore=FRobotVideo::Get();LanguageBefore=FRobotLocale::Language();IniBefore=GGameUserSettingsIni;
 		HadIni=FFileHelper::LoadFileToString(IniContentsBefore,*IniBefore);ScratchIni=FPaths::ConvertRelativePathToFull(Dir/TEXT("GameUserSettings.ini"));
-		HaveSettings=true;GGameUserSettingsIni=ScratchIni;
+		// UE5.8 ignores SetString for an unknown config filename. Register only
+		// this unique disposable file before allowing any settings writes.
+		if(GConfig->FindConfigFile(ScratchIni) || IFileManager::Get().FileExists(*ScratchIni)
+			|| FPaths::ConvertRelativePathToFull(IniBefore).Equals(ScratchIni,ESearchCase::IgnoreCase))return false;
+		HaveSettings=true;GConfig->Add(ScratchIni,FConfigFile());GGameUserSettingsIni=ScratchIni;
+		// -Multiprocess normally suppresses config writes. Enable them only
+		// while the global user-settings destination points at this scratch file.
+		CommandLineBefore=FCommandLine::Get();HaveCommandLineOverride=true;
+		FCommandLine::Append(TEXT(" -MultiprocessSaveConfig"));
 		auto& V=FRobotVideo::Get();V.PartLockKeyName=EKeys::W.GetFName();FRobotVideo::SanitizeAimBindings(V);
 		V.bPartLock=true;V.bPartLockAlways=false;V.PartLockSensitivity=1.f;V.Language=TEXT("en");FRobotLocale::SetLanguage(TEXT("en"));FRobotVideo::Save();
 		WasGameTick=G()->IsActorTickEnabled();WasControllerTick=PC()->IsActorTickEnabled();WasTest=G()->bTestDuel;WasCustom=G()->bUseCustomLoadouts;
@@ -155,7 +163,12 @@ struct FAutoAimControlsReview
 		}
 		if(HaveSettings)
 		{
-			HaveSettings=false;if(GConfig)GConfig->Flush(false,ScratchIni);GGameUserSettingsIni=IniBefore;FRobotVideo::Get()=VideoBefore;FRobotLocale::SetLanguage(LanguageBefore);
+			HaveSettings=false;
+			if(GConfig){GConfig->Flush(false,ScratchIni);GConfig->Remove(ScratchIni);}
+			// Restore the write-suppression policy before the ordinary path can
+			// become a target again, including setup aborts and destructor cleanup.
+			if(HaveCommandLineOverride){FCommandLine::Set(*CommandLineBefore);HaveCommandLineOverride=false;}
+			GGameUserSettingsIni=IniBefore;FRobotVideo::Get()=VideoBefore;FRobotLocale::SetLanguage(LanguageBefore);
 			if(W() && !W()->bIsTearingDown){FRobotVideo::ApplyPicture(W());if(PC())PC()->FlushPressedKeys();}
 		}
 	}
