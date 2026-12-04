@@ -299,6 +299,12 @@ public:
 	void NetTakeSlot(APlayerState* PS, int32 Index);
 	void NetStepPreset(APlayerState* PS, int32 Dir);
 	void NetSpectate(APlayerState* PS);
+	/** Host, in the fight: a person with a seat but no robot takes over the seat's living robot from the AI.
+	 *  False if they already fly a robot, have no seat, or the seat's robot is out or flown by a person. */
+	bool NetSeatGuest(APlayerController* PC);
+	/** Host: NetSeatGuest for every guest still waiting for a robot (joined during the countdown or while the
+	 *  seat's robot was out). Called when the fight starts and after each war respawn. */
+	void NetSeatWaitingGuests();
 	void BeginOnlinePerks(bool bWarRound, int32 Mk);
 	bool OnlinePerksPending() const;
 	/** The robot preset a slot will fly (people: their pick, AI: the side's menu choice); -1 = random. */
