@@ -29,6 +29,20 @@ Build tasks use normal priority. C++ compilation is limited to four concurrent
 actions; ASUS user configuration limits subsequent shader compilation to four
 workers after the first cook approached the 32 GB host's virtual-memory limit.
 
+Retention:
+Each main build used to add about 6 GB to D: (Releases\<version> with its game
+folder and zip, plus Staging\<version>), and nothing removed them; on 2026-12-04
+the drive filled after 53 builds and every build failed. Build-Release.ps1 now
+prunes at the start of a build and again after it succeeds. Staging is a per-build
+intermediate and is emptied. Under each release root (main, or a preview
+channel) it keeps the release being built, the folders that published.json (the
+next patch baseline) and latest.json (the playable ASUS build) name, versions
+listed one per line in keep.txt beside them, any release a running process was
+started from, and the newest -KeepReleases finished releases (default 3, about
+4 GB each). Everything else there is removed; published releases stay on GitHub.
+BUILD_RETENTION lines in the build log say what was removed or kept and why, and a
+removal problem never fails the build.
+
 Configuration:
 1. Run Authorize-TeamCitySetup.ps1 locally on ASUS to sign in as its TeamCity
    administrator. It saves an expiring setup API token using Windows DPAPI.

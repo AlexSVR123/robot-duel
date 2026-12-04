@@ -39,6 +39,8 @@ for 12 GiB free RAM. This permits checks during release cooking/packaging. Keep
 Unreal's -WaitMutex protection. Release/authoring use at most four compiler
 actions; the host limits shader workers to four. The light worker runs source and
 launcher checks only. Use D:\BuildCache for caches and D:\Builds for results.
+Release builds prune their own output (Tools/CI/README.txt "Retention"): to keep a
+package that a measurement still uses, add its version to D:\Builds\RobotDuel\keep.txt.
 
 The automated checkouts D:\Dev\CI\RobotDuel and D:\Dev\CI\RobotDuelChecks belong
 to CI, together with D:\Dev\CI\RobotDuelLightChecks; make changes in authoring
