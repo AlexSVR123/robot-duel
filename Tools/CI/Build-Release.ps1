@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$')][string]$Version,
     [string]$Branch='main',
     [switch]$Preview,
-    [string]$DistributionRoot
+    [string]$DistributionRoot,
+    [ValidateRange(1,50)][int]$KeepReleases=3
 )
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -31,6 +32,66 @@ function Write-BuildJson([string]$Path,$Value) {
     [IO.File]::WriteAllText($buildTemp,($Value|ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
     if(Test-Path -LiteralPath $Path){[IO.File]::Replace($buildTemp,$Path,($Path+'.previous'))}else{[IO.File]::Move($buildTemp,$Path)}
 }
+# Retention. Each main build adds about 6 GB to D: (the game folder and zip under Releases, and the package under
+# Staging), and on 2026-12-04 the drive filled after 53 builds. Every published release is also on GitHub, so ASUS keeps
+# only what it still needs. Removal problems are logged and never fail the build.
+function Test-BuildUnder([string]$Path,[string]$Root) {
+    return $Path.StartsWith(($Root.TrimEnd('\')+'\'),[StringComparison]::OrdinalIgnoreCase)
+}
+function Remove-BuildFolder([string]$Path,[string]$What) {
+    try{
+        if((Get-Item -LiteralPath $Path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){Write-Output ('BUILD_RETENTION kept '+$What+' '+$Path+': it is a link');return}
+        Remove-Item -LiteralPath $Path -Recurse -Force
+        Write-Output ('BUILD_RETENTION removed '+$What+' '+(Split-Path $Path -Leaf))
+    }catch{Write-Output ('BUILD_RETENTION could not remove '+$What+' '+$Path+': '+$_.Exception.Message)}
+}
+# Staging holds one build's package until prepare_release.py has copied it into the release. Builds that use it hold
+# the heavy-work slot, so once this build holds the slot every folder in it is left over from an earlier build.
+function Clear-BuildStaging([string]$Root) {
+    try{
+        if(-not(Test-BuildUnder $Root 'D:\Builds\RobotDuel') -or -not(Test-Path -LiteralPath $Root)){return}
+        foreach($buildOld in @(Get-ChildItem -LiteralPath $Root -Directory -Force)){Remove-BuildFolder $buildOld.FullName 'staging'}
+    }catch{Write-Output ('BUILD_RETENTION skipped staging: '+$_.Exception.Message)}
+}
+# Keeps, under one release root: the release being built; the folders that published.json (the next build's patch
+# baseline) and latest.json (the playable ASUS build) name; versions listed in keep.txt beside them, one per line, for
+# a package a measurement still uses; any release a running process was started from; and the newest $Keep releases
+# that have a release-manifest.json. Everything else under the root is removed, unfinished folders included.
+function Remove-OldReleases([string]$Root,[string]$MarkerRoot,[string]$Current,[int]$Keep) {
+    try{Remove-OldReleasesIn $Root $MarkerRoot $Current $Keep}catch{Write-Output ('BUILD_RETENTION skipped releases: '+$_.Exception.Message)}
+}
+function Remove-OldReleasesIn([string]$Root,[string]$MarkerRoot,[string]$Current,[int]$Keep) {
+    if(-not(Test-BuildUnder $Root 'D:\Builds\RobotDuel') -or -not(Test-Path -LiteralPath $Root)){return}
+    $buildRoot=[IO.Path]::GetFullPath($Root).TrimEnd('\')
+    $buildKeep=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+    [void]$buildKeep.Add([IO.Path]::GetFullPath($Current).TrimEnd('\'))
+    foreach($buildMarkerName in @('published.json','latest.json')){
+        $buildMarkerPath=Join-Path $MarkerRoot $buildMarkerName
+        if(-not(Test-Path -LiteralPath $buildMarkerPath)){continue}
+        # A marker that cannot be read keeps everything: a wrong guess here would delete the patch baseline.
+        try{$buildMarkerDir=[string]([IO.File]::ReadAllText($buildMarkerPath)|ConvertFrom-Json).ReleaseDirectory}
+        catch{Write-Output ('BUILD_RETENTION skipped: cannot read '+$buildMarkerPath);return}
+        if(-not$buildMarkerDir){Write-Output ('BUILD_RETENTION skipped: no ReleaseDirectory in '+$buildMarkerPath);return}
+        [void]$buildKeep.Add([IO.Path]::GetFullPath($buildMarkerDir).TrimEnd('\'))
+    }
+    $buildPins=Join-Path $MarkerRoot 'keep.txt'
+    if(Test-Path -LiteralPath $buildPins){
+        foreach($buildLine in [IO.File]::ReadAllLines($buildPins)){
+            $buildPin=$buildLine.Trim()
+            if($buildPin -and -not$buildPin.StartsWith('#')){[void]$buildKeep.Add((Join-Path $buildRoot $buildPin).TrimEnd('\'))}
+        }
+    }
+    $buildAll=@(Get-ChildItem -LiteralPath $buildRoot -Directory -Force)
+    $buildFinished=@($buildAll|Where-Object{Test-Path -LiteralPath (Join-Path $_.FullName 'release-manifest.json')}|Sort-Object CreationTimeUtc -Descending)
+    foreach($buildRecent in @($buildFinished|Select-Object -First $Keep)){[void]$buildKeep.Add($buildRecent.FullName.TrimEnd('\'))}
+    $buildRunning=@(Get-Process|ForEach-Object{try{$_.Path}catch{$null}}|Where-Object{$_})
+    foreach($buildOld in $buildAll){
+        $buildPath=$buildOld.FullName.TrimEnd('\')
+        if($buildKeep.Contains($buildPath)){continue}
+        if(@($buildRunning|Where-Object{Test-BuildUnder $_ $buildPath}).Count){Write-Output ('BUILD_RETENTION kept '+$buildOld.Name+': a running process was started from it');continue}
+        Remove-BuildFolder $buildPath 'release'
+    }
+}
 try {
     $buildStageTime=[Diagnostics.Stopwatch]::StartNew()
     Write-Output 'Waiting for the shared ASUS heavy-work slot...'
@@ -54,6 +115,11 @@ try {
     }
     $buildRelease=Join-Path $buildReleaseRoot $Version
     if(Test-Path -LiteralPath $buildRelease){throw 'Release output already exists; use a new build number.'}
+    $buildStagingRoot='D:\Builds\RobotDuel\Staging'
+    # Make room before building, so a full drive left by an earlier build does not fail this one.
+    Clear-BuildStaging $buildStagingRoot
+    Remove-OldReleases $buildReleaseRoot $buildMarkerRoot $buildRelease $KeepReleases
+    Write-BuildTiming 'Retention' $buildStageTime
     New-Item -ItemType Directory -Path 'D:\Dev\CI',$buildReleaseRoot -Force|Out-Null
     if(-not(Test-Path -LiteralPath (Join-Path $buildCheckout '.git'))){
         & git clone --single-branch --branch $Branch https://github.com/AlexSVR123/robot-duel.git $buildCheckout
@@ -95,7 +161,7 @@ try {
     if(-not$buildSmoke.WaitForExit(1800000)){Stop-Process -Id $buildSmoke.Id;throw 'City physics test timed out.'}
     if($buildSmoke.ExitCode -ne 0 -or ([IO.File]::ReadAllText($buildSmokeLog) -notmatch 'CITY_PHYSICS_COMPLETE passed=9 failed=0')){throw 'City physics test failed; release was not created.'}
     Write-BuildTiming 'CityTests' $buildStageTime
-    $buildPackage=Join-Path 'D:\Builds\RobotDuel\Staging' $Version
+    $buildPackage=Join-Path $buildStagingRoot $Version
     # Guests on another build must be told to update instead of joining it. The engine's network version and the Steam
     # build id both come from ProjectVersion, so each package carries its commit there (docs/ONLINE.md).
     $buildGameIni=Join-Path $buildCheckout 'Config\DefaultGame.ini'
@@ -132,6 +198,9 @@ try {
     Compress-Archive -Path (Join-Path $buildLauncher 'Windows\RobotDuelLauncher.exe'),(Join-Path $buildLauncher 'Windows\hpatchz.exe'),(Join-Path $buildLauncher 'Windows\THIRD-PARTY-NOTICES.txt'),(Join-Path $buildLauncher 'Windows\Licenses') -DestinationPath (Join-Path $buildRelease 'RobotDuelLauncher-Windows.zip')
     Write-BuildJson (Join-Path $buildMarkerRoot 'latest.json') ([ordered]@{Version=$Version;Commit=$Commit;Branch=$Branch;ReleaseDirectory=$buildRelease;Executable=(Join-Path $buildRelease 'game\RobotDuel.exe');BuiltUtc=[DateTime]::UtcNow.ToString('o')})
     Write-Output "ASUS_PLAYABLE_BUILD_READY $Version $Commit"
+    # The release now holds its own copy of the game; Publish-Release.ps1 reads only the release folder.
+    Remove-BuildFolder $buildPackage 'staging'
+    Remove-OldReleases $buildReleaseRoot $buildMarkerRoot $buildRelease $KeepReleases
     Write-BuildTiming 'Finalize' $buildStageTime
 } finally {
     Write-BuildTiming 'BuildTotal' $buildTotalTime
