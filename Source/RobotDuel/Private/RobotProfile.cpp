@@ -181,7 +181,7 @@ bool FRobotProfile::FromJson(const FString& Text, FRobotProfile& Out, bool* bOut
 	Out.FrameKills = TakeCounts(*Root, TEXT("frameKills"));
 	Out.Contracts = TakeCounts(*Root, TEXT("contracts"));
 	Out.Unlocked = TakeIds(*Root, TEXT("unlocked"));
-	// the campaign run is the campaign's own object: it checks every value when it reads it (FRobotCampaign::Run)
+	// the campaign run is the campaign's own object: it checks every value when it reads it (FRobotCampaign::Read)
 	const TSharedPtr<FJsonObject>* Run = nullptr;
 	if (Root->TryGetObjectField(TEXT("campaignRun"), Run) && Run && Run->IsValid()) Out.CampaignRun = *Run;
 	Root->RemoveField(TEXT("campaignRun"));
