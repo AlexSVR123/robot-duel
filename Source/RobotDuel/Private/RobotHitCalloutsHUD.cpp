@@ -400,7 +400,7 @@ void ARobotDuelHUD::DrawHitsDev(ARobotPlayerController* PC)
 	FString Hint;
 	for (int32 R = 0; R < N; ++R)
 	{
-		const bool bEditable = FRobotDevSettings::CanEdit(GetWorld(), R);
+		const bool bRowEditable = FRobotDevSettings::CanEdit(GetWorld(), R);
 		const float Y = Top + R * RowH;
 		const bool bFocus = PC->HitsDevRow == R, bHot = Hovered(CellX, Y, CellW, RowH - 3.f * S);
 		if (bFocus || bHot) DrawRect(FLinearColor(1.f, 1.f, 1.f, bFocus ? .07f : .035f), CellX, Y, CellW, RowH - 3.f * S);
@@ -410,10 +410,10 @@ void ARobotDuelHUD::DrawHitsDev(ARobotPlayerController* PC)
 		for (int32 K = 0; K < 2; ++K)
 		{
 			const float Ax = K == 0 ? ValueX : ValueX + ValueW - Ab;
-			const bool bA = bEditable && Hovered(Ax, Y + 2.f * S, Ab, RowH - 7.f * S);
+			const bool bA = bRowEditable && Hovered(Ax, Y + 2.f * S, Ab, RowH - 7.f * S);
 			DrawRect(bA ? FLinearColor(.3f, .35f, .4f, .95f) : FLinearColor(.16f, .19f, .22f, .9f), Ax, Y + 2.f * S, Ab, RowH - 7.f * S);
-			Text(K == 0 ? TEXT("<") : TEXT(">"), Ax + Ab * .5f, Y + 4.f * S, bEditable ? HitInk : HitMute * .5f, .85f, 1);
-			if (bEditable) AddButton(Ax, Y + 2.f * S, Ab, RowH - 7.f * S, TEXT("vhits_set"), R * 2 + K);
+			Text(K == 0 ? TEXT("<") : TEXT(">"), Ax + Ab * .5f, Y + 4.f * S, bRowEditable ? HitInk : HitMute * .5f, .85f, 1);
+			if (bRowEditable) AddButton(Ax, Y + 2.f * S, Ab, RowH - 7.f * S, TEXT("vhits_set"), R * 2 + K);
 		}
 		Text(FRobotDevSettings::Value(GetWorld(), R), ValueX + ValueW * .5f, Y + 5.f * S, HitInk, .8f, 1, false, ValueW - Ab * 2.f - 8.f * S);
 		if (bHot || (bFocus && Hint.IsEmpty()))
