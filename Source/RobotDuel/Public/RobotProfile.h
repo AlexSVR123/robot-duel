@@ -20,11 +20,45 @@
 
 class FJsonObject;
 
+/** What one garage robot has done (RobotGarage.h). Added on the owner's own PC when a match ends, like experience. */
+struct ROBOTDUEL_API FRobotGarageRecord
+{
+	int32 Matches = 0, Wins = 0, Kills = 0, Parts = 0;
+	int64 Damage = 0;
+};
+
+/** A robot of the person's own (RobotGarage.h): a name, a look, a history and a shopping list. It fights with the
+ *  numbers of the preset it is built on, exactly as anyone who picks that preset. */
+struct ROBOTDUEL_API FRobotGarageRobot
+{
+	/** "r1", "r2"...: unique in the profile and never given to another robot, even after this one is deleted. */
+	FString Id;
+	/** As the person typed it. */
+	FString Name;
+	/** The preset it is built on: the preset's id when it has one, else its name. Frame, legs and arena guns come from it. */
+	FString Preset;
+	/** The preset's frame and legs when the robot was built or last changed: shown in the garage, and used to find
+	 *  the robot a preset again if the data renames its own. */
+	FString Frame, Legs;
+	/** Its own look: "paint:<frame>", "finish:<frame>", "gun:<gun>" -> item id (RobotCosmetics.h). Banner and title
+	 *  belong to the pilot and stay in FRobotProfile::Cosmetics. */
+	TMap<FString, FString> Look;
+	FRobotGarageRecord Record;
+	/** The saved build: shop steps in order (FRobotGarage::StepToken). A plan the shop points at, never gear. */
+	TArray<FString> Build;
+	/** ISO 8601 UTC. */
+	FString Created;
+	/** Fields of this robot that this build does not know; written back as they were. */
+	TSharedPtr<FJsonObject> Unknown;
+};
+
 struct ROBOTDUEL_API FRobotProfile
 {
 	/** Raise this and add a step to the migration table in RobotProfile.cpp when a saved field changes meaning.
-	    Adding a new optional field needs neither. */
-	static constexpr int32 CurrentVersion = 1;
+	    Adding a new optional field needs neither.
+	    2: the garage. "cosmetics" is now the pilot's own look (banner, title) and the look of preset robots; a garage
+	       robot keeps its own paint, finish and gun skins. */
+	static constexpr int32 CurrentVersion = 2;
 
 	int32 Version = CurrentVersion;
 	/** Pilot experience and the rank it has reached (rank thresholds live in RobotDuelData.json). */
@@ -47,6 +81,10 @@ struct ROBOTDUEL_API FRobotProfile
 	TMap<FString, FString> Cosmetics;
 	/** Earned cosmetic ids granted outright (contracts, events). Never lists a paid item: those are asked of Steam. */
 	TArray<FString> Unlocked;
+	/** The garage: the person's own robots, in the order they were built (RobotGarage.h). */
+	TArray<FRobotGarageRobot> Garage;
+	/** The number the next garage robot's id gets. */
+	int32 GarageNext = 1;
 	/** ISO 8601 UTC, for support only. */
 	FString Created, Saved;
 	/** Top-level fields this build does not know; written back as they were. */

@@ -2,6 +2,7 @@
 
 #include "RobotCodex.h"
 #include "RobotDuelData.h"
+#include "RobotGarage.h"
 #include "RobotMastery.h"
 #include "RobotProfile.h"
 #include "RobotRewards.h"
@@ -340,5 +341,8 @@ TMap<FString, FString> FRobotCosmetics::LocalWorn(const UObject* Context)
 	URobotDuelDataSubsystem* DataSystem = URobotDuelDataSubsystem::Get(Context);
 	URobotProfileSubsystem* ProfileSystem = URobotProfileSubsystem::Get(Context);
 	if (!DataSystem || !DataSystem->IsLoaded() || !ProfileSystem) return TMap<FString, FString>();
+	// a garage robot in play wears its own paint, finish and gun skins (RobotGarage.h); a preset wears the pilot's
+	const FString Robot = FRobotGarage::LocalRobot(Context);
+	if (!Robot.IsEmpty()) return FRobotGarage::Worn(DataSystem->GetData(), ProfileSystem->Profile(), Robot, Store());
 	return Worn(DataSystem->GetData(), ProfileSystem->Profile(), Store());
 }

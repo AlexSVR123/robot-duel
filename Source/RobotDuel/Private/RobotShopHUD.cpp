@@ -9,6 +9,7 @@
 #include "RobotShopKeyboard.h"
 #include "RobotPlayerController.h"
 #include "RobotNet.h"
+#include "RobotGarage.h"
 #include "Engine/Canvas.h"
 
 namespace
@@ -188,6 +189,20 @@ void ARobotDuelHUD::ShopAction(FName Action,int32 Arg)
 		ShopTab=Entry.StartsWith(TEXT("m:"))?1:0;ShopGroup=ShopPage=0;ShopSelection=Entry.Mid(2);
 		bShopAffordableOnly=false;bShopFocusSelection=true;ShopRecipeHistory.Reset();return;
 	}
+	if(Action==TEXT("shop_plan"))
+	{
+		// the saved build's next step, opened in the catalog where the person buys it like anything else
+		auto* War=KeyboardWar(this);if(!War)return;
+		const auto& D=URobotDuelDataSubsystem::D(this);const int32 Buyer=War->LocalEconomyIndex();const auto& P=War->Economy(Buyer);const auto& Build=FRobotGarage::BuildInPlay();
+		FWarItem Item;FRobotBuildStep Step;
+		const int32 At=FRobotGarage::NextStep(D,Build,P,[War,Buyer](const FWarItem& I){return War->Quote(Buyer,I);},&Item);
+		if(At==INDEX_NONE || !FRobotGarage::ParseStep(Build[At],Step))return;
+		if(const auto* Ch=D.Chassis.Find(P.Lo.Chassis); Ch && !Step.Slot.IsEmpty())
+			if(const int32 Mount=Ch->Slots.Find(Step.Slot);Mount!=INDEX_NONE){ShopSlot=Mount;bShopSlotExplicit=true;RememberHand(this);}
+		if(Step.Kind==FRobotBuildStep::EKind::Fuse){if(Item.Id.StartsWith(TEXT("f:")))ShopAction(TEXT("shop_recipe_open"),FCString::Atoi(*Item.Id.Mid(2)));return;}
+		ShopTab=Step.Kind==FRobotBuildStep::EKind::Gun?0:1;ShopGroup=ShopPage=0;ShopSelection=Step.Id;
+		bShopAffordableOnly=false;bShopFocusSelection=true;ShopRecipeHistory.Reset();ShopKeys->Category=CategoryFor(ShopTab,ShopGroup);return;
+	}
 	if(Action==TEXT("shop_affordable")){bShopAffordableOnly=!bShopAffordableOnly;ShopPage=0;ShopSelection.Reset();bShopFocusSelection=false;return;}
 	if(Action==TEXT("shop_hangar"))
 	{
@@ -333,6 +348,28 @@ void ARobotDuelHUD::DrawShopStart(ARobotWar* War,float Y0,float X,float Width)
 	Text(TEXT("Opening money is granted once per match. Saving is a valid choice."),X,Y0+771.f*S,ShopMuted,.82f,0,false,Width);
 }
 
+void ARobotDuelHUD::DrawShopPlan(ARobotWar* War,float X0,float Y,float W)
+{
+	const auto& Build=FRobotGarage::BuildInPlay();const int32 Buyer=War?War->LocalEconomyIndex():INDEX_NONE;
+	if(Build.IsEmpty() || Buyer<0)return;
+	const auto& D=URobotDuelDataSubsystem::D(this);const auto& P=War->Economy(Buyer);
+	FWarItem Item;FWarQuote Q;FRobotBuildStep Step;
+	// only Quote is asked: the plan changes no price, no credits and no loadout
+	const int32 At=FRobotGarage::NextStep(D,Build,P,[War,Buyer](const FWarItem& I){return War->Quote(Buyer,I);},&Item,&Q);
+	const float H=44.f*S,LabelW=320.f*S,ButtonW=186.f*S;
+	Panel(X0,Y,W,H,FLinearColor(.025f,.038f,.05f,.98f),ShopEdge);DrawRect(ShopGold,X0,Y,3.f*S,H);
+	Text(FRobotLocale::Format(TEXT("SAVED BUILD  %s"),*FRobotGarage::NameInPlay()),X0+16.f*S,Y+12.f*S,ShopGold,.82f,0,false,LabelW-24.f*S,true);
+	if(At==INDEX_NONE || !FRobotGarage::ParseStep(Build[At],Step))
+	{
+		Text(TEXT("Every step of the saved build is done."),X0+LabelW,Y+12.f*S,ShopMuted,.82f,0,false,W-LabelW-16.f*S,true);
+		return;
+	}
+	Text(FRobotLocale::Format(TEXT("Next, step %d of %d: %s"),At+1,Build.Num(),*FRobotGarage::Describe(D,Step)),X0+LabelW,Y+12.f*S,ShopInk,.82f,0,false,W-LabelW-ButtonW-170.f*S,true);
+	const FString Cost=Q.bOk?FRobotLocale::Source(TEXT("%d cr"),Q.Cost):FRobotLocale::Source(TEXT("Save %d cr"),FMath::Max(1,FMath::CeilToInt(Q.Cost-P.Credits)));
+	Text(Cost,X0+W-ButtonW-16.f*S,Y+12.f*S,Q.bOk?ShopGold:ShopMuted,.82f,2,false,150.f*S,true);
+	TextButton(X0+W-ButtonW-6.f*S,Y+6.f*S,ButtonW,H-12.f*S,TEXT("Show in the shop"),TEXT("shop_plan"),0,ShopCard,ShopBlue,.8f);
+}
+
 void ARobotDuelHUD::DrawShop(ARobotWar* War)
 {
 	if(!War || War->LocalEconomyIndex()<0)return;
@@ -346,10 +383,11 @@ void ARobotDuelHUD::DrawShop(ARobotWar* War)
 		if(ShopSlot<0)for(int32 I=0;I<Ch->Slots.Num();++I)if(P.Lo.Weapons.FindRef(Ch->Slots[I]).IsEmpty()){ShopSlot=I;break;}if(ShopSlot<0)ShopSlot=0;
 	}
 	War->ShopItems.Reset();ShopCardIds.Reset();const float OldS=S;constexpr float PW=1260.f,PH=800.f;
-	S=FMath::Min(OldS,FMath::Min(Canvas->ClipX/(PW+20.f),Canvas->ClipY/(PH+20.f)));
+	const float PlanH=FRobotGarage::BuildInPlay().IsEmpty()?0.f:52.f; // a garage robot's saved build, in a strip under the window
+	S=FMath::Min(OldS,FMath::Min(Canvas->ClipX/(PW+20.f),Canvas->ClipY/(PH+PlanH+20.f)));
 	ON_SCOPE_EXIT{S=OldS;};
-	const float X0=(Canvas->ClipX-PW*S)*.5f,Y0=(Canvas->ClipY-PH*S)*.5f;
-	auto Finish=[&]{DrawShopKeys(War,X0,Y0);S=OldS;};
+	const float X0=(Canvas->ClipX-PW*S)*.5f,Y0=(Canvas->ClipY-(PH+PlanH)*S)*.5f;
+	auto Finish=[&]{if(PlanH>0.f)DrawShopPlan(War,X0,Y0+(PH+8.f)*S,PW*S);DrawShopKeys(War,X0,Y0);S=OldS;};
 	Panel(X0,Y0,PW*S,PH*S,FLinearColor(.025f,.038f,.05f,.98f),ShopEdge);DrawRect(ShopBlue,X0,Y0,PW*S,3.f*S);
 	const bool bHire=War->UsesTeamCourtyards() && !War->HasFixedTeams() && War->HangarOpen() && R && War->AtBase(R) && R->IsShopSafe();
 	// Keep the translated title clear of the hire button and opening countdown.

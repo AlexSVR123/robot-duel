@@ -31,13 +31,23 @@ namespace
 	const int32 MaxEntries = 4096;
 	const int32 MaxIdLength = 64;
 	const int64 MaxFileBytes = 8 * 1024 * 1024;
+	/** Garage robots read from a file; the data's garage.slots is the limit for building new ones. */
+	const int32 MaxGarage = 64;
+	/** A typed name keeps at most this many characters in the file; the data's garage.nameLength limits typing. */
+	const int32 MaxNameLength = 64;
+	/** Saved build steps per robot, and the length of one (FRobotGarage::ParseStep reads them). */
+	const int32 MaxBuild = 256, MaxStepLength = 220;
 
 	// Migrations[N] turns a version N file into version N + 1. They run in order on the parsed JSON, before any
 	// field is read, so a step can rename or reshape fields freely.
 	typedef void (*FMigration)(FJsonObject&);
 	/** Development builds before the first release wrote the version 1 fields without a version number. */
 	void FromUnversioned(FJsonObject&) {}
-	const FMigration Migrations[] = { &FromUnversioned };
+	/** Version 2 brought the garage. Nothing in a version 1 file is reshaped: "cosmetics" keeps every slot the pilot
+	    wore, which is now the pilot's own look and the look of preset robots, and a new garage robot starts from it
+	    (FRobotGarage::Create). The step is here so the file says which meaning its "cosmetics" has. */
+	void FromVersion1(FJsonObject&) {}
+	const FMigration Migrations[] = { &FromUnversioned, &FromVersion1 };
 	static_assert(UE_ARRAY_COUNT(Migrations) == FRobotProfile::CurrentVersion, "one migration step per past profile version");
 
 	bool IsId(const FString& S) { return !S.IsEmpty() && S.Len() <= MaxIdLength; }
@@ -105,6 +115,69 @@ namespace
 		return Out;
 	}
 
+	/** A name a person typed: printable characters only, trimmed, and not longer than the file allows. */
+	FString CleanTyped(const FString& In)
+	{
+		FString Out;
+		for (const TCHAR C : In) if (C >= 32 && C != 127 && !(C >= 0x80 && C < 0xA0)) Out.AppendChar(C);
+		return Out.TrimStartAndEnd().Left(MaxNameLength);
+	}
+
+	/** The garage: an array of robot objects. A robot without an id or a preset is dropped; everything else is
+	    repaired, and the fields of a robot this build does not know are kept for writing back. */
+	TArray<FRobotGarageRobot> TakeGarage(FJsonObject& O, const TCHAR* Key)
+	{
+		TArray<FRobotGarageRobot> Out;
+		const TArray<TSharedPtr<FJsonValue>>* A = nullptr;
+		if (O.TryGetArrayField(Key, A) && A)
+			for (const TSharedPtr<FJsonValue>& V : *A)
+			{
+				const TSharedPtr<FJsonObject>* Entry = nullptr;
+				if (!V.IsValid() || !V->TryGetObject(Entry) || !Entry || !Entry->IsValid() || Out.Num() >= MaxGarage) continue;
+				// work on a copy, so that the fields taken out below leave only the unknown ones
+				const TSharedRef<FJsonObject> R = MakeShared<FJsonObject>();
+				R->Values = (*Entry)->Values;
+				FRobotGarageRobot Robot;
+				Robot.Id = TakeString(*R, TEXT("id"));
+				FString Typed;
+				if (const TSharedPtr<FJsonValue> N = R->TryGetField(TEXT("name")); N.IsValid() && N->Type == EJson::String) N->TryGetString(Typed);
+				R->RemoveField(TEXT("name"));
+				Robot.Name = CleanTyped(Typed);
+				Robot.Preset = TakeString(*R, TEXT("preset"));
+				Robot.Frame = TakeString(*R, TEXT("frame"));
+				Robot.Legs = TakeString(*R, TEXT("legs"));
+				Robot.Look = TakeNames(*R, TEXT("look"));
+				const TSharedPtr<FJsonObject>* Rec = nullptr;
+				if (R->TryGetObjectField(TEXT("record"), Rec) && Rec && Rec->IsValid())
+				{
+					FJsonObject& C = **Rec;
+					Robot.Record.Matches = int32(TakeNumber(C, TEXT("matches"), MaxCount));
+					Robot.Record.Wins = int32(TakeNumber(C, TEXT("wins"), MaxCount));
+					Robot.Record.Kills = int32(TakeNumber(C, TEXT("kills"), MaxCount));
+					Robot.Record.Parts = int32(TakeNumber(C, TEXT("parts"), MaxCount));
+					Robot.Record.Damage = int64(TakeNumber(C, TEXT("damage"), MaxExperience));
+					Robot.Record.Wins = FMath::Min(Robot.Record.Wins, Robot.Record.Matches);
+				}
+				R->RemoveField(TEXT("record"));
+				const TArray<TSharedPtr<FJsonValue>>* Steps = nullptr;
+				if (R->TryGetArrayField(TEXT("build"), Steps) && Steps)
+					for (const TSharedPtr<FJsonValue>& Step : *Steps)
+					{
+						FString S;
+						// a step names a mount and up to three guns ("fuse:armL:a+b=c"), so it may be longer than an id
+						if (Step.IsValid() && Step->Type == EJson::String && Step->TryGetString(S) && !S.IsEmpty() && S.Len() <= MaxStepLength && Robot.Build.Num() < MaxBuild) Robot.Build.Add(S);
+					}
+				R->RemoveField(TEXT("build"));
+				Robot.Created = TakeString(*R, TEXT("created"));
+				if (Robot.Name.IsEmpty()) Robot.Name = Robot.Id;
+				if (!IsId(Robot.Id) || !IsId(Robot.Preset) || Out.ContainsByPredicate([&](const FRobotGarageRobot& Seen) { return Seen.Id == Robot.Id; })) continue;
+				if (R->Values.Num() > 0) Robot.Unknown = R;
+				Out.Add(MoveTemp(Robot));
+			}
+		O.RemoveField(Key);
+		return Out;
+	}
+
 	TArray<TSharedPtr<FJsonValue>> IdValues(const TArray<FString>& Ids)
 	{
 		TArray<TSharedPtr<FJsonValue>> Out;
@@ -116,6 +189,32 @@ namespace
 	{
 		TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
 		for (const TPair<FString, int32>& P : Counts) O->SetNumberField(P.Key, P.Value);
+		return O;
+	}
+
+	TSharedRef<FJsonObject> GarageObject(const FRobotGarageRobot& Robot)
+	{
+		TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+		O->SetStringField(TEXT("id"), Robot.Id);
+		O->SetStringField(TEXT("name"), Robot.Name);
+		O->SetStringField(TEXT("preset"), Robot.Preset);
+		O->SetStringField(TEXT("frame"), Robot.Frame);
+		O->SetStringField(TEXT("legs"), Robot.Legs);
+		TSharedRef<FJsonObject> Look = MakeShared<FJsonObject>();
+		for (const TPair<FString, FString>& P : Robot.Look) Look->SetStringField(P.Key, P.Value);
+		O->SetObjectField(TEXT("look"), Look);
+		TSharedRef<FJsonObject> Rec = MakeShared<FJsonObject>();
+		Rec->SetNumberField(TEXT("matches"), FMath::Max(Robot.Record.Matches, 0));
+		Rec->SetNumberField(TEXT("wins"), FMath::Max(Robot.Record.Wins, 0));
+		Rec->SetNumberField(TEXT("kills"), FMath::Max(Robot.Record.Kills, 0));
+		Rec->SetNumberField(TEXT("parts"), FMath::Max(Robot.Record.Parts, 0));
+		Rec->SetNumberField(TEXT("damage"), double(FMath::Max<int64>(Robot.Record.Damage, 0)));
+		O->SetObjectField(TEXT("record"), Rec);
+		O->SetArrayField(TEXT("build"), IdValues(Robot.Build));
+		O->SetStringField(TEXT("created"), Robot.Created);
+		if (Robot.Unknown.IsValid())
+			for (const auto& Pair : Robot.Unknown->Values)
+				if (!O->HasField(*Pair.Key)) O->SetField(FStringView(*Pair.Key), Pair.Value);
 		return O;
 	}
 
@@ -147,6 +246,10 @@ FString FRobotProfile::ToJson() const
 	TSharedRef<FJsonObject> Worn = MakeShared<FJsonObject>();
 	for (const TPair<FString, FString>& P : Cosmetics) Worn->SetStringField(P.Key, P.Value);
 	O->SetObjectField(TEXT("cosmetics"), Worn);
+	TArray<TSharedPtr<FJsonValue>> Robots;
+	for (const FRobotGarageRobot& Robot : Garage) Robots.Add(MakeShared<FJsonValueObject>(GarageObject(Robot)));
+	O->SetArrayField(TEXT("garage"), Robots);
+	O->SetNumberField(TEXT("garageNext"), FMath::Max(GarageNext, 1));
 	O->SetStringField(TEXT("created"), Created);
 	O->SetStringField(TEXT("saved"), Saved);
 	if (Unknown.IsValid())
@@ -184,6 +287,12 @@ bool FRobotProfile::FromJson(const FString& Text, FRobotProfile& Out, bool* bOut
 	Out.Contracts = TakeCounts(*Root, TEXT("contracts"));
 	Out.Unlocked = TakeIds(*Root, TEXT("unlocked"));
 	Out.Cosmetics = TakeNames(*Root, TEXT("cosmetics"));
+	Out.Garage = TakeGarage(*Root, TEXT("garage"));
+	Out.GarageNext = FMath::Max(1, int32(TakeNumber(*Root, TEXT("garageNext"), MaxCount)));
+	// a hand-edited file may have lost the counter: an id in use is never handed out again
+	for (const FRobotGarageRobot& Robot : Out.Garage)
+		if (Robot.Id.Len() >= 2 && Robot.Id.Len() <= 9 && Robot.Id[0] == TEXT('r') && Robot.Id.Mid(1).IsNumeric())
+			Out.GarageNext = FMath::Max(Out.GarageNext, FCString::Atoi(*Robot.Id.Mid(1)) + 1);
 	Out.Created = TakeString(*Root, TEXT("created"));
 	Out.Saved = TakeString(*Root, TEXT("saved"));
 	if (Root->Values.Num() > 0) Out.Unknown = Root;

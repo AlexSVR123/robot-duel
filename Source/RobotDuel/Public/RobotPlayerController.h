@@ -121,6 +121,20 @@ public:
 	/** Lobby: move to another slot / change your robot. */
 	UFUNCTION(Server, Reliable) void ServerTakeSlot(int32 Index);
 	UFUNCTION(Server, Reliable) void ServerStepPreset(int32 Dir);
+	/** Lobby, from a client's own garage (RobotGarage.h): fly this preset (-1 = random), under this robot name with
+	 *  this many marks (empty for a plain preset). The host checks the preset and only shows the name and marks; it
+	 *  keeps nothing of anyone's garage and nothing here changes a robot's numbers. */
+	UFUNCTION(Server, Reliable) void ServerPickRobot(int32 Preset, const FString& Robot, uint8 Marks);
+	/** The garage robot name and marks of this controller's person: this PC's own garage, else what their game sent. */
+	FString PilotRobot() const;
+	int32 PilotMarks() const;
+	/** Host: a remote person's garage robot, already cleaned and bounded. */
+	FString NetGarageName;
+	int32 NetGarageMarks = 0;
+	/** Client: the garage revision last told to the host (-1 = nothing told yet). */
+	int32 SentGarage = -1;
+	/** Client: the garage robot its look was last worked out for. */
+	FString LookRobot;
 	UFUNCTION(Server, Reliable) void ServerSpectate();
 	/** A spectator's game tells the host which robot it follows (null: the overview or the free camera), so the host
 	 *  culls the effect and sound events round that robot rather than round the spectator's own wreck. */

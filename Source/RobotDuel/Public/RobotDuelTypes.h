@@ -898,6 +898,24 @@ struct FMasteryRules
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FString> LevelNames;
 };
 
+/** The garage (RobotGarage.h): robots of the player's own with a name, a look, a record and a saved build. Display and
+ *  convenience only: a garage robot fights with its preset's numbers, like anyone who picks that preset. */
+USTRUCT(BlueprintType)
+struct FGarageRules
+{
+	GENERATED_BODY()
+	/** Robots a profile can keep. A first guess, to be tuned on a playtest. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Slots = 6;
+	/** Longest robot name, in characters. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 NameLength = 20;
+	/** A mark on the robot's name plate for every this many kills it made... */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 KillsPerMark = 5;
+	/** ...up to this many. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxMarks = 10;
+	/** Longest saved build, in shop steps. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 BuildSteps = 24;
+};
+
 /** How a cosmetic item is obtained. */
 USTRUCT(BlueprintType)
 struct FCosmeticUnlock
@@ -1108,6 +1126,7 @@ struct FRobotDuelData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FFusionRules FusionRules;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCodexDef Codex;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMasteryRules Mastery;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FGarageRules Garage;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FCosmeticsDef Cosmetics;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FContractsDef Contracts;
 };

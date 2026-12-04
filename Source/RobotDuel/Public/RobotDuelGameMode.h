@@ -10,6 +10,7 @@
 #include "RobotDuelTypes.h"
 #include "RobotDuelData.h"
 #include "RobotRewards.h"
+#include "RobotGarage.h"
 #include "RobotDuelGameMode.generated.h"
 
 class ARobotPawn;
@@ -89,6 +90,18 @@ public:
 
 	/** Index into DATA.presets for your robot (0 Skirmisher, 1 Line holder, 2 Siege tank, 3 Duelist, 4 Sniper, 5 Firestarter, 6 Inferno, 7 Bastion, 8 Panther, 9 Stalker, 10 Fortress, 11 Storm). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Robot Duel") int32 PlayerPreset = 1;
+	/** The garage robot the local player flies (RobotGarage.h): its id, or empty for a plain preset. It is built on
+	 *  PlayerPreset and fights with exactly that preset's numbers; only its name and look are its own. The game mode
+	 *  never reads the profile: it knows the garage only through GaragePicks, which the garage copies in. */
+	FString PlayerGarage;
+	/** The local player's garage robots the menu can offer (FRobotGarage::Offer fills it; offline and host only). */
+	TArray<FRobotGaragePick> GaragePicks;
+	/** The garage robot chosen for the match, while its preset is the one chosen; else null. */
+	const FRobotGaragePick* PlayerGaragePick() const;
+	/** Choose the local player's robot: a preset (-1 = random), or a garage robot on its preset. Puts it on show. */
+	void PickPlayerRobot(int32 Preset, const FString& Garage = FString());
+	/** Step through the robot choices: the garage robots, Random, then every preset. */
+	void StepPlayerRobot(int32 Dir);
 	/** Index into DATA.presets for the opponent. -1 = random. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Robot Duel") int32 EnemyPreset = -1;
 	/** easy, normal or hard: the enemy AI (and the red AI when watching) */
@@ -324,6 +337,8 @@ public:
 	/** A person moves to another slot (only into one the AI holds) / steps their own robot preset. */
 	void NetTakeSlot(APlayerState* PS, int32 Index);
 	void NetStepPreset(APlayerState* PS, int32 Dir);
+	/** A client picked a robot in the lobby (FRobotGarage::StepClient): its seat flies this preset (-1 = random). */
+	void NetPickPreset(APlayerState* PS, int32 Preset);
 	void NetSpectate(APlayerState* PS);
 	/** Host, in the fight: a person with a seat but no robot takes over the seat's living robot from the AI.
 	 *  False if they already fly a robot, have no seat, or the seat's robot is out or flown by a person. */

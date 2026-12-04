@@ -232,7 +232,7 @@ void ARobotDuelHUD::MenuCard(float X, float Y, float W, float H, const FString& 
 	MenuHit(X, Y, W, H, Action, Arg, bEnabled);
 }
 
-void ARobotDuelHUD::MenuStepper(float X, float Y, float W, float H, const FString& Label, const FLinearColor& LabelCol, const FString& Value, const FString& Note, ERobotMenuRow Row, bool bFocus, bool bEnabled, float LabelW)
+void ARobotDuelHUD::MenuStepper(float X, float Y, float W, float H, const FString& Label, const FLinearColor& LabelCol, const FRobotDisplay& Value, const FString& Note, ERobotMenuRow Row, bool bFocus, bool bEnabled, float LabelW)
 {
 	const float RowH = 42.f, Arrow = 42.f;
 	const bool bBoxed = !Label.IsEmpty();
@@ -305,7 +305,9 @@ void ARobotDuelHUD::DrawMenuRobotTag(ARobotDuelGameMode* G, float CenterX, float
 	MenuPanel(X, Y, W, H, FLinearColor(0.02f, 0.03f, 0.04f, 0.78f), FLinearColor(Col.R, Col.G, Col.B, 0.8f));
 	MenuRect(Col, X, Y, W, 4.f);
 	MenuText(Who, CenterX, Y + 10.f, Col, 15.f, 1, W - 20.f);
-	MenuText(Show->RobotName, CenterX, Y + 12.f + MenuFont(15.f), MInk, 26.f, 1, W - 20.f);
+	// a garage robot on show goes by its own name, as typed (RobotGarage.h)
+	const FRobotDisplay ShowName = Show->Team == 0 && !bWatch && !Show->Look().Robot.IsEmpty() ? FRobotDisplay::Ready(Show->Look().Robot) : FRobotDisplay(Show->RobotName);
+	MenuText(ShowName, CenterX, Y + 12.f + MenuFont(15.f), MInk, 26.f, 1, W - 20.f);
 	MenuText(FString::Printf(TEXT("%.0f t   |   %.1f m/s"), Show->Stats.Mass, Show->Stats.Speed), CenterX, Y + 16.f + MenuFont(15.f) + MenuFont(26.f), MMute, 15.f, 1, W - 20.f);
 }
 
@@ -541,7 +543,16 @@ void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
 			MenuHit(Tx, Ty, Tw, Th, TEXT("menu_tab"), t);
 		}
 	}
-	auto Value = [&](int32 Preset, int32 Shown) { return Preset < 0 ? FString::Printf(TEXT("Random (%s)"), *G->PresetName(Shown)) : G->PresetName(Shown); };
+	auto Value = [&](int32 Preset, int32 Shown) -> FRobotDisplay
+	{
+		return Preset < 0 ? FRobotDisplay(FString::Printf(TEXT("Random (%s)"), *G->PresetName(Shown))) : FRobotDisplay(G->PresetName(Shown));
+	};
+	// your own garage robot: its name as you typed it, and the preset it is built on
+	auto BlueValue = [&](int32 Shown) -> FRobotDisplay
+	{
+		const FRobotGaragePick* Pick = bWatch ? nullptr : G->PlayerGaragePick();
+		return Pick ? FRobotLocale::Format(TEXT("%s (%s)"), *Pick->Name, *FRobotLocale::Tr(G->PresetName(Shown))) : Value(G->PlayerPreset, Shown);
+	};
 	auto RobotCard = [&](float Cy, int32 Team, bool bCompact) -> float
 	{
 		const float H = bCompact ? 92.f : FMath::Lerp(250.f,340.f,FMath::Clamp((FRobotVideo::Get().HudTextScale-1.f)/.4f,0.f,1.f));
@@ -554,7 +565,7 @@ void ARobotDuelHUD::DrawMenuPlay(ARobotDuelGameMode* G)
 		MenuText(Who, RX + 20.f, Cy + 11.f, Col, 16.f);
 		MenuText(bShown ? TEXT("on camera") : TEXT("click to view"), RX + RW - 16.f, Cy + 12.f, bShown ? Col : MDim, 14.f, 2);
 		const int32 Shown = Team == 0 ? G->ShownA : G->ShownB;
-		MenuStepper(RX + 16.f, Cy + 38.f, RW - 32.f, 42.f, FString(), Col, Value(Team == 0 ? G->PlayerPreset : G->EnemyPreset, Shown), FString(), Team == 0 ? ERobotMenuRow::BlueRobot : ERobotMenuRow::RedRobot, Focus == (Team == 0 ? FBlue : FRed));
+		MenuStepper(RX + 16.f, Cy + 38.f, RW - 32.f, 42.f, FString(), Col, Team == 0 ? BlueValue(Shown) : Value(G->EnemyPreset, Shown), FString(), Team == 0 ? ERobotMenuRow::BlueRobot : ERobotMenuRow::RedRobot, Focus == (Team == 0 ? FBlue : FRed));
 		if (bCompact || !D.Presets.IsValidIndex(Shown)) return Cy + H;
 		const FRobotLoadout Lo = G->Fused(D.Presets[Shown].Loadout, Team); // with the side's weapon fusion
 		const FChassisDef* Ch = D.Chassis.Find(Lo.Chassis);
@@ -973,7 +984,7 @@ namespace
 		H->MenuSeenEntries = G->MenuEntries;
 		H->MenuPage = Args.Num() > 0 ? FMath::Clamp(FCString::Atoi(*Args[0]), 0, 6) : 1;
 		if (Args.Num() > 1) H->MenuTab = FMath::Clamp(FCString::Atoi(*Args[1]), 0, 2);
-		if (Args.Num() > 1 && H->MenuPage == PageHangar) H->HangarTab = H->MenuTab; // hangar: 0 frames, 1 guns, 2 pilot
+		if (Args.Num() > 1 && H->MenuPage == PageHangar) H->HangarTab = FMath::Clamp(FCString::Atoi(*Args[1]), 0, 3); // hangar: 0 frames, 1 guns, 2 pilot, 3 garage
 		if (Args.Num() > 2) G->MenuShowTeam = FCString::Atoi(*Args[2]) ? 1 : 0;
 		if (Args.Num() > 3) G->SetMode(ERobotMatchMode(FMath::Clamp(FCString::Atoi(*Args[3]), 0, 5)));
 		if (Args.Num() > 4) G->SetMapChoice(FCString::Atoi(*Args[4]));

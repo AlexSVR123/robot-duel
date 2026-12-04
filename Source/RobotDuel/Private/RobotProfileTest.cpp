@@ -103,7 +103,7 @@ bool FRobotProfileTest::RunTest(const FString&)
 	{
 		FRobotProfile P;
 		bool bMigrated = true;
-		const FString Edited = TEXT("{\"version\":1,\"experience\":-50,\"rank\":\"general\",\"tokens\":1e30,\"frames\":\"all\",")
+		const FString Edited = TEXT("{\"version\":2,\"experience\":-50,\"rank\":\"general\",\"tokens\":1e30,\"frames\":\"all\",")
 			TEXT("\"codex\":[1,\"a\",\"a\",\"\"],\"gunMastery\":{\"mg\":-3,\"laser\":7.9,\"bad\":\"q\"},\"contracts\":[1,2],\"cosmetics\":{\"paint\":5,\"decal\":\"skull\"}}");
 		TestTrue(TEXT("hand-edited file is readable"), FRobotProfile::FromJson(Edited, P, &bMigrated));
 		TestFalse(TEXT("current version is not a migration"), bMigrated);

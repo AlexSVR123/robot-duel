@@ -11,6 +11,7 @@
 #include "RobotCosmetics.h"
 #include "RobotDuelGameMode.h"
 #include "RobotDuelHUD.h"
+#include "RobotGarage.h"
 #include "RobotDuelData.h"
 #include "RobotWar.h"
 #include "RobotVideoSettings.h"
@@ -473,6 +474,10 @@ void ARobotPlayerController::PlayerTick(float Dt)
 {
 	Super::PlayerTick(Dt);
 	if(!IsLocalController())return;
+	// a garage robot wears its own look (RobotGarage.h); the lobby confirms a pick a moment after it is made, so the
+	// look is sent again once the seat has the robot's preset
+	if (GetNetMode() == NM_Client)
+		if (const FString Robot = FRobotGarage::LocalRobot(this); Robot != LookRobot) { LookRobot = Robot; ++FRobotCosmetics::Revision; }
 	// a client tells the host what it wears: once after joining, and again only if it changes
 	if (SentCosmetics != FRobotCosmetics::Revision && GetNetMode() == NM_Client)
 	{
@@ -481,6 +486,16 @@ void ARobotPlayerController::PlayerTick(float Dt)
 		for (const TPair<FString, FString>& Worn : FRobotCosmetics::LocalWorn(this)) { Slots.Add(Worn.Key); Items.Add(Worn.Value); }
 		ServerSetCosmetics(Slots, Items);
 	}
+	// and the name and marks of its garage robot, when a match has added to them
+	if (GetNetMode() == NM_Client && SentGarage != FRobotGarage::Revision)
+		if (const ARobotNetGameState* GS = ARobotNetGameState::Get(this))
+			if (const int32 Mine = GS->SlotOf(PlayerState); GS->Slots.IsValidIndex(Mine))
+			{
+				SentGarage = FRobotGarage::Revision; // told once a seat exists, so a change made before that is not lost
+				FString Robot;
+				int32 Marks = 0;
+				if (FRobotGarage::LocalPlate(this, Robot, Marks)) ServerPickRobot(GS->Slots[Mine].Preset, Robot, uint8(FMath::Clamp(Marks, 0, 255)));
+			}
 	// and its pilot rank, for the lobby: once after joining, and again when a match raises it
 	if (GetNetMode() == NM_Client)
 		if (const int32 Rank = PilotRank(); Rank != SentRank) { SentRank = Rank; ServerSetPilotRank(Rank); }
@@ -890,6 +905,36 @@ void ARobotPlayerController::ServerStepPreset_Implementation(int32 Dir)
 	if (ARobotDuelGameMode* G = GM()) G->NetStepPreset(PlayerState, FMath::Clamp(Dir, -1, 1));
 }
 
+void ARobotPlayerController::ServerPickRobot_Implementation(int32 Preset, const FString& Robot, uint8 Marks)
+{
+	ARobotDuelGameMode* G = GM();
+	const ARobotNetGameState* GS = ARobotNetGameState::Get(this);
+	if (!G || !GS || (GS->MatchState != ERobotMatchState::Menu && GS->MatchState != ERobotMatchState::Over)) return; // the lobby and the results only
+	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
+	// shown, never stored: a plain name and a bounded count. The preset is checked like any lobby pick.
+	NetGarageName = Robot.Len() <= 256 ? FRobotGarage::CleanName(Robot, FRobotGarage::NameLength(D)) : FString();
+	NetGarageMarks = NetGarageName.IsEmpty() ? 0 : FMath::Clamp(int32(Marks), 0, FMath::Max(0, D.Garage.MaxMarks));
+	G->NetPickPreset(PlayerState, Preset);
+	if (ARobotPawn* Pawn = Cast<ARobotPawn>(GetPawn())) Pawn->RefreshPilotLook();
+}
+
+FString ARobotPlayerController::PilotRobot() const
+{
+	if (!IsLocalController()) return NetGarageName;
+	FString Name;
+	int32 Marks = 0;
+	FRobotGarage::LocalPlate(this, Name, Marks);
+	return Name;
+}
+
+int32 ARobotPlayerController::PilotMarks() const
+{
+	if (!IsLocalController()) return NetGarageMarks;
+	FString Name;
+	int32 Marks = 0;
+	return FRobotGarage::LocalPlate(this, Name, Marks) ? Marks : 0;
+}
+
 bool ARobotPlayerController::DoNetButton(const FHudButton& B)
 {
 	const FString A = B.Action.ToString();
@@ -903,7 +948,7 @@ bool ARobotPlayerController::DoNetButton(const FHudButton& B)
 	else if (A == TEXT("netinvite")) { if (On) On->ShowInvite(); }
 	else if (A == TEXT("netleave")) { if (On) On->Leave(this); }
 	else if (A == TEXT("netslot")) { if (G && !FRobotNet::IsClient(this)) G->NetTakeSlot(PlayerState, B.Arg); else ServerTakeSlot(B.Arg); }
-	else if (A == TEXT("netspectate")) { ServerSpectate(); } else if (A == TEXT("netpreset")) { if (G && !FRobotNet::IsClient(this)) G->NetStepPreset(PlayerState, B.Arg); else ServerStepPreset(B.Arg); }
+	else if (A == TEXT("netspectate")) { ServerSpectate(); } else if (A == TEXT("netpreset")) { if (G && !FRobotNet::IsClient(this)) G->NetStepPreset(PlayerState, B.Arg); else FRobotGarage::StepClient(this, B.Arg); }
 	// public lobbies: the list, the host's switches and tools, and closing a notice
 	else if (A == TEXT("netfind")) { if (On) On->FindLobbies(); }
 	else if (A == TEXT("netjoinlobby")) { if (On) On->JoinLobby(B.Arg); }
@@ -960,7 +1005,7 @@ bool ARobotPlayerController::TickClient(float Dt)
 	if (GS && GS->MatchState == ERobotMatchState::Menu)
 	{
 		const int32 Dir = (WasInputKeyJustPressed(EKeys::Right) || WasInputKeyJustPressed(EKeys::D) ? 1 : 0) - (WasInputKeyJustPressed(EKeys::Left) || WasInputKeyJustPressed(EKeys::A) ? 1 : 0);
-		if (Dir) ServerStepPreset(Dir);
+		if (Dir) FRobotGarage::StepClient(this, Dir); // this PC's garage robots, Random, then the presets
 	}
 	return true;
 }
