@@ -96,6 +96,8 @@ bool FRobotMovementDeveloperTest::RunTest(const FString&)
 #include "Engine/World.h"
 #include "GameFramework/WorldSettings.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/ScopeExit.h"
@@ -182,12 +184,41 @@ void RunMovementPaceTest(const TArray<FString>& Args,UWorld* World)
 	else Check(false,TEXT("armed clock fixtures spawn"));
 	Check(World->GetWorldSettings()->TimeDilation==DilationBefore,TEXT("movement change never changes global simulation time"));
 	UE_LOG(LogTemp,Display,TEXT("MOVEMENT_PACE_TEST_COMPLETE passed=%d failed=%d"),Passed,Failed);
-	if(Args.Contains(TEXT("page"))) if(auto* PC=Cast<ARobotPlayerController>(World->GetFirstPlayerController()))
+	if(Args.Contains(TEXT("page")))
 	{
-		PC->OpenSettings();PC->bHitsDevOpen=true;PC->HitsDevRow=FRobotDevSettings::MovementRow();
+		// Startup ExecCmds can run before the controller/HUD begins play. Wait on real frames,
+		// then keep the process alive until the captured page actually reaches disk.
+		const TWeakObjectPtr<UWorld> ReviewWorld(World);
 		const FString Picture=Profile/TEXT("MovementDeveloperPage.png");
-		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Picture](float){FScreenshotRequest::RequestScreenshot(Picture,false,false);return false;}),3.f);
-		if(Args.Contains(TEXT("quit")))FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float){FPlatformMisc::RequestExit(false);return false;}),5.f);
+		const bool QuitAfter=Args.Contains(TEXT("quit"));
+		const double Started=FPlatformTime::Seconds();
+		FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda(
+			[ReviewWorld,Picture,QuitAfter,Started,Opened=0.,Requested=false](float) mutable
+			{
+				const double Now=FPlatformTime::Seconds();
+				if(Now-Started>60. || !ReviewWorld.IsValid())
+				{
+					UE_LOG(LogTemp,Error,TEXT("MOVEMENT_PAGE_TEST_FAILED: controller/HUD or screenshot not ready"));
+					if(QuitAfter)FPlatformMisc::RequestExit(false);
+					return false;
+				}
+				if(Opened==0.)
+				{
+					auto* PC=Cast<ARobotPlayerController>(ReviewWorld->GetFirstPlayerController());
+					if(!PC || !PC->HasActorBegunPlay() || !PC->GetHUD())return true;
+					PC->OpenSettings();PC->bHitsDevOpen=true;PC->HitsDevRow=FRobotDevSettings::MovementRow();
+					Opened=Now;
+					return true;
+				}
+				if(!Requested && Now-Opened>2.){FScreenshotRequest::RequestScreenshot(Picture,false,false);Requested=true;}
+				if(Requested && IFileManager::Get().FileSize(*Picture)>0)
+				{
+					UE_LOG(LogTemp,Display,TEXT("MOVEMENT_PAGE_TEST_COMPLETE screenshot=%s"),*Picture);
+					if(QuitAfter)FPlatformMisc::RequestExit(false);
+					return false;
+				}
+				return true;
+			}));
 		return;
 	}
 	if(Args.Contains(TEXT("quit")))FPlatformMisc::RequestExit(false);
