@@ -458,7 +458,10 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 		const float A=FRobotAimZoom::Opacity(*PC),Cx=W*.5f,Cy=H*.5f,R=42.f*S,L=11.f*S;
 		const FLinearColor Lens(.65f,.87f,1.f,A*.65f);
 		for(float Xs:{-1.f,1.f})for(float Ys:{-1.f,1.f}){DrawLine(Cx+Xs*R,Cy+Ys*R,Cx+Xs*(R-L),Cy+Ys*R,Lens,1.3f*S);DrawLine(Cx+Xs*R,Cy+Ys*R,Cx+Xs*R,Cy+Ys*(R-L),Lens,1.3f*S);}
-		Text(FString::Printf(TEXT("%.1fx"),FRobotAimZoom::Magnification(*PC)),Cx+51.f*S,Cy-42.f*S,Lens,.78f);
+		// With several Zoom levels the step is shown beside the lens, e.g. "4.0x  2/3".
+		const int32 ZoomCount=FRobotAimZoom::LevelCount(),ZoomStep=FRobotAimZoom::CycleStep(*PC);
+		const FString ZoomText=FString::Printf(TEXT("%.1fx"),FRobotAimZoom::Magnification(*PC));
+		Text(ZoomCount>1 && ZoomStep>0?ZoomText+FString::Printf(TEXT("  %d/%d"),ZoomStep,ZoomCount):ZoomText,Cx+51.f*S,Cy-42.f*S,Lens,.78f);
 		if(!bPilot)DrawRect(Lens,Cx-S,Cy-S,2.f*S,2.f*S);
 	}
 
@@ -779,7 +782,7 @@ void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* 
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	const int32 N = FRobotVideo::MainRowCount();
 	const float RowH = 41.f;
-	const float Pw0 = 1040.f, Ph0 = 1136.f;
+	const float Pw0 = 1040.f, Ph0 = 1177.f; // 1136 for 23 rows, one row more for Zoom levels
 	const float S0 = S;
 	S = FMath::Min(FMath::Clamp(H / 1080.f, 0.85f, 1.4f), FMath::Min(W / (Pw0 + 40.f), H / (Ph0 + 40.f)));
 	ON_SCOPE_EXIT { S = S0; };

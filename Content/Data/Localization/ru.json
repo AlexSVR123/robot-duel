@@ -2272,5 +2272,10 @@
   "2nd place": "2-е место",
   "3rd place": "3-е место",
   "Match awards": "Награды за матч",
-  "A salvage pickup: %d.": "Подобранный трофей: %d."
+  "A salvage pickup: %d.": "Подобранный трофей: %d.",
+  "Zoom levels": "Уровни приближения",
+  "1 (hold)": "1 (удержание)",
+  "2 (2.5x, 4x)": "2 (2,5×, 4×)",
+  "3 (2.5x, 4x, 6x)": "3 (2,5×, 4×, 6×)",
+  "1: zoom while Shift is held, the mouse wheel picks the magnification. 2 or 3: each press of Shift steps to the next level (2.5x, 4x, 6x) and the press after the last returns to the normal view; the wheel moves between the levels.": "1: приближение, пока зажат Shift, колесо мыши выбирает кратность. 2 или 3: каждое нажатие Shift переключает на следующий уровень (2,5×, 4×, 6×), а нажатие после последнего возвращает обычный вид; колесо переключает уровни."
 }
