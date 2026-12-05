@@ -18,6 +18,10 @@ Issue #161. After a match every pilot sits in one table, sorted by how much they
 
 Team matches put the team totals above the table. On the online host the table stops short of the seat list; a client sees the same table above its Leave button.
 
+## During the match
+
+Issue #168. Holding Tab in the countdown or the fight shows the same table, titled MATCH SO FAR, over the battle: the places, numbers and awards as they stand, from the same replicated tallies, so the host, offline games and online clients see the same thing. Releasing Tab hides it. The Tab press that closes the shop does not open it. Awards are the ones earned so far: MVP marks the current leader. The rank cell stays empty for the local pilot offline until the match ends, because the HUD never reads the profile; online, people show the rank their game reported in the lobby.
+
 ## Match score
 
 `perDamage` per point of damage, `perKill`, `perAssist`, `perPart` (a part destroyed), `perCapture`, `perPointSecond` for a second on a point (`perContestSecond` when the point is contested), `perLoot` per salvage picked up in salvage war, `perActivity` times the activity, and `perDeath` per death in modes with respawns only. An assist is at least `assistShare` of the robot's strength in the last `assistWindow` seconds before someone else took it out. The experience a match pays follows this score: see [EXPERIENCE.md](EXPERIENCE.md).

@@ -449,7 +449,7 @@ void ARobotDuelHUD::DrawBattle(ARobotDuelGameMode* G)
 	}
 	else if (!bShop)
 	{
-		Text(FRobotLocale::Format(TEXT("%s   |   1 blue   2 red   3 overview   4 free   5 cabin   Shift zoom   N / V robot   Tab menu"), *RobotNames::Shown(GetWorld(), G->InspectionCameraLabel())), W * 0.5f, H - 34.f * S, Mute, 0.9f, 1, false, W - 40.f);
+		Text(FRobotLocale::Format(TEXT("%s   |   1 blue   2 red   3 overview   4 free   5 cabin   Shift zoom   N / V robot   Tab places   M leave"), *RobotNames::Shown(GetWorld(), G->InspectionCameraLabel())), W * 0.5f, H - 34.f * S, Mute, 0.9f, 1, false, W - 40.f);
 	}
 
 	// Optical focus marks stay in HUD pixels; no stretched HUD or dark scope mask.
@@ -687,7 +687,46 @@ void ARobotDuelHUD::DrawResults(ARobotDuelGameMode* G)
 	const float Btw = 250.f * S, Bth = 50.f * S, Bty = By + Bh - 70.f * S;
 	// a campaign fight is fought once: Enter goes on to the run's page (StartMatch sends it there)
 	TextButton(Cx - Btw - 10.f * S, Bty, Btw, Bth, G->CampaignFight != INDEX_NONE ? TEXT("Continue  (Enter)") : TEXT("Rematch  (Enter)"), TEXT("rematch"), 0, FLinearColor(Accent.R, Accent.G, Accent.B, 0.95f), FLinearColor(0.05f, 0.05f, 0.05f), 1.f);
-	TextButton(Cx + 10.f * S, Bty, Btw, Bth, TEXT("Main menu  (Tab)"), TEXT("menu"), 0, FLinearColor(0.16f, 0.19f, 0.22f, 0.95f), Ink, 1.f);
+	TextButton(Cx + 10.f * S, Bty, Btw, Bth, TEXT("Main menu  (Esc)"), TEXT("menu"), 0, FLinearColor(0.16f, 0.19f, 0.22f, 0.95f), Ink, 1.f);
+}
+
+void ARobotDuelHUD::DrawLiveTable(const ARobotDuelGameMode* G)
+{
+	// issue #168: Tab held in a match, the same table as the results with the places so far; rows squeeze on a short screen
+	if (!G || !Canvas) return;
+	const float W = Canvas->ClipX, H = Canvas->ClipY, Margin = 16.f * S, TitleH = 64.f * S, Foot = 18.f * S;
+	float RowK = 1.f, TableH = MatchTableHeight(G, 1.f);
+	if (TableH <= 0.f) return;
+	const float Room = H - 2.f * Margin - TitleH - Foot;
+	if (TableH > Room) { RowK = FMath::Clamp(Room / TableH, 0.6f, 1.f); TableH = MatchTableHeight(G, RowK); }
+	const float Bw = FMath::Min(1400.f * S, W - 2.f * Margin), Bh = TitleH + TableH + Foot;
+	const float Bx = W * 0.5f - Bw * 0.5f, By = FMath::Max(Margin, H * 0.5f - Bh * 0.5f);
+	Panel(Bx, By, Bw, Bh, FLinearColor(0.04f, 0.05f, 0.06f, 0.9f), PanelEdge);
+	DrawRect(Accent, Bx, By, Bw, 4.f * S);
+	Text(TEXT("MATCH SO FAR"), W * 0.5f, By + 14.f * S, Ink, 1.3f, 1, true);
+	DrawMatchTable(G, Bx + 24.f * S, By + TitleH, Bw - 48.f * S, RowK);
+}
+
+void ARobotDuelHUD::DrawLeaveAsk(const ARobotDuelGameMode* G)
+{
+	// issue #168: over the settings (their scale and fonts), and says what leaving costs here
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const TCHAR* Cost = FRobotLeaveAsk::Cost(G && G->LeavingEndsCampaign(), FRobotNet::IsClient(this), G && G->IsOnlineHost());
+	const FLinearColor Danger(0.85f, 0.3f, 0.22f);
+	const float Pw = FMath::Min(640.f * S, W - 32.f * S), Pad = 28.f * S, LineH = 26.f * S, Bh = 46.f * S;
+	const TArray<FString> Lines = Wrap(FRobotDisplay(Cost), 0.9f, Pw - 2.f * Pad);
+	const float Ph = 80.f * S + Lines.Num() * LineH + 24.f * S + Bh + Pad;
+	const float Px = (W - Pw) * 0.5f, Py = (H - Ph) * 0.5f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, 0.5f), 0.f, 0.f, W, H);
+	Panel(Px, Py, Pw, Ph, FLinearColor(0.04f, 0.05f, 0.06f, 0.98f), FLinearColor(Danger.R, Danger.G, Danger.B, 0.8f));
+	DrawRect(Danger, Px, Py, Pw, 5.f * S);
+	Text(TEXT("LEAVE THE MATCH?"), W * 0.5f, Py + 20.f * S, Ink, 1.4f, 1, true);
+	float Y = Py + 80.f * S;
+	for (const FString& Line : Lines) { Text(FRobotDisplay::Ready(Line), W * 0.5f, Y, Mute, 0.9f, 1); Y += LineH; }
+	Y += 24.f * S;
+	const float Bw = (Pw - 2.f * Pad - 16.f * S) * 0.5f;
+	TextButton(Px + Pad, Y, Bw, Bh, TEXT("Leave  (Enter)"), TEXT("vleave"), 1, FLinearColor(0.55f, 0.18f, 0.14f, 0.95f), Ink, 0.95f);
+	TextButton(Px + Pw - Pad - Bw, Y, Bw, Bh, TEXT("Stay  (Esc)"), TEXT("vleave"), 0, FLinearColor(Accent.R, Accent.G, Accent.B, 0.95f), FLinearColor(0.05f, 0.05f, 0.05f), 0.95f);
 }
 
 // ------------------------------------------------------------------ frame
@@ -739,6 +778,13 @@ void ARobotDuelHUD::DrawHUD()
 	default: DrawBattle(G); break;
 	}
 	ARobotPlayerController* SPC = Cast<ARobotPlayerController>(GetOwningPlayerController());
+	if (SPC && SPC->bLiveTable && !SPC->bSettingsOpen && FRobotLeaveAsk::Asks(G->State))
+	{
+		// issue #168: Tab held; its rows explain themselves only to a visible cursor (Alt, or watching)
+		const FRobotDisplay Before = ItemTooltip;
+		DrawLiveTable(G);
+		if (!SPC->bShowMouseCursor) ItemTooltip = Before;
+	}
 	if (SPC && SPC->bSettingsOpen) { Buttons.Reset(); DrawSettings(G, SPC); return; } // only the settings take clicks
 	const bool bBlockingModal=(G->Perk.bOpen && !G->Perk.bWar) || (G->State==ERobotMatchState::Over && (!SPC || !SPC->bInspectResults));
 	if(bBlockingModal && !bResultsTooltip)ItemTooltip.Reset(); // the results table explains its own rows and badges
@@ -855,8 +901,12 @@ void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* 
 	const float By = Py + Ph - 58.f * S, Bh = 42.f * S, Bw = 190.f * S;
 	TextButton(Px + 24.f * S, By, Bw, Bh, TEXT("Defaults"), TEXT("vdefaults"), 0, FLinearColor(0.14f, 0.16f, 0.19f, 0.95f), Ink, 0.9f);
 	if (G && G->State != ERobotMatchState::Menu)
-		TextButton(Px + Pw * 0.5f - Bw * 0.5f, By, Bw, Bh, TEXT("Main menu"), TEXT("vmenu"), 0, FLinearColor(0.14f, 0.16f, 0.19f, 0.95f), Ink, 0.9f);
+	{
+		// issue #168: a match in progress is left only after a question; a finished one goes straight to the menu
+		TextButton(Px + Pw * 0.5f - Bw * 0.5f, By, Bw, Bh, FRobotLeaveAsk::Asks(G->State) ? TEXT("Leave match") : TEXT("Main menu"), TEXT("vmenu"), 0, FLinearColor(0.14f, 0.16f, 0.19f, 0.95f), Ink, 0.9f);
+	}
 	TextButton(Px + Pw - 24.f * S - Bw, By, Bw, Bh, TEXT("Close  (Esc)"), TEXT("vclose"), 0, FLinearColor(Accent.R, Accent.G, Accent.B, 0.95f), FLinearColor(0.05f, 0.05f, 0.05f), 0.95f);
+	if (PC->LeaveAsk.bOpen) { Buttons.Reset(); DrawLeaveAsk(G); } // only its two buttons take clicks
 }
 
 void ARobotDuelHUD::DrawAimSettings(ARobotDuelGameMode* G, ARobotPlayerController* PC)
