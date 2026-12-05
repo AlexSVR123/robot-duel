@@ -75,7 +75,7 @@
   "reason": "Имена текстур, слотов материалов и мешей."
  },
  {
-  "file": "RobotDuelHUD\\.cpp|RobotMenuHUD\\.cpp|RobotWeaponRange\\.cpp",
+  "file": "RobotDuelHUD\\.cpp|RobotMenuHUD\\.cpp|RobotWeaponRange\\.cpp|RobotMatchTableHUD\\.cpp",
   "text": "Ag",
   "reason": "Образец для измерения высоты шрифта."
  },

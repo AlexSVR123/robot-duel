@@ -78,6 +78,8 @@ pilots walking back and forth between two beacons.
 - `rd.AI.RouteGrid 0` builds the route grid only on maps that make their own (applies when a map is next built).
 - `rd.AI.Cover 1` turns on fighting from cover in arena duels (off by default for now); `2` gives it to blue only,
   `3` to red only (see "Fighting from cover" below).
+- `rd.AI.Kneel 1` lets pilots on a frame that kneels go down on both knees behind low cover (off by default for now);
+  `2` gives it to blue only, `3` to red only (see "Kneeling behind low cover" below).
 - `rd.BotMatch map=0+2+5 size=1+3+5 rule=sector time=240 speed=4 seed=1 repeat=1 quit` plays unattended AI
   matches and prints one `BOT_MATCH` line each: time to the first sighting and the first damage, seconds spent
   pushing against something, the plans each side used, who won or was ahead. `map=all` runs all eight maps.
@@ -253,6 +255,31 @@ the fight but hardly ever stood at it: the slide rule above turned them aside 5 
 is 3.2 to 5.3 m from one. That is what the straight walk fixes; it has not been measured yet, which is why the
 switch is off by default.
 
+## Kneeling behind low cover
+
+A Brawler on walker legs can go down on both knees ([ROBOT_ANIMATION.md](ROBOT_ANIMATION.md), "Kneeling"): its hips
+come down 0.91 m, which behind cover about as high as its hips hides the lower half of its hull while its arm guns
+still clear the top. It pays for it in time: it stops first, its guns are silent for the 0.8 s down and the 1 s up,
+and while down it cannot walk or turn its hull, only twist the torso. So kneeling pays only when there is time: a
+long-range fight from behind something low, not a close one.
+
+With `rd.AI.Kneel` on (it is **off by default**; `1` both sides, `2` blue only, `3` red only), a Veteran or Ace pilot
+(`tactics` 0.5 or more) without a script decides four times a second (`FRobotKneelRule`, `RobotKneel.h`):
+
+- **Down** when it sees its target 18 m or more away and within its reach, and kneeling helps here
+  (`ARobotAIController::KneelHelps`, traced in the world): the target's eye sees the lower half of the hull standing
+  but not kneeling, and a living gun's muzzle at the kneeling height has a clear line to the target's torso.
+- **Up** when the target is closer than 14 m, unseen for more than 4 s, or more than 1.15 times the reach away, or when
+  kneeling has stopped helping 1.5 s after going down (the target moved).
+- **Never** while fleeing, travelling to a goal, or in the rush, close, flank, kite or heal tactics, and never when the
+  robot cannot kneel (online, a dash or pounce, out of action, immobile, or off the ground).
+
+While the pilot wants to kneel or is down, its throttle, strafe and hull turn are zero and the stuck timer rests. A
+script (`FRobotPilotOrder::Kneel`, the tactical stand's `kneel` policy) decides instead of the rule.
+`rd.BotMatch ... kneel=2` turns it on for blue only for a run; each `BOT_MATCH` line says the share of pilot time spent
+down or on the way (`kneel=blue/red`) and how often each side went all the way down (`kneels=`). The 1 against 1 case
+is the stand's TC05, on the `parapet` layout ([TACTICS.md](TACTICS.md)). `RobotDuel.Kneel.AiRule` tests the rule.
+
 ## After losing the main gun
 
 Before, a pilot noticed a lost gun only through its reach (`ARobotPawn::Reach` skips broken guns): with nothing
@@ -261,9 +288,12 @@ Now a pilot whose main gun (the one with the highest damage rate) is gone picks 
 (`RobotDisarmPlan.h`), at the same twice-a-second re-think, whatever its level:
 
 - **close** while it still has a gun of 30 m or less, has at least 45% health and the enemy is within 45 m: it
-  closes in weaving, as rush does. It keeps to it down to 30% health and out to 60 m.
+  walks the map's way to the enemy until that gun reaches (80% of its range), then closes in weaving, as rush does.
+  It keeps to it down to 30% health and out to 60 m.
 - **guard** otherwise, when an ally is within 60 m: it stays some 9 m behind the nearest ally from the enemy, a
-  little to one side, and fires what it has left from there. It keeps to it out to 85 m.
+  little to one side, and fires what it has left from there. More than 6 m from that place it walks the map's way
+  there, and more than 12 m away it turns and walks forwards rather than backing up at reverse speed. It keeps to
+  it out to 85 m.
 - **cover** otherwise: it backs off behind cover from the enemy, as a hurt pilot going to heal does.
 
 Covering and guarding pilots are not sent elsewhere by team orders, do not spread round the target and do not
@@ -271,6 +301,10 @@ chase an enemy that hides. The log gets one `AI_DISARMED` line each time a pilot
 0` is the old behaviour. `rd.HeatLossReview disarm` plays each case in the arena with the switch on and off and
 writes what the pilot did every half second to `Saved/HeatLossReview/disarm.tsv`; `RobotDuel.AI.DisarmedPlan` tests
 the choice.
+
+The first review run (ad5f066) found the "close" and "guard" moves too weak: a pilot that closed in weaving and
+circling, as rush does, stayed some 36 m from an enemy that kept its range, and a guard backing up to its place at
+reverse speed stayed some 30 m from an ally on the move. Both now walk to where they are going first.
 
 ## Not covered
 

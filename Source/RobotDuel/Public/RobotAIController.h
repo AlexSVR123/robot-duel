@@ -34,6 +34,9 @@ struct FRobotPilotOrder
 	bool bHoldFire = false;
 	/** Fire past this level's heat limit (ai.*.heatLimit). The guns' own heat and the core still stop a shot. */
 	bool bIgnoreHeatLimit = false;
+	/** Go down on both knees (true) or stay up (false) (RobotKneel.h); unset: the pilot's own choice, which a pilot with a
+	 *  script never makes, so a scripted pilot stands unless told to kneel. */
+	TOptional<bool> Kneel;
 };
 
 /** Steers one pilot. Without a script a pilot behaves exactly as it always has. */
@@ -127,6 +130,8 @@ protected:
 	FName PickZone() const;
 	FString Decide();
 	TOptional<FVector2D> CoverFrom(const FVector2D& Tp) const;
+	/** Where a pilot on the "guard" plan stands: behind its nearest living ally from the enemy; unset without an ally. */
+	TOptional<FVector2D> GuardSpot(const FVector2D& EnemyAt) const;
 	void MakeDetour(const FVector2D& P);
 	FVector TargetPoint(FName Key) const;
 	bool ClearShot(const FRobotWeapon& Weapon, const FVector& Aim, float FlightTime, const AActor* Expected=nullptr) const;
@@ -174,6 +179,16 @@ protected:
 	TWeakObjectPtr<const class ARobotArena> CoverArena;
 	FVector2D CoverVs = FVector2D::ZeroVector;
 	float CoverRadius = 34.f, CoverPickT = 0.f, CoverExposed = 0.f, CoverDealt = 0.f, CoverHealth = 1.f;
+	/** Kneeling behind low cover (RobotKneel.h, rd.AI.Kneel): when to look again whether kneeling here would help, what
+	 *  it found, how long the target has been out of sight and how long the robot has been down. */
+	float KneelThinkT = 0.f, KneelUnseen = 0.f, KneelDownFor = 0.f;
+	bool bKneelHelps = false;
+	/** rd.AI.Kneel applies to this pilot's side, its level thinks tactically (DATA.ai tactics >= 0.5) and no script flies it. */
+	bool KneelOn() const;
+	/** Where R stands, kneeling would hide part of its hull from T that standing shows (something other than a robot
+	 *  between T's eyes and the lower half of R's hull), and one of R's guns would still have a clear line to T's torso
+	 *  from down there. Traced in the world, so it holds on every map. */
+	bool KneelHelps(const ARobotPawn* R, const ARobotPawn* T) const;
 	/** rd.AI.Cover applies to this pilot's side, its level thinks tactically (DATA.ai tactics >= 0.5) and it fights a duel
 	 *  in the arena (map 0, any layout; not a team battle, not a war map). */
 	bool CoverOn() const;

@@ -34,6 +34,8 @@ namespace
 	/** Unreal cm (X, Y) to the arena data's prototype metres (x, z), and back (RobotArenaLayout.h). */
 	FVector2D CoverMetres(const FVector2D& Cm) { return FVector2D(Cm.Y, Cm.X) / RD_M; }
 	FVector2D CoverCm(const FVector2D& Metres) { return FVector2D(Metres.Y, Metres.X) * RD_M; }
+	// Kneeling behind low cover (RobotKneel.h, docs/AI.md). 0 = the old behaviour: no pilot kneels unless a script orders it.
+	TAutoConsoleVariable<int32> CVarKneel(TEXT("rd.AI.Kneel"), 0, TEXT("Veteran and Ace pilots on a frame that kneels go down on both knees behind cover that hides part of the hull, while a gun still shoots over it (RobotKneel.h). Offline only. 0 = off (the default until the bot matches show it works, docs/AI.md), 1 = both sides, 2 = blue only, 3 = red only."));
 	// Fighting from cover in arena duels (RobotCoverPlan.h, docs/AI.md). 0 = the old behaviour: only a pilot backing off
 	// to heal looks for a pillar, and two pilots in contact stand and trade.
 	TAutoConsoleVariable<int32> CVarCover(TEXT("rd.AI.Cover"), 0, TEXT("Veteran and Ace pilots in an arena duel fight from behind blocks and step out to shoot. 0 = off (the default until the bot duels show it works, docs/AI.md), 1 = both sides, 2 = blue only, 3 = red only."));
@@ -404,6 +406,22 @@ FString ARobotAIController::Decide()
 	return TEXT("hold");
 }
 
+TOptional<FVector2D> ARobotAIController::GuardSpot(const FVector2D& EnemyAt) const
+{
+	// some 9 m behind the nearest living ally from the enemy, and 3 m to the side this pilot circles
+	const ARobotPawn* R = Robot();
+	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
+	if (!R || !C) return TOptional<FVector2D>();
+	const ARobotPawn* Ally = nullptr; float Near = 1.e12f;
+	for (ARobotPawn* X : C->AllRobots())
+		if (X && X != R && X->Team == R->Team && !X->IsOut() && !X->bSafe)
+			if (const float D2 = float(FVector::DistSquared2D(X->GetActorLocation(), R->GetActorLocation())); D2 < Near) { Near = D2; Ally = X; }
+	if (!Ally) return TOptional<FVector2D>();
+	const FVector2D A = V2(Ally->GetActorLocation());
+	const FVector2D Away = (A - EnemyAt).GetSafeNormal();
+	return A + Away * 900.f + FVector2D(-Away.Y, Away.X) * (300.f * OrbitDir);
+}
+
 TOptional<FVector2D> ARobotAIController::CoverFrom(const FVector2D& Tp) const
 {
 	ARobotArena* A = ARobotArena::Find(this);
@@ -524,7 +542,7 @@ void ARobotAIController::Tick(float Dt)
 	}
 	if (R->IsOut()) { I = FRobotInput(); return; }
 	ARobotPawn* T = Target.Get();
-	if (!T) { I.Throttle = I.Turn = I.Strafe = 0.f; I.bFireL = I.bFireR = I.bFireS = false; return; }
+	if (!T) { I.Throttle = I.Turn = I.Strafe = 0.f; I.bFireL = I.bFireR = I.bFireS = false; I.bKneel = false; return; }
 	DroneRetargetT-=Dt;
 	if(DroneRetargetT<=0.f || (DroneTarget.IsValid() && !DroneTarget->bAlive)){RefreshDroneTarget();DroneRetargetT=.25f;}
 
@@ -686,6 +704,27 @@ void ARobotAIController::Tick(float Dt)
 	//    holding a range and working round cover takes over: walking up to the spot itself gets it killed.
 	TOptional<FVector2D> Travel = Scripted.MoveTo.IsSet() ? Scripted.MoveTo : Goal;
 	const float ArriveCm = Scripted.MoveTo.IsSet() ? FMath::Max(30.f, Scripted.Arrive) : 250.f;
+	// Lost its main gun (RobotDisarmPlan.h), with nothing else to walk to and no script steering it: "close" walks the
+	// map's way to the enemy until the short gun it has left reaches, and "guard" walks to its place by the ally while it
+	// is well away from it. Holding a range and circling, as rush does, left a pilot circling where it lost its gun (the
+	// review: 36 m from the enemy at the loss, 37 m ten seconds later), and stepping backwards to the ally at reverse
+	// speed kept it some 30 m from an ally on the move.
+	bool bDisarmWalk = false, bGuardFar = false;
+	if (!Travel.IsSet() && !Leash.IsSet() && !Script.IsValid() && !R->IsImmobile())
+	{
+		if (DisarmPlan == ERobotDisarmPlan::Close && bKnown && Dist > DisarmFacts(Dist).ShortGunRangeM * 0.8f)
+		{
+			Travel = V2(Tp); bDisarmWalk = true;
+		}
+		else if (DisarmPlan == ERobotDisarmPlan::Guard)
+		{
+			if (const TOptional<FVector2D> Spot = GuardSpot(V2(Tp)))
+			{
+				const float SpotM = FVector2D::Distance(Spot.GetValue(), V2(P)) / RD_M;
+				if (SpotM > 6.f) { Travel = Spot; bDisarmWalk = true; bGuardFar = SpotM > 12.f; }
+			}
+		}
+	}
 	if (!Travel.IsSet() && !Leash.IsSet() && Ord && Ord->Move.IsSet() && !bHoldBack && !R->IsImmobile())
 	{
 		const float Away = FVector2D::Distance(Ord->Move.GetValue(), V2(P)) / RD_M;
@@ -722,17 +761,10 @@ void ARobotAIController::Tick(float Dt)
 	}
 	else if (Tactic == TEXT("guard"))
 	{
-		// lost its main gun: keep by the nearest ally, some 9 m behind it from the enemy and a little to one side
-		const ARobotPawn* Ally = nullptr; float Near = 1.e12f;
-		for (ARobotPawn* X : C->AllRobots())
-			if (X && X != R && X->Team == R->Team && !X->IsOut() && !X->bSafe)
-				if (const float D2 = float(FVector::DistSquared2D(X->GetActorLocation(), P)); D2 < Near) { Near = D2; Ally = X; }
-		if (Ally)
+		// near its place by the ally (further off it walks there, above): small steps, facing the enemy
+		if (const TOptional<FVector2D> Spot = GuardSpot(V2(Tp)))
 		{
-			const FVector2D A = V2(Ally->GetActorLocation());
-			const FVector2D Away = (A - V2(Tp)).GetSafeNormal();
-			const FVector2D Spot = A + Away * 900.f + FVector2D(-Away.Y, Away.X) * (300.f * OrbitDir);
-			const FVector2D G = Spot - V2(P);
+			const FVector2D G = Spot.GetValue() - V2(P);
 			Mv = G.Size() < 200.f ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
 		}
 		else Mv = -To * 1.3f;
@@ -822,7 +854,8 @@ void ARobotAIController::Tick(float Dt)
 			if (!Gun || !Gun->IsAlive()) continue;
 			if ((Dist <= W.Fit.Def.Range && W.Fit.Def.Kind != TEXT("flame")) || HitChance(W, T, Dist) >= CVarMinHit.GetValueOnGameThread()) { bEngage = true; break; }
 		}
-	if (Travel.IsSet() && !DroneTarget.IsValid() && (bFlee || !(bLos && (Dist < 40.f || bEngage)))) Face = Ml < 0.25f ? R->HullYaw : MoveYaw;
+	// A guard far from its ally turns and walks there: backing up at reverse speed it fell behind an ally on the move.
+	if (Travel.IsSet() && !DroneTarget.IsValid() && (bFlee || bGuardFar || !(bLos && (Dist < 40.f || bEngage)))) Face = Ml < 0.25f ? R->HullYaw : MoveYaw;
 	else Face = EnemyYaw + FMath::Clamp(WrapAng(Face - EnemyYaw), -Lim, Lim);
 	const float Diff = WrapAng(Face - R->HullYaw), MRel = WrapAng(MoveYaw - R->HullYaw), Fwd = FMath::Cos(MRel);
 	const FLegsDef* Lg = DD.Legs.Find(R->Loadout.Legs);
@@ -842,7 +875,7 @@ void ARobotAIController::Tick(float Dt)
 	}
 	// Map goals at the level's pace (FAIDef goalPace): a Rookie walks to a beacon, a crate or the team's search point more
 	// slowly. Only with no enemy in sight, never while fleeing and never on a script's own move (the tactical stand).
-	const float Pace = PaceFor(L, Travel.IsSet() && !Scripted.MoveTo.IsSet(), bLos, bFlee);
+	const float Pace = PaceFor(L, Travel.IsSet() && !Scripted.MoveTo.IsSet() && !bDisarmWalk, bLos, bFlee);
 	I.Throttle *= Pace; I.Strafe *= Pace;
 	// lost a leg: it cannot go anywhere, so it stops trying and turns to bring its guns to bear instead
 	if (R->IsImmobile())
@@ -850,6 +883,31 @@ void ARobotAIController::Tick(float Dt)
 		I.Throttle = 0.f; I.Strafe = 0.f; Stuck = 0.f; Unstick = 0.f;
 		I.Turn = FMath::Clamp(WrapAng(EnemyYaw - R->HullYaw) * 2.2f, -1.f, 1.f);
 	}
+
+	// kneeling behind low cover (RobotKneel.h): the script's order, else this pilot's own rule (rd.AI.Kneel)
+	bool bKneel = false;
+	if (Scripted.Kneel.IsSet()) bKneel = Scripted.Kneel.GetValue();
+	else if (KneelOn() && R->KneelPose.bCan)
+	{
+		KneelThinkT -= Dt;
+		if (KneelThinkT <= 0.f) { KneelThinkT = 0.25f; bKneelHelps = CurrentVisual && KneelHelps(R, T); }
+		KneelUnseen = CurrentVisual ? 0.f : KneelUnseen + Dt;
+		KneelDownFor = R->Kneel.IsDown() ? KneelDownFor + Dt : 0.f;
+		FRobotKneelFacts F;
+		F.bCan = R->CanKneel();
+		F.bDown = R->Kneel.bGoingDown;
+		F.bSees = CurrentVisual;
+		F.DistM = bKnown ? Dist : -1.f;
+		F.ReachM = R->Reach();
+		F.bHullDown = bKneelHelps;
+		F.bHold = !bFlee && !Travel.IsSet() && Tactic != TEXT("rush") && Tactic != TEXT("close") && Tactic != TEXT("flank") && Tactic != TEXT("kite") && Tactic != TEXT("heal");
+		F.UnseenS = KneelUnseen;
+		F.DownS = KneelDownFor;
+		bKneel = FRobotKneelRule().Want(F);
+	}
+	I.bKneel = bKneel;
+	// going down, down, getting up, or stopping to go down: the legs hold still and the torso does the turning
+	if (bKneel || R->Kneel.Holds()) { I.Throttle = 0.f; I.Strafe = 0.f; I.Turn = 0.f; Stuck = 0.f; Unstick = 0.f; }
 
 	// fire control
 	const bool bHeatOk = R->Heat < R->Stats.HeatCap * L.HeatLimit || L.HeatLimit >= 1.f || Scripted.bIgnoreHeatLimit;
@@ -967,6 +1025,47 @@ bool ARobotAIController::CoverOn() const
 	const ARobotDuelGameMode* G = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr;
 	const ARobotArena* A = ARobotArena::Find(this);
 	return G && A && !G->bLargeMap && !G->IsTeamBattle() && !A->bWarMap;
+}
+
+bool ARobotAIController::KneelOn() const
+{
+	const int32 V = CVarKneel.GetValueOnGameThread();
+	const ARobotPawn* R = Robot();
+	return R && !Script.IsValid() && L.Tactics >= 0.5f && (V == 1 || (V == 2 && R->Team == 0) || (V == 3 && R->Team == 1));
+}
+
+bool ARobotAIController::KneelHelps(const ARobotPawn* R, const ARobotPawn* T) const
+{
+	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
+	if (!C || !R || !T || !R->KneelPose.bCan || !R->Part(TEXT("torso")) || !T->Part(TEXT("torso"))) return false;
+	// the robot as it would stand, and as it would be down on both knees, from where it is drawn now
+	const float NowCm = R->KneelDropCm();
+	const FVector Standing(0.f, 0.f, NowCm), Knelt(0.f, 0.f, NowCm - R->KneelPose.DropCm);
+	float H = 2.f;
+	if (const FChassisDef* Ch = URobotDuelDataSubsystem::D(this).Chassis.Find(R->Loadout.Chassis)) H = Ch->Size.H;
+	const FVector Low = R->PartPos(TEXT("torso")) - FVector(0.f, 0.f, H * 0.25f * RD_M); // the lower half of the hull
+	const FVector Eye = T->TorsoPos();
+	// out of the target's sight behind something that is not a robot (a robot in the way moves on)
+	auto Hidden = [&](const FVector& Point)
+	{
+		const FVector Ray = Point - Eye;
+		FHitResult Hit;
+		if (!C->FirstHit(Eye, Ray.GetSafeNormal(), float(Ray.Size()) / RD_M, T, Hit)) return false;
+		return Hit.GetActor() != R && !Cast<ARobotPawn>(Hit.GetActor());
+	};
+	if (Hidden(Low + Standing) || !Hidden(Low + Knelt)) return false; // standing already hides it, or kneeling hides no more
+	// and a gun still has a clear line over the cover from down there
+	const FVector Aim = T->PartPos(TEXT("torso"));
+	for (const FRobotWeapon& W : R->Weapons)
+	{
+		const FRobotPart* Gun = R->Part(W.PartKey);
+		if (!Gun || !Gun->IsAlive() || !W.Muzzle) continue;
+		const FVector From = W.Muzzle->GetComponentLocation() + Knelt;
+		const FVector Ray = Aim - From;
+		FHitResult Hit;
+		if (!C->FirstHit(From, Ray.GetSafeNormal(), float(Ray.Size()) / RD_M, R, Hit) || Hit.GetActor() == T) return true;
+	}
+	return false;
 }
 
 FRobotCoverRhythm::FRules ARobotAIController::CoverRules() const

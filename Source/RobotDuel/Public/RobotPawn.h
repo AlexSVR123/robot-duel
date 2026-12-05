@@ -12,6 +12,7 @@
 #include "RobotRotary.h"
 #include "RobotGait.h"
 #include "RobotLegFit.h"
+#include "RobotKneel.h"
 #include "RobotHeatCue.h"
 #include "RobotLossCause.h"
 #include "RobotPawn.generated.h"
@@ -169,6 +170,8 @@ struct FRobotInput
 	UPROPERTY(BlueprintReadWrite) bool bFireR = false;
 	UPROPERTY(BlueprintReadWrite) bool bFireS = false;
 	UPROPERTY(BlueprintReadWrite) bool bSuper = false;
+	/** The pilot wants to be down on both knees (RobotKneel.h). Offline only; not sent over the network. */
+	bool bKneel = false;
 };
 
 /** Compact remote presentation: drive intent arrives before the first shot. */
@@ -199,6 +202,29 @@ struct FRobotTally
 	UPROPERTY(BlueprintReadOnly) int32 Drones = 0;
 	/** Control points this robot stood on when its team took them. */
 	UPROPERTY(BlueprintReadOnly) int32 Captures = 0;
+	// ---- the results table (RobotMatchStats.h, RobotMatchScore.h), decided on the host ----
+	/** Enemies it hurt enough, shortly before someone else took them out (rules.matchScore.assistShare / assistWindow). */
+	UPROPERTY(BlueprintReadOnly) int32 Assists = 0;
+	/** Seconds on a control point during the fight, and the part of them with an enemy on the point too. */
+	UPROPERTY(BlueprintReadOnly) float PointTime = 0.f;
+	UPROPERTY(BlueprintReadOnly) float ContestTime = 0.f;
+	/** Seconds up during the fight, and the part of them in combat: it dealt or took damage within rules.matchScore.combatWindow. */
+	UPROPERTY(BlueprintReadOnly) float AliveTime = 0.f;
+	UPROPERTY(BlueprintReadOnly) float CombatTime = 0.f;
+	/** The longest kill streak without dying and the most kills in one run (RobotHitCallouts.h). */
+	UPROPERTY(BlueprintReadOnly) int32 BestStreak = 0;
+	UPROPERTY(BlueprintReadOnly) int32 BestChain = 0;
+	/** The first kill of the match; times it was the last one standing; times it held off several attackers. */
+	UPROPERTY(BlueprintReadOnly) bool bFirstKill = false;
+	UPROPERTY(BlueprintReadOnly) int32 LastStanding = 0;
+	UPROPERTY(BlueprintReadOnly) int32 HeldLine = 0;
+	/** Activity: metres covered, seconds closing in on an enemy, seconds near a control point, seconds pressing a point
+	 *  (firing on enemies on it, or fighting near one the team holds), salvage picked up. */
+	UPROPERTY(BlueprintReadOnly) float Distance = 0.f;
+	UPROPERTY(BlueprintReadOnly) float PursuitTime = 0.f;
+	UPROPERTY(BlueprintReadOnly) float NearPointTime = 0.f;
+	UPROPERTY(BlueprintReadOnly) float PressureTime = 0.f;
+	UPROPERTY(BlueprintReadOnly) int32 Loot = 0;
 };
 
 struct FRobotBurn
@@ -368,6 +394,18 @@ public:
 	void Mobility(float& OutSpeed, float& OutTurn) const;
 	/** A leg, track or lift pod is destroyed: the robot cannot move, only pivot slowly, twist and shoot. */
 	UFUNCTION(BlueprintPure, Category = "Robot") bool IsImmobile() const;
+
+	// ---- kneeling (RobotKneel.h; docs/ROBOT_ANIMATION.md, "Kneeling") ----
+	/** The frame's timings (chassis kneel) and this robot's kneeling pose (RobotLegFit::Kneel), set by InitRobot. */
+	FKneelDef KneelDef;
+	RobotLegFit::FKneelPose KneelPose;
+	/** The posture now, stepped by Tick from Input.bKneel. */
+	FRobotKneel Kneel;
+	/** It could go down now: a frame that kneels, on walker legs, both legs whole, on the ground, not dashing or
+	 *  leaping, and offline. */
+	bool CanKneel() const;
+	/** How far (cm) kneeling draws the hull down now: its hit zones, guns and eyes come down with it. */
+	float KneelDropCm() const;
 	/** Weighted health 0..1 used by the AI (core, pilot, plates). */
 	float Health01() const;
 	/** Range (m) of the gun that does the most damage. */

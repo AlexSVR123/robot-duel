@@ -4,7 +4,8 @@
 //     every few seconds). Drones can be shot down; blasts and arc bolts hurt them too.
 //   - energy shield: a force field round the robot that soaks hits before the armour, recharges after a delay,
 //     collapses when drained and reboots at half strength. Lasers and railguns partly burn through, flames
-//     pass, soaking heats the reactor (DATA.rules.shield).
+//     pass, soaking heats the reactor (DATA.rules.shield). It is drawn as a faint blue honeycomb that lights up where it
+//     is struck (RobotShieldField.h); the robot's own rounds go out through a window that opens for them.
 //   - smoke launcher: pops a smoke screen when the core is dropping fast or the robot is badly hurt with the
 //     enemy close. Shots fired into or out of a screen scatter 3.5x wider and the AI aims worse at a robot in it.
 //   - point defence: a small turret that shoots at incoming rockets / shells and enemy drones.
@@ -17,6 +18,7 @@
 #include "Components/ActorComponent.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "RobotDuelTypes.h"
+#include "RobotShieldField.h"
 #include "RobotModules.generated.h"
 
 class ARobotPawn;
@@ -150,6 +152,27 @@ public:
 	bool IsShieldBroken() const { return bBroken; }
 	/** A blast at Pos: share of its damage that reaches the robot (1 = no field in the way). */
 	float BlastThrough(const FVector& Pos, float RadiusM, float Dmg, ARobotPawn* Src);
+	/** Show a hit on the field at WorldPt (visual only): the struck cells light up and a ring runs out. ShieldHit calls it;
+	 *  online clients get it as an event. Strength from RobotShieldField::HitStrength. */
+	void ShieldFlash(const FVector& WorldPt, float Strength);
+	/** Where a round fired from Muzzle along Dir leaves the field (false: no field up, or the muzzle is already outside it). */
+	bool ShieldExitPoint(const FVector& Muzzle, const FVector& Dir, FVector& Out) const;
+	/** The robot fires from inside its own field. Like a synchroniser timing a gun through a propeller, the field opens a
+	 *  window of about one cell where the round goes out, for a moment; a burst holds it open. Nothing gets in through it:
+	 *  the field still stops every enemy round. Server and offline; clients get it as a ShieldHit event with F0 = -1. */
+	void ShieldShotOut(const FVector& Muzzle, const FVector& Dir);
+	/** Show the window at WorldPt (visual only); Age > 0 shows it that many seconds after the round (the shield review). */
+	void ShieldWindow(const FVector& WorldPt, float Age = 0.f);
+	/** The window is open (a round of its own went out in the last ExitLife seconds). */
+	bool IsShieldWindowOpen() const { return !ShieldExitDir.IsZero() && ShieldExitAge < RobotShieldField::ExitLife; }
+	/** The hits the field is showing (direction in the shell's own space, strength, age). */
+	RobotShieldField::FRipple ShieldRipples[RobotShieldField::MaxRipples];
+	/** How fast the field's look runs (1). The shield review sets 0 to hold one moment of a hit for a picture. */
+	float ShieldLookRate = 1.f;
+	/** The field's mesh (null without a shield or without the generated effect materials). */
+	UStaticMeshComponent* ShieldComponent() const { return ShieldMesh; }
+	/** It is drawn as the honeycomb field (false: the old glowing ellipsoid, rd.ShieldField 0 or no generated material). */
+	bool IsHoneycombShield() const { return bHexLook; }
 
 	// ---- drones ----
 	UPROPERTY() TArray<TObjectPtr<ARobotDrone>> Drones;
@@ -196,7 +219,16 @@ private:
 	ARobotDrone* SpawnDrone(ERobotDroneKind K, const FModuleMk& Mk, int32 I);
 	TWeakObjectPtr<ARobotPawn> Robot;
 	bool bShield = false, bShieldUp = true, bBroken = false;
-	float ShieldIdle = 9.f, ShieldGlow = 0.f, ShieldClock = 0.f, ShieldBoot = 1.f;
+	float ShieldIdle = 9.f, ShieldGlow = 0.f, ShieldClock = 0.f, ShieldBoot = 1.f, ShieldCollapse = 0.f;
+	bool bHexLook = false, bLookSet = false;
+	/** The window for the robot's own rounds: its direction in the shell's own space (zero: shut) and its age. */
+	FVector3f ShieldExitDir = FVector3f::ZeroVector;
+	float ShieldExitAge = RobotShieldField::ExitLife;
+	/** When and where the server last told the clients about the window (a burst would send it on every round). */
+	double ShieldExitSentAt = -1.0;
+	FVector ShieldExitSentDir = FVector::ZeroVector;
+	/** Put the honeycomb or the old ellipsoid on the field's mesh. */
+	void UseShieldLook(bool bHex);
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> ShieldMesh;
 };
 

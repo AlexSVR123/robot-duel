@@ -87,6 +87,9 @@ struct FRobotTacticalSelf
 	/** Seconds since a round of the enemy hit it or passed close by; large when never. */
 	float UnderFireAge = 1.e6f;
 	TArray<FRobotTacticalOwnGun> Guns;
+	/** Its frame and legs can kneel now, and how far down it is: 0 standing, 1 down on both knees (the pilot feels it). */
+	bool bCanKneel = false;
+	float Kneel = 0.f;
 };
 
 struct FRobotTacticalView
@@ -109,6 +112,9 @@ struct FRobotTacticalOrder
 	bool bHoldFire = false;
 	/** Fire past the AI level's heat limit: long bursts until the guns lock. */
 	bool bIgnoreHeatLimit = false;
+	/** Go down on both knees (true) or get up (false). Unset: stand. A robot stops before it goes down, and its guns are
+	 *  silent while it goes down or gets up. */
+	TOptional<bool> Kneel;
 };
 
 class IRobotTacticalPolicy
@@ -124,7 +130,7 @@ public:
 namespace RobotTacticalPolicies
 {
 	/** ai (no orders: the plain AI), push (walks at the enemy and fights in the open), anchor, stand, peek, core,
-	 *  disarm, bait, assault (an assault's attackers: go for the objective). */
+	 *  disarm, bait, kneel, assault (an assault's attackers: go for the objective). */
 	ROBOTDUEL_API TArray<FString> Ids();
 	ROBOTDUEL_API bool Exists(const FString& Id);
 	/** The parameters a policy reads; the stand's data check refuses any other. */

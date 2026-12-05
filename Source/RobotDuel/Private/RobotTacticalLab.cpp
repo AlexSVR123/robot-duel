@@ -142,6 +142,7 @@ namespace
 			Out.Zone = Wanted.Zone;
 			Out.bHoldFire = Wanted.bHoldFire;
 			Out.bIgnoreHeatLimit = Wanted.bIgnoreHeatLimit;
+			Out.Kneel = Wanted.Kneel.Get(false); // a scripted pilot never kneels on its own
 		}
 
 	private:
@@ -153,6 +154,8 @@ namespace
 			S.Health = Me.Health01();
 			if (const FRobotPart* T = Me.Part(TEXT("torso"))) S.Core = FMath::Clamp(T->Hp / FMath::Max(1.f, T->MaxHp), 0.f, 1.f);
 			if (Me.IncomingFrom.Get() == Enemy && Me.IncomingAt > -1.e8) S.UnderFireAge = float(Now - Me.IncomingAt);
+			S.bCanKneel = Me.CanKneel();
+			S.Kneel = Me.Kneel.T;
 			const double T0 = Clock.IsValid() ? Clock->T0 : -1.;
 			for (const FRobotWeapon& W : Me.Weapons)
 			{
@@ -1355,8 +1358,8 @@ namespace
 				TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
 				O->SetStringField(TEXT("id"), Sc.Id);
 				O->SetNumberField(TEXT("version"), Sc.Version);
-				O->SetStringField(TEXT("a"), Sc.A.Policy);
 				O->SetStringField(TEXT("layout"), FRobotTacticalLab::LayoutOf(Def, Sc));
+				O->SetStringField(TEXT("a"), Sc.A.Policy);
 				if (FRobotTacticalLab::IsAssault(Sc))
 				{
 					O->SetStringField(TEXT("kind"), TEXT("assault"));

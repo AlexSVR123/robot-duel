@@ -223,6 +223,20 @@ void ARobotPawn::NetServerTick(float Dt)
 	H.TallyDmg = FMath::RoundToInt(Tally.Dmg); H.TallyShots = Tally.Shots; H.TallyHits = Tally.Hits;
 	H.TallyParts = uint16(Tally.Parts); H.TallyPlates = uint16(Tally.Plates); H.TallyRics = uint16(Tally.Rics); H.TallyDrones = uint16(Tally.Drones);
 	H.Kills = uint16(Tally.Kills); H.Deaths = uint16(Tally.Deaths); H.Captures = uint16(Tally.Captures);
+	{
+		// the results table: whole seconds are enough, so these change at most once a second
+		auto U16 = [](float V) { return uint16(FMath::Clamp(FMath::FloorToInt(V), 0, 65535)); };
+		auto U8 = [](int32 V) { return uint8(FMath::Clamp(V, 0, 255)); };
+		H.Assists = uint16(FMath::Clamp(Tally.Assists, 0, 65535));
+		H.PointSec = U16(Tally.PointTime); H.ContestSec = U16(Tally.ContestTime);
+		H.AliveSec = U16(Tally.AliveTime); H.CombatSec = U16(Tally.CombatTime);
+		H.BestStreak = U8(Tally.BestStreak); H.BestChain = U8(Tally.BestChain);
+		H.LastStanding = U8(Tally.LastStanding); H.HeldLine = U8(Tally.HeldLine);
+		H.Feats = Tally.bFirstKill ? 1 : 0;
+		H.DistanceM = U16(Tally.Distance); H.PursuitSec = U16(Tally.PursuitTime);
+		H.NearPointSec = U16(Tally.NearPointTime); H.PressureSec = U16(Tally.PressureTime);
+		H.Loot = uint16(FMath::Clamp(Tally.Loot, 0, 65535));
+	}
 	if (!(H == NetHealth)) NetHealth = MoveTemp(H);
 
 	// the pilot's own mastery tallies: read once when the match ends, so twice a second is plenty
@@ -612,6 +626,11 @@ void ARobotPawn::NetApplyHealth(const FRobotNetHealth& Old)
 	Tally.Dmg = H.TallyDmg; Tally.Shots = H.TallyShots; Tally.Hits = H.TallyHits; Tally.Parts = H.TallyParts;
 	Tally.Plates = H.TallyPlates; Tally.Rics = H.TallyRics; Tally.Drones = H.TallyDrones;
 	Tally.Kills = H.Kills; Tally.Deaths = H.Deaths; Tally.Captures = H.Captures;
+	Tally.Assists = H.Assists; Tally.PointTime = H.PointSec; Tally.ContestTime = H.ContestSec;
+	Tally.AliveTime = H.AliveSec; Tally.CombatTime = H.CombatSec;
+	Tally.BestStreak = H.BestStreak; Tally.BestChain = H.BestChain; Tally.LastStanding = H.LastStanding; Tally.HeldLine = H.HeldLine;
+	Tally.bFirstKill = (H.Feats & 1) != 0;
+	Tally.Distance = H.DistanceM; Tally.PursuitTime = H.PursuitSec; Tally.NearPointTime = H.NearPointSec; Tally.PressureTime = H.PressureSec; Tally.Loot = H.Loot;
 	if (bDead && !bWasDead) { Burns.Reset(); OnDestroyed(); }
 	else if (bKO && !bWasKO) { TArray<FName> Keys; Parts.GetKeys(Keys); for (const FName& K : Keys) TintPart(K); }
 }

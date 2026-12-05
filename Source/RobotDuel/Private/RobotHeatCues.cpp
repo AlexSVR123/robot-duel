@@ -93,6 +93,7 @@ namespace
 bool FRobotHeatCue::Enabled() { return CVarHeatCues.GetValueOnGameThread() > 0; }
 uint32 FRobotHeatCue::VentEvents = 0;
 uint32 FRobotHeatCue::ReadyEvents = 0;
+double FRobotHeatCue::CueSeconds = 0.;
 
 ERobotTargetPanel FRobotTargetPanel::Mode(const UObject* WorldContext)
 {
@@ -121,6 +122,12 @@ bool ARobotPawn::GunIntact(const FRobotWeapon& W) const
 
 void ARobotPawn::TickHeatCues(float Dt)
 {
+	// what the cues cost, for rd.HeatLossReview's 3v3 (a frame-time difference alone drowns in a busy match's noise)
+	struct FCueClock
+	{
+		uint64 Start = FPlatformTime::Cycles64();
+		~FCueClock() { FRobotHeatCue::CueSeconds += FPlatformTime::ToSeconds64(FPlatformTime::Cycles64() - Start); }
+	} Clock;
 	if (Parts.Num() == 0) return;
 	FRobotNetMute EachMachineDrawsItsOwn;
 	UWorld* World = GetWorld();

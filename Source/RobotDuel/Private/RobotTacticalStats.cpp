@@ -273,6 +273,7 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 	for (const FTacticalStandScenario& S : Def.Scenarios)
 	{
 		const FString W = S.Id.IsEmpty() ? FString(TEXT("(scenario without id)")) : S.Id;
+		// the places are on the scenario's own layout, where it has one
 		if (!S.Layout.IsEmpty() && (FRobotArenaLayout::IsClassic(S.Layout) || !FRobotArenaLayout::Has(Data, S.Layout))) E.Add(FString::Printf(TEXT("%s: layout %s is not in DATA.arenaLayouts"), *W, *S.Layout));
 		const FMapDef& Map = FRobotArenaLayout::Find(Data, LayoutOf(Def, S));
 		const TArray<FRobotArenaLayout::FBlock> Solids = FRobotArenaLayout::Blocks(Map);

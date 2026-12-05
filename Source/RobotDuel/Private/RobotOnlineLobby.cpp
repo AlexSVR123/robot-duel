@@ -350,6 +350,7 @@ void ARobotDuelGameMode::BalanceSeats(const APlayerState* Leaving, bool bStartin
 			New[At].Name = PS->GetPlayerName();
 			New[At].Preset = Was != INDEX_NONE ? Old[Was].Preset : PS == HostPS ? PlayerPreset : -1;
 			New[At].Rank = Ranks[p];
+			New[At].StartRank = Was != INDEX_NONE ? Old[Was].StartRank : Ranks[p];
 		}
 	GS->Slots = MoveTemp(New);
 }

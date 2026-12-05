@@ -9,6 +9,7 @@
 #include "RobotAtmosphere.h"
 #include "RobotHitFeedback.h"
 #include "RobotHitCallouts.h"
+#include "RobotMatchStats.h"
 #include "RobotPartLockTelemetry.h"
 #include "RobotCritZones.h"
 #include "RobotLossCause.h"
@@ -120,6 +121,7 @@ void URobotCombatSubsystem::Tick(float Dt)
 		if (F.Age > 1.1f) Floaters.RemoveAtSwap(i);
 	}
 	FRobotHitCallouts::Tick(GetWorld());
+	FRobotMatchStats::Tick(GetWorld(), Dt);
 }
 
 // ------------------------------------------------------------------ robots
@@ -231,6 +233,7 @@ ARobotProjectile* URobotCombatSubsystem::SpawnProjectile(ARobotPawn* Owner, cons
 	if (FRobotNet::IsClient(this)) return nullptr; // online client: rounds come from the server
 	ARobotProjectile* P = GetWorld()->SpawnActor<ARobotProjectile>(ARobotProjectile::StaticClass(), O, Dir.Rotation(), AlwaysSpawn());
 	if (!P) { FRobotPartLockTelemetry::FinishedRound(Shot); return nullptr; }
+	if (URobotModuleComponent* MC = URobotModuleComponent::Of(Owner)) MC->ShieldShotOut(O, Dir); // its own field opens to let it out
 	P->Init(Owner, Shot, O, Dir);
 	if (HomingTarget) P->SetHoming(HomingTarget, HomingKey, TurnDeg, ConeCos);
 	if (FRobotNet::ForwardTime > 0.f)
@@ -259,21 +262,34 @@ void URobotCombatSubsystem::Hitscan(ARobotPawn* Owner, const FRobotShot& Shot, c
 	const bool bHit=FirstHit(O,Dir,Reach,Owner,Hit);
 	const FVector End=bHit?FVector(Hit.ImpactPoint):O+Dir*Reach*RD_M;
 	RobotPerception::NoteNearMiss(Owner, O, End); // a beam or a rail flash past a robot shows where it came from
-	if (D.Kind == TEXT("beam")) { LaserShot(Owner, Shot, O, Dir, Hit, bHit); FRobotWeaponFx::Hitscan(this, D, O, End, bHit, Hit); return; }
-	if (FRobotWeaponFx::Hitscan(this, D, O, End, bHit, Hit)) {} // a tier II/III fusion gun draws its own shot
+	if (URobotModuleComponent* Own = URobotModuleComponent::Of(Owner)) Own->ShieldShotOut(O, Dir); // its own field opens to let it out
+	// A shot the target's field soaks whole (no burn-through for its kind) is drawn to the field, with no impact on the
+	// armour inside it: the field's own flash shows the hit. Damage still comes from the real hit below.
+	FVector Shown = End; bool bShownHit = bHit;
+	if (bHit)
+		if (const ARobotPawn* T = Cast<ARobotPawn>(Hit.GetActor()))
+			if (!T->bDead && !T->IsShopSafe() && !Friendly(T, Owner))
+				if (const URobotModuleComponent* Field = URobotModuleComponent::Of(T))
+				{
+					const float* PassShare = Data().Rules.Shield.Pass.Find(D.Kind);
+					float Tt = 0.f;
+					if (Field->ShieldUp() && (!PassShare || *PassShare <= 0.f) && Field->ShieldSegment(O, End, Tt)) { Shown = O + (End - O) * Tt; bShownHit = false; }
+				}
+	if (D.Kind == TEXT("beam")) { LaserShot(Owner, Shot, O, Dir, Hit, bHit); FRobotWeaponFx::Hitscan(this, D, O, Shown, bShownHit, Hit); return; }
+	if (FRobotWeaponFx::Hitscan(this, D, O, Shown, bShownHit, Hit)) {} // a tier II/III fusion gun draws its own shot
 	else if (D.Kind == TEXT("rail"))
 	{
-		FxBeam(O, End, URobotDuelDataSubsystem::HexColor(D.Col, FLinearColor(0.62f, 0.89f, 1.f)), 0.16f * (D.bHeavy ? 1.5f : 1.f), 0.35f);
-		FxBeam(O, End, FLinearColor::White, 0.05f, 0.2f);
+		FxBeam(O, Shown, URobotDuelDataSubsystem::HexColor(D.Col, FLinearColor(0.62f, 0.89f, 1.f)), 0.16f * (D.bHeavy ? 1.5f : 1.f), 0.35f);
+		FxBeam(O, Shown, FLinearColor::White, 0.05f, 0.2f);
 	}
 	else if (D.Kind == TEXT("arc"))
 	{
 		// jagged bolt: a few short straight segments with random kinks
-		const int32 N=FMath::Clamp(FMath::RoundToInt(FVector::Dist(O,End)/(2.2f*RD_M)),3,96);
+		const int32 N=FMath::Clamp(FMath::RoundToInt(FVector::Dist(O,Shown)/(2.2f*RD_M)),3,96);
 		FVector Prev = O;
 		for (int32 i = 1; i <= N; ++i)
 		{
-			FVector P = FMath::Lerp(O, End, float(i) / N);
+			FVector P = FMath::Lerp(O, Shown, float(i) / N);
 			if (i < N) P += FMath::VRand() * 40.f;
 			FxBeam(Prev, P, URobotDuelDataSubsystem::HexColor(D.Col, FLinearColor(0.78f, 0.66f, 1.f)), D.BoltW > 0.f ? D.BoltW : 0.07f, 0.12f);
 			Prev = P;
@@ -281,7 +297,7 @@ void URobotCombatSubsystem::Hitscan(ARobotPawn* Owner, const FRobotShot& Shot, c
 	}
 	else
 	{
-		FxBeam(O, End, URobotDuelDataSubsystem::HexColor(D.Col, FLinearColor(1.f, 0.35f, 0.29f)), D.BeamW > 0.f ? D.BeamW : 0.09f, 0.12f);
+		FxBeam(O, Shown, URobotDuelDataSubsystem::HexColor(D.Col, FLinearColor(1.f, 0.35f, 0.29f)), D.BeamW > 0.f ? D.BeamW : 0.09f, 0.12f);
 	}
 	if (bHit)
 	{
@@ -590,6 +606,7 @@ void URobotCombatSubsystem::CreditSupers(ARobotPawn* T, ARobotPawn* Src, float D
 	T->CreditSuperAction(Dealt, true);
 	if (Src && Src != T && Src->Team != T->Team) Src->CreditSuperAction(Dealt, false);
 	FRobotHitCallouts::ReportDealt(Src, T, Dealt, Zone); // the damage counter (RobotHitCallouts.h)
+	FRobotMatchStats::NoteDamage(T, Src, Dealt); // assists and time in combat for the results table
 }
 
 float URobotCombatSubsystem::DamageTileRaw(ARobotPawn* T, int32 TileIdx, float Dmg, ARobotPawn* Src, float Pen, bool bNoBleed)
@@ -720,6 +737,7 @@ void URobotCombatSubsystem::HurtPilot(ARobotPawn* T, float D, ARobotPawn* Src)
 		T->bKO = true;
 		++T->Tally.Deaths;
 		if(IsValid(Src) && Src!=T && Src->Team!=T->Team)++Src->Tally.Kills;
+		FRobotMatchStats::NoteKill(Src, T);
 		FRobotHitCallouts::ReportKill(Src, T);
 		T->OnCockpitBroken();
 		Log(FString::Printf(TEXT("%s: pilot knocked out"), *T->RobotName), T->TeamColor);
@@ -822,7 +840,7 @@ void URobotCombatSubsystem::DestroyRobot(ARobotPawn* T, ARobotPawn* Src)
 		if(IsValid(Src) && Src!=T && Src->Team!=T->Team)++Src->Tally.Kills;
 	}
 	T->bDead = true;
-	if (bWasIn) FRobotHitCallouts::ReportKill(Src, T); // a pilot knocked out earlier was reported then
+	if (bWasIn) { FRobotMatchStats::NoteKill(Src, T); FRobotHitCallouts::ReportKill(Src, T); } // a pilot knocked out earlier was reported then
 	FRobotPartLockTelemetry::PartDestroyed(T, NTorso, Src);
 	Log(FString::Printf(TEXT("%s: core destroyed"), *T->RobotName), T->TeamColor);
 	const FVector Tp = T->TorsoPos();
