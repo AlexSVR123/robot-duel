@@ -37,7 +37,7 @@ bool FRobotAimSettingsBindingTest::RunTest(const FString&)
 		FRobotVideo::IsOptionalBinding(ERobotAimBinding::Dismount) && !FRobotVideo::IsOptionalBinding(ERobotAimBinding::Activate)
 		&& !FRobotVideo::IsOptionalBinding(ERobotAimBinding::Shop));
 	TestFalse(TEXT("a required control cannot be cleared"),FRobotVideo::ClearAimKey(ERobotAimBinding::Activate));
-	TestEqual(TEXT("main settings keep their original number of rows"),FRobotVideo::MainRowCount(),22);
+	TestEqual(TEXT("main settings keep their rows: the original 22 and the announcer"),FRobotVideo::MainRowCount(),23);
 	TestEqual(TEXT("the controls subpage covers mode, fourteen bindings and three sliders"),FRobotVideo::AimRowCount(),18);
 	{
 		ERobotAimBinding First=ERobotAimBinding::Shop, Last=ERobotAimBinding::Activate, Unused=ERobotAimBinding::Activate;

@@ -1,5 +1,6 @@
 #include "RobotWar.h"
 #include "RobotLocale.h"
+#include "RobotHitCallouts.h"
 #include "RobotDiagnostics.h"
 #include "RobotCodex.h"
 #include "RobotOnline.h"
@@ -1966,8 +1967,13 @@ void ARobotWar::TickPoints(float Dt)
 			if (FMath::Abs(PointProg[p]) >= 1.f) PointOwner[p] = Team;
 			if (PointOwner[p] == Team && OldOwner != Team && C) // pilot experience: everyone who stood on the point when it was taken
 				for (ARobotPawn* R : C->AllRobots())
-					if (IsValid(R) && !R->IsOut() && R->Team == Team && DistM(R, Cc) < Z.R) ++R->Tally.Captures;
+					if (IsValid(R) && !R->IsOut() && R->Team == Team && DistM(R, Cc) < Z.R)
+					{
+						++R->Tally.Captures;
+						FRobotHitCallouts::ReportPointTaken(R, Z.Name); // the callout (RobotHitCallouts.h)
+					}
 		}
+		if (PointOwner[p] != OldOwner && OldOwner != INDEX_NONE) FRobotHitCallouts::ReportPointLost(GetWorld(), OldOwner, Z.Name);
 		if (PointOwner[p] != OldOwner && C)
 		{
 			if (PointOwner[p] == INDEX_NONE) C->Log(OldOwner ? FRobotLocale::Source(TEXT("Red team lost %s"), *Z.Name) : FRobotLocale::Source(TEXT("Blue team lost %s"), *Z.Name), Gold);

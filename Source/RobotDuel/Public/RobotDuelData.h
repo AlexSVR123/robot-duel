@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "RobotDuelTypes.h"
+#include "RobotMovementPace.h"
 #include "RobotDuelData.generated.h"
 
 /** Returns the grade/level/MK state of an item: (category, id) -> state. Category: chassis, legs, reactors, armor, weapons, modules. */
@@ -90,5 +91,7 @@ public:
 
 private:
 	UPROPERTY() FRobotDuelData Data;
+	FRobotMovementBaseline MovementBaseline;
+	void RefreshMovementPace(const UWorld* World);
 	bool bLoaded = false;
 };

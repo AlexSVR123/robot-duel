@@ -1121,6 +1121,8 @@ USTRUCT(BlueprintType)
 struct FRobotDuelData
 {
 	GENERATED_BODY()
+	/** Runtime metadata: leg/super motion below already includes this percent; JSON remains unscaled. */
+	UPROPERTY(Transient) float MovementPacePercent = 100.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 Version = 0;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FGradeDef> Grades;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FUpgradeRules Upgrades;

@@ -12,6 +12,8 @@
 #include "RobotDuelGameMode.h"
 #include "RobotDuelHUD.h"
 #include "RobotGarage.h"
+#include "RobotHitCallouts.h"
+#include "RobotDevSettings.h"
 #include "RobotDuelData.h"
 #include "RobotWar.h"
 #include "RobotVideoSettings.h"
@@ -234,6 +236,7 @@ void ARobotPlayerController::OpenSettings()
 	if (bSettingsOpen) return;
 	bSettingsOpen = true;
 	bAimSettingsOpen=false;bRebindingPartLock=false;PartLockBindMessage.Reset();
+	bHitsDevOpen=false;
 	FRobotAimZoom::Reset(*this);
 	ARobotDuelGameMode* G = GM();
 	// freeze your own fight while you change things (AI vs AI keeps running so you can see the effect)
@@ -252,6 +255,7 @@ void ARobotPlayerController::CloseSettings()
 	if (!bSettingsOpen) return;
 	bSettingsOpen = false;
 	bAimSettingsOpen=false;bRebindingPartLock=false;
+	bHitsDevOpen=false;
 	if (ARobotDuelGameMode* G = GM()) if (bPausedForSettings && G->IsSimulationPaused()) G->ToggleSimulationPause();
 	bPausedForSettings = false;
 	RefreshPilotInputContext(); // every fire channel must be re-pressed after closing the screen
@@ -272,6 +276,25 @@ void ARobotPlayerController::TickSettings(ARobotDuelGameMode* G)
 	if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn())) P->Input = FRobotInput();
 	if(bRebindingPartLock)return;
 	if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(G, Copy); return; }
+	// hidden hit-feedback tuning (RobotHitCallouts.h): Ctrl+Shift+H on the settings screen
+	if(WasInputKeyJustPressed(EKeys::H) && (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl))
+		&& (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift)))
+	{
+		bHitsDevOpen=!bHitsDevOpen;bAimSettingsOpen=false;PartLockBindMessage.Reset();
+		return;
+	}
+	if(bHitsDevOpen)
+	{
+		const int32 N=FRobotDevSettings::RowCount();
+		HitsDevRow=FMath::Clamp(HitsDevRow,0,N-1);
+		if(WasInputKeyJustPressed(EKeys::Up) || WasInputKeyJustPressed(EKeys::W))HitsDevRow=(HitsDevRow+N-1)%N;
+		if(WasInputKeyJustPressed(EKeys::Down) || WasInputKeyJustPressed(EKeys::S))HitsDevRow=(HitsDevRow+1)%N;
+		const int32 Dir=(WasInputKeyJustPressed(EKeys::Right) || WasInputKeyJustPressed(EKeys::D)?1:0)-(WasInputKeyJustPressed(EKeys::Left) || WasInputKeyJustPressed(EKeys::A)?1:0);
+		if(Dir)FRobotDevSettings::Step(GetWorld(),HitsDevRow,Dir);
+		if(WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::BackSpace))bHitsDevOpen=false;
+		else if(WasInputKeyJustPressed(EKeys::O))CloseSettings();
+		return;
+	}
 	if(bAimSettingsOpen)
 	{
 		const int32 N=FRobotVideo::AimRowCount();
@@ -371,6 +394,13 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	if(B.Action==TEXT("vaim_open")){bAimSettingsOpen=true;AimSettingsRow=0;PartLockBindMessage.Reset();return;}
 	if(B.Action==TEXT("vaim_close")){bAimSettingsOpen=false;bRebindingPartLock=false;PartLockBindMessage.Reset();return;}
 	if(B.Action==TEXT("vbind_partlock")){BeginAimKeyBinding(B.Arg);return;}
+	if(B.Action==TEXT("vhits_set") && B.Arg>=0 && B.Arg/2<FRobotDevSettings::RowCount())
+	{
+		HitsDevRow=B.Arg/2;FRobotDevSettings::Step(GetWorld(),HitsDevRow,(B.Arg%2)?1:-1);return;
+	}
+	if(B.Action==TEXT("vhits_preview")){if(auto* H=Cast<ARobotDuelHUD>(GetHUD()))H->HitsPreview(B.Arg);return;}
+	if(B.Action==TEXT("vhits_defaults")){FRobotDevSettings::ResetAll(GetWorld());return;}
+	if(B.Action==TEXT("vhits_close")){bHitsDevOpen=false;return;}
 	if (B.Action == TEXT("vset"))
 	{
 		SettingsRow=B.Arg/2;

@@ -166,7 +166,7 @@ with the unzoomed 70 degree chase camera as the reference. Camera look keeps the
 engine's value.
 
 Part targeting introduced protocol 2; the current checked shop RPCs use network
-protocol **4** after the movement update. Host and clients must run an identical
+protocol **5** after the movement update. Host and clients must run an identical
 updated build; the old protocol is not a supported mixed-version match.
 
 ## Diagnostic interpretation
