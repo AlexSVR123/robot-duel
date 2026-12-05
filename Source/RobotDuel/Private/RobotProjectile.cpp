@@ -734,7 +734,23 @@ void ARobotProjectile::Tick(float Dt)
 		const float L = S.Size();
 		S /= FMath::Max(L, 0.001f);
 		FHitResult H;
-		const bool Contact=!To.ContainsNaN() && Life>0.f && !FRobotBallistics::OutsideScene(this,To,Vel,bHoming) && C->FirstHit(Prev,S,L/RD_M+.05f,ShotOwner.Get(),H);
+		bool Contact=!To.ContainsNaN() && Life>0.f && !FRobotBallistics::OutsideScene(this,To,Vel,bHoming) && C->FirstHit(Prev,S,L/RD_M+.05f,ShotOwner.Get(),H);
+		// An enemy field soaks a round whose kind does not burn through (a flame does): the copy stops on the field, as the
+		// server's round does, instead of flying on to the armour inside it. The field's flash comes as an event.
+		const float* FieldPass = URobotDuelDataSubsystem::D(this).Rules.Shield.Pass.Find(D.Kind);
+		if (!Shot.bPastShield && !To.ContainsNaN() && (!FieldPass || *FieldPass <= 0.f || D.IsSplashy() || D.bHunter))
+		{
+			const FVector End = Contact ? FVector(H.ImpactPoint) : To;
+			float Best = 2.f;
+			for (ARobotPawn* T : C->AllRobots())
+			{
+				if (!T || T->bDead || T == ShotOwner.Get() || URobotCombatSubsystem::Friendly(T, ShotOwner.Get())) continue;
+				const URobotModuleComponent* MC = URobotModuleComponent::Of(T);
+				float Tt = 0.f;
+				if (MC && MC->ShieldUp() && MC->ShieldSegment(Prev, End, Tt) && Tt < Best) Best = Tt;
+			}
+			if (Best <= 1.f) { H.ImpactPoint = Prev + (End - Prev) * Best; Contact = true; }
+		}
 		if(Contact)ContactTrace(this,Prev,H.ImpactPoint,StreakTh,TracerCol);
 		if (To.ContainsNaN() || Life <= 0.f || FRobotBallistics::OutsideScene(this, To, Vel, bHoming) || Contact)
 		{

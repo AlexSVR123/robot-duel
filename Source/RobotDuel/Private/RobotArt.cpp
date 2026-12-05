@@ -653,6 +653,7 @@ void FRobotArt::EnsureGenerated()
 	EnsureFlameGenerated();
 	EnsureHazeGenerated();
 	EnsureHotMetalGenerated();
+	EnsureShieldGenerated(); // the energy shield's honeycomb field (RobotShieldField.cpp)
 	FRobotGunWear::EnsureGenerated(); // the worn gun material (RobotGunWear.cpp)
 	EnsureScarsGenerated();
 	FRobotVillageArt::EnsureGenerated(); // the village's ground, foliage and house textures (RobotVillageArt.cpp)
