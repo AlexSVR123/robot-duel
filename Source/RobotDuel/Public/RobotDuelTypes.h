@@ -444,6 +444,21 @@ struct FLoadPenalty
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Turn = 0.3f;
 };
 
+/** How every robot's legs answer the throttle, whoever drives it (ARobotPawn::UpdateMovement). The defaults are the
+ *  values the code had before they were data; the walk-fitting models in RobotLegFit.cpp and RobotGaitTest.cpp move
+ *  a hull with these defaults. */
+USTRUCT(BlueprintType)
+struct FMovementRules
+{
+	GENERATED_BODY()
+	/** Top speed walking backwards, as a share of forward speed. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Reverse = 0.55f;
+	/** Acceleration multiplier while slowing down or reversing the walk. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Brake = 1.6f;
+	/** Damaged legs cut acceleration with top speed, but never below this share. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float AccelFloor = 0.35f;
+};
+
 USTRUCT(BlueprintType)
 struct FDroneEngage
 {
@@ -664,6 +679,7 @@ struct FRulesDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LegDestroyed = 0.55f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LegsBothDestroyed = 0.22f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FLoadPenalty LoadPenalty;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMovementRules Movement;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float SplashShare = 0.35f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ExplosionPilotJolt = 0.06f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FDroneEngage DroneEngage;
@@ -721,6 +737,86 @@ struct FAIDef
 	/** The throttle while walking to a map goal (a war goal or the team's order) with no enemy in sight: 1 = full speed,
 	 *  down to 0.6. Fighting, fleeing and a stand script's own moves are never slowed. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float GoalPace = 1.f;
+};
+
+/** What every AI pilot weighs the same way whatever its level (RobotAIController.cpp, docs/AI.md): when it rushes, kites
+ *  or flanks, when it backs off to heal, the range it holds in each tactic, and the rhythm of fighting from cover. Skill
+ *  is per level in DATA.ai. The defaults are the values the code had before they were data, so that the tactical stand
+ *  can turn each of them (aiRules.<name>) without a new build. */
+USTRUCT(BlueprintType)
+struct FAIRulesDef
+{
+	GENERATED_BODY()
+	// choosing a tactic (ARobotAIController::Decide, every 0.5 s)
+	/** Hurt: its core below this share of its hit points, or its health below hurtHealth. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HurtCore = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HurtHealth = 0.55f;
+	/** Hurt, with a repair super or drone, and its health below the enemy's plus this: it backs off to heal. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HealMargin = 0.15f;
+	/** Never backs off to heal with the enemy closer than this (m); with its shield down, closer than shieldHealDist. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HealMinDist = 9.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ShieldHealDist = 12.f;
+	/** Healing, it stays back until its core and health are above these shares ... */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HealStayCore = 0.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HealStayHealth = 0.75f;
+	/** ... for at most this long (s), and then fights for at least healCooldown (s) before it backs off again. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HealMaxTime = 14.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float HealCooldown = 10.f;
+	/** Rush: its longest gun reaches no further than this (m). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RushReach = 24.f;
+	/** Faster: its top speed is above the enemy's times this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float FasterRatio = 1.12f;
+	/** Kite: faster, and its guns reach this much further than the enemy's (m). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float KiteReachMargin = 6.f;
+	/** Flank: faster, and its legs turn quicker than the enemy's times this. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float FlankTurnRatio = 1.25f;
+
+	// the range held in each tactic (ARobotAIController::Tick)
+	/** Kiting: stays at this share of its own reach, or this far (m) beyond the enemy's reach if that is nearer. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float KiteReachShare = 0.9f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float KiteStandOff = 5.f;
+	/** Rushing: closes to this range (m), weaving across the line by rushWeave on the way in. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RushRange = 7.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RushWeave = 0.7f;
+	/** Flanking: holds this share of its preferred range. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float FlankRangeShare = 0.8f;
+	/** The enemy hidden this long (s): it goes round the cover after it, to chaseRange (m). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ChaseAfter = 2.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ChaseRange = 7.f;
+	/** How hard it circles the enemy (times DATA.ai orbit): kiting, rushing, flanking, chasing, ... */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float KiteOrbit = 1.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RushOrbit = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float FlankOrbit = 1.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float ChaseOrbit = 1.6f;
+	/** ... and with the enemy in sight or not. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OrbitSeen = 0.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OrbitUnseen = 1.4f;
+	/** How hard it walks in or out to its range. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float RadialGain = 1.2f;
+	/** It turns the way it circles after a random time between these (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OrbitSwapMin = 3.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float OrbitSwapMax = 6.f;
+
+	// fighting from cover (RobotCoverPlan.h, rd.AI.Cover)
+	/** Only a pilot whose DATA.ai tactics is at least this fights from cover, and only within coverReachShare of its reach. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverMinTactics = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverReachShare = 1.5f;
+	/** Seconds in sight on one peek: coverExposure, plus coverExposureCare times (1 - DATA.ai tactics). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverExposure = 1.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverExposureCare = 2.f;
+	/** Seconds behind the block between peeks: coverRest, plus coverRestCare times (1 - tactics), plus its reaction. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverRest = 0.6f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverRestCare = 0.8f;
+	/** The share of its health lost on one peek that sends it back at once. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverWound = 0.08f;
+	/** The longest peek (s), in sight or not. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverOutTimeout = 5.f;
+	/** Seconds in which neither robot hurts the other before it leaves the cover, and how long (s) it then pushes. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverQuiet = 15.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverPush = 8.f;
+	/** It picks another spot when the enemy has moved this far (m), or when it is seen where it hides for coverSeenRepick (s). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverRepick = 6.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float CoverSeenRepick = 0.8f;
 };
 
 // ---------------------------------------------------------------- loadouts
@@ -1249,6 +1345,8 @@ struct FRobotDuelData
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FPilotDef Pilot;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRulesDef Rules;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TMap<FString, FAIDef> Ai;
+	/** What every AI pilot weighs the same way whatever its level ("aiRules"). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FAIRulesDef AiRules;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TArray<FPresetDef> Presets;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FMapDef Arena;
 	/** Other layouts of the duel arena (map 0) by id, from "arenaLayouts". "classic" is always Arena itself.
