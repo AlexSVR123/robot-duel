@@ -509,9 +509,20 @@ bool FRobotTacticalKnobsTest::RunTest(const FString&)
 	const FWeaponDef& Laser = D.Weapons[TEXT("laser")];
 	const float Derived = Laser.LocalHeatCapacity > 0.f ? Laser.LocalHeatCapacity : FMath::Max(24.f, FMath::Max(1.f, Laser.Heat * Laser.FireRate) * 2.5f);
 	FTacticalStandDef S;
-	if (LoadStand(*this, S))
-		if (const FTacticalStandScenario* Tc04 = FRobotTacticalLab::FindScenario(S, TEXT("TC04")))
-			TestTrue(*FString::Printf(TEXT("the TC04 sweep includes the laser's own heat store (%.0f)"), Derived), Tc04->Sweeps.Num() > 0 && Tc04->Sweeps[0].Values.ContainsByPredicate([&](float X) { return FMath::IsNearlyEqual(X, Derived, 0.5f); }));
+	if (!LoadStand(*this, S)) return false;
+	if (const FTacticalStandScenario* Tc04 = FRobotTacticalLab::FindScenario(S, TEXT("TC04")))
+		TestTrue(*FString::Printf(TEXT("the TC04 sweep includes the laser's own heat store (%.0f)"), Derived), Tc04->Sweeps.Num() > 0 && Tc04->Sweeps[0].Values.ContainsByPredicate([&](float X) { return FMath::IsNearlyEqual(X, Derived, 0.5f); }));
+
+	// the TC01 acceleration sweep keeps the walker legs as shipped as one of its values, so it compares against the game
+	const FTacticalStandScenario* Tc01 = FRobotTacticalLab::FindScenario(S, TEXT("TC01"));
+	const FTacticalStandSweep* Accel = Tc01 ? Tc01->Sweeps.FindByPredicate([](const FTacticalStandSweep& Sw) { return Sw.Knob == TEXT("legs.walker.accel"); }) : nullptr;
+	if (TestNotNull(TEXT("TC01 sweeps the walker legs' acceleration"), Accel) && TestTrue(TEXT("the walker legs are in the data"), D.Legs.Contains(TEXT("walker"))))
+	{
+		const float Shipped = D.Legs[TEXT("walker")].Accel;
+		TestTrue(*FString::Printf(TEXT("the sweep includes the walker's acceleration as shipped (%.1f)"), Shipped), Accel->Values.ContainsByPredicate([&](float X) { return FMath::IsNearlyEqual(X, Shipped, 0.05f); }));
+		TestTrue(TEXT("... and a quicker one"), Accel->Values.ContainsByPredicate([&](float X) { return X > Shipped + 1.f; }));
+		TestTrue(*FString::Printf(TEXT("legs.walker.accel resolves to %.1f"), Shipped), FRobotTacticalLab::GetKnob(D, TEXT("legs.walker.accel"), V, Error) && FMath::IsNearlyEqual(V, double(Shipped)));
+	}
 	return true;
 }
 #endif

@@ -232,11 +232,13 @@ log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
 TC04 is judged twice: reading the target panel and reading world cues only. TC04 v3 starts the subject handicapped in
 its own situation (`subjectCore` 0.25): in v2 both plays won 96-97% of it at Veteran, so the bait had no room to show
 anything, while a push lost a median 23% of its own core there (the bait 13%). The sweeps: TC01 `a.exposure` (seconds
-in sight before stepping back), `ai.normal.peekReaction` (the prepared shot, 1 = off) and `ai.normal.settleAmp` (aim
-settling after a sighting, 0 = off; [AI.md](AI.md), "Aim"); TC03 `chassis.brawler.hp.arm` and `a.aimAt` (the arm or
-the gun itself); TC04 `weapons.laser.localHeatCapacity` (the derived store is 52) and `rules.overheatResume` (the
-overheat latch, 0 = off; [DEVELOPMENT_NOTES.md](DEVELOPMENT_NOTES.md), "Heat and weapon loss you can read at a
-distance").
+in sight before stepping back), `ai.normal.peekReaction` (the prepared shot, 1 = off), `ai.normal.settleAmp` (aim
+settling after a sighting, 0 = off; [AI.md](AI.md), "Aim") and `legs.walker.accel` (32 blocks: 9.8 as shipped since
+the 70% locomotion change, 14 as before it, the top speed left at 6.3; on main-65 a peek fired 22% fewer shots than on
+main-59 at the same hit rate, and a 4 m step out of cover is mostly acceleration); TC03 `chassis.brawler.hp.arm` and
+`a.aimAt` (the arm or the gun itself); TC04 `weapons.laser.localHeatCapacity` (the derived store is 52) and
+`rules.overheatResume` (the overheat latch, 0 = off; [DEVELOPMENT_NOTES.md](DEVELOPMENT_NOTES.md), "Heat and weapon
+loss you can read at a distance").
 
 Version 2 (issue #121) answers the first smoke run, where no tactic paid off: TC01 rewarded the rate of damage over
 12 s, which standing in the open always wins, and timed the peek to the rocket pod; TC03 was a lopsided match (12%

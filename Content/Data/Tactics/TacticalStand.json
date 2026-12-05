@@ -1,5 +1,5 @@
 {
-	"version": 5,
+	"version": 6,
 	"about": "The tactical stand (docs/TACTICS.md, 'The tactical stand'). Places are prototype metres in the situation's frame: x across, z toward red, as if the subject played blue; the stand mirrors z for the episodes where the subject plays red. A run changes nothing in the game's data: sweeps and overrides are put back when it ends.",
 	"layout": "proving",
 	"levels": { "rookie": "easy", "veteran": "normal", "ace": "hard" },
@@ -46,9 +46,10 @@
 			"sweeps": [
 				{ "name": "exposure", "knob": "a.exposure", "values": [ 0.5, 1.0, 1.5, 2.5, 4.0 ], "blocks": 16, "firstSeed": 9001, "level": "veteran" },
 				{ "name": "peek_reaction", "knob": "ai.normal.peekReaction", "values": [ 1, 0.6, 0.3, 0 ], "blocks": 16, "firstSeed": 9011, "level": "veteran" },
-				{ "name": "settle", "knob": "ai.normal.settleAmp", "values": [ 0, 1, 2, 3 ], "blocks": 16, "firstSeed": 9021, "level": "veteran" }
+				{ "name": "settle", "knob": "ai.normal.settleAmp", "values": [ 0, 1, 2, 3 ], "blocks": 16, "firstSeed": 9021, "level": "veteran" },
+				{ "name": "walker_accel", "knob": "legs.walker.accel", "values": [ 9.8, 14 ], "blocks": 32, "firstSeed": 9031, "level": "veteran" }
 			],
-			"notes": "v2: success is a trade won (more of the enemy core taken than of its own lost, at least 15%) over 20 s instead of damage dealt in 12 s, and A times each peek to its biggest single round (the railgun's 95) instead of its biggest pull (the rocket pod's 4 x 30). A steps 4 m past the end of the container stack and goes back 0.25 s after that gun has fired or after 1.5 s in sight. B walks the same 4 m and stays there. Core = the torso and the plates on it. The sweeps turn the prepared shot (ai.normal.peekReaction, 1 = off) and the aim settling after a sighting (ai.normal.settleAmp, 0 = off) up and down; both robots fly the veteran level."
+			"notes": "v2: success is a trade won (more of the enemy core taken than of its own lost, at least 15%) over 20 s instead of damage dealt in 12 s, and A times each peek to its biggest single round (the railgun's 95) instead of its biggest pull (the rocket pod's 4 x 30). A steps 4 m past the end of the container stack and goes back 0.25 s after that gun has fired or after 1.5 s in sight. B walks the same 4 m and stays there. Core = the torso and the plates on it. The sweeps turn the prepared shot (ai.normal.peekReaction, 1 = off) and the aim settling after a sighting (ai.normal.settleAmp, 0 = off) up and down; both robots fly the veteran level. The walker_accel sweep (issue #121) puts the walker legs' acceleration back to its value before the 70% locomotion change (14) while the top speed stays at 6.3: on main-65 peek fired 22% fewer shots than on main-59 at the same hit rate and took the same damage per second, and a 4 m step is mostly acceleration; both robots walk on walker legs."
 		},
 		{
 			"id": "TC03",
