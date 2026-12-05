@@ -30,6 +30,10 @@ The Free Firearm Sound Library by **Ben Jaszczak, Brian Nelson, Kevin Heras and 
 
 The menu theme, the hangar ambience and the interface sounds in `Content/Audio/Menu` are original project material rendered by `Tools/Music/make_menu_audio.js` from oscillators, noise and filters. They contain no third-party samples or recordings and no output of a music-generation service. The script and the composition were written with an AI coding assistant; see [docs/MENU_AUDIO.md](docs/MENU_AUDIO.md) for what that means for a store disclosure.
 
+## Announcer voice
+
+The announcer's lines in `Content/Audio/Announcer` are original project calls ("Scrapped!", "Heavy metal!", "Point secured!"...) written for Robot Duel. They contain no audio, recordings or wording taken from another game. They are spoken by the open text-to-speech model **Kokoro-82M** by hexgrad, [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) (https://huggingface.co/hexgrad/Kokoro-82M), run through the **kokoro-onnx** package by thewh1teagle, MIT (https://github.com/thewh1teagle/kokoro-onnx). Three of the model's stock English voices are blended into one, and `Tools/make_announcer.py` reshapes the result: pitch, intonation, timing and formants are changed with the **WORLD** vocoder by Masanori Morise, [modified BSD license](https://github.com/mmorise/World/blob/master/LICENSE.txt) (https://github.com/mmorise/World), through the **pyworld** package by Jeremy Hsu, MIT (https://github.com/JeremyCCHsu/Python-Wrapper-for-World-Vocoder), and then saturation, compression and a hall are added. Neither WORLD nor pyworld is included in this repository; they are used only to make the files. Neither the model nor its voice files are included in this repository; see [docs/HIT_FEEDBACK.md](docs/HIT_FEEDBACK.md).
+
 ## Geographic references
 
 Village is inspired by Alesino, Belarus. The church was modelled from architectural references; reference photographs are not included. See the Alesino resource notice for the reference URL.
