@@ -160,9 +160,12 @@ public:
 	UFUNCTION(Client, Reliable) void ClientPartLost(const FString& Victim, const FString& Gun, const FString& Arm, bool bMainGun);
 	/** Your hit on an enemy's weak zone set off a crit (zone mode, RobotCritZones.h): the HUD names the crit and the zone. */
 	UFUNCTION(Client, Reliable) void ClientCritDealt(const FString& Victim, const FString& Crit, const FString& Zone);
-	/** Running total of the damage your fire has dealt to Victim (RobotHitCallouts.h). Cumulative, so a lost update
-	 *  is made good by the next one. */
-	UFUNCTION(Client, Unreliable) void ClientDamageDealt(ARobotPawn* Victim, float Total);
+	/** Running total of the damage your fire has dealt to Victim (RobotHitCallouts.h), and the health left on the part
+	 *  your latest hit landed on (FRobotHitCallouts::PackLeft). Cumulative, so a lost update is made good by the next. */
+	UFUNCTION(Client, Unreliable) void ClientDamageDealt(ARobotPawn* Victim, float Total, uint8 PartLeft);
+	/** The same, for a hit that took Share (a fifth or more) of a part's health, Amount in all: never lost, so the
+	 *  count can flash for it (issue #157). */
+	UFUNCTION(Client, Reliable) void ClientHeavyHit(ARobotPawn* Victim, float Total, uint8 PartLeft, float Share, float Amount);
 	/** A hit-feedback fact about your fight: Kind is an ERobotHitEvent, Count its number (multi-kill, streak,
 	 *  burst tier...), Name the enemy or point it names. */
 	UFUNCTION(Client, Reliable) void ClientHitEvent(uint8 Kind, int32 Count, ARobotPawn* Victim, const FString& Name);

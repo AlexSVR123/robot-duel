@@ -2168,5 +2168,10 @@
   "Percent of original robot movement. 85% is 15% slower; 100% restores original pace. Includes acceleration, dash, pounce and infantry. Weapons and time stay unchanged. The host controls online pace.": "Процент от исходной скорости роботов. 85% — на 15% медленнее; 100% — исходный темп. Влияет на ускорение, рывок, прыжок и пехоту. Оружие и время не меняются. В сети темп задаёт хост.",
   "DEVELOPER SETTINGS": "НАСТРОЙКИ РАЗРАБОТЧИКА",
   "Robot movement speed": "Скорость движения роботов",
-  "Movement speed is controlled by the host. Your local developer preference cannot change this online match.": "Скорость движения задаёт хост. Локальная настройка разработчика не меняет этот сетевой матч."
+  "Movement speed is controlled by the host. Your local developer preference cannot change this online match.": "Скорость движения задаёт хост. Локальная настройка разработчика не меняет этот сетевой матч.",
+  "Part nearly gone": "Часть почти разбита",
+  "Health left on the part you hit at which the count is red and starts to pulse. Above it the colour runs from grey through yellow and orange.": "Остаток прочности части, в которую вы попали, при котором счётчик становится красным и начинает пульсировать. Выше него цвет идёт от серого через жёлтый и оранжевый.",
+  "Big hit": "Мощное попадание",
+  "Share of a part's health one hit must take to flash the count. The bigger the share, the bigger the flash, up to the most at 95%.": "Какую долю прочности части должно снять одно попадание, чтобы счётчик вспыхнул. Чем больше доля, тем ярче вспышка; сильнее всего при 95%.",
+  "Big hit: %d%% of a part": "Мощное попадание: %d%% части"
 }

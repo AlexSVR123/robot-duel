@@ -569,7 +569,7 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 		if (!T->bDead) Dealt += ApplyPartDamage(T, Zone, R2.Dmg, Src);
 		if (Src && Src != T) Src->Tally.Dmg += Dealt;
 		T->Facts.Taken += Dealt;
-		CreditSupers(T, Src, Dealt);
+		CreditSupers(T, Src, Dealt, Zone);
 		if (Pt) Float(*Pt, FString::Printf(TEXT("Pierced %s"), *Fmt0(Keep + R2.Dmg)), FLinearColor(1.f, 0.69f, 0.54f), Keep + R2.Dmg > 40.f ? 1.3f : 1.f);
 		Out.Dmg = Keep + R2.Dmg;
 		return true;
@@ -579,17 +579,17 @@ bool URobotCombatSubsystem::DamageTile(ARobotPawn* T, int32 TileIdx, float Raw, 
 	const float Dealt = DamageTileRaw(T, TileIdx, Out.Dmg, Src, Pen);
 	if (Src && Src != T) Src->Tally.Dmg += Dealt;
 	T->Facts.Taken += Dealt;
-	CreditSupers(T, Src, Dealt);
+	CreditSupers(T, Src, Dealt, Zone);
 	if (Pt && (!bSplash || Out.Dmg > 1.f)) Float(*Pt, Fmt0(Out.Dmg), FLinearColor(0.66f, 0.83f, 1.f), bSplash ? 0.8f : Out.Dmg > 40.f ? 1.3f : 1.f);
 	return true;
 }
 
-void URobotCombatSubsystem::CreditSupers(ARobotPawn* T, ARobotPawn* Src, float Dealt)
+void URobotCombatSubsystem::CreditSupers(ARobotPawn* T, ARobotPawn* Src, float Dealt, FName Zone)
 {
 	if (Dealt <= 0.f || !T) return;
 	T->CreditSuperAction(Dealt, true);
 	if (Src && Src != T && Src->Team != T->Team) Src->CreditSuperAction(Dealt, false);
-	FRobotHitCallouts::ReportDealt(Src, T, Dealt); // the damage counter (RobotHitCallouts.h)
+	FRobotHitCallouts::ReportDealt(Src, T, Dealt, Zone); // the damage counter (RobotHitCallouts.h)
 }
 
 float URobotCombatSubsystem::DamageTileRaw(ARobotPawn* T, int32 TileIdx, float Dmg, ARobotPawn* Src, float Pen, bool bNoBleed)
@@ -637,7 +637,7 @@ bool URobotCombatSubsystem::DamagePart(ARobotPawn* T, FName Key, float Raw, floa
 	const float Dealt = ApplyPartDamage(T, Key, Out.Dmg, Src);
 	if (Src && Src != T) Src->Tally.Dmg += Dealt;
 	T->Facts.Taken += Dealt;
-	CreditSupers(T, Src, Dealt);
+	CreditSupers(T, Src, Dealt, Key);
 	if (Pt && (!bSplash || Out.Dmg > 1.f))
 	{
 		const bool bMine = Src && Src->IsPlayerControlled();

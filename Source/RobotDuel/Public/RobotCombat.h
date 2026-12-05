@@ -113,8 +113,9 @@ public:
 	float DamageTileRaw(ARobotPawn* T, int32 TileIdx, float Dmg, ARobotPawn* Src, float Pen = 0.f, bool bNoBleed = false);
 	bool DamagePart(ARobotPawn* T, FName Key, float Raw, float Pen, float Cos, ARobotPawn* Src, const FVector* Pt, bool bSplash, FArmorResult& Out);
 	float ApplyPartDamage(ARobotPawn* T, FName Key, float Dmg, ARobotPawn* Src);
-	/** Dealt damage landed on T from Src: both bank superpower recharge time (rules.superCharge). */
-	static void CreditSupers(ARobotPawn* T, ARobotPawn* Src, float Dealt);
+	/** Dealt damage landed on T from Src, on T's part Zone (none: its shield): both bank superpower recharge time
+	 *  (rules.superCharge), and Src's damage count hears of it. */
+	static void CreditSupers(ARobotPawn* T, ARobotPawn* Src, float Dealt, FName Zone = NAME_None);
 	void HurtPilot(ARobotPawn* T, float D, ARobotPawn* Src);
 	/** Random mode (rules.critMode, RobotCritZones.h): one of rules.crits at random. */
 	void Crit(ARobotPawn* T, ARobotPawn* Src);
