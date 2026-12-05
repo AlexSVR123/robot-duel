@@ -414,6 +414,22 @@ FString ARobotAIController::Decide()
 	return TEXT("hold");
 }
 
+TOptional<FVector2D> ARobotAIController::GuardSpot(const FVector2D& EnemyAt) const
+{
+	// some 9 m behind the nearest living ally from the enemy, and 3 m to the side this pilot circles
+	const ARobotPawn* R = Robot();
+	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
+	if (!R || !C) return TOptional<FVector2D>();
+	const ARobotPawn* Ally = nullptr; float Near = 1.e12f;
+	for (ARobotPawn* X : C->AllRobots())
+		if (X && X != R && X->Team == R->Team && !X->IsOut() && !X->bSafe)
+			if (const float D2 = float(FVector::DistSquared2D(X->GetActorLocation(), R->GetActorLocation())); D2 < Near) { Near = D2; Ally = X; }
+	if (!Ally) return TOptional<FVector2D>();
+	const FVector2D A = V2(Ally->GetActorLocation());
+	const FVector2D Away = (A - EnemyAt).GetSafeNormal();
+	return A + Away * 900.f + FVector2D(-Away.Y, Away.X) * (300.f * OrbitDir);
+}
+
 TOptional<FVector2D> ARobotAIController::CoverFrom(const FVector2D& Tp) const
 {
 	ARobotArena* A = ARobotArena::Find(this);
@@ -697,6 +713,27 @@ void ARobotAIController::Tick(float Dt)
 	//    holding a range and working round cover takes over: walking up to the spot itself gets it killed.
 	TOptional<FVector2D> Travel = Scripted.MoveTo.IsSet() ? Scripted.MoveTo : Goal;
 	const float ArriveCm = Scripted.MoveTo.IsSet() ? FMath::Max(30.f, Scripted.Arrive) : 250.f;
+	// Lost its main gun (RobotDisarmPlan.h), with nothing else to walk to and no script steering it: "close" walks the
+	// map's way to the enemy until the short gun it has left reaches, and "guard" walks to its place by the ally while it
+	// is well away from it. Holding a range and circling, as rush does, left a pilot circling where it lost its gun (the
+	// review: 36 m from the enemy at the loss, 37 m ten seconds later), and stepping backwards to the ally at reverse
+	// speed kept it some 30 m from an ally on the move.
+	bool bDisarmWalk = false, bGuardFar = false;
+	if (!Travel.IsSet() && !Leash.IsSet() && !Script.IsValid() && !R->IsImmobile())
+	{
+		if (DisarmPlan == ERobotDisarmPlan::Close && bKnown && Dist > DisarmFacts(Dist).ShortGunRangeM * 0.8f)
+		{
+			Travel = V2(Tp); bDisarmWalk = true;
+		}
+		else if (DisarmPlan == ERobotDisarmPlan::Guard)
+		{
+			if (const TOptional<FVector2D> Spot = GuardSpot(V2(Tp)))
+			{
+				const float SpotM = FVector2D::Distance(Spot.GetValue(), V2(P)) / RD_M;
+				if (SpotM > 6.f) { Travel = Spot; bDisarmWalk = true; bGuardFar = SpotM > 12.f; }
+			}
+		}
+	}
 	if (!Travel.IsSet() && !Leash.IsSet() && Ord && Ord->Move.IsSet() && !bHoldBack && !R->IsImmobile())
 	{
 		const float Away = FVector2D::Distance(Ord->Move.GetValue(), V2(P)) / RD_M;
@@ -733,17 +770,10 @@ void ARobotAIController::Tick(float Dt)
 	}
 	else if (Tactic == TEXT("guard"))
 	{
-		// lost its main gun: keep by the nearest ally, some 9 m behind it from the enemy and a little to one side
-		const ARobotPawn* Ally = nullptr; float Near = 1.e12f;
-		for (ARobotPawn* X : C->AllRobots())
-			if (X && X != R && X->Team == R->Team && !X->IsOut() && !X->bSafe)
-				if (const float D2 = float(FVector::DistSquared2D(X->GetActorLocation(), P)); D2 < Near) { Near = D2; Ally = X; }
-		if (Ally)
+		// near its place by the ally (further off it walks there, above): small steps, facing the enemy
+		if (const TOptional<FVector2D> Spot = GuardSpot(V2(Tp)))
 		{
-			const FVector2D A = V2(Ally->GetActorLocation());
-			const FVector2D Away = (A - V2(Tp)).GetSafeNormal();
-			const FVector2D Spot = A + Away * 900.f + FVector2D(-Away.Y, Away.X) * (300.f * OrbitDir);
-			const FVector2D G = Spot - V2(P);
+			const FVector2D G = Spot.GetValue() - V2(P);
 			Mv = G.Size() < 200.f ? FVector2D::ZeroVector : G.GetSafeNormal() * 1.3f;
 		}
 		else Mv = -To * 1.3f;
@@ -833,7 +863,8 @@ void ARobotAIController::Tick(float Dt)
 			if (!Gun || !Gun->IsAlive()) continue;
 			if ((Dist <= W.Fit.Def.Range && W.Fit.Def.Kind != TEXT("flame")) || HitChance(W, T, Dist) >= CVarMinHit.GetValueOnGameThread()) { bEngage = true; break; }
 		}
-	if (Travel.IsSet() && !DroneTarget.IsValid() && (bFlee || !(bLos && (Dist < 40.f || bEngage)))) Face = Ml < 0.25f ? R->HullYaw : MoveYaw;
+	// A guard far from its ally turns and walks there: backing up at reverse speed it fell behind an ally on the move.
+	if (Travel.IsSet() && !DroneTarget.IsValid() && (bFlee || bGuardFar || !(bLos && (Dist < 40.f || bEngage)))) Face = Ml < 0.25f ? R->HullYaw : MoveYaw;
 	else Face = EnemyYaw + FMath::Clamp(WrapAng(Face - EnemyYaw), -Lim, Lim);
 	const float Diff = WrapAng(Face - R->HullYaw), MRel = WrapAng(MoveYaw - R->HullYaw), Fwd = FMath::Cos(MRel);
 	const FLegsDef* Lg = DD.Legs.Find(R->Loadout.Legs);
@@ -853,7 +884,7 @@ void ARobotAIController::Tick(float Dt)
 	}
 	// Map goals at the level's pace (FAIDef goalPace): a Rookie walks to a beacon, a crate or the team's search point more
 	// slowly. Only with no enemy in sight, never while fleeing and never on a script's own move (the tactical stand).
-	const float Pace = PaceFor(L, Travel.IsSet() && !Scripted.MoveTo.IsSet(), bLos, bFlee);
+	const float Pace = PaceFor(L, Travel.IsSet() && !Scripted.MoveTo.IsSet() && !bDisarmWalk, bLos, bFlee);
 	I.Throttle *= Pace; I.Strafe *= Pace;
 	// lost a leg: it cannot go anywhere, so it stops trying and turns to bring its guns to bear instead
 	if (R->IsImmobile())

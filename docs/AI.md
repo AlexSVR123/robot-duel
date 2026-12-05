@@ -313,9 +313,12 @@ Now a pilot whose main gun (the one with the highest damage rate) is gone picks 
 (`RobotDisarmPlan.h`), at the same twice-a-second re-think, whatever its level:
 
 - **close** while it still has a gun of 30 m or less, has at least 45% health and the enemy is within 45 m: it
-  closes in weaving, as rush does. It keeps to it down to 30% health and out to 60 m.
+  walks the map's way to the enemy until that gun reaches (80% of its range), then closes in weaving, as rush does.
+  It keeps to it down to 30% health and out to 60 m.
 - **guard** otherwise, when an ally is within 60 m: it stays some 9 m behind the nearest ally from the enemy, a
-  little to one side, and fires what it has left from there. It keeps to it out to 85 m.
+  little to one side, and fires what it has left from there. More than 6 m from that place it walks the map's way
+  there, and more than 12 m away it turns and walks forwards rather than backing up at reverse speed. It keeps to
+  it out to 85 m.
 - **cover** otherwise: it backs off behind cover from the enemy, as a hurt pilot going to heal does.
 
 Covering and guarding pilots are not sent elsewhere by team orders, do not spread round the target and do not
@@ -323,6 +326,10 @@ chase an enemy that hides. The log gets one `AI_DISARMED` line each time a pilot
 0` is the old behaviour. `rd.HeatLossReview disarm` plays each case in the arena with the switch on and off and
 writes what the pilot did every half second to `Saved/HeatLossReview/disarm.tsv`; `RobotDuel.AI.DisarmedPlan` tests
 the choice.
+
+The first review run (ad5f066) found the "close" and "guard" moves too weak: a pilot that closed in weaving and
+circling, as rush does, stayed some 36 m from an enemy that kept its range, and a guard backing up to its place at
+reverse speed stayed some 30 m from an ally on the move. Both now walk to where they are going first.
 
 ## Not covered
 
