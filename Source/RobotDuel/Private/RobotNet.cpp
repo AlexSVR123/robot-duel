@@ -88,7 +88,7 @@ int32 FRobotNetEvent::Priority() const
 		return 0;
 	case ERobotNetEv::Muzzle: case ERobotNetEv::GunMuzzle: case ERobotNetEv::Beam: case ERobotNetEv::GunHitscan: case ERobotNetEv::Float:
 	case ERobotNetEv::RobotMark: case ERobotNetEv::GunImpact: case ERobotNetEv::Flash: case ERobotNetEv::PlasmaSplat:
-	case ERobotNetEv::SndBeam:
+	case ERobotNetEv::SndBeam: case ERobotNetEv::ShieldHit:
 		return 1;
 	case ERobotNetEv::SndPlay: return F[1] >= 200.f ? 0 : 1;
 	default: return 2;
@@ -103,7 +103,7 @@ float FRobotNetEvent::CullCm() const
 	case ERobotNetEv::Scorch: case ERobotNetEv::RobotKick: case ERobotNetEv::Aerosol:
 		return 12000.f;
 	case ERobotNetEv::Float: case ERobotNetEv::RobotMark: case ERobotNetEv::GunImpact: case ERobotNetEv::Muzzle: case ERobotNetEv::GunMuzzle:
-	case ERobotNetEv::PlasmaSplat:
+	case ERobotNetEv::PlasmaSplat: case ERobotNetEv::ShieldHit:
 		return 20000.f;
 	case ERobotNetEv::SndPlay: return FMath::Max(2000.f, F[1] * 100.f);
 	case ERobotNetEv::SndBeam: return 10000.f; // the hum carries 90 m
@@ -661,6 +661,14 @@ void URobotNetSubsystem::ReplayOne(const FRobotNetEvent& E)
 			if (URobotAtmosphereSubsystem* Air = URobotAtmosphereSubsystem::Get(this))
 				Air->AddCloud(ERobotAerosol::Smoke, S.Pos + FVector(0.f, 0.f, 150.f), S.RadiusCm / RD_M, 0.45f, S.T, FVector::ZeroVector, false);
 		}
+		break;
+	case ERobotNetEv::ShieldHit:
+		if (ARobotPawn* R = Robot(E.Src))
+			if (URobotModuleComponent* M = URobotModuleComponent::Of(R))
+			{
+				if (E.F[0] < 0.f) M->ShieldWindow(E.A); // its own round going out: the window opens
+				else M->ShieldFlash(E.A, E.F[0]);
+			}
 		break;
 	case ERobotNetEv::Break: if (ARobotArena* A = ARobotArena::Find(this)) A->NetBreak(E.U, E.U2, E.A, E.N); break;
 	case ERobotNetEv::House: if (ARobotArena* A = ARobotArena::Find(this)) A->NetCollapse(E.U, E.N); break;
