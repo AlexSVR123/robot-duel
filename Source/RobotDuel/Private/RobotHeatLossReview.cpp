@@ -10,7 +10,8 @@
 //           is followed for 10 s, first with rd.AI.DisarmPlan 1, then 0 (as before). The cases: a long gun left
 //           (cover), a short gun left (close), an ally near (guard), nothing left (cover; before: rush). Every gun
 //           does a tenth of its damage, so nobody is knocked out before the 10 s are up; moving and choosing are real.
-//   perf    a 3v3 watch match for 60 s, rd.HeatCues 1 and 0 in turn every 5 s: frame, game, render and GPU ms, and
+//   perf    a 3v3 watch match for 60 s seen from one fixed camera over the whole arena, rd.HeatCues 1 and 0 in turn
+//           every 6 s: frame, game, render and GPU ms, and
 //           the CPU time spent in the cue code itself. Every part and pilot has fifty times its hit points, so all
 //           six robots fight (and heat up and vent) for the whole minute.
 // Writes Saved/HeatLossReview: checks.txt, heat.tsv, loss.tsv, disarm.tsv, perf.tsv, and with [capture] the PNGs.
@@ -140,7 +141,7 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 	/** The 3v3's robots made to last (KeepPerfMatchGoing), and the cue clock at the last frame sampled. */
 	TSet<TWeakObjectPtr<ARobotPawn>> PerfTough;
 	double PerfCueBase = -1.;
-	/** The stretch being measured (one 5 s switch), for perf_segments.tsv: how far stretches with the same setting
+	/** The stretch being measured (one 6 s switch), for perf_segments.tsv: how far stretches with the same setting
 	 *  differ from each other, which is the noise any cues-on/off difference has to stand out from. */
 	FPerf PerfSeg;
 	int32 PerfSegIndex = 0;
@@ -610,13 +611,15 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 	void SetupPerf()
 	{
 		ClearFixtures(); ClearProps();
-		if (Camera.IsValid()) Camera->Destroy();
 		ARobotDuelGameMode* M = G();
 		if (!M) { Check(false, TEXT("game mode for the 3v3 match")); return; }
 		M->SetActorTickEnabled(true);
 		if (APlayerController* P = PC()) P->SetActorTickEnabled(true);
 		Hud(true);
 		M->EnterMenu(); M->SetMapChoice(0); M->SetMode(ERobotMatchMode::Team3v3Watch); M->StartMatch(); M->FinishPerks(); M->Countdown = 0.f;
+		// One fixed camera over the whole arena: the watch camera frames the robots, closer or further as they bunch or
+		// spread, and at 2085635 two of the six cues-off stretches ran at 42 ms against 150 to 180 ms for the rest.
+		Look(FVector(0.f, -4600.f, 3400.f), FVector(0.f, 0.f, 200.f));
 		PerfTough.Reset(); PerfCueBase = -1.;
 		KeepPerfMatchGoing();
 		Row(TEXT("perf.tsv"), TEXT("heat_cues\tframes\tframe_median_ms\tframe_p95_ms\tframe_p99_ms\tgame_median_ms\trender_median_ms\tgpu_median_ms\tpeak_particles\tvents\trobots_fighting_mean\tcue_code_median_ms\tcue_code_p95_ms"));
@@ -675,8 +678,11 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 			if (SegMedian[Cues].Num())
 			{
 				TArray<float> M = SegMedian[Cues]; M.Sort();
-				Say(FString::Printf(TEXT("3v3 rd.HeatCues %d: the %d stretches' median frames run from %.2f to %.2f ms"), Cues, M.Num(), M[0], M.Last()));
+				Say(FString::Printf(TEXT("3v3 rd.HeatCues %d: the %d stretches' median frames run from %.2f to %.2f ms, %.2f ms in the middle"), Cues, M.Num(), M[0], M.Last(), Percentile(M, .5f)));
 			}
+		// the comparison that one odd stretch cannot swing: the middle stretch of each setting
+		if (SegMedian[0].Num() && SegMedian[1].Num())
+			Say(FString::Printf(TEXT("3v3: the middle stretch with the cues on is %.2f ms slower than with them off"), Percentile(SegMedian[1], .5f) - Percentile(SegMedian[0], .5f)));
 		if (Perf[0].Cue.Num() && Perf[1].Cue.Num())
 			Say(FString::Printf(TEXT("3v3: the cue code takes %.3f ms a frame with the cues on (p95 %.3f) and %.3f ms with them off, for six robots"),
 				Percentile(Perf[1].Cue, .5f), Percentile(Perf[1].Cue, .95f), Percentile(Perf[0].Cue, .5f)));
@@ -697,10 +703,10 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 	void AddPerf()
 	{
 		Add(3.f, [this] { SetupPerf(); Row(TEXT("perf_segments.tsv"), TEXT("segment\theat_cues\tframes\tframe_median_ms\tgame_median_ms\tgpu_median_ms\tcue_code_median_ms")); }, nullptr);
-		for (int32 I = 0; I < 12; ++I)
+		for (int32 I = 0; I < 10; ++I)
 		{
 			const int32 Cues = I % 2 == 0 ? 1 : 0;
-			Add(5.f, [this, Cues]
+			Add(6.f, [this, Cues]
 			{
 				// the vents of the stretch before are counted when the next one starts
 				if (bPerfStarted) Perf[PerfCues ? 1 : 0].Vents += FRobotHeatCue::VentEvents - PerfVentBase;
