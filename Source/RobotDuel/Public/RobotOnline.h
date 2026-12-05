@@ -167,6 +167,9 @@ public:
 	UPROPERTY(Replicated) bool bBalanced = false;
 	/** The host locked every pilot into the cockpit view for this lobby's matches (FRobotCockpit::Forced). */
 	UPROPERTY(Replicated) bool bCockpitOnly = false;
+	/** Host-authoritative locomotion percentage, including late joiners; never a client's saved preference. */
+	UPROPERTY(ReplicatedUsing=OnRep_MovementPace) float MovementPacePercent = 85.f;
+	UFUNCTION() void OnRep_MovementPace();
 
 	static ARobotNetGameState* Get(const UObject* WorldContext);
 	/** The slot this player state sits in, or INDEX_NONE. */

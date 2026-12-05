@@ -465,6 +465,9 @@ public:
 	virtual void UnPossessed() override;
 
 protected:
+	/** Motion already contains this percentage. A pace change rescales motion only, never rebuilds health or guns. */
+	float AppliedMovementPacePercent = 85.f;
+	void RefreshMovementPace();
 #if !UE_BUILD_SHIPPING
 	friend struct FRobotSectorReview;
 	friend struct FRobotSuperCheck;
