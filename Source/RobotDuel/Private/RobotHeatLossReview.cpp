@@ -672,7 +672,7 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		}
 		if (bPerfOver) Say(TEXT("3v3: the match ended before the minute was up; the numbers cover the part that was played"));
 		if (Perf[0].Frame.Num() && Perf[1].Frame.Num())
-			Say(FString::Printf(TEXT("3v3: the cues cost %.2f ms of frame time, %.2f ms of game thread and %.2f ms of GPU at the median"),
+			Say(FString::Printf(TEXT("3v3: frame, game thread and GPU medians with the cues on minus off: %.2f, %.2f and %.2f ms (one odd stretch can swing these)"),
 				Percentile(Perf[1].Frame, .5f) - Percentile(Perf[0].Frame, .5f), Percentile(Perf[1].Game, .5f) - Percentile(Perf[0].Game, .5f), Percentile(Perf[1].Gpu, .5f) - Percentile(Perf[0].Gpu, .5f)));
 		for (int32 Cues = 1; Cues >= 0; --Cues)
 			if (SegMedian[Cues].Num())
@@ -682,7 +682,10 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 			}
 		// the comparison that one odd stretch cannot swing: the middle stretch of each setting
 		if (SegMedian[0].Num() && SegMedian[1].Num())
-			Say(FString::Printf(TEXT("3v3: the middle stretch with the cues on is %.2f ms slower than with them off"), Percentile(SegMedian[1], .5f) - Percentile(SegMedian[0], .5f)));
+		{
+			const float Diff = Percentile(SegMedian[1], .5f) - Percentile(SegMedian[0], .5f);
+			Say(FString::Printf(TEXT("3v3: the middle stretch with the cues on is %.2f ms %s than with them off"), FMath::Abs(Diff), Diff >= 0.f ? TEXT("slower") : TEXT("faster")));
+		}
 		if (Perf[0].Cue.Num() && Perf[1].Cue.Num())
 			Say(FString::Printf(TEXT("3v3: the cue code takes %.3f ms a frame with the cues on (p95 %.3f) and %.3f ms with them off, for six robots"),
 				Percentile(Perf[1].Cue, .5f), Percentile(Perf[1].Cue, .95f), Percentile(Perf[0].Cue, .5f)));
