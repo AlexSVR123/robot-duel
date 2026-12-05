@@ -11,7 +11,7 @@ class UWorld;
 
 enum class ERobotAimBinding : uint8
 {
-	Activate, LeftTarget, RightTarget, Cockpit, Core, LeftArm, RightArm, LeftLeg, RightLeg,
+	Activate, LeftTarget, RightTarget, Dismount, Cockpit, Core, LeftArm, RightArm, LeftLeg, RightLeg,
 	Power, CockpitView, FreeLook, Shop, Count
 };
 
@@ -20,7 +20,7 @@ enum class ERobotVideoRow : uint8
 	Brightness, Gamma, Contrast, Bloom, MotionBlur,
 	Quality, Resolution, WindowMode, RenderScale, VSync, FrameLimit,
 	UiSize, HudText, Volume, MusicVolume, AmbienceVolume, Announcer, Controls, MouseSens, View, CockpitMotion, Language, PartLock,
-	PartLockKey, PartLockLeftKey, PartLockRightKey, PartLockSensitivity,
+	PartLockKey, PartLockLeftKey, PartLockRightKey, PartLockSensitivity, PartLockRelease, PartLockRadius,
 	Count
 };
 
@@ -57,6 +57,8 @@ struct ROBOTDUEL_API FRobotVideo
 	FName PartLockKeyName = FName(TEXT("Y"));
 	FName PartLockLeftKeyName = FName(TEXT("Q"));
 	FName PartLockRightKeyName = FName(TEXT("E"));
+	/** Optional and unassigned by default (NAME_None): drops the current target, see FRobotPartLock::Dismount. */
+	FName PartLockDismountKeyName;
 	FName PartLockCockpitKeyName = FName(TEXT("R"));
 	FName PartLockCoreKeyName = FName(TEXT("T"));
 	FName PartLockLeftArmKeyName = FName(TEXT("F"));
@@ -69,6 +71,10 @@ struct ROBOTDUEL_API FRobotVideo
 	FName ShopKeyName = FName(TEXT("B"));
 	/** Mouse gesture gain for choosing another part, independent of camera sensitivity. */
 	float PartLockSensitivity = 1.f;
+	/** How easily a mouse movement leaves the lock: divides the flick, sweep and edge thresholds. 0.5 .. 2. */
+	float PartLockReleaseSensitivity = 1.f;
+	/** Factor on how far from the crosshair an enemy is locked, in Hold and Always mode alike. 0.5 .. 3. */
+	float PartLockRadius = 1.f;
 	/** Fly from inside the cabin (RobotCockpit.h). CockpitView binding switches in a fight. */
 	bool bCockpitView = false;
 	/** How much the cabin throws the pilot's head about: 0 = a steady picture, 1 = as designed, up to 1.5. */
@@ -89,9 +95,22 @@ struct ROBOTDUEL_API FRobotVideo
 	static FKey PartLockKey() { return BindingKey(ERobotAimBinding::Activate); }
 	static constexpr int32 BindingCount() { return int32(ERobotAimBinding::Count); }
 	static constexpr int32 MainRowCount() { return int32(ERobotVideoRow::PartLock) + 1; }
-	static constexpr int32 AimRowCount() { return BindingCount() + 2; }
+	/** Mode, every binding, then the three sliders: part switch, release and lock-on radius. */
+	static constexpr int32 AimRowCount() { return BindingCount() + 4; }
+	/** The setting on a row of the auto aim page, or ERobotVideoRow::Count for a key row. */
+	static ERobotVideoRow AimRowSetting(int32 Row);
+	/** The binding on a row of the auto aim page; false for the mode and slider rows. */
+	static bool AimRowBinding(int32 Row, ERobotAimBinding& Binding);
+	/** The auto aim page row that shows a setting, or INDEX_NONE. */
+	static int32 AimRowOf(ERobotVideoRow Row);
 	static FString BindingName(ERobotAimBinding Binding);
 	static FString BindingHint(ERobotAimBinding Binding);
+	/** An optional binding may stay unassigned; BindingKey is then an invalid key. */
+	static bool IsOptionalBinding(ERobotAimBinding Binding);
+	/** The key as the settings page shows it: its name, or "Not set" for an unassigned optional binding. */
+	static FString BindingValue(ERobotAimBinding Binding);
+	/** Unassign an optional binding and save. False for a required one. */
+	static bool ClearAimKey(ERobotAimBinding Binding);
 	/** Reject existing gameplay/menu controls and duplicate aim bindings. */
 	static bool IsAllowedAimKey(const FKey& Key, ERobotAimBinding Binding);
 	/** Save immediately if accepted. Invalid/conflicting assignments leave the old binding intact. */
