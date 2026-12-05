@@ -68,6 +68,19 @@ namespace
 		}
 		return Top;
 	}
+
+	/** The lowest any corner of a box comes (cm), placed as FitTop places it. */
+	float FitLow(const FQuat& Frame, const FVector& LocCm, const FQuat& Rot, const FVector& SizeM)
+	{
+		const FVector Half = SizeM * 50.;
+		float Low = 1.e9f;
+		for (int32 C = 0; C < 8; ++C)
+		{
+			const FVector Corner((C & 1) ? Half.X : -Half.X, (C & 2) ? Half.Y : -Half.Y, (C & 4) ? Half.Z : -Half.Z);
+			Low = FMath::Min(Low, float(Frame.RotateVector(LocCm + Rot.RotateVector(Corner)).Z));
+		}
+		return Low;
+	}
 }
 
 RobotLegFit::FKnee RobotLegFit::Knee(ELegs Legs, float HipM)
@@ -188,6 +201,71 @@ RobotLegFit::FPose RobotLegFit::Pose(const FVector& FootToHipCm, float HipCm, co
 	const FVector Top = P.Shin.RotateVector(FVector(0., 0., L2) + P.Thigh.RotateVector(FVector(0., 0., L1)));
 	P.HipGapCm = float((Top - FootToHipCm).Size());
 	return P;
+}
+
+RobotLegFit::FKneelPose RobotLegFit::Kneel(ELegs Legs, bool bAegis, float HipM)
+{
+	FKneelPose Best;
+	if (Legs != ELegs::Walker) return Best;
+	const FKnee K = Knee(Legs, HipM);
+	const float HipCm = HipM * 100.f, L2 = K.AtM * 100.f, L1 = HipCm - L2;
+	const FShell SoleBox = Sole(Legs);
+	const float ToeCm = (SoleBox.LocM.X + SoleBox.SizeM.X * 0.5f) * 100.f;
+	TArray<FShell> Parts;
+	Bones(Legs, HipM, Parts);
+	Shells(Legs, bAegis, HipM, 1.f, Parts);
+	// the foot tilted further stands the ankle higher and lays the shin flatter; for each tilt, the lowest knee at which
+	// the leg stays off the ground (the front of the shin, or a guard, is what touches first). The lowest of all wins,
+	// the least tilt among equals.
+	for (int32 Deg = 50; Deg <= 80; ++Deg)
+	{
+		const float Up = ToeCm * FMath::Sin(FMath::DegreesToRadians(float(Deg)));
+		for (int32 KneeCm = 5; float(KneeCm) < Up + L2 - 5.f; ++KneeCm)
+		{
+			if (Best.bCan && float(KneeCm) >= Best.KneeCm) break;
+			const float Dz = float(KneeCm) - Up;
+			if (FMath::Abs(Dz) >= L2 - 1.f) continue;
+			const float Back = FMath::Sqrt(L2 * L2 - Dz * Dz);
+			// the thigh hangs straight down from the hip to the knee; the shin lies back from the knee to the ankle
+			const FVector Ankle(-Back, 0.f, Up), Hip(0.f, 0.f, float(KneeCm) + L1);
+			const FPose P = Pose(Hip - Ankle, HipCm, K, FQuat::Identity, FQuat(FRotator(-float(Deg), 0.f, 0.f)));
+			float Low = 1.e9f;
+			const TCHAR* Who = TEXT("");
+			for (const FShell& Sh : Parts)
+			{
+				FVector Loc; FQuat Rot;
+				Place(Sh, K, P, Loc, Rot);
+				const float Z = Up + FitLow(P.Shin, Loc, Rot, Sh.SizeM);
+				if (Z < Low) { Low = Z; Who = Sh.Name; }
+			}
+			if (Low < KneelFloorCm) continue;
+			Best.bCan = true;
+			Best.DropCm = HipCm - (float(KneeCm) + L1);
+			Best.BackCm = Back;
+			Best.AnkleUpCm = Up;
+			Best.ToeDownDeg = float(Deg);
+			Best.ToeCm = ToeCm;
+			Best.KneeCm = float(KneeCm);
+			Best.BendDeg = P.BendDeg;
+			Best.LowCm = Low;
+			Best.LowPart = Who;
+			break;
+		}
+	}
+	return Best;
+}
+
+RobotLegFit::FKneelStep RobotLegFit::KneelAt(const FKneelPose& Pose, float K)
+{
+	FKneelStep S;
+	if (!Pose.bCan) return S;
+	K = FMath::Clamp(K, 0.f, 1.f);
+	S.DropCm = Pose.DropCm * K;
+	S.BackCm = Pose.BackCm * K;
+	S.ToeDownDeg = Pose.ToeDownDeg * K;
+	// the ankle rises as the sole rolls about its toe: the toe stays on the ground (a lift went in under it before)
+	S.AnkleUpCm = Pose.ToeCm * FMath::Sin(FMath::DegreesToRadians(S.ToeDownDeg)) + KneelLiftCm * 4.f * K * (1.f - K);
+	return S;
 }
 
 void RobotLegFit::Place(const FShell& Sh, const FKnee& Knee, const FPose& P, FVector& LocCm, FQuat& Rot)

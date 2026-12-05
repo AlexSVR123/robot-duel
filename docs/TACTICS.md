@@ -79,6 +79,22 @@ walls and crates; no barrels. `RobotDuel.Arena.ProvingLayout` checks, from the d
 
 The picture above is drawn from the data. A capture from the game is a step for the PC that runs Unreal (see below).
 
+## The parapet line
+
+`parapet` (issue #158, TC05) is a layout for one question: what kneeling behind waist-high cover is worth. Radius 40 m,
+spawns 30 m out. Each half has a row of five single containers across it at `z = ±16` (2.6 m high, 6.1 m long, 4.4 m
+gaps), and a two-level stack stands on each flank at `x = ±30`. Nothing else: no pillars, low walls, crates or barrels.
+A container is as high as the hip of a Brawler on walker legs (2.5 m), so a standing robot looks over the row and
+fights over it with its legs hidden; kneeling ([ROBOT_ANIMATION.md](ROBOT_ANIMATION.md), "Kneeling") also hides the
+lower half of its hull. Low walls (1.6 m) are below a kneeling robot's hips and hide nothing more, and a two-level stack
+(5.2 m) already hides a standing robot, which is why the row is single containers.
+
+`RobotDuel.Arena.ParapetLayout` checks, from the data: the layout is mirrored; the rows are single containers; both
+spawns are 5 m clear of solid pieces; the AI has a route from spawn to spawn and from each spawn to its mark; the marks
+`parapet_bw` and `parapet_rw` (`x = -10.5`, `z = ±20.5`, where TC05 fights) are clear of the AI's 3.1 m wall nudge with a
+2.6 m container 3 to 4.5 m ahead; standing at the marks, two robots see each other over both rows, while a point 1.5 m
+up behind the far row is hidden.
+
 ## The core kit
 
 Three frames (`scout`, `brawler`, `juggernaut`) and six guns (`autocannon`, `railgun`, `laser`, `scatter`, `rockets`,
@@ -144,10 +160,22 @@ each side's pilot time spent with a spot, blue/red), `hide=` (the share spent st
 (how often each side stepped out to shoot) and `spots=` (how often a pilot was given another spot). For an A/B run of
 the cover itself, `cover=2` against `cover=3` with the same kits on both sides.
 
+`kneel=0|1|2|3` sets `rd.AI.Kneel` the same way (kneeling behind low cover, [AI.md](AI.md): off, the default, both
+sides, blue only, red only). Every `BOT_MATCH` line carries `kneel=` (the share of each side's pilot time spent down
+or on the way, blue/red) and `kneels=` (how many times each side's robots got all the way down). Only frames with
+`kneel` timings on walker legs kneel (the Brawler), so give both sides Brawler kits. The 3 against 3 and 5 against 5
+runs of issue #158:
+
+```
+rd.BotMatch map=0 layout=parapet size=3+5 bluekit=kit_brawler_gun redkit=kit_brawler_gun skill=normal kneel=2 repeat=10 quit
+rd.BotMatch map=0 layout=parapet size=3+5 bluekit=kit_brawler_gun redkit=kit_brawler_gun skill=normal kneel=3 repeat=10 quit
+rd.BotMatch map=0 layout=parapet size=3+5 bluekit=kit_brawler_gun redkit=kit_brawler_gun skill=normal kneel=0 repeat=10 quit
+```
+
 ## The tactical stand
 
 The stand asks whether one way of playing a situation beats another: policy A against policy B, flown by the same AI
-pilot, with the real combat code, the `proving` layout and the core kit. It measures the game and never changes it. No
+pilot, with the real combat code, the `proving` layout (or the scenario's own `layout`) and the core kit. It measures the game and never changes it. No
 balance number, AI default or data file is edited by a run: a sweep or an override changes a loaded value for the run
 and puts it back, test duels pay nothing, and the command-line form refuses to start without `-RDProfileDir=`. A
 scenario that does not pass is a valid result, reported with its cause; it is never tuned until it passes.
@@ -226,7 +254,7 @@ log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
 | TC01 v2 | peek: out of cover past the container's end when its biggest single round (the railgun) is ready, back after firing | stand at the same spot and trade | kit_brawler_gun holding its ground 32 m away | kit_jugg_close closing in | a trade won: alive at 20 s with at least 15% of the enemy core (torso and its plates) taken and more of it than of its own, or the enemy out |
 | TC03 v2 | disarm: the arm carrying the enemy's main gun (most damage per second in reach), then the core | core only | a mirror match, kit_brawler_rail against kit_brawler_rail, 36 m in the open lane | the same with the enemy's core at 30% | the enemy out, the subject not, within 60 s |
 | TC04 v3 | bait: show itself until the enemy runs hot, then push it in the open from 12 m | push at once: walk at the enemy and fight it in the open from 12 m | kit_brawler_laser firing past its heat limit, the subject's own core already at 25% | kit_brawler_gun (ballistic, barely heats) firing the same way, the subject at full health | as TC03 |
-
+| TC05 v1 | kneel: walk to the place 3.25 m behind a parapet container, go down on both knees and fight from there, getting up for an enemy seen closer than 15 m | stand at the same place and trade | on `parapet`: kit_brawler_gun against kit_brawler_gun holding its ground in the open 30 m away | kit_jugg_close coming round the parapet | as TC01 (a trade won) |
 | TL01 v1 | the plain AI (`ai`) | (none: a level ladder) | Rookie against Veteran, the same kit robot on both sides: kit_scout_close, kit_brawler_gun and kit_jugg_rail, from the layout's spawns | (none) | the Rookie wins (the enemy out, the Rookie not) within 120 s; PASS when it does so at most 15% of the time |
 
 TC04 is judged twice: reading the target panel and reading world cues only. TC04 v3 starts the subject handicapped in
@@ -236,7 +264,12 @@ in sight before stepping back), `ai.normal.peekReaction` (the prepared shot, 1 =
 settling after a sighting, 0 = off; [AI.md](AI.md), "Aim"); TC03 `chassis.brawler.hp.arm` and `a.aimAt` (the arm or
 the gun itself); TC04 `weapons.laser.localHeatCapacity` (the derived store is 52) and `rules.overheatResume` (the
 overheat latch, 0 = off; [DEVELOPMENT_NOTES.md](DEVELOPMENT_NOTES.md), "Heat and weapon loss you can read at a
-distance").
+distance"); TC05 `chassis.brawler.kneel.down` (the time it takes to go down, the price of kneeling) and `a.rise` (the
+distance A gets up at, 0 = never).
+
+TC05 is the first scenario on a layout of its own: a scenario's `layout` replaces the stand's for its episodes, its
+places are checked against that layout, and the manifest records it. Kneeling is offline only, and the stand plays
+offline.
 
 Version 2 (issue #121) answers the first smoke run, where no tactic paid off: TC01 rewarded the rate of damage over
 12 s, which standing in the open always wins, and timed the peek to the rocket pod; TC03 was a lopsided match (12%
@@ -245,8 +278,10 @@ and a locked gun fired again as soon as one pulse fitted, so there was no window
 
 The policies: `ai` (the plain AI, no orders), `push` (walks at the enemy, its start `x`, `z` until it has seen it,
 and fights from `range` metres in the open), `anchor`, `stand`, `peek` (`timeTo` 0 times the peek to the biggest
-pull, 1 to the biggest single round), `core`, `disarm` and `bait` (`range` 0 hands the push to the plain AI, above 0
-pushes as `push` does).
+pull, 1 to the biggest single round), `core`, `disarm`, `bait` (`range` 0 hands the push to the plain AI, above 0
+pushes as `push` does) and `kneel` (walks to `x`, `z`, goes down within `arrive` metres of it, and gets up while an
+enemy in sight is closer than `rise` metres, down again past `rise + 3`; `rise` 0 never gets up). The pilot carries a
+kneel order out only when the robot can kneel ([AI.md](AI.md)); the policy sees `bCanKneel` and how far down it is.
 
 ### Level ladder
 
@@ -305,7 +340,8 @@ it. Episodes cut short by `stop` are written down but not counted.
 
 1. Write the question as A against B in two situations: the one A is for, and an opposing one where A should not help.
 2. Add it to `scenarios` in `TacticalStand.json`: `id`, `version` (raise it whenever its meaning changes), `metric`
-   (`alive_core`, `trade` or `won_alive`), `window`, `coreShare`, `observe`, the `a` and `b` policies with their parameters,
+   (`alive_core`, `trade` or `won_alive`), `window`, `coreShare`, `observe`, `layout` (optional: an arena layout of its
+   own instead of the stand's), the `a` and `b` policies with their parameters,
    the two `situations` (`role` own / opposing, kit robots, places in the subject-on-blue frame, `enemyPolicy`,
    `enemyCore`, and `subjectCore` to start the subject handicapped when both plays would otherwise win nearly every
    fight), and a sweep. Places must be 3.1 m clear of every block (closer, the AI's wall nudge pushes the

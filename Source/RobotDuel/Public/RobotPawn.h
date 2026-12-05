@@ -12,6 +12,7 @@
 #include "RobotRotary.h"
 #include "RobotGait.h"
 #include "RobotLegFit.h"
+#include "RobotKneel.h"
 #include "RobotHeatCue.h"
 #include "RobotLossCause.h"
 #include "RobotPawn.generated.h"
@@ -169,6 +170,8 @@ struct FRobotInput
 	UPROPERTY(BlueprintReadWrite) bool bFireR = false;
 	UPROPERTY(BlueprintReadWrite) bool bFireS = false;
 	UPROPERTY(BlueprintReadWrite) bool bSuper = false;
+	/** The pilot wants to be down on both knees (RobotKneel.h). Offline only; not sent over the network. */
+	bool bKneel = false;
 };
 
 /** Compact remote presentation: drive intent arrives before the first shot. */
@@ -391,6 +394,18 @@ public:
 	void Mobility(float& OutSpeed, float& OutTurn) const;
 	/** A leg, track or lift pod is destroyed: the robot cannot move, only pivot slowly, twist and shoot. */
 	UFUNCTION(BlueprintPure, Category = "Robot") bool IsImmobile() const;
+
+	// ---- kneeling (RobotKneel.h; docs/ROBOT_ANIMATION.md, "Kneeling") ----
+	/** The frame's timings (chassis kneel) and this robot's kneeling pose (RobotLegFit::Kneel), set by InitRobot. */
+	FKneelDef KneelDef;
+	RobotLegFit::FKneelPose KneelPose;
+	/** The posture now, stepped by Tick from Input.bKneel. */
+	FRobotKneel Kneel;
+	/** It could go down now: a frame that kneels, on walker legs, both legs whole, on the ground, not dashing or
+	 *  leaping, and offline. */
+	bool CanKneel() const;
+	/** How far (cm) kneeling draws the hull down now: its hit zones, guns and eyes come down with it. */
+	float KneelDropCm() const;
 	/** Weighted health 0..1 used by the AI (core, pilot, plates). */
 	float Health01() const;
 	/** Range (m) of the gun that does the most damage. */

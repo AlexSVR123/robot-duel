@@ -48,6 +48,37 @@ Anything bolted to the lower leg sweeps over the top of the foot as the shin lea
 9. **Changing the walk, the sole, the knee or the pose changes the envelope.** A longer stride, a longer reach (`ReachMaxCm`), a lower body, more toe pitch, a bigger sole, a knee moved up or down or a new way of posing the leg can all make a shin lean further over its foot or a thigh turn further under the hull. Rerun the checks. If they fail, move the parts or cut the hull. Raise `ShinFloorM` or `HipRoomM` only when the walk really needs it, and never by loosening `ClearCm` or `HipHoldCm`.
 10. **The foot print follows the sole.** `RobotPrintArt` draws prints at the sole's size. If you change the sole, change the prints with it.
 
+## Kneeling
+
+A frame with `kneel` timings in the data (`chassis.<id>.kneel`: `down` and `up` seconds, issue #158) can go down on
+both knees on walker legs; today only the Brawler (0.8 s down, 1.0 s up). It kneels as a machine would, not as a
+person squats: the hips drop straight down, the knees fold forward to the ground, the toes stay planted and the soles
+roll heel-up behind them. Striders and paws do not kneel (a hock folds the wrong way for it).
+
+- **The pose** (`RobotLegFit::Kneel`) is searched for, not drawn by hand: for a toe pitch of 50 to 80 degrees and the
+  knee from 5 cm above the ground up, the leg is posed with `RobotLegFit::Pose` (the top of the thigh stays on the hip,
+  rule 5) and the lowest pose is kept whose lowest bone or plate stays `KneelFloorCm` (2 cm) off the ground. The robot
+  rests on its front shin plates, like knee pads. For the Brawler the hips come down 0.91 m (2.5 m to 1.59 m), the knee
+  folds about 102 degrees and the cockpit drops from about 5.2 m to about 4.3 m.
+- **Going down and getting up** (`RobotLegFit::KneelAt`, weight `FRobotKneel::Weight`, a smooth step of the posture
+  clock): the drop, how far the ankle moves back under the hull and the toe's pitch go with the weight. The ankle's
+  height follows the toe on the ground, plus a lift of up to `KneelLiftCm` (6 cm) half way, so the toe never digs in.
+  `UpdateGait` applies it on top of the walk: the foot back along the hull's forward and up, the sole pitched toe down,
+  the hips and the torso pivot lowered. The hull's hit zones go down with the torso; the body box that meets the world
+  does not change.
+- **The cabin** goes down with the hull. The cockpit's walk bob (`RobotCockpit.cpp`) leaves the kneel out, so the
+  view does not bob or settle as the robot goes down.
+- **The price** (`FRobotKneel`, `RobotKneel.h`): a robot that wants to kneel first stops (below 0.6 m/s), no gun
+  fires while it goes down or gets up, and while it is down or on the way the legs hold the hull: no walking, strafing
+  or turning the hull, only the torso twists. Dash and pounce wait until it is up. Kneeling is offline only.
+
+`RobotDuel.Legs.Kneel` checks every frame on walker legs: the pose exists for a frame with `kneel` timings, its drop is
+30 to 45% of the hip height, its lowest part 2 to 3 cm off the ground with the knee no higher than 50 cm, the knee folds
+80 to 115 degrees and the toe pitches 50 to 80. It also walks 51 steps of the blend each way: plates stay off the
+ground on the way and bones and plates at the end, the toe stays within 6.5 cm of the ground and never below it, the
+sole and knee gaps hold `ClearCm`, the thigh stays on its hip and nothing rises into the hull. Strider and paws must
+not kneel. `RobotDuel.Kneel.Price` checks the price, `RobotDuel.Kneel.AiRule` the pilot's rule ([AI.md](AI.md)).
+
 ## Automated checks
 
 All of these run on the ASUS branch check (TeamCity `RobotDuelChecks_EditorTests`) as part of `RobotDuel.*`:

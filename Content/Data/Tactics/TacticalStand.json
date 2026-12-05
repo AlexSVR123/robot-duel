@@ -1,5 +1,5 @@
 {
-	"version": 5,
+	"version": 6,
 	"about": "The tactical stand (docs/TACTICS.md, 'The tactical stand'). Places are prototype metres in the situation's frame: x across, z toward red, as if the subject played blue; the stand mirrors z for the episodes where the subject plays red. A run changes nothing in the game's data: sweeps and overrides are put back when it ends.",
 	"layout": "proving",
 	"levels": { "rookie": "easy", "veteran": "normal", "ace": "hard" },
@@ -118,6 +118,42 @@
 				{ "name": "overheat_resume", "knob": "rules.overheatResume", "values": [ 0, 0.2, 0.35, 0.6 ], "blocks": 16, "firstSeed": 9211, "level": "veteran" }
 			],
 			"notes": "v3: in v2 both plays won 96-97% of the own situation at Veteran (decide, 50 blocks), so the bait had no room to show anything. The subject now starts it with its core at 25%: in v2 a push lost a median 23% of its own core there (bait 13%), so a full-health push survives about half of these fights. The opposing situation was already off the ceiling (78-79% for both) and keeps a full core. v2: both pushes are real (push, and bait's push with range 12: walk at the enemy and fight it in the open from 12 m, where v1 handed over to the plain AI, which fought from cover) over 60 s instead of 30, and a gun or core that locks waits for rules.overheatResume (35%) before it fires again; the overheat_resume sweep turns that latch off (0) and up. Both enemies hold their place and fire past their level's heat limit (anchor, wasteful). A reads the heat either from the target panel or only from what shows on the robot (smoke, emitter glow, venting, a pause in its fire); each is judged on its own. The pulse laser's own heat store is 52 by the derived default (heat 6.5 x 3.2/s x 2.5): the sweep runs it from half to double."
+		},
+		{
+			"id": "TC05",
+			"version": 1,
+			"name": "Kneel behind waist-high cover",
+			"layout": "parapet",
+			"question": "Behind a parapet at its waist, against a long-range enemy holding its ground, does going down on both knees and fighting from there beat fighting standing?",
+			"metric": "trade",
+			"window": 20,
+			"coreShare": 0.15,
+			"observe": [ "panel" ],
+			"a": { "policy": "kneel", "params": { "x": -10.5, "z": -20.5, "rise": 15 } },
+			"b": { "policy": "stand", "params": { "x": -10.5, "z": -20.5 } },
+			"situations": [
+				{
+					"role": "own",
+					"name": "Long-range enemy holds its ground in the open 30 m away",
+					"subjectKit": "kit_brawler_gun", "subject": { "x": -10.5, "z": -24.5, "yaw": 0 },
+					"enemyKit": "kit_brawler_gun", "enemy": { "x": -10.5, "z": 10, "yaw": 180 },
+					"enemyPolicy": { "policy": "anchor", "params": { "x": -10.5, "z": 10, "leash": 1.5 } },
+					"enemyCore": 1
+				},
+				{
+					"role": "opposing",
+					"name": "Close-range enemy comes round the parapet",
+					"subjectKit": "kit_brawler_gun", "subject": { "x": -10.5, "z": -24.5, "yaw": 0 },
+					"enemyKit": "kit_jugg_close", "enemy": { "x": -10.5, "z": 10, "yaw": 180 },
+					"enemyPolicy": { "policy": "ai", "params": {} },
+					"enemyCore": 1
+				}
+			],
+			"sweeps": [
+				{ "name": "kneel_down", "knob": "chassis.brawler.kneel.down", "values": [ 0.4, 0.8, 1.2, 1.6, 2.4 ], "blocks": 16, "firstSeed": 9401, "level": "veteran" },
+				{ "name": "rise", "knob": "a.rise", "values": [ 0, 10, 15, 20 ], "blocks": 16, "firstSeed": 9411, "level": "veteran" }
+			],
+			"notes": "v1 (issue #158): played on the parapet line (DATA.arenaLayouts.parapet), a row of single containers 2.6 m high: the hip of a Brawler on walker legs is at 2.5 m. Both plays walk 4 m from the start to the same place, 3.25 m behind the container at x -10.5, and fight from there. A goes down on both knees (0.8 s with its guns silent; the hips come down 0.91 m and the legs then hold the hull, which can only twist) and gets up for an enemy seen closer than 15 m (1 s, guns silent again); B stands. Down, the lower half of the hull is behind the parapet and the arm guns still clear it by about 0.1 m; standing, only the legs are hidden. In the opposing situation a close-range juggernaut walks round the parapet. The sweeps run the time it takes to go down (the price of kneeling) and the distance A gets up at (0: never)."
 		},
 		{
 			"id": "TL01",

@@ -1,7 +1,8 @@
 // The tactical stand, checked without a world (docs/TACTICS.md, "The tactical stand"):
 //  - Data: Content/Data/Tactics/TacticalStand.json loads with no unknown key, checks against the game's data, and its
-//    places do what the scenarios say (the cover hides the subject from the enemy's start, the peek point sees it, every
-//    start is clear of the AI's wall nudge);
+//    places do what the scenarios say on each scenario's layout (the cover hides the subject from the enemy's start, the
+//    peek point sees it, every start is clear of the AI's wall nudge; TC05's parapet hides more of a kneeling hull than of
+//    a standing one, and its guns still clear it);
 //  - Verdict: the bootstrap and the PASS / FAIL / INCONCLUSIVE rule on made-up blocks;
 //  - Ladder: a level ladder's rate and ceiling verdict on made-up blocks, the shipped TL01, and what a ladder may not be;
 //  - FairInformation: what a policy is told depends only on what a person could see or hear, and the policy files reach
@@ -14,6 +15,7 @@
 #include "RobotDuelData.h"
 #include "RobotTacticalPolicy.h"
 #include "RobotTacticalSight.h"
+#include "RobotLegFit.h"
 #include "JsonObjectConverter.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
@@ -73,7 +75,8 @@ namespace RobotTacticalLabTest
 
 	FString Describe(const FRobotTacticalOrder& O)
 	{
-		return FString::Printf(TEXT("move=%s arrive=%.2f zone=%s hold=%d hot=%d"), O.MoveTo.IsSet() ? *O.MoveTo->ToString() : TEXT("-"), O.Arrive, *O.Zone.ToString(), O.bHoldFire ? 1 : 0, O.bIgnoreHeatLimit ? 1 : 0);
+		return FString::Printf(TEXT("move=%s arrive=%.2f zone=%s hold=%d hot=%d kneel=%s"), O.MoveTo.IsSet() ? *O.MoveTo->ToString() : TEXT("-"), O.Arrive, *O.Zone.ToString(), O.bHoldFire ? 1 : 0, O.bIgnoreHeatLimit ? 1 : 0,
+			O.Kneel.IsSet() ? (*O.Kneel ? TEXT("down") : TEXT("up")) : TEXT("-"));
 	}
 
 	/** Comments and string literals out: what is left is the code. */
@@ -115,7 +118,7 @@ bool FRobotTacticalDataTest::RunTest(const FString&)
 	TestTrue(TEXT("... and named"), Error.Contains(TEXT("layuot")));
 	TestFalse(TEXT("a misspelt key deep inside is refused too"), FRobotTacticalLab::Parse(TEXT("{\"scenarios\":[{\"id\":\"X\",\"situations\":[{\"enemyCor\":0.3}]}]}"), Bad, Error));
 
-	for (const TCHAR* Id : { TEXT("TC01"), TEXT("TC03"), TEXT("TC04") })
+	for (const TCHAR* Id : { TEXT("TC01"), TEXT("TC03"), TEXT("TC04"), TEXT("TC05") })
 	{
 		const FTacticalStandScenario* Sc = FRobotTacticalLab::FindScenario(S, Id);
 		if (!TestNotNull(*FString::Printf(TEXT("scenario %s is in the data"), Id), Sc)) continue;
@@ -135,9 +138,8 @@ bool FRobotTacticalDataTest::RunTest(const FString&)
 		TestTrue(TEXT("TC04 v3 starts the subject's core handicapped in its own situation only"), Own && Opp && Own->SubjectCore > 0.f && Own->SubjectCore < 1.f && Opp->SubjectCore == 1.f && Tc04->Version >= 3);
 	}
 
-	// ---- the places do what the scenarios say
-	const FMapDef& M = FRobotArenaLayout::Find(D, S.Layout);
-	const TArray<FRobotArenaLayout::FBlock> B = FRobotArenaLayout::Blocks(M);
+	// ---- the places do what the scenarios say, each on its own layout
+	TArray<FRobotArenaLayout::FBlock> B;
 	const float Eyes[] = { 3.4f, 3.9f, 4.4f, 4.7f }, Bodies[] = { 2.f, 3.f, 4.f, 5.f };
 	auto Lines = [&](const FVector2D& A, const FVector2D& C)
 	{
@@ -149,6 +151,8 @@ bool FRobotTacticalDataTest::RunTest(const FString&)
 	// is never held
 	const float Nudge = 3.1f;
 	for (const FTacticalStandScenario& Sc : S.Scenarios)
+	{
+		B = FRobotArenaLayout::Blocks(FRobotArenaLayout::Find(D, FRobotTacticalLab::LayoutOf(S, Sc)));
 		for (const FTacticalStandSituation& X : Sc.Situations)
 		{
 			const FVector2D Sub(X.Subject.X, X.Subject.Z), Foe(X.Enemy.X, X.Enemy.Z);
@@ -164,6 +168,35 @@ bool FRobotTacticalDataTest::RunTest(const FString&)
 			}
 			if (Sc.Id == TEXT("TC03")) TestTrue(TEXT("TC03 starts in sight of each other"), Lines(Sub, Foe) >= 12);
 		}
+	}
+
+	// ---- TC05: the parapet is at the waist of the subject's frame. Where A kneels and B stands, the enemy at its start
+	// sees the lower half of a standing hull and not of a kneeling one, and a kneeling robot's guns still clear it.
+	if (const FTacticalStandScenario* Tc05 = FRobotTacticalLab::FindScenario(S, TEXT("TC05")))
+	{
+		TestEqual(TEXT("TC05 is played on the parapet line"), FRobotTacticalLab::LayoutOf(S, *Tc05), FString(TEXT("parapet")));
+		TestTrue(TEXT("TC05: A kneels and B stands at the same place"), Tc05->A.Policy == TEXT("kneel") && Tc05->B.Policy == TEXT("stand")
+			&& Tc05->A.Params.FindRef(TEXT("x")) == Tc05->B.Params.FindRef(TEXT("x")) && Tc05->A.Params.FindRef(TEXT("z")) == Tc05->B.Params.FindRef(TEXT("z")));
+		B = FRobotArenaLayout::Blocks(FRobotArenaLayout::Find(D, TEXT("parapet")));
+		const FChassisDef* Ch = D.Chassis.Find(TEXT("brawler"));
+		const FLegsDef* Lg = D.Legs.Find(TEXT("walker"));
+		const FTacticalStandSituation* Own = FRobotTacticalLab::FindSituation(*Tc05, TEXT("own"));
+		if (Ch && Lg && Own && TestTrue(TEXT("TC05's subject is a Brawler on walker legs"), Own->SubjectKit.StartsWith(TEXT("kit_brawler"))))
+		{
+			const float Hip = Ch->Hip * Lg->HipMult, H = Ch->Size.H;
+			const RobotLegFit::FKneelPose K = RobotLegFit::Kneel(RobotLegFit::ELegs::Walker, false, Hip);
+			const float Drop = K.DropCm / 100.f;
+			const FVector2D Spot(Tc05->A.Params.FindRef(TEXT("x")), Tc05->A.Params.FindRef(TEXT("z"))), Foe(Own->Enemy.X, Own->Enemy.Z);
+			const float EnemyEye = Hip + H * 0.7f; // TorsoPos of the same frame standing
+			auto Seen = [&](float Height) { return !FRobotArenaLayout::SightBlocked(B, FVector(Foe.X, Foe.Y, EnemyEye), FVector(Spot.X, Spot.Y, Height)); };
+			const float LowHull = Hip + H * 0.25f; // the lower half of the hull, as ARobotAIController::KneelHelps measures it
+			TestTrue(FString::Printf(TEXT("TC05: standing, the lower hull (%.2f m) is in the enemy's sight over the parapet"), LowHull), Seen(LowHull));
+			TestFalse(FString::Printf(TEXT("TC05: kneeling, it is behind the parapet (%.2f m)"), LowHull - Drop), Seen(LowHull - Drop));
+			TestTrue(TEXT("TC05: kneeling, the cockpit is still in sight (the robot fights, it does not hide)"), Seen(Hip + H + 0.3f - Drop));
+			// an arm gun's muzzle (ARobotPawn::BuildModel): 1.1 m over the hip and about 2.2 m ahead of it, the arm level
+			TestFalse(TEXT("TC05: kneeling, an arm gun shoots over the parapet at the enemy's torso"), FRobotArenaLayout::SightBlocked(B, FVector(Spot.X, Spot.Y + 2.2f, Hip + 1.1f - Drop), FVector(Foe.X, Foe.Y, Hip + H * 0.5f)));
+		}
+	}
 	return true;
 }
 
@@ -453,11 +486,38 @@ bool FRobotTacticalPoliciesTest::RunTest(const FString&)
 		P->Think(V, O);
 		TestTrue(TEXT("bait range=12: OVERHEAT on the panel, it walks at the enemy"), O.MoveTo.IsSet() && O.MoveTo->Equals(FVector2D(-10.f, 11.5f)) && FMath::IsNearlyEqual(O.Arrive, 12.f));
 	}
+	// kneel: to its place, down once there; up for an enemy seen closer than rise, down again once it is further off
+	{
+		TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("kneel"), { { TEXT("x"), -10.5f }, { TEXT("z"), -20.5f }, { TEXT("rise"), 15.f } });
+		FRobotTacticalView V = View(0.2f, FVector2D(-10.5f, -24.5f));
+		FRobotTacticalOrder O;
+		P->Think(V, O);
+		TestTrue(TEXT("kneel: on the way to its place it walks and stays up"), O.MoveTo.IsSet() && O.MoveTo->Equals(FVector2D(-10.5f, -20.5f)) && O.Kneel.IsSet() && !*O.Kneel);
+		V = View(1.5f, FVector2D(-10.5f, -20.8f));
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		TestTrue(TEXT("kneel: at its place it goes down"), O.Kneel.IsSet() && *O.Kneel);
+		V.Self.Kneel = 1.f; V.Enemy.bVisible = true; V.Enemy.Dist = 30.f;
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		TestTrue(TEXT("kneel: an enemy far off keeps it down"), O.Kneel.IsSet() && *O.Kneel);
+		V.Enemy.Dist = 12.f;
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		TestTrue(TEXT("kneel: an enemy closer than rise gets it up"), O.Kneel.IsSet() && !*O.Kneel);
+		V.Enemy.Dist = 16.f;
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		TestTrue(TEXT("kneel: ... and it stays up until the enemy is well off again"), O.Kneel.IsSet() && !*O.Kneel);
+		V.Enemy.Dist = 19.f;
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		TestTrue(TEXT("kneel: then it goes down again"), O.Kneel.IsSet() && *O.Kneel);
+		TestTrue(*FString::Printf(TEXT("kneel: notes count the time down and the rises (%s)"), *P->Notes()), P->Notes().Contains(TEXT("downs=1 rises=1")));
+		FRobotTacticalOrder Stand;
+		RobotTacticalPolicies::Make(TEXT("stand"), { { TEXT("x"), -10.5f }, { TEXT("z"), -20.5f } })->Think(V, Stand);
+		TestFalse(TEXT("stand: never says anything about kneeling"), Stand.Kneel.IsSet());
+	}
 	// the same views give the same orders: a policy has nothing but its view and its own memory
 	for (const FString& Id : RobotTacticalPolicies::Ids())
 	{
 		const TMap<FString, float> Place = { { TEXT("x"), 1.f }, { TEXT("z"), 2.f } };
-		const TMap<FString, float>& Params = Id == TEXT("anchor") || Id == TEXT("stand") ? Place : Corner;
+		const TMap<FString, float>& Params = Id == TEXT("anchor") || Id == TEXT("stand") || Id == TEXT("kneel") ? Place : Corner;
 		TSharedPtr<IRobotTacticalPolicy> A = RobotTacticalPolicies::Make(Id, Params);
 		TSharedPtr<IRobotTacticalPolicy> B = RobotTacticalPolicies::Make(Id, Params);
 		bool bSame = true;

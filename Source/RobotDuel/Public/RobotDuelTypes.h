@@ -72,6 +72,16 @@ struct FChassisSize
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float D = 2.f; // depth (Unreal X)
 };
 
+/** Going down on both knees (ARobotPawn, "Kneeling"; docs/ROBOT_ANIMATION.md, "Kneeling"): seconds to go down and to
+ *  get up. Down 0 (the default): the frame cannot kneel. Only on walker legs, and only offline for now. */
+USTRUCT(BlueprintType)
+struct FKneelDef
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Down = 0.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Up = 0.f;
+};
+
 USTRUCT(BlueprintType)
 struct FChassisDef
 {
@@ -99,6 +109,7 @@ struct FChassisDef
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Cham = 0.1f;
 	/** Superpower id (key into Supers). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FString SuperId;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FKneelDef Kneel;
 };
 
 USTRUCT(BlueprintType)

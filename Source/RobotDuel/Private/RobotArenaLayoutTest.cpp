@@ -257,4 +257,50 @@ bool FRobotArenaLayoutTest::RunTest(const FString&)
 	}
 	return true;
 }
+// The parapet line (TC05, issue #158): a mirrored row of single containers, 2.6 m high, across each half. The marks
+// parapet_bw / parapet_rw are the places TC05 fights from: clear of the AI's wall nudge (3.1 m), 3.25 m behind a
+// container that only reaches a walker's waist, so two robots standing at the marks see each other over both rows
+// while a point 1.5 m up behind the far row is hidden. The AI can walk from spawn to spawn and from a spawn to its mark.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotParapetLayoutTest, "RobotDuel.Arena.ParapetLayout", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotParapetLayoutTest::RunTest(const FString&)
+{
+	using namespace RobotArenaLayoutTest;
+	FRobotDuelData D; FString Json;
+	if (!TestTrue(TEXT("game data loads"), FFileHelper::LoadFileToString(Json, *(FPaths::ProjectContentDir() / TEXT("Data/RobotDuelData.json")))
+		&& FJsonObjectConverter::JsonObjectStringToUStruct(Json, &D, 0, 0))) return false;
+	const FMapDef* Found = D.ArenaLayouts.Find(TEXT("parapet"));
+	if (!TestNotNull(TEXT("DATA.arenaLayouts has \"parapet\""), Found)) return false;
+	const FMapDef& M = *Found;
+	const TArray<FBlock> B = FRobotArenaLayout::Blocks(M);
+	const float R = M.Radius, S = M.SpawnDistance;
+	const FVector2D BlueSpawn(0.f, -S), RedSpawn(0.f, S);
+
+	bool bMirror = true, bSingle = true;
+	for (const FMapContainer& C : M.Containers)
+	{
+		bMirror &= M.Containers.ContainsByPredicate([&](const FMapContainer& Q) { return Same(C.X, Q.X) && Same(C.Z, -Q.Z) && C.Height == Q.Height && MirrorYaw(C.Rot, Q.Rot) && Same(C.Twist, -Q.Twist); });
+		if (FMath::Abs(C.Z) > 10.f) bSingle &= C.Height == 1;
+	}
+	TestTrue(TEXT("parapet is mirrored: every container has a twin at (x, -z)"), bMirror && M.Pillars.Num() == 0 && M.LowWalls.Num() == 0);
+	TestTrue(TEXT("the parapet rows are single containers (2.6 m), below every eye height"), bSingle);
+	TestTrue(TEXT("both spawns are 5 m clear of solid pieces and 8 m inside the ring"), !Near(B, BlueSpawn, 5.f) && !Near(B, RedSpawn, 5.f) && S + 8.f <= R);
+	TestTrue(TEXT("the AI has a route from spawn to spawn round the parapets"), FRobotArenaLayout::RouteLength(M, B, BlueSpawn, RedSpawn) > 0.f);
+
+	const FWarZone* Bw = FRobotArenaLayout::Mark(M, TEXT("parapet_bw"));
+	const FWarZone* Rw = FRobotArenaLayout::Mark(M, TEXT("parapet_rw"));
+	if (!TestNotNull(TEXT("parapet marks parapet_bw"), Bw) || !TestNotNull(TEXT("parapet marks parapet_rw"), Rw)) return false;
+	TestTrue(TEXT("the two marks are mirror images"), Same(Bw->CX, Rw->CX) && Same(Bw->CZ, -Rw->CZ));
+	for (const FWarZone* Z : { Bw, Rw })
+	{
+		const FVector2D P = At(*Z), Ahead(0.f, Z->CZ < 0.f ? 1.f : -1.f);
+		const FVector2D Spawn = Z->CZ < 0.f ? BlueSpawn : RedSpawn;
+		TestTrue(FString::Printf(TEXT("%s is clear of the AI's wall nudge (3.1 m)"), *Z->Name), !Near(B, P, 3.1f));
+		TestTrue(FString::Printf(TEXT("%s stands behind a container no taller than 2.6 m, 3 - 4.5 m ahead"), *Z->Name),
+			Near(B, P + Ahead * 4.5f, 0.f) && !Near(B, P + Ahead * 3.f, 0.f) && !Near(B, P + Ahead * 4.5f, 0.f, 2.7f));
+		TestTrue(FString::Printf(TEXT("the AI can walk from its spawn to %s"), *Z->Name), FRobotArenaLayout::RouteLength(M, B, Spawn, P) > 0.f);
+	}
+	TestFalse(TEXT("standing at the marks, two robots see each other over both rows (eyes 3.4 m)"), Blocked(B, At(*Bw), 3.4f, At(*Rw), 3.4f));
+	TestTrue(TEXT("from one mark at 3.9 m, a point 1.5 m up at the other mark is behind its parapet"), Blocked(B, At(*Rw), 3.9f, At(*Bw), 1.5f) && Blocked(B, At(*Bw), 3.9f, At(*Rw), 1.5f));
+	return true;
+}
 #endif
