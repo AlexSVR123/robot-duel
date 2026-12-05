@@ -270,7 +270,7 @@ namespace
 				// The window is then checked from a gun inside it, at the chest.
 				FVector Out, O = OwnGun->ShotOrigin();
 				const FVector D = OwnGun->ShotDirection();
-				if (F->ShieldExitPoint(O, D, Out)) UE_LOG(LogTemp, Display, TEXT("SHIELD_REVIEW note: the right arm muzzle is inside the field"));
+				if (F->ShieldExitPoint(O, D, Out)) { UE_LOG(LogTemp, Display, TEXT("SHIELD_REVIEW note: the right arm muzzle is inside the field")); }
 				else { UE_LOG(LogTemp, Display, TEXT("SHIELD_REVIEW note: the right arm muzzle sticks out of the field, so its rounds never cross it; the window is checked from the chest")); O = Player->TorsoPos() + Fw() * 40.f; }
 				FRobotShot Shot; Shot.Def = OwnGun->Fit.Def; Shot.Damage = 1.f; Shot.bNoMods = true;
 				const float Hp1 = F->ShieldHp;
