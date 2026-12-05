@@ -583,10 +583,12 @@ struct FMatchScoreRules
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerAssist = 20.f;
 	/** Per arm, leg, gun or cockpit destroyed. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerPart = 10.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerCapture = 40.f;
+	/** Beacons win sector control, so a capture is worth about a kill and a second on a point about a second of fighting
+	 *  (issue #172, docs/EXPERIENCE.md). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerCapture = 100.f;
 	/** Per second on a control point with no enemy on it, and per second on a contested one. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerPointSecond = 0.8f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerContestSecond = 1.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerPointSecond = 2.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerContestSecond = 3.f;
 	/** Per salvage picked up, in salvage war. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerLoot = 10.f;
 	/** Per death, only where robots come back (salvage war, sector control); usually negative. */

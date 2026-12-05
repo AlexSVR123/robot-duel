@@ -53,7 +53,6 @@ namespace
 		TArray<TArray<FRobotActivityPart>> Parts;
 		FRobotScoreMode Mode;
 		bool bTeams = false;
-		float TeamScore[2] = { 0.f, 0.f };
 	};
 
 	bool Counted(const ARobotPawn* R) { return FRobotMatchStats::Counted(R); }
@@ -117,11 +116,6 @@ namespace
 		T.bTeams = Count[0] > 1 || Count[1] > 1;
 		T.Rows = FRobotMatchScore::Rank(D.Rules.MatchScore, D.Rules.MatchAwards, T.Lines, T.Mode);
 		FRobotMatchScore::Activities(D.Rules.MatchScore, T.Lines, T.Mode, &T.Parts);
-		for (const FRobotScoreRow& Row : T.Rows)
-		{
-			const int32 Team = T.Lines[Row.Source].Team;
-			if (Team >= 0 && Team < 2) T.TeamScore[Team] += Row.Score;
-		}
 		return T;
 	}
 }
@@ -161,16 +155,44 @@ float ARobotDuelHUD::DrawMatchTable(const ARobotDuelGameMode* G, float X, float 
 		return Tw;
 	};
 
-	// the two teams' totals over the table
+	// the two teams over the table: what decides the mode (issue #172), not the sum of the pilots' scores, so the line
+	// always agrees with the result; the places below rank each pilot's own play
 	if (T.bTeams)
 	{
-		const FRobotDisplay BlueLine = FRobotLocale::Format(TEXT("Blue team: %s points"), *Whole(T.TeamScore[0]));
-		const FRobotDisplay RedLine = FRobotLocale::Format(TEXT("Red team: %s points"), *Whole(T.TeamScore[1]));
+		const ERobotTeamFigure Figure = FRobotMatchScore::TeamFigure(T.Mode);
+		const ARobotWar* War = G->War;
+		int32 N[2] = { 0, 0 };
+		for (int32 Team = 0; Team < 2; ++Team)
+		{
+			if (Figure == ERobotTeamFigure::Reserves && War) N[Team] = FMath::CeilToInt(FMath::Max(0.f, War->Reserves[Team]));
+			else if (Figure == ERobotTeamFigure::Kills && War) N[Team] = War->Economy(Team).Kills;
+			else for (const FTablePilot& P : T.Pilots) if (P.Robot->Team == Team && !P.Robot->IsOut()) ++N[Team];
+		}
+		FRobotDisplay BlueLine, RedLine;
+		const TCHAR* Tip = nullptr;
+		switch (Figure)
+		{
+		case ERobotTeamFigure::Reserves:
+			BlueLine = FRobotLocale::Format(TEXT("Blue team reserves: %d"), N[0]);
+			RedLine = FRobotLocale::Format(TEXT("Red team reserves: %d"), N[1]);
+			Tip = TEXT("Reserves left. A team loses reserves while the enemy holds most of the beacons; the first to run out, or the one with fewer at the time limit, loses. The places below rank each pilot's own play, so a losing team can hold the top places.");
+			break;
+		case ERobotTeamFigure::Kills:
+			BlueLine = FRobotLocale::Format(TEXT("Blue team kills: %d"), N[0]);
+			RedLine = FRobotLocale::Format(TEXT("Red team kills: %d"), N[1]);
+			Tip = TEXT("Team kills: the first team to reach the target wins, or the team with more at the time limit. The places below rank each pilot's own play, so a losing team can hold the top places.");
+			break;
+		default:
+			BlueLine = FRobotLocale::Format(TEXT("Blue team robots standing: %d"), N[0]);
+			RedLine = FRobotLocale::Format(TEXT("Red team robots standing: %d"), N[1]);
+			Tip = TEXT("Robots still standing: the team that loses its last robot loses. The places below rank each pilot's own play, so a losing team can hold the top places.");
+			break;
+		}
 		const float Mid = X + W * 0.5f;
 		Text(BlueLine, Mid - 24.f * S, Y, BlueName, 0.95f, 2);
 		Text(TEXT("vs"), Mid, Y, TableMute, 0.85f, 1);
 		Text(RedLine, Mid + 24.f * S, Y, RedName, 0.95f, 0);
-		if (Hovered(X, Y, W, TeamLineH * S)) ItemTooltip = TEXT("Each team's match score: the sum of its pilots' scores.");
+		if (Hovered(X, Y, W, TeamLineH * S)) ItemTooltip = Tip;
 		Y += TeamLineH * S;
 	}
 

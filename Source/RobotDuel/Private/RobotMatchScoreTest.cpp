@@ -80,6 +80,11 @@ bool FRobotMatchScoreTest::RunTest(const FString&)
 	FRobotScoreLine Busy; Busy.AliveTime = 200.f; Busy.CombatTime = 150.f;
 	TestEqual(TEXT("combat share is time in combat over time up"), FRobotMatchScore::CombatShare(Busy), 0.75f);
 	TestEqual(TEXT("no time up, no combat share"), FRobotMatchScore::CombatShare(FRobotScoreLine()), 0.f);
+
+	// issue #172: the team line counts what decides the mode, never the sum of the pilots' scores
+	TestTrue(TEXT("sector control: the team line shows reserves"), FRobotMatchScore::TeamFigure(Sector) == ERobotTeamFigure::Reserves);
+	TestTrue(TEXT("salvage war: the team line shows kills"), FRobotMatchScore::TeamFigure(FRobotScoreMode{ true, false, true }) == ERobotTeamFigure::Kills);
+	TestTrue(TEXT("an elimination: the team line shows robots standing"), FRobotMatchScore::TeamFigure(Arena) == ERobotTeamFigure::Standing);
 	return true;
 }
 
@@ -241,6 +246,10 @@ bool FRobotMatchScoreDataTest::RunTest(const FString&)
 	const FMatchAwardRules& A = D.Rules.MatchAwards;
 	TestTrue(TEXT("damage, kills, assists and objectives all score"), S.PerDamage > 0.f && S.PerKill > 0.f && S.PerAssist > 0.f && S.PerPart > 0.f && S.PerCapture > 0.f && S.PerPointSecond > 0.f);
 	TestTrue(TEXT("a contested second is worth at least a quiet one"), S.PerContestSecond >= S.PerPointSecond);
+	// issue #172: beacons win sector control, so holding one pays like fighting (a real match dealt about 15 damage a
+	// second of time up) and taking one pays like a kill
+	TestTrue(TEXT("a second on a point pays at least a second of fighting's damage"), S.PerPointSecond >= 15.f * S.PerDamage);
+	TestTrue(TEXT("a capture is worth at least a kill"), S.PerCapture >= S.PerKill);
 	TestTrue(TEXT("salvage picked up scores, less than a kill"), S.PerLoot > 0.f && S.PerLoot < S.PerKill);
 	TestTrue(TEXT("a death never adds points"), S.PerDeath <= 0.f);
 	TestTrue(TEXT("an assist is worth less than a kill"), S.PerAssist < S.PerKill);

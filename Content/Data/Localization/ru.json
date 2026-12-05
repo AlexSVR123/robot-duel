@@ -2285,5 +2285,22 @@
   "The fight ends unfinished and earns no experience.": "Бой прервётся, и опыта за него не будет.",
   "%s   |   1 blue   2 red   3 overview   4 free   5 cabin   Shift zoom   N / V robot   Tab places   M leave": "%s   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   5 — кабина   Shift — приближение   N / V — выбор робота   Tab — места   M — выход",
   "match table (hold)": "таблица матча (удерживать)",
-  "settings / leave match": "настройки / выход из матча"
+  "settings / leave match": "настройки / выход из матча",
+  "Blue team wiped out": "Команда синих уничтожена",
+  "Red team wiped out": "Команда красных уничтожена",
+  "%s wins: Blue team wiped out": "Победитель: %s (команда синих уничтожена)",
+  "%s wins: Red team wiped out": "Победитель: %s (команда красных уничтожена)",
+  "Sector Control: Blue team's reserves ran out": "Контроль секторов: резерв синих исчерпан",
+  "Sector Control: Red team's reserves ran out": "Контроль секторов: резерв красных исчерпан",
+  "%s wins: Sector Control: Blue team's reserves ran out": "Победитель: %s (контроль секторов, резерв синих исчерпан)",
+  "%s wins: Sector Control: Red team's reserves ran out": "Победитель: %s (контроль секторов, резерв красных исчерпан)",
+  "Blue team reserves: %d": "Резерв синих: %d",
+  "Red team reserves: %d": "Резерв красных: %d",
+  "Blue team kills: %d": "Убийств у синих: %d",
+  "Red team kills: %d": "Убийств у красных: %d",
+  "Blue team robots standing: %d": "Роботов в строю у синих: %d",
+  "Red team robots standing: %d": "Роботов в строю у красных: %d",
+  "Reserves left. A team loses reserves while the enemy holds most of the beacons; the first to run out, or the one with fewer at the time limit, loses. The places below rank each pilot's own play, so a losing team can hold the top places.": "Оставшийся резерв. Команда теряет резерв, пока враг удерживает большинство маяков; проигрывает та, у кого он кончится раньше или окажется меньше к концу времени. Места ниже оценивают игру каждого пилота, поэтому проигравшая команда может занять первые места.",
+  "Team kills: the first team to reach the target wins, or the team with more at the time limit. The places below rank each pilot's own play, so a losing team can hold the top places.": "Убийства команды: побеждает та, что первой наберёт нужное число, или та, у которой их больше к концу времени. Места ниже оценивают игру каждого пилота, поэтому проигравшая команда может занять первые места.",
+  "Robots still standing: the team that loses its last robot loses. The places below rank each pilot's own play, so a losing team can hold the top places.": "Роботов в строю: проигрывает команда, потерявшая последнего робота. Места ниже оценивают игру каждого пилота, поэтому проигравшая команда может занять первые места."
 }

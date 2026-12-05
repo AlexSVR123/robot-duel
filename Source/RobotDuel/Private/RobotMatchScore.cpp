@@ -126,6 +126,11 @@ float FRobotMatchScore::Score(const FMatchScoreRules& R, const FRobotScoreLine& 
 	return FMath::Max(0.f, Total);
 }
 
+ERobotTeamFigure FRobotMatchScore::TeamFigure(const FRobotScoreMode& Mode)
+{
+	return Mode.bPoints ? ERobotTeamFigure::Reserves : Mode.bRespawns ? ERobotTeamFigure::Kills : ERobotTeamFigure::Standing;
+}
+
 TArray<FRobotScoreRow> FRobotMatchScore::Rank(const FMatchScoreRules& Rules, const FMatchAwardRules& Awards, const TArray<FRobotScoreLine>& Lines, const FRobotScoreMode& Mode)
 {
 	const TArray<float> Active = Activities(Rules, Lines, Mode);

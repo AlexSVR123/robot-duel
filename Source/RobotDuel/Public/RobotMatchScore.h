@@ -88,6 +88,10 @@ struct FRobotScoreMode
 	bool bLoot = false;
 };
 
+/** What the team line over the results table counts (issue #172): what decides the mode, so it always agrees with the
+ *  result. The pilots' scores measure each one's own play, and a losing team can hold the top places. */
+enum class ERobotTeamFigure : uint8 { Reserves, Kills, Standing };
+
 struct FRobotScoreRow
 {
 	/** Index of the line in the input. */
@@ -117,6 +121,8 @@ struct ROBOTDUEL_API FRobotMatchScore
 	static TArray<FRobotAwardWon> AwardsFor(const FMatchAwardRules& Rules, const TArray<FRobotScoreLine>& Lines, const TArray<float>& Scores, int32 Index, int32 Place, const FRobotScoreMode& Mode);
 	/** Share of the time up spent in combat, 0..1 (0 before any time up). */
 	static float CombatShare(const FRobotScoreLine& Line);
+	/** Sector control: reserves left; salvage war: kills; an elimination: robots still standing. */
+	static ERobotTeamFigure TeamFigure(const FRobotScoreMode& Mode);
 	/** Higher first in a row. */
 	static int32 Prestige(const FRobotAwardWon& Award);
 	/** English source: "Assassin II", "War machine". */
