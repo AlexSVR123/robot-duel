@@ -709,7 +709,6 @@ void ARobotDuelGameMode::EndCampaign()
 	const bool bIntact = bFight && CampaignIntact(); // read before the menu's setup comes back
 	if (bFight) bMenuOpenCampaign = true;
 	CampaignFight = INDEX_NONE;
-	CampaignLeaveAsk = -100.;
 	if (Saved.Owner.Get() == this)
 	{
 		Mode = Saved.Mode; BattleRule = Saved.Rule; WarRounds = Saved.Rounds;
@@ -744,14 +743,9 @@ bool ARobotDuelGameMode::CampaignIntact() const
 		&& (S.EnemyPreset == INDEX_NONE || ShownB == S.EnemyPreset);
 }
 
-bool ARobotDuelGameMode::AskLeaveCampaign()
+bool ARobotDuelGameMode::LeavingEndsCampaign() const
 {
-	if (CampaignFight == INDEX_NONE || (State != ERobotMatchState::Countdown && State != ERobotMatchState::Fight)) return true;
-	const double Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.;
-	if (Now - CampaignLeaveAsk < 4.) { CampaignLeaveAsk = -100.; return true; }
-	CampaignLeaveAsk = Now;
-	CampaignLog(this, TEXT("Leaving now loses this fight and ends the campaign run. Press again to leave."), FLinearColor(1.f, 0.45f, 0.3f));
-	return false;
+	return CampaignFight != INDEX_NONE && (State == ERobotMatchState::Countdown || State == ERobotMatchState::Fight);
 }
 
 void ARobotDuelGameMode::CampaignBeforeWar()

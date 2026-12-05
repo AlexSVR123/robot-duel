@@ -210,6 +210,10 @@ private:
 	float MatchTableHeight(const ARobotDuelGameMode* G, float RowScale = 1.f) const;
 	/** Online client: the results panel over the finished match (title, table, this person's experience). */
 	void DrawClientResults(ARobotDuelGameMode* V);
+	/** Issue #168: Tab held during a match shows the same table with the places so far, over the battle. */
+	void DrawLiveTable(const ARobotDuelGameMode* G);
+	/** Issue #168: "Leave the match?" over the settings, with what leaving costs; only its two buttons take clicks. */
+	void DrawLeaveAsk(const ARobotDuelGameMode* G);
 	/** The hover text box, drawn last; the results screen keeps its own tooltips although it blocks the rest. */
 	void DrawTooltipBox();
 	bool bResultsTooltip = false;

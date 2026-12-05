@@ -45,7 +45,7 @@ A project rule that every change keeps: **everything that changes a robot's numb
 | Legs, knees, walking, leg armour, room for the hips under the hull | `RobotGait`, `RobotLegFit`, `RobotTread`; read [docs/ROBOT_ANIMATION.md](docs/ROBOT_ANIMATION.md) before you design or change a robot |
 | Damage and weapons | `RobotCombat`, `RobotProjectile`, `RobotWeaponFx`, `RobotCoreArmor` |
 | AI and purchases | `RobotAIController`, `RobotWar` |
-| Match/menu/HUD | `RobotDuelGameMode`, `RobotDuelHUD`, other `RobotHud*` / `RobotMenu*` files |
+| Match/menu/HUD | `RobotDuelGameMode`, `RobotDuelHUD`, other `RobotHud*` / `RobotMenu*` files; `RobotLeaveAsk` (leaving a match always asks first) |
 | Results table and match experience: score, activity, awards, insignia | `RobotMatchStats`, `RobotMatchScore`, `RobotMatchTableHUD`, `RobotInsignia`, `RobotRewards`; [docs/MATCH_RESULTS.md](docs/MATCH_RESULTS.md), [docs/EXPERIENCE.md](docs/EXPERIENCE.md), `Tools/xp_sim.py` |
 | Profile, contracts, bot campaign | `RobotProfile`, `RobotContracts`, `RobotCampaign`; [docs/PROFILE.md](docs/PROFILE.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/CAMPAIGN.md](docs/CAMPAIGN.md) |
 | Online state | `RobotNet`, `RobotNetPawn` |

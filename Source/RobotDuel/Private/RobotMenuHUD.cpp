@@ -420,7 +420,7 @@ void ARobotDuelHUD::DrawMenuHome(ARobotDuelGameMode* G)
 	const bool bArcade = FRobotVideo::Get().bArcadeControls;
 	const FString Keys[] = { bArcade ? TEXT("W A S D") : TEXT("W S  /  A D"), bArcade ? TEXT("") : TEXT("Z X"), TEXT("Mouse"), TEXT("Shift"), TEXT("LMB / RMB"), TEXT("Space"),
 		RobotControlHints::Key(ERobotAimBinding::Activate),RobotControlHints::Key(ERobotAimBinding::Power),RobotControlHints::Key(ERobotAimBinding::CockpitView),RobotControlHints::Key(ERobotAimBinding::FreeLook)+TEXT(" / MMB"),RobotControlHints::Key(ERobotAimBinding::Shop),TEXT("Tab"),TEXT("Esc / O") };
-	const TCHAR* Does[] = { bArcade ? TEXT("move") : TEXT("drive / turn"), bArcade ? TEXT("") : TEXT("sidestep"), TEXT("aim"), TEXT("zoom"), TEXT("arm guns"), TEXT("shoulder guns"),TEXT("auto aim"),TEXT("superpower"),TEXT("cockpit view"),TEXT("look around"),TEXT("shop / hangar"),TEXT("back to this menu"),TEXT("settings") };
+	const TCHAR* Does[] = { bArcade ? TEXT("move") : TEXT("drive / turn"), bArcade ? TEXT("") : TEXT("sidestep"), TEXT("aim"), TEXT("zoom"), TEXT("arm guns"), TEXT("shoulder guns"),TEXT("auto aim"),TEXT("superpower"),TEXT("cockpit view"),TEXT("look around"),TEXT("shop / hangar"),TEXT("match table (hold)"),TEXT("settings / leave match") };
 	int32 Rows = 0;
 	for (const auto& K : Keys) if (!K.IsEmpty()) ++Rows;
 	const float Kw = 400.f, Kh = 52.f + Rows * MenuLine(17.f,25.f), Kx = MDW - 64.f - Kw, Ky = MDH - 56.f - Kh;

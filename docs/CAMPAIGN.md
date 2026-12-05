@@ -36,7 +36,7 @@ Fights get harder through bot skill and then through enemy gear (`enemyGear`, th
 
 A lost fight ends the run. So does a fight that never reached its end:
 
-- leaving it for the menu (the game asks twice: press again within 4 seconds);
+- leaving it for the menu (the "Leave the match?" question says the run ends, and asks for a confirmation);
 - quitting the game during it;
 - a crash.
 

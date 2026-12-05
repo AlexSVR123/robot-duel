@@ -2272,5 +2272,18 @@
   "2nd place": "2-е место",
   "3rd place": "3-е место",
   "Match awards": "Награды за матч",
-  "A salvage pickup: %d.": "Подобранный трофей: %d."
+  "A salvage pickup: %d.": "Подобранный трофей: %d.",
+  "MATCH SO FAR": "ПОЛОЖЕНИЕ В МАТЧЕ",
+  "LEAVE THE MATCH?": "ПОКИНУТЬ МАТЧ?",
+  "Leave match": "Покинуть матч",
+  "Leave  (Enter)": "Выйти  (Enter)",
+  "Stay  (Esc)": "Остаться  (Esc)",
+  "Main menu  (Esc)": "Главное меню  (Esc)",
+  "Leaving now loses this fight and ends the campaign run.": "Если выйти сейчас, бой будет проигран и поход закончится.",
+  "You leave the online game: the AI takes over your robot, and this fight earns you no experience.": "Вы выйдете из сетевой игры: вашего робота заберёт ИИ, а за этот бой опыта не будет.",
+  "The match ends for every player, and everyone goes back to the lobby.": "Матч закончится для всех игроков, и все вернутся в лобби.",
+  "The fight ends unfinished and earns no experience.": "Бой прервётся, и опыта за него не будет.",
+  "%s   |   1 blue   2 red   3 overview   4 free   5 cabin   Shift zoom   N / V robot   Tab places   M leave": "%s   |   1 — синие   2 — красные   3 — общий вид   4 — свободная камера   5 — кабина   Shift — приближение   N / V — выбор робота   Tab — места   M — выход",
+  "match table (hold)": "таблица матча (удерживать)",
+  "settings / leave match": "настройки / выход из матча"
 }

@@ -256,9 +256,38 @@ void ARobotPlayerController::CloseSettings()
 	bSettingsOpen = false;
 	bAimSettingsOpen=false;bRebindingPartLock=false;
 	bHitsDevOpen=false;
+	LeaveAsk.Reset();
 	if (ARobotDuelGameMode* G = GM()) if (bPausedForSettings && G->IsSimulationPaused()) G->ToggleSimulationPause();
 	bPausedForSettings = false;
 	RefreshPilotInputContext(); // every fire channel must be re-pressed after closing the screen
+}
+
+bool ARobotPlayerController::MatchInProgress() const
+{
+	const ARobotDuelGameMode* G = GM();
+	return G && FRobotLeaveAsk::Asks(G->State);
+}
+
+void ARobotPlayerController::AskLeaveMatch(bool bFromFight)
+{
+	// issue #168: no way out of a match in progress without a confirmation; a finished match is simply left
+	if (!MatchInProgress()) { LeaveMatch(); return; }
+	if (LeaveAsk.Open(bSettingsOpen, bFromFight)) OpenSettings(); // pauses an offline fight while the question is up
+	bAimSettingsOpen=false;bRebindingPartLock=false;bHitsDevOpen=false;PartLockBindMessage.Reset();
+}
+
+void ARobotPlayerController::StayInMatch()
+{
+	if (LeaveAsk.Stay()) CloseSettings();
+}
+
+void ARobotPlayerController::LeaveMatch()
+{
+	CloseSettings(); // drops the question too
+	// an online client's game mode only presents the host's match: leaving is leaving the online game, and its robot
+	// passes to the AI
+	if (FRobotNet::IsClient(this)) { if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) On->Leave(this); return; }
+	if (ARobotDuelGameMode* G = GM()) G->EnterMenu();
 }
 
 void ARobotPlayerController::BeginAimKeyBinding(int32 Binding)
@@ -276,6 +305,14 @@ void ARobotPlayerController::TickSettings(ARobotDuelGameMode* G)
 	if (ARobotPawn* P = Cast<ARobotPawn>(GetPawn())) P->Input = FRobotInput();
 	if(bRebindingPartLock)return;
 	if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(G, Copy); return; }
+	if (LeaveAsk.bOpen)
+	{
+		// issue #168: Enter leaves, Esc or Backspace stays; a match that ended meanwhile takes the question away
+		if (!MatchInProgress()) StayInMatch();
+		else if (WasInputKeyJustPressed(EKeys::Enter)) LeaveMatch();
+		else if (WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::BackSpace)) StayInMatch();
+		return;
+	}
 	// hidden hit-feedback tuning (RobotHitCallouts.h): Ctrl+Shift+H on the settings screen
 	if(WasInputKeyJustPressed(EKeys::H) && (IsInputKeyDown(EKeys::LeftControl) || IsInputKeyDown(EKeys::RightControl))
 		&& (IsInputKeyDown(EKeys::LeftShift) || IsInputKeyDown(EKeys::RightShift)))
@@ -409,7 +446,8 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	}
 	if (B.Action == TEXT("vclose")) { CloseSettings(); return; }
 	if (B.Action == TEXT("vdefaults")) { FRobotVideo::ResetDefaults(GetWorld()); return; }
-	if (B.Action == TEXT("vmenu")) { CloseSettings(); if (G && G->AskLeaveCampaign()) G->EnterMenu(); return; } // a campaign fight asks twice: leaving loses it
+	if (B.Action == TEXT("vmenu")) { AskLeaveMatch(false); return; } // issue #168: a match in progress asks first
+	if (B.Action == TEXT("vleave")) { if (B.Arg) LeaveMatch(); else StayInMatch(); return; }
 	if (B.Action == TEXT("perk")) { if (G) G->PickPerk(B.Arg); return; }
 	if (B.Action == TEXT("pause")) { G->ToggleSimulationPause(); return; }
 	if (B.Action == TEXT("speed")) { if (ARobotDuelGameMode::SimulationSpeeds().IsValidIndex(B.Arg)) G->SetSimulationSpeed(ARobotDuelGameMode::SimulationSpeeds()[B.Arg]); return; }
@@ -423,7 +461,7 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	else if (B.Action == TEXT("step")) { G->MenuFocus = B.Row; G->MenuStep(B.Row, B.Arg); }
 	else if (B.Action == TEXT("start") || B.Action == TEXT("rematch")) G->StartMatch();
 	else if (B.Action == TEXT("rematchrobot")) G->StepRematchRobot(B.Arg == 1 ? 1 : -1); // issue #82: another robot for the rematch
-	else if (B.Action == TEXT("menu")) { if (G->AskLeaveCampaign()) G->EnterMenu(); }
+	else if (B.Action == TEXT("menu")) AskLeaveMatch(false);
 	else if (B.Action == TEXT("quit")) { if (URobotOnlineSubsystem* On = URobotOnlineSubsystem::Get(this)) On->HostClosing(); ConsoleCommand(TEXT("quit")); }
 	else if (B.Action == TEXT("closeshop")) { if (G->War) G->War->CloseShop(); }
 	else if(B.Action.ToString().StartsWith(TEXT("shop_"))){if(auto* H=Cast<ARobotDuelHUD>(GetHUD()))H->ShopAction(B.Action,B.Arg);}
@@ -455,7 +493,8 @@ void ARobotPlayerController::TickResults(ARobotDuelGameMode* G)
 	SetUIMode(true);
 	if (const FHudButton* B = ClickedButton()) { const FHudButton Copy = *B; DoButton(G, Copy); return; }
 	if (WasInputKeyJustPressed(EKeys::Enter)) { G->StartMatch(); return; }
-	if (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M) || WasInputKeyJustPressed(EKeys::Escape)) { G->EnterMenu(); return; }
+	// the match is over: no question. Tab does not leave (issue #168), so a late press meant for the live table cannot
+	if (WasInputKeyJustPressed(EKeys::M) || WasInputKeyJustPressed(EKeys::Escape)) { G->EnterMenu(); return; }
 	// issue #82: Left/Right pick another robot for the rematch while the results are on screen (not while inspecting)
 	if (!bInspectResults)
 	{
@@ -572,6 +611,10 @@ void ARobotPlayerController::PlayerTick(float Dt)
 			if(auto* Pilot=Cast<ARobotPawn>(GetPawn()))Pilot->Input=FRobotInput();
 			return;
 		}
+	// issue #168: Tab held during a match shows every pilot's place so far. The shop and the settings come first: the
+	// press that closes the shop does not also open the table, which waits for a fresh press.
+	if (bSettingsOpen || (G && G->War && G->War->bShopOpen) || !IsInputKeyDown(EKeys::Tab) || !MatchInProgress()) bLiveTable = false;
+	else if (WasInputKeyJustPressed(EKeys::Tab)) bLiveTable = true;
 	if (bSettingsOpen) { TickSettings(G); return; }
 	if (FRobotNet::IsClient(this) && (!G || G->State==ERobotMatchState::Menu || G->State==ERobotMatchState::Over) && TickClient(Dt)) return;
 	// O anywhere, or Esc during a match (Esc still closes the shop first), opens the settings
@@ -699,7 +742,7 @@ void ARobotPlayerController::PlayerTick(float Dt)
 			if (ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn())) Pilot->Input = FRobotInput();
 			return;
 		}
-	if (G && (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M))) { if (G->AskLeaveCampaign()) G->EnterMenu(); return; } // Esc opens the settings now; a campaign fight asks twice
+	if (G && WasInputKeyJustPressed(EKeys::M)) { AskLeaveMatch(true); return; } // issue #168: leaving asks first; Tab shows the table
 	if (bInspection)
 	{
 		if (ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn())) Pilot->Input = FRobotInput();

@@ -266,9 +266,8 @@ public:
 	void EndCampaign();
 	/** The running match still has the campaign fight's settings (console commands did not change them). */
 	bool CampaignIntact() const;
-	/** In a campaign fight, leaving for the menu loses the fight: true on the second ask within a few seconds, or
-	 *  whenever no campaign fight is under way. */
-	bool AskLeaveCampaign();
+	/** Leaving for the menu now loses a campaign fight and ends the run: the leave question says so (issue #168). */
+	bool LeavingEndsCampaign() const;
 	/** StartMatch hooks: before the war begins (carried economy, the bots' gear) and once its robots exist (damage). */
 	void CampaignBeforeWar();
 	void CampaignAfterWar();
@@ -280,7 +279,6 @@ public:
 	bool bMenuOpenCampaign = false;
 	/** What the last run's end paid, for the campaign page (English; translated when drawn). */
 	TArray<FString> CampaignNotice;
-	double CampaignLeaveAsk = -100.;
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") float MatchTime = 0.f;
 	/** The Salvage war rules while a match runs on the large map (null in the arena). */
 	UPROPERTY(BlueprintReadOnly, Category = "Robot Duel") TObjectPtr<ARobotWar> War;

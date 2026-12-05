@@ -41,7 +41,8 @@ If the arena still looks plain grey, open the console (backtick key) in the edit
 | V | Cockpit view and back to the chase camera (also Settings > Pilot view) |
 | C or mouse wheel button (hold) | In the cockpit: look around with the pilot's head. The guns stay where they point |
 | B | Salvage war: open the shop at your base or a shop dome, or the hangar at base (Esc or Tab closes it) |
-| Tab or M | Back to the main menu |
+| Tab (hold) | Table of every pilot's place in the match so far (the results table) |
+| M | Leave the match: asks first, as does **Leave match** in the settings |
 | Esc (in a match) or O (anywhere) | Settings: brightness, gamma, contrast, glow, motion blur, quality, resolution, display mode, render scale, VSync, frame cap, HUD size, volume, controls scheme, mouse sensitivity |
 | Enter | Rematch after the results |
 
@@ -413,7 +414,7 @@ friends panel on the right:
 
 In the lobby, each slot is a person or AI. A friend who joins takes a free AI slot. Anyone can click **Take** on
 another AI slot to move there, and use **< >** to pick their own robot. The mode cards switch between duel and
-3 vs 3. Press **Start** when everyone is in. After a match, Enter starts a rematch and Tab goes back to the lobby.
+3 vs 3. Press **Start** when everyone is in. After a match, Enter starts a rematch and Esc goes back to the lobby.
 A friend who leaves mid-match hands their robot to the AI.
 
 **Join.** On the main menu, click the address box under "Join a friend", type or paste (Ctrl+V) the host's address

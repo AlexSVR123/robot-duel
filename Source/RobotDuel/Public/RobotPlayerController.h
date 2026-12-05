@@ -15,6 +15,7 @@
 #include "RobotNet.h"
 #include "RobotDuelGameMode.h"
 #include "RobotPartLock.h"
+#include "RobotLeaveAsk.h"
 #include "RobotPlayerController.generated.h"
 
 class ARobotPawn;
@@ -75,6 +76,16 @@ public:
 	void BeginAimKeyBinding(int32 Binding);
 	void OpenSettings();
 	void CloseSettings();
+	/** Issue #168: the settings screen asks "Leave the match?" before a match in progress is left (RobotLeaveAsk.h). */
+	FRobotLeaveAsk LeaveAsk;
+	/** Tab held during a match: the table of every pilot so far (issue #168). Set by a press nothing else took. */
+	bool bLiveTable = false;
+	/** The countdown or the fight (on an online client, the host's); a finished match is left without a question. */
+	bool MatchInProgress() const;
+	/** Opens the settings with the question on top; outside a match in progress it leaves at once. */
+	void AskLeaveMatch(bool bFromFight);
+	/** Leaves now: the host or an offline game goes to the menu, an online client disconnects. */
+	void LeaveMatch();
 	/** Mouse position in HUD canvas pixels, excluding camera bars and safe zones. */
 	FVector2D MousePos = FVector2D::ZeroVector;
 
@@ -207,6 +218,8 @@ private:
 	void TickResults(ARobotDuelGameMode* G);
 	void TickWatch(ARobotDuelGameMode* G, float Dt);
 	void TickSettings(ARobotDuelGameMode* G);
+	/** The leave question's Stay: back to the settings, or to the fight when M opened it there. */
+	void StayInMatch();
 	/** Arcade steering: camera-relative W/A/S/D turned into throttle, turn and sidestep for the robot. */
 	void ArcadeSteer(ARobotPawn* P, float Fwd, float Side, float CamYawDeg);
 	bool bPausedForSettings = false;

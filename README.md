@@ -70,8 +70,9 @@ The result is written under the ignored `Releases/Windows` folder. [Detailed set
 | N or mouse wheel button (hold) | Look around; the guns stay on target |
 | B | Shop or hangar when available |
 | Z / X | Sidestep in Classic steering, if the legs support it |
-| Esc | Settings |
-| Tab / M | Main menu |
+| Esc | Settings; **Leave match** there asks for a confirmation |
+| Tab (hold) | Table of every pilot's place in the match so far |
+| M | Leave the match (asks for a confirmation) |
 
 The thirteen pilot bindings from Y through B above are defaults. Change them in
 **Settings → Auto aim → Configure...** (the **Auto aim and controls** page); the game displays your configured
