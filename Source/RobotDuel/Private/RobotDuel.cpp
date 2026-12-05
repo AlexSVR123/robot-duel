@@ -10,10 +10,9 @@ class FRobotDuelModule : public FDefaultGameModuleImpl
 public:
 	virtual void StartupModule() override
 	{
-		// Movement is predicted from shared balance data. Reject older, faster clients
-		// rather than repeatedly correcting their positions against this host.
-		FNetworkVersion::SetGameNetworkProtocolVersion(4);
-		FNetworkVersion::SetGameCompatibleNetworkProtocolVersion(4);
+		// Protocol 5 adds the host's configurable movement pace; all peers predict from that value.
+		FNetworkVersion::SetGameNetworkProtocolVersion(5);
+		FNetworkVersion::SetGameCompatibleNetworkProtocolVersion(5);
 		FRobotDiagnostics::Start(nullptr);
 #if WITH_EDITOR
 		if (GIsEditor && !IsRunningCommandlet())

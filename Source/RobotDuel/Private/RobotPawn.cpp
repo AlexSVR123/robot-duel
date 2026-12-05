@@ -173,6 +173,7 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 	Loadout = InLoadout;
 	StateFn = GetState ? GetState : FItemStateFn([](const FString&, const FString&) { return FItemState(); });
 	Stats = URobotDuelDataSubsystem::ComputeStats(D, Loadout, StateFn);
+	AppliedMovementPacePercent = D.MovementPacePercent;
 
 	// The body colours come from one place, so the cosmetics' readability rules judge the colours robots really have.
 	const FRobotPaintColors Plain = RobotHullDetail::FactoryPaint(Loadout.Chassis, Team);
@@ -880,6 +881,7 @@ void ARobotPawn::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	if (Parts.Num() == 0) return; // not initialised
+	RefreshMovementPace();
 	if (FRobotNet::IsClient(this)) { NetClientTick(Dt); return; } // online client: predicted or interpolated, no game logic
 	const float WeaponDt = Dt;
 	Dt = FMath::Min(Dt, 0.05f);
@@ -910,8 +912,23 @@ void ARobotPawn::Tick(float Dt)
 	if (FRobotNet::IsOnline(this)) NetServerTick(Dt);
 }
 
+void ARobotPawn::RefreshMovementPace()
+{
+	const auto& Data = URobotDuelDataSubsystem::D(this);
+	if (AppliedMovementPacePercent == Data.MovementPacePercent) return;
+	const float Ratio = Data.MovementPacePercent / AppliedMovementPacePercent;
+	Stats.Speed *= Ratio; Stats.Accel *= Ratio;
+	Vel.X *= Ratio; Vel.Y *= Ratio;
+	PounceV *= Ratio;
+	if (PounceWant.IsSet()) PounceWant.GetValue().Value *= Ratio;
+	if (SuperId == TEXT("dash")) { if (const auto* Def = Data.Supers.Find(SuperId)) SuperDef.Speed = Def->Speed; }
+	if (SuperId == TEXT("pounce")) { if (const auto* Def = Data.Supers.Find(SuperId)) SuperDef.Range = Def->Range; }
+	AppliedMovementPacePercent = Data.MovementPacePercent;
+}
+
 void ARobotPawn::UpdateMovement(float Dt)
 {
+	RefreshMovementPace(); // also the server-input and client prediction/replay paths
 	const FRobotDuelData& D = URobotDuelDataSubsystem::D(this);
 	const FLegsDef& Lg = D.Legs.FindChecked(Loadout.Legs);
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);

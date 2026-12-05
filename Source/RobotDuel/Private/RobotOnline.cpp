@@ -69,6 +69,7 @@ void ARobotNetGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(ARobotNetGameState, bPublicLobby);
 	DOREPLIFETIME(ARobotNetGameState, bBalanced);
 	DOREPLIFETIME(ARobotNetGameState, bCockpitOnly);
+	DOREPLIFETIME(ARobotNetGameState, MovementPacePercent);
 }
 
 ARobotNetGameState* ARobotNetGameState::Get(const UObject* W)
@@ -93,7 +94,10 @@ void ARobotNetGameState::Tick(float Dt)
 {
 	Super::Tick(Dt);
 	if (GetNetMode() == NM_Client) ClientTick(Dt);
+	else URobotDuelDataSubsystem::Get(this); // publish a changed host pace even in an empty lobby
 }
+
+void ARobotNetGameState::OnRep_MovementPace() { URobotDuelDataSubsystem::Get(this); }
 
 void ARobotNetGameState::EndPlay(const EEndPlayReason::Type Reason)
 {

@@ -11,18 +11,32 @@ The balance study behind these numbers is a separate document. This file lists t
 
 ## Robot movement pace
 
-Robot locomotion is 30% slower: all five leg types have 70% of their previous speed and acceleration.
+Robot locomotion defaults to **85% of original speed and acceleration** (15% slower).
 Reverse and sidestep ratios, load/upgrade/damage modifiers and time to reach cruising speed stay the same.
 Hull/torso/gun turning, camera/mouse response, weapon fire rate, projectile speed, cooling, cooldowns and
-match/economy clocks keep their existing rates. This is a movement-data change, not global slow motion.
-Dash speed is 16.8 m/s (was 24); the maximum pounce distance is 12.6 m (was 18), with unchanged jump height
-and flight time. The factory MULE uses the same reduction, including its walking demonstration.
-Normal loadout/UI stats and host/client prediction read the same leg data. Network protocol 4 requires
-both peers to update; older clients would otherwise predict the previous, faster movement.
+match/economy clocks keep their existing rates. This is locomotion tuning, not global slow motion.
 
-`RobotDuel.Balance.MovementPace` checks loaded/computed stats against the earlier movement values.
-On ASUS, `rd.MovementPaceTest quit` in an offline process with `-RDProfileDir=<scratch>` exercises actual
-forward/reverse/strafe motion and weapon clocks. A separate host/client match remains a manual check.
+Open Settings, then **Ctrl+Shift+H** to open the developer page introduced in #148. Its
+**Robot movement speed** row changes pace from **50% to 100% in 5-point steps**. Defaults restores 85%.
+85% means 15% below the original speed, not 15% below the previous 70% release. The host/offline preference
+is saved in `GameUserSettings.ini` under `[RobotDuel.Developer]`, `MovementPercent` (only non-default values).
+The console variable `rd.MovementPercent 85` provides a session override; page changes persist.
+
+The authored JSON keeps original motion. A baseline captured on data reload applies the chosen pace exactly
+once to all five leg types, dash speed and maximum pounce distance. At 85%, dash is 20.4 m/s and pounce
+reaches up to 15.3 m; vertical motion, duration and cooldown are unchanged. MULE infantry uses the same pace.
+An existing robot updates only movement stats/velocity and cached movement powers; changing pace does not
+rebuild parts, heal damage, reset weapons or alter heat. New purchases/spawns calculate the same pace.
+
+Online, the host replicates its pace through the game state, including to late joiners. Clients display that
+value and cannot edit the row; their saved preferences do not control the match. Client prediction refreshes
+from the host pace, including replay. Network protocol **5** requires both peers to update.
+
+`RobotDuel.Balance.MovementPace` checks the default and repeated 50/70/85/100% changes without compounding.
+`RobotDuel.Balance.MovementDeveloperSetting` checks ranges, page integration and host/client precedence.
+On ASUS, `rd.MovementPaceTest quit` in a disposable offline process with `-RDProfileDir=<scratch>` exercises
+actual forward/reverse/strafe travel, infantry, unchanged weapon clocks and live changes without healing.
+A separate host/client match and human pacing preference remain explicit gameplay acceptance checks.
 
 ## Knobs in `Content/Data/RobotDuelData.json`
 

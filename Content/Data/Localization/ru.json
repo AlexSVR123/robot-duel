@@ -2154,5 +2154,9 @@
   "Seconds of silence between two announcer lines.": "Секунды тишины между двумя репликами диктора.",
   "Counter fade": "Счётчик гаснет",
   "Text only": "Только текст",
-  "Announcer": "Диктор"
+  "Announcer": "Диктор",
+  "Percent of original robot movement. 85% is 15% slower; 100% restores original pace. Includes acceleration, dash, pounce and infantry. Weapons and time stay unchanged. The host controls online pace.": "Процент от исходной скорости роботов. 85% — на 15% медленнее; 100% — исходный темп. Влияет на ускорение, рывок, прыжок и пехоту. Оружие и время не меняются. В сети темп задаёт хост.",
+  "DEVELOPER SETTINGS": "НАСТРОЙКИ РАЗРАБОТЧИКА",
+  "Robot movement speed": "Скорость движения роботов",
+  "Movement speed is controlled by the host. Your local developer preference cannot change this online match.": "Скорость движения задаёт хост. Локальная настройка разработчика не меняет этот сетевой матч."
 }
