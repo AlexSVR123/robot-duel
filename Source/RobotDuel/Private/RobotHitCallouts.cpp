@@ -6,6 +6,7 @@
 #include "RobotPawn.h"
 #include "RobotPlayerController.h"
 #include "RobotVideoSettings.h"
+#include "CoreGlobals.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
@@ -15,7 +16,7 @@
 
 namespace
 {
-	enum class ETuneKind : uint8 { Seconds, Damage, Count, Toggle, Place };
+	enum class ETuneKind : uint8 { Seconds, Damage, Count, Toggle, Place, Percent };
 
 	struct FTuneRow
 	{
@@ -33,6 +34,8 @@ namespace
 		{ ERobotHitTune::CounterPlace, TEXT("CounterPlace"), TEXT("Damage counter"), TEXT("Where the running damage count is drawn: over the enemy you hit, or above the crosshair. Off hides it."), 0.f, 0.f, 2.f, 1.f, ETuneKind::Place },
 		{ ERobotHitTune::CounterHold, TEXT("CounterHold"), TEXT("Counter hold"), TEXT("Seconds the count stays up after your last hit before it starts to fade."), 2.f, .5f, 8.f, .25f, ETuneKind::Seconds },
 		{ ERobotHitTune::CounterFade, TEXT("CounterFade"), TEXT("Counter fade"), TEXT("Seconds the count takes to fade. A hit on the same enemy while it fades brings it back."), 1.f, .2f, 4.f, .1f, ETuneKind::Seconds },
+		{ ERobotHitTune::PartLow, TEXT("PartLow"), TEXT("Part nearly gone"), TEXT("Health left on the part you hit at which the count is red and starts to pulse. Above it the colour runs from grey through yellow and orange."), .15f, .05f, .5f, .05f, ETuneKind::Percent },
+		{ ERobotHitTune::BigHit, TEXT("BigHit"), TEXT("Big hit"), TEXT("Share of a part's health one hit must take to flash the count. The bigger the share, the bigger the flash, up to the most at 95%."), .4f, .2f, 1.f, .05f, ETuneKind::Percent },
 		{ ERobotHitTune::BurstWindow, TEXT("BurstWindow"), TEXT("Burst window"), TEXT("Bursts add up the damage on one enemy inside this sliding window."), 1.f, .25f, 4.f, .25f, ETuneKind::Seconds },
 		{ ERobotHitTune::Burst1, TEXT("Burst1"), TEXT("Burst tier 1"), TEXT("Damage inside the window for HEAVY FIRE (text only)."), 120.f, 10.f, 2000.f, 10.f, ETuneKind::Damage },
 		{ ERobotHitTune::Burst2, TEXT("Burst2"), TEXT("Burst tier 2"), TEXT("Damage inside the window for SHREDDING, with the voice."), 200.f, 10.f, 2000.f, 10.f, ETuneKind::Damage },
@@ -94,6 +97,8 @@ FRobotHitTuning FRobotHitTuning::Current()
 	T.Place = ERobotCounterPlace(FMath::Clamp(FMath::RoundToInt(Raw(ERobotHitTune::CounterPlace)), 0, 2));
 	T.Hold = Raw(ERobotHitTune::CounterHold);
 	T.Fade = Raw(ERobotHitTune::CounterFade);
+	T.PartLow = Raw(ERobotHitTune::PartLow);
+	T.BigHit = Raw(ERobotHitTune::BigHit);
 	T.BurstWindow = Raw(ERobotHitTune::BurstWindow);
 	T.Burst[0] = Raw(ERobotHitTune::Burst1);
 	T.Burst[1] = Raw(ERobotHitTune::Burst2);
@@ -152,6 +157,7 @@ FString FRobotHitTuning::Value(ERobotHitTune Row)
 	case ETuneKind::Toggle: return V >= .5f ? TEXT("On") : TEXT("Off");
 	case ETuneKind::Count: return FString::FromInt(FMath::RoundToInt(V));
 	case ETuneKind::Damage: return FString::FromInt(FMath::RoundToInt(V));
+	case ETuneKind::Percent: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V * 100.f));
 	default: return FString::Printf(TEXT("%.2f s"), V);
 	}
 }
@@ -225,13 +231,46 @@ float FRobotDamageCount::Heat(float W, const FRobotHitTuning& T)
 	return 3.f;
 }
 
-int32 FRobotDamageCount::Add(float Amount, double Now, const FRobotHitTuning& T)
+float FRobotDamageCount::Danger(float Left, const FRobotHitTuning& T)
+{
+	if (!(Left >= 0.f)) return 0.f; // no part known (or nonsense): the healthy grey
+	const float Low = FMath::Clamp(T.PartLow, 0.f, .95f);
+	const float P = FMath::Min(Left, 1.f);
+	if (P <= Low) return 3.f;
+	return 3.f * (1.f - P) / (1.f - Low);
+}
+
+bool FRobotDamageCount::IsLow(float Left, const FRobotHitTuning& T)
+{
+	return Left >= 0.f && Left < T.PartLow;
+}
+
+float FRobotDamageCount::BigPower(float Share, const FRobotHitTuning& T)
+{
+	constexpr float Top = .95f;
+	const float From = FMath::Max(T.BigHit, HeavyFloor);
+	if (!(Share >= From)) return 0.f;
+	if (From >= Top) return 1.f;
+	return .25f + .75f * FMath::Clamp((Share - From) / (Top - From), 0.f, 1.f);
+}
+
+void FRobotDamageCount::Heavy(float Share, float Amount, double Now)
+{
+	if (!(Share > 0.f) || !FMath::IsFinite(Share)) return;
+	HeavyShare = Share;
+	HeavyAmount = FMath::IsFinite(Amount) ? FMath::Max(0.f, Amount) : 0.f;
+	HeavyAt = Now;
+}
+
+int32 FRobotDamageCount::Add(float Amount, double Now, const FRobotHitTuning& T, float Left)
 {
 	if (!(Amount > 0.f) || !FMath::IsFinite(Amount)) return 0;
 	if (!IsLive(Now, T.Hold, T.Fade))
 	{
 		Total = 0.f; Shown = 0.f; Tier = 0; Recent.Reset(); First = Now;
+		PartLeft = 1.f; HeavyShare = 0.f; HeavyAmount = 0.f; HeavyAt = -100.;
 	}
+	if (Left >= 0.f) PartLeft = FMath::Min(Left, 1.f); // a shield hit (or nonsense) leaves the colour as it was
 	Total += Amount;
 	LastAmount = Amount;
 	Last = Now;
@@ -372,8 +411,20 @@ namespace
 		TWeakObjectPtr<ARobotPlayerController> PC;
 		TWeakObjectPtr<ARobotPawn> Victim;
 		float Total = 0.f;
+		/** Health left on the part the latest hit landed on, < 0 while no hit has said. */
+		float Left = -1.f;
 		bool bDirty = false;
 		double Sent = -100.;
+	};
+
+	/** One attacker's damage on one robot in one frame: one hit, judged once the frame is over. */
+	struct FPendingHit
+	{
+		TWeakObjectPtr<ARobotPawn> Src, Victim;
+		uint64 Frame = 0;
+		float Total = 0.f;
+		/** Damage per part of Victim's (none: its shield). */
+		TMap<FName, float> Zones;
 	};
 
 	struct FWorldFacts
@@ -382,6 +433,7 @@ namespace
 		TMap<FString, FPilotFacts> Pilots;
 		bool bFirstKill = false;
 		TArray<FNetTotal> Net;
+		TArray<FPendingHit> Hits;
 	};
 
 	TMap<TWeakObjectPtr<UWorld>, FWorldFacts>& AllFacts()
@@ -436,24 +488,36 @@ namespace
 	}
 }
 
-void FRobotHitCallouts::ReportDealt(ARobotPawn* Src, ARobotPawn* Victim, float Dealt)
+void FRobotHitCallouts::ReportDealt(ARobotPawn* Src, ARobotPawn* Victim, float Dealt, FName Zone)
 {
 	if (!Hostile(Src, Victim) || !(Dealt > 0.f) || !FMath::IsFinite(Dealt)) return;
 	UWorld* World = Src->GetWorld();
 	if (!World || FRobotNet::IsClient(World)) return;
+	FWorldFacts& F = Facts(World);
 	// the victim's side: who is hurting it, for holding the line (bots too: the results table counts it for everyone)
-	Facts(World).Pilots.FindOrAdd(Identity(*Victim)).Pressed.Hit(Src, World->GetTimeSeconds(), FRobotHitTuning::Current());
+	F.Pilots.FindOrAdd(Identity(*Victim)).Pressed.Hit(Src, World->GetTimeSeconds(), FRobotHitTuning::Current());
 	if (!Src->IsPlayerControlled()) return;
-	if (ARobotPlayerController* PC = RemotePilot(Src))
-	{
-		TArray<FNetTotal>& Net = Facts(World).Net;
-		FNetTotal* N = Net.FindByPredicate([&](const FNetTotal& E) { return E.PC.Get() == PC && E.Victim.Get() == Victim; });
-		if (!N) { N = &Net.AddDefaulted_GetRef(); N->PC = PC; N->Victim = Victim; }
-		N->Total += Dealt;
-		N->bDirty = true;
-		return;
-	}
-	Count(Src, Victim, Dealt);
+	// gathered into this frame's hit; Tick judges it once the frame is over
+	FPendingHit* H = F.Hits.FindByPredicate([&](const FPendingHit& E) { return E.Frame == GFrameCounter && E.Src.Get() == Src && E.Victim.Get() == Victim; });
+	if (!H) { H = &F.Hits.AddDefaulted_GetRef(); H->Src = Src; H->Victim = Victim; H->Frame = GFrameCounter; }
+	H->Total += Dealt;
+	H->Zones.FindOrAdd(Zone) += Dealt;
+}
+
+float FRobotHitCallouts::PartLeft(float Hp, float MaxHp, bool bBroken)
+{
+	if (bBroken || !(MaxHp > 0.f) || !FMath::IsFinite(Hp)) return 0.f;
+	return FMath::Clamp(Hp / MaxHp, 0.f, 1.f);
+}
+
+uint8 FRobotHitCallouts::PackLeft(float Left)
+{
+	return Left >= 0.f ? uint8(FMath::RoundToInt(FMath::Min(Left, 1.f) * 250.f)) : uint8(255);
+}
+
+float FRobotHitCallouts::UnpackLeft(uint8 Packed)
+{
+	return Packed > 250 ? -1.f : float(Packed) / 250.f;
 }
 
 void FRobotHitCallouts::ReportPart(ARobotPawn* Src, ARobotPawn* Victim, ERobotHitEvent Kind)
@@ -560,15 +624,55 @@ void FRobotHitCallouts::Tick(UWorld* World)
 						++R->Tally.HeldLine; // the results table counts it for bots too; only a person is told
 						Deliver(R, ERobotHitEvent::HeldLine, Held, nullptr, FString());
 					}
-	// online pilots: the running totals, at most fifteen times a second each
 	const double Real = FPlatformTime::Seconds();
+	// the hits of frames that are over: which part each landed on, how much of it, and who is told
+	for (int32 I = 0; I < F->Hits.Num(); ++I)
+	{
+		const FPendingHit Hit = F->Hits[I];
+		if (Hit.Frame == GFrameCounter) continue; // this frame may still add to it
+		F->Hits.RemoveAt(I--);
+		ARobotPawn* Src = Hit.Src.Get();
+		ARobotPawn* Victim = Hit.Victim.Get();
+		if (!IsValid(Src) || !IsValid(Victim) || !Src->IsPlayerControlled()) continue;
+		// the part that took most of it is the part the hit landed on
+		FName Zone = NAME_None;
+		float Most = 0.f;
+		for (const TPair<FName, float>& Z : Hit.Zones)
+			if (!Z.Key.IsNone() && Z.Value > Most) { Most = Z.Value; Zone = Z.Key; }
+		float Left = -1.f, Share = 0.f;
+		if (const FRobotPart* Part = Zone.IsNone() ? nullptr : Victim->Part(Zone))
+		{
+			Left = PartLeft(Part->Hp, Part->MaxHp, Part->bDestroyed || Part->bDetached);
+			Share = Most / FMath::Max(1.f, Part->MaxHp);
+		}
+		const bool bHeavy = Share >= FRobotDamageCount::HeavyFloor;
+		if (ARobotPlayerController* PC = RemotePilot(Src))
+		{
+			FNetTotal* N = F->Net.FindByPredicate([&](const FNetTotal& E) { return E.PC.Get() == PC && E.Victim.Get() == Victim; });
+			if (!N) { N = &F->Net.AddDefaulted_GetRef(); N->PC = PC; N->Victim = Victim; }
+			N->Total += Hit.Total;
+			if (Left >= 0.f) N->Left = Left;
+			N->bDirty = true;
+			if (bHeavy)
+			{
+				// a big share of a part: at once, and never lost, so the pilot's own threshold can flash it
+				PC->ClientHeavyHit(Victim, N->Total, PackLeft(N->Left), Share, Hit.Total);
+				N->Sent = Real;
+				N->bDirty = false;
+			}
+			continue;
+		}
+		Count(Src, Victim, Hit.Total, Left);
+		if (bHeavy) Heavy(Src, Victim, Share, Hit.Total);
+	}
+	// online pilots: the running totals, at most fifteen times a second each
 	for (int32 I = F->Net.Num() - 1; I >= 0; --I)
 	{
 		FNetTotal& N = F->Net[I];
 		ARobotPlayerController* PC = N.PC.Get();
 		if (!PC || !N.Victim.IsValid()) { F->Net.RemoveAtSwap(I); continue; }
 		if (!N.bDirty || Real - N.Sent < 1. / 15.) continue;
-		PC->ClientDamageDealt(N.Victim.Get(), N.Total);
+		PC->ClientDamageDealt(N.Victim.Get(), N.Total, PackLeft(N.Left));
 		N.Sent = Real;
 		N.bDirty = false;
 	}
@@ -652,7 +756,7 @@ void FRobotHitCallouts::ClearPreview()
 	PreviewFeed() = FRobotHitFeed();
 }
 
-void FRobotHitCallouts::Count(const ARobotPawn* Pilot, const ARobotPawn* Victim, float Amount)
+void FRobotHitCallouts::Count(const ARobotPawn* Pilot, const ARobotPawn* Victim, float Amount, float Left)
 {
 	if (!(Amount > 0.f) || !FMath::IsFinite(Amount) || !Victim) return;
 	UWorld* World = Pilot ? Pilot->GetWorld() : Victim->GetWorld();
@@ -676,20 +780,35 @@ void FRobotHitCallouts::Count(const ARobotPawn* Pilot, const ARobotPawn* Victim,
 	}
 	C->Name = Victim->RobotName;
 	if (!C->Count.IsLive(Now, T.Hold, T.Fade)) { C->Stamps.Reset(); C->bAnchored = false; }
-	const int32 Tier = C->Count.Add(Amount, Now, T);
+	const int32 Tier = C->Count.Add(Amount, Now, T, Left);
 	if (Tier <= 0) return;
 	FRobotAnnouncer::Say(World, VoiceLine(ERobotHitEvent::Burst, Tier, T), Priority(ERobotHitEvent::Burst, Tier));
 	if (CalloutsOn(T)) Stamp(*C, ERobotHitEvent::Burst, Tier, Now);
 }
 
-void FRobotHitCallouts::CountTotal(const ARobotPawn* Pilot, const ARobotPawn* Victim, float Total)
+void FRobotHitCallouts::CountTotal(const ARobotPawn* Pilot, const ARobotPawn* Victim, float Total, float Left)
 {
 	if (!IsValid(Pilot) || !IsValid(Victim) || !FMath::IsFinite(Total)) return;
-	float& Last = Feed(Pilot).NetTotals.FindOrAdd(Victim, 0.f);
+	FRobotHitFeed& F = Feed(Pilot);
+	float& Last = F.NetTotals.FindOrAdd(Victim, 0.f);
 	// a smaller total is a new battle on the host: it counts from zero again
 	const float Delta = Total >= Last ? Total - Last : Total;
 	Last = Total;
-	if (Delta > 0.f) Count(Pilot, Victim, Delta);
+	if (Delta > 0.f) { Count(Pilot, Victim, Delta, Left); return; }
+	// nothing new to add, but the part's health may be newer than what the count shows
+	if (FRobotHitCounter* C = Left >= 0.f ? CounterOf(F, Victim) : nullptr) C->Count.PartLeft = FMath::Min(Left, 1.f);
+}
+
+void FRobotHitCallouts::Heavy(const ARobotPawn* Pilot, const ARobotPawn* Victim, float Share, float Amount)
+{
+	if (!Victim || !(Share > 0.f)) return;
+	UWorld* World = Pilot ? Pilot->GetWorld() : Victim->GetWorld();
+	if (!World) return;
+	const FRobotHitTuning T = FRobotHitTuning::Current();
+	const double Now = World->GetRealTimeSeconds();
+	// only on a count that shows: a hit whose total never arrived has nothing to flash
+	if (FRobotHitCounter* C = CounterOf(Feed(Pilot), Victim); C && C->Count.IsLive(Now, T.Hold, T.Fade))
+		C->Count.Heavy(Share, Amount, Now);
 }
 
 void FRobotHitCallouts::Show(const ARobotPawn* Pilot, ERobotHitEvent Kind, int32 Count, const ARobotPawn* Victim, const FString& Name)
@@ -712,7 +831,7 @@ void FRobotHitCallouts::Show(const ARobotPawn* Pilot, ERobotHitEvent Kind, int32
 	AddBanner(F, Kind, Count, Victim, Name, Now, T);
 }
 
-void FRobotHitCallouts::PreviewHit(UWorld* World, float Amount, const FString& Name)
+void FRobotHitCallouts::PreviewHit(UWorld* World, float Amount, const FString& Name, float Left, float Share)
 {
 	if (!World || !(Amount > 0.f)) return;
 	const double Now = World->GetRealTimeSeconds();
@@ -722,7 +841,8 @@ void FRobotHitCallouts::PreviewHit(UWorld* World, float Amount, const FString& N
 	FRobotHitCounter& C = F.Counters[0];
 	C.Name = Name;
 	if (!C.Count.IsLive(Now, T.Hold, T.Fade)) { C.Stamps.Reset(); C.bAnchored = false; }
-	const int32 Tier = C.Count.Add(Amount, Now, T);
+	const int32 Tier = C.Count.Add(Amount, Now, T, Left);
+	C.Count.Heavy(Share, Amount, Now);
 	if (Tier <= 0) return;
 	FRobotAnnouncer::SayNow(World, VoiceLine(ERobotHitEvent::Burst, Tier, T));
 	if (CalloutsOn(T)) Stamp(C, ERobotHitEvent::Burst, Tier, Now);
@@ -761,9 +881,16 @@ void FRobotHitCallouts::Cue(UWorld* World, ERobotHitEvent Kind, int32 Count)
 
 // ------------------------------------------------------------------ online
 
-void ARobotPlayerController::ClientDamageDealt_Implementation(ARobotPawn* Victim, float Total)
+void ARobotPlayerController::ClientDamageDealt_Implementation(ARobotPawn* Victim, float Total, uint8 PartLeft)
 {
-	FRobotHitCallouts::CountTotal(Cast<ARobotPawn>(GetPawn()), Victim, Total);
+	FRobotHitCallouts::CountTotal(Cast<ARobotPawn>(GetPawn()), Victim, Total, FRobotHitCallouts::UnpackLeft(PartLeft));
+}
+
+void ARobotPlayerController::ClientHeavyHit_Implementation(ARobotPawn* Victim, float Total, uint8 PartLeft, float Share, float Amount)
+{
+	const ARobotPawn* Pilot = Cast<ARobotPawn>(GetPawn());
+	FRobotHitCallouts::CountTotal(Pilot, Victim, Total, FRobotHitCallouts::UnpackLeft(PartLeft));
+	if (IsValid(Pilot) && FMath::IsFinite(Share)) FRobotHitCallouts::Heavy(Pilot, Victim, Share, Amount);
 }
 
 void ARobotPlayerController::ClientHitEvent_Implementation(uint8 Kind, int32 Count, ARobotPawn* Victim, const FString& Name)

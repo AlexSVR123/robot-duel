@@ -1651,7 +1651,7 @@ void ARobotPawn::TickBurns(float Dt)
 		const float Dealt = Tile != INDEX_NONE ? C->DamageTileRaw(this, Tile, Raw, Src)
 			: C->ApplyPartDamage(this, Key, URobotDuelDataSubsystem::ResolveArmor(R, Raw, 0.f, Part->Armor * R.BurnArmorFactor, -1.f).Dmg, Src);
 		if (Src && Src != this) Src->Tally.Dmg += Dealt;
-		URobotCombatSubsystem::CreditSupers(this, Src, Dealt);
+		URobotCombatSubsystem::CreditSupers(this, Src, Dealt, Key);
 		if (bDead || !Burns.IsValidIndex(i)) break; // the fire finished us: burns were cleared
 		FRobotBurn& B2 = Burns[i];
 		B2.Acc += Dealt; B2.Ft -= Dt;

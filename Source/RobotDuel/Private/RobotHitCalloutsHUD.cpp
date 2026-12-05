@@ -1,5 +1,6 @@
-// Hit feedback on screen (RobotHitCallouts.h, issue #146): the damage counts with their stamps, the banners of match
-// moments, the announcer's match cues, and the hidden developer page of the settings screen with its preview stage.
+// Hit feedback on screen (RobotHitCallouts.h, issues #146 and #157): the damage counts with their stamps, the banners
+// of match moments, the announcer's match cues, and the hidden developer page of the settings screen with its preview
+// stage.
 #include "RobotDuelHUD.h"
 #include "RobotHitCallouts.h"
 #include "RobotDevSettings.h"
@@ -23,13 +24,25 @@ namespace
 	const FLinearColor HitAccent(0.84f, 0.62f, 0.1f);
 	const FLinearColor HitGold(1.f, 0.8f, 0.28f);
 
-	/** The count's colour: warm white, then yellow, orange and red as the windowed damage climbs the burst tiers. */
+	FLinearColor Ramp4(const FLinearColor (&Ramp)[4], float At)
+	{
+		const float H = FMath::Clamp(At, 0.f, 3.f);
+		const int32 I = FMath::Min(2, FMath::FloorToInt(H));
+		return FMath::Lerp(Ramp[I], Ramp[I + 1], H - float(I));
+	}
+
+	/** The burst meter's colour: warm white, then yellow, orange and red as the windowed damage climbs the burst tiers. */
 	FLinearColor HeatColor(float Heat)
 	{
 		static const FLinearColor Ramp[4] = { FLinearColor(1.f, .97f, .9f), FLinearColor(1.f, .86f, .3f), FLinearColor(1.f, .55f, .15f), FLinearColor(1.f, .2f, .12f) };
-		const float H = FMath::Clamp(Heat, 0.f, 3.f);
-		const int32 I = FMath::Min(2, FMath::FloorToInt(H));
-		return FMath::Lerp(Ramp[I], Ramp[I + 1], H - float(I));
+		return Ramp4(Ramp, Heat);
+	}
+
+	/** The count's colour (FRobotDamageCount::Danger): light grey on a healthy part, then yellow, orange and red. */
+	FLinearColor PartColor(float Danger)
+	{
+		static const FLinearColor Ramp[4] = { FLinearColor(.86f, .88f, .9f), FLinearColor(1.f, .86f, .3f), FLinearColor(1.f, .55f, .15f), FLinearColor(1.f, .2f, .12f) };
+		return Ramp4(Ramp, Danger);
 	}
 
 	FLinearColor StampColor(const FRobotHitCallout& C)
@@ -58,11 +71,12 @@ namespace
 		}
 	}
 
-	/** What the settings preview can show, in the order of its buttons. Kind None is the counter demo. */
-	struct FPreviewItem { ERobotHitEvent Kind; int32 Count; };
+	/** What the settings preview can show, in the order of its buttons. Kind None is the counter demo, or with a Share
+	 *  one hit that takes that much of a fresh part. */
+	struct FPreviewItem { ERobotHitEvent Kind; int32 Count; float Share = 0.f; };
 	const FPreviewItem PreviewItems[] =
 	{
-		{ ERobotHitEvent::None, 0 },
+		{ ERobotHitEvent::None, 0 }, { ERobotHitEvent::None, 0, .45f }, { ERobotHitEvent::None, 0, .95f },
 		{ ERobotHitEvent::Burst, 1 }, { ERobotHitEvent::Burst, 2 }, { ERobotHitEvent::Burst, 3 },
 		{ ERobotHitEvent::ArmOff, 0 }, { ERobotHitEvent::LegOff, 0 }, { ERobotHitEvent::GunOff, 0 }, { ERobotHitEvent::Disarmed, 0 }, { ERobotHitEvent::CockpitBreach, 0 },
 		{ ERobotHitEvent::Kill, 1 }, { ERobotHitEvent::Kill, 2 }, { ERobotHitEvent::Kill, 3 }, { ERobotHitEvent::Kill, 4 },
@@ -81,6 +95,13 @@ namespace
 	float DemoHit(int32 Step)
 	{
 		return Step < 10 ? 9.f : Step < 18 ? 23.f : 38.f;
+	}
+	/** It wears down one made-up part of 600 health, so the colour runs from grey to a pulsing red. */
+	float DemoLeft(int32 Step)
+	{
+		float Dealt = 0.f;
+		for (int32 I = 0; I <= Step; ++I) Dealt += DemoHit(I);
+		return FMath::Max(0.f, 1.f - Dealt / 600.f);
 	}
 	constexpr int32 DemoSteps = 26;
 	constexpr double DemoGap = .1;
@@ -156,13 +177,43 @@ void ARobotDuelHUD::DrawHitCounter(FRobotHitCounter& C, const FVector2D& At, flo
 	const float Kick = FMath::Exp(-Since / .09f) * FMath::Clamp(.16f + C.Count.LastAmount / 90.f, .16f, .7f);
 	const float Rise = (1.f - Vis) * 14.f * U;
 	const float X = float(At.X), Y = float(At.Y) - Rise;
-	FLinearColor Col = bOut ? HitGold : HeatColor(Heat);
-	// the top tier flickers
-	if (!bOut && Heat >= 2.95f) Col = FMath::Lerp(Col, FLinearColor(1.f, .9f, .75f), .35f * (.5f + .5f * FMath::Sin(float(Now) * 38.f)));
+	// the part the latest hit landed on (#157): grey while it holds, then yellow, orange and red as it runs out;
+	// nearly gone, the figure pulses
+	const float Danger = bOut ? 0.f : FRobotDamageCount::Danger(C.Count.PartLeft, T);
+	const float Pulse = !bOut && FRobotDamageCount::IsLow(C.Count.PartLeft, T) ? .5f + .5f * FMath::Sin(float(Now) * 2.f * PI * 2.2f) : 0.f;
+	// one hit that took a big share of a part (the killing blow too): the figure slams up and burns white-hot, then
+	// settles on its colour
+	const float Power = FRobotDamageCount::BigPower(C.Count.HeavyShare, T);
+	const float HeavyAge = float(Now - C.Count.HeavyAt);
+	const bool bFlash = Power > 0.f && HeavyAge >= 0.f && HeavyAge < 1.f;
+	const float Swell = bFlash ? (.3f + .7f * Power) * FMath::Exp(-HeavyAge / .14f) : 0.f;
+	const float Burn = bFlash ? FMath::Exp(-HeavyAge / .3f) : 0.f;
+	FLinearColor Col = bOut ? HitGold : PartColor(Danger);
+	if (Pulse > 0.f) Col = FMath::Lerp(Col, FLinearColor(1.f, .62f, .52f), .4f * Pulse);
+	if (Burn > .005f) Col = FMath::Lerp(Col, FLinearColor(1.f, .98f, .9f), FMath::Min(.9f, Burn * (.55f + .45f * Power)));
 	Col.A = A;
-	const float Px = 34.f * U * (1.f + Kick);
+	// size says it too, for eyes that don't tell these colours apart: a worn part's figure is bigger and the last of it pulses
+	const float Px = 34.f * U * (1.f + Kick + .14f * Danger / 3.f + .08f * Pulse + Swell);
+	// the meter and the stamps keep their places through the pulse and the slam
+	const float LayoutPx = 34.f * U * (1.f + Kick + .14f * Danger / 3.f + .08f);
+	const FString Figure = FString::FromInt(FMath::RoundToInt(C.Count.Shown));
+	if (Burn > .02f)
+	{
+		// a soft bloom behind the figure, wider for a bigger share
+		FLinearColor Bloom = Col; Bloom.A = A * .3f * Burn * Power;
+		HitsText(Figure, X, Y, Bloom, Px * (1.15f + .35f * Power * (1.f - Burn)), 1, 1.5f);
+	}
 	float NumW = 0.f;
-	HitsText(FString::FromInt(FMath::RoundToInt(C.Count.Shown)), X, Y, Col, Px, 1, .35f + Heat * .3f + Kick * 1.5f, &NumW);
+	HitsText(Figure, X, Y, Col, Px, 1, .35f + Danger * .2f + Kick * 1.5f + .4f * Pulse + Burn * 2.5f * Power, &NumW);
+	if (Burn > .02f)
+	{
+		// streaks fly out to both sides as the flash lands
+		const float Reach = (30.f + 110.f * Power) * U * FMath::Clamp(HeavyAge / .12f, 0.f, 1.f);
+		const float Thick = (2.f + 3.f * Power) * U * Burn, Gap = NumW * .5f + 10.f * U;
+		FLinearColor Streak = Col; Streak.A = A * Burn * (.5f + .5f * Power);
+		DrawRect(Streak, X - Gap - Reach, Y - Thick * .5f, Reach, Thick);
+		DrawRect(Streak, X + Gap, Y - Thick * .5f, Reach, Thick);
+	}
 	// taken out: a gold cross before the figure
 	if (bOut)
 	{
@@ -171,16 +222,16 @@ void ARobotDuelHUD::DrawHitCounter(FRobotHitCounter& C, const FVector2D& At, flo
 		DrawLine(Cx - R, Y - R, Cx + R, Y + R, Mark, 3.f * U);
 		DrawLine(Cx - R, Y + R, Cx + R, Y - R, Mark, 3.f * U);
 	}
-	// what the last half second added, to the right
-	const float Recent = C.Count.Windowed(Now, .45f);
+	// what the last half second added, to the right; a big hit's own damage, bigger, while it burns
+	const float Recent = FMath::Max(C.Count.Windowed(Now, .45f), Burn > .02f ? C.Count.HeavyAmount : 0.f);
 	if (Recent > 0.f && Since < .6f)
 	{
 		FLinearColor Add = Col; Add.A = A * FMath::Clamp(1.f - Since / .6f, 0.f, 1.f);
-		HitsText(FString::Printf(TEXT("+%d"), FMath::Max(1, FMath::RoundToInt(Recent))), X + NumW * .5f + 8.f * U, Y - Px * .28f - Since * 20.f * U, Add, Px * .42f, 0, .2f);
+		HitsText(FString::Printf(TEXT("+%d"), FMath::Max(1, FMath::RoundToInt(Recent))), X + NumW * .5f + 8.f * U, Y - Px * .28f - Since * 20.f * U, Add, Px * .42f * (1.f + .6f * Power * Burn), 0, .2f + Burn * Power);
 	}
 	// the burst meter: damage inside the window against the top tier, with marks at the two lower tiers
 	{
-		const float Bw = FMath::Max(70.f * U, NumW), Bh = 4.f * U, Bx = X - Bw * .5f, By = Y + Px * .58f;
+		const float Bw = FMath::Max(70.f * U, NumW * LayoutPx / Px), Bh = 4.f * U, Bx = X - Bw * .5f, By = Y + LayoutPx * .58f;
 		const float Top = FMath::Max(1.f, T.Burst[2]);
 		DrawRect(FLinearColor(0.f, 0.f, 0.f, .45f * A), Bx, By, Bw, Bh);
 		FLinearColor Fill = HeatColor(Heat); Fill.A = .9f * A;
@@ -194,7 +245,7 @@ void ARobotDuelHUD::DrawHitCounter(FRobotHitCounter& C, const FVector2D& At, flo
 			HitsText(RobotNames::Shown(GetWorld(), C.Name), X, By + Bh + 11.f * U, FLinearColor(HitMute.R, HitMute.G, HitMute.B, .9f * A), 13.f * U, 1, 0.f);
 	}
 	// stamps: bursts and broken parts slam in above the figure, newest nearest
-	float Sy = Y - Px * .78f;
+	float Sy = Y - LayoutPx * .78f;
 	for (int32 I = C.Stamps.Num() - 1; I >= 0; --I)
 	{
 		const FRobotHitCallout& St = C.Stamps[I];
@@ -361,6 +412,12 @@ void ARobotDuelHUD::HitsPreview(int32 Index)
 {
 	if (!GetWorld() || Index < 0 || Index >= int32(UE_ARRAY_COUNT(PreviewItems))) return;
 	const FPreviewItem& Item = PreviewItems[Index];
+	if (Item.Kind == ERobotHitEvent::None && Item.Share > 0.f)
+	{
+		// a part of 100 health, whole until this hit
+		FRobotHitCallouts::PreviewHit(GetWorld(), 100.f * Item.Share, PreviewEnemy, 1.f - Item.Share, Item.Share);
+		return;
+	}
 	if (Item.Kind == ERobotHitEvent::None)
 	{
 		FRobotHitCallouts::ClearPreview();
@@ -385,7 +442,10 @@ void ARobotDuelHUD::DrawHitsDev(ARobotPlayerController* PC)
 	const double Now = GetWorld() ? GetWorld()->GetRealTimeSeconds() : 0.;
 	// the counter demo feeds the preview, ten hits a second
 	while (HitsDemoStart > 0. && HitsDemoStep < DemoSteps && Now - HitsDemoStart >= HitsDemoStep * DemoGap)
-		FRobotHitCallouts::PreviewHit(GetWorld(), DemoHit(HitsDemoStep++), PreviewEnemy);
+	{
+		FRobotHitCallouts::PreviewHit(GetWorld(), DemoHit(HitsDemoStep), PreviewEnemy, DemoLeft(HitsDemoStep));
+		++HitsDemoStep;
+	}
 
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, .4f), 0.f, 0.f, W, H);
 	const float Px = 16.f * S, Py = 16.f * S, Pw = FMath::Min(760.f * S, W * .54f), Ph = H - 32.f * S;
@@ -436,7 +496,9 @@ void ARobotDuelHUD::DrawHitsDev(ARobotPlayerController* PC)
 	{
 		const FPreviewItem& Item = PreviewItems[I];
 		const float Bx = Px + 20.f * S + (I % Cols) * (Bw + Gap), Byy = Y + (I / Cols) * (Bh + Gap);
-		const FRobotDisplay Label = Item.Kind == ERobotHitEvent::None ? FRobotDisplay(TEXT("Damage counter demo")) : FRobotDisplay(FRobotHitCallouts::Headline(Item.Kind, PreviewCount(Item, T), T));
+		const FRobotDisplay Label = Item.Kind != ERobotHitEvent::None ? FRobotDisplay(FRobotHitCallouts::Headline(Item.Kind, PreviewCount(Item, T), T))
+			: Item.Share > 0.f ? FRobotLocale::Format(TEXT("Big hit: %d%% of a part"), FMath::RoundToInt(Item.Share * 100.f))
+			: FRobotDisplay(TEXT("Damage counter demo"));
 		TextButton(Bx, Byy, Bw, Bh, Label, TEXT("vhits_preview"), I, FLinearColor(.14f, .17f, .2f, .95f), HitInk, .7f);
 	}
 	const float Fy = Py + Ph - 50.f * S, Fw = 200.f * S, Fh = 36.f * S;
