@@ -86,7 +86,7 @@ LITERAL = re.compile(r'TEXT\("((?:[^"\\]|\\.)*)"\)')
 ALLOWED = {
     "MK", "HP", "LMB", "RMB", "MMB", "WASD", "EMP", "FPS", "OK", "AI", "ID", "UI", "HUD", "RGB",
     "HDR", "DLSS", "FSR", "TAA", "TSR", "FXAA", "MSAA", "SSAO", "VSYNC", "V-SYNC", "DPI",
-    "ESC", "TAB", "SHIFT", "CTRL", "ALT", "SPACE", "ENTER", "F1", "F2", "F3", "F4", "F5", "F6",
+    "ESC", "BACKSPACE", "TAB", "SHIFT", "CTRL", "ALT", "SPACE", "ENTER", "F1", "F2", "F3", "F4", "F5", "F6",
     "F7", "F8", "F9", "F10", "F11", "F12", "STEAM", "UNREAL", "ROBOT", "DUEL", "DISCORD", "PC",
     "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XP", "PVP", "PVE", "LAN", "IP",
     "UDP", "TCP", "QE", "MULE", "DX11", "DX12", "VULKAN", "SM5", "SM6", "PS", "XBOX", "RTX", "GPU", "CPU", "RAM", "VRAM",
