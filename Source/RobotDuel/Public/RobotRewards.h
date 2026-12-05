@@ -1,5 +1,8 @@
 // Pilot experience and rank: what a finished match pays the person who played it.
 //
+// A match pays its result (a win or a loss; by the minute on the large maps), the pilot's match score from the results
+// table times rules.rewards.perScore, and on a full table a share of that for places 1-3 and for each award
+// (rules.rewards.recognition). docs/EXPERIENCE.md has the reasoning and Tools/xp_sim.py the test matches.
 // The numbers live in RobotDuelData.json under rules.rewards. Experience is saved in the pilot profile
 // (RobotProfile.h) and is display only: rank never changes stats, prices or starting credits.
 // Every person earns for their own profile on their own PC, host and clients alike, from the match state they
@@ -28,9 +31,12 @@ struct FRobotMatchResult
 	int32 Parts = 0;
 	int32 Kills = 0;
 	int32 Captures = 0;
-	/** war credits this robot earned during the match */
-	float Credits = 0.f;
 	float Seconds = 0.f;
+	/** The pilot's row on the results table (RobotMatchScore.h): match score, place, pilots ranked, awards won. */
+	float Score = 0.f;
+	int32 Place = 0;
+	int32 Pilots = 0;
+	int32 Awards = 0;
 };
 
 struct FRobotRewardLine

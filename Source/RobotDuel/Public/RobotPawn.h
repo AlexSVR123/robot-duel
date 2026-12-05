@@ -202,6 +202,29 @@ struct FRobotTally
 	UPROPERTY(BlueprintReadOnly) int32 Drones = 0;
 	/** Control points this robot stood on when its team took them. */
 	UPROPERTY(BlueprintReadOnly) int32 Captures = 0;
+	// ---- the results table (RobotMatchStats.h, RobotMatchScore.h), decided on the host ----
+	/** Enemies it hurt enough, shortly before someone else took them out (rules.matchScore.assistShare / assistWindow). */
+	UPROPERTY(BlueprintReadOnly) int32 Assists = 0;
+	/** Seconds on a control point during the fight, and the part of them with an enemy on the point too. */
+	UPROPERTY(BlueprintReadOnly) float PointTime = 0.f;
+	UPROPERTY(BlueprintReadOnly) float ContestTime = 0.f;
+	/** Seconds up during the fight, and the part of them in combat: it dealt or took damage within rules.matchScore.combatWindow. */
+	UPROPERTY(BlueprintReadOnly) float AliveTime = 0.f;
+	UPROPERTY(BlueprintReadOnly) float CombatTime = 0.f;
+	/** The longest kill streak without dying and the most kills in one run (RobotHitCallouts.h). */
+	UPROPERTY(BlueprintReadOnly) int32 BestStreak = 0;
+	UPROPERTY(BlueprintReadOnly) int32 BestChain = 0;
+	/** The first kill of the match; times it was the last one standing; times it held off several attackers. */
+	UPROPERTY(BlueprintReadOnly) bool bFirstKill = false;
+	UPROPERTY(BlueprintReadOnly) int32 LastStanding = 0;
+	UPROPERTY(BlueprintReadOnly) int32 HeldLine = 0;
+	/** Activity: metres covered, seconds closing in on an enemy, seconds near a control point, seconds pressing a point
+	 *  (firing on enemies on it, or fighting near one the team holds), salvage picked up. */
+	UPROPERTY(BlueprintReadOnly) float Distance = 0.f;
+	UPROPERTY(BlueprintReadOnly) float PursuitTime = 0.f;
+	UPROPERTY(BlueprintReadOnly) float NearPointTime = 0.f;
+	UPROPERTY(BlueprintReadOnly) float PressureTime = 0.f;
+	UPROPERTY(BlueprintReadOnly) int32 Loot = 0;
 };
 
 struct FRobotBurn

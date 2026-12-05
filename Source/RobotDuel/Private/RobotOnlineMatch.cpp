@@ -223,6 +223,7 @@ void ARobotDuelGameMode::SyncNetState()
   if(S.Player && (!IsValid(S.Player) || S.Player->IsActorBeingDestroyed())){S.Player=nullptr;S.Name=TEXT("AI");}
   if(S.Player)S.Name=S.Player->GetPlayerName();
   S.Rank=S.Player?PilotRankOf(S.Player):-1;
+  if(State!=ERobotMatchState::Over)S.StartRank=S.Rank; // frozen over the results, when each player's game reports its new rank
   {const auto* PC=S.Player?Cast<ARobotPlayerController>(S.Player->GetOwner()):nullptr;S.Robot=PC?PC->PilotRobot():FString();} // a garage robot's name, shown in the lobby
  }
  SyncLobbyAdvert();
