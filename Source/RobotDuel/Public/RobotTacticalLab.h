@@ -78,8 +78,9 @@ struct FTacticalStandSituation
 };
 
 /** A sweep: one knob through a list of values, the scenario run at each, to see where the answer flips. The knob is a
- *  policy parameter ("a.exposure", "b.x", "enemy.leash") or a value of the game data by its JSON path
- *  ("weapons.laser.localHeatCapacity", "chassis.brawler.hp.arm", "rules.critChance"). */
+ *  policy parameter ("a.exposure", "b.x", "enemy.leash"), a value of the game data by its JSON path
+ *  ("weapons.laser.localHeatCapacity", "chassis.brawler.hp.arm", "rules.critChance", "aiRules.rushReach") or a console
+ *  variable ("cvar.rd.AI.Cover", "cvar.rd.MovementPercent"). */
 USTRUCT()
 struct FTacticalStandSweep
 {
@@ -191,7 +192,7 @@ struct FTacticalStandDef
 	 *  changes the tick. Fights still differ from run to run: work finished on other threads (the core armor's mesh
 	 *  rebuild) lands on a load-dependent frame. 0: the old way, real frame time times Speed. */
 	UPROPERTY() int32 TickRate = 0;
-	/** Data knobs set for every run (and put back after it), recorded in the manifest. */
+	/** Data knobs and console variables (cvar.<name>) set for every run (and put back after it), recorded in the manifest. */
 	UPROPERTY() TMap<FString, float> Overrides;
 	UPROPERTY() TArray<FTacticalStandScenario> Scenarios;
 };
@@ -213,6 +214,20 @@ struct FRobotTacticalCompare
 };
 
 enum class ERobotTacticalVerdict : uint8 { Pass, Fail, Inconclusive, NotImplemented };
+
+/** A value given when a run is launched (docs/TACTICS.md, "Launch values"): a knob, as a sweep names one, and either the
+ *  value itself or, with bScale ("x1.2"), a factor on the value the knob holds when it is set. set= gives a list of these
+ *  for the whole run; vary= gives one axis of them per knob, and the run plays every point of their grid. */
+struct ROBOTDUEL_API FRobotTacticalSet
+{
+	FString Knob;
+	double Value = 0.;
+	bool bScale = false;
+	/** "1.5" or "x1.2" */
+	FString ValueText() const;
+	/** "reactors.standard.cooling=22.0" */
+	FString Label() const { return Knob + TEXT("=") + ValueText(); }
+};
 
 struct FRobotTacticalJudgement
 {
@@ -264,8 +279,31 @@ struct ROBOTDUEL_API FRobotTacticalLab
 
 	/** "a.exposure" -> ("a", "exposure"); also b. and enemy. False for a data knob. */
 	static bool SplitPolicyKnob(const FString& Knob, FString& Who, FString& Param);
+	/** "cvar.rd.AI.Cover" -> "rd.AI.Cover": a console variable, set for the run and put back after it. */
+	static bool SplitCVarKnob(const FString& Knob, FString& Name);
 	/** A number of the game data by its JSON path, read and written through reflection: struct fields, map entries by key,
 	 *  float / int / bool values. Case is ignored, as the data loader ignores it. */
 	static bool GetKnob(const FRobotDuelData& Data, const FString& Path, double& Out, FString& Error);
 	static bool SetKnob(FRobotDuelData& Data, const FString& Path, double Value, FString& Error);
+	/** Every number of the game data a knob reaches, by its JSON path, with its loaded value, in the data's order: struct
+	 *  fields and map entries (a list is not a knob). Transient values are left out. */
+	static void ListKnobs(const FRobotDuelData& Data, TArray<TPair<FString, double>>& Out);
+
+	/** The most points one vary= grid may have. */
+	static constexpr int32 MaxGridPoints = 1024;
+	/** set=: "knob:value+knob:value", each value a number or "x" and a factor. False, with the reason, on anything else
+	 *  or on a knob given twice. */
+	static bool ParseSets(const FString& Spec, TArray<FRobotTacticalSet>& Out, FString& Error);
+	/** vary=: "knob:v1/v2/v3+knob:v1/v2". A value is a number, a factor ("x0.9"), or a range "lo..hi@n": n values evenly
+	 *  spaced from lo to hi, both included (n from 2 to 64; a factor range is "x0.8..x1.2@5"). One axis per knob, its
+	 *  values in the order given; at most MaxGridPoints points in all. */
+	static bool ParseGrid(const FString& Spec, TArray<TArray<FRobotTacticalSet>>& Axes, FString& Error);
+	/** Every point of the grid: one value of each axis, the last axis turning fastest. */
+	static TArray<TArray<FRobotTacticalSet>> GridPoints(const TArray<TArray<FRobotTacticalSet>>& Axes);
+	/** Everything wrong with launch values for these scenarios (indices into Def.Scenarios): a data knob that does not
+	 *  resolve, a console variable the game does not have, a policy knob for a parameter the policy it reaches does not
+	 *  read (b. in a ladder or assault), a factor on a policy knob. Empty when they can run. */
+	static TArray<FString> CheckSets(const FTacticalStandDef& Def, const TArray<int32>& Scenarios, const TArray<FRobotTacticalSet>& Sets, const FRobotDuelData& Data);
+	/** What a launch value gives a knob that holds Current. */
+	static double Resolve(const FRobotTacticalSet& Set, double Current) { return Set.bScale ? Current * Set.Value : Set.Value; }
 };

@@ -1,10 +1,12 @@
 // The tactical stand's data and judgement (RobotTacticalLab.h): loading and checking Content/Data/Tactics/TacticalStand.json,
-// the bootstrap over blocks, the verdict, and the data knobs that sweeps and overrides turn for one run.
+// the bootstrap over blocks, the verdict, the data knobs that sweeps and overrides turn for one run, and the launch values
+// (set=, vary=) that turn them from the command line.
 #include "RobotTacticalLab.h"
 #include "RobotArenaLayout.h"
 #include "RobotTacticalPolicy.h"
 #include "RobotTacticalSight.h"
 #include "Dom/JsonObject.h"
+#include "HAL/IConsoleManager.h"
 #include "JsonObjectConverter.h"
 #include "Math/RandomStream.h"
 #include "Misc/FileHelper.h"
@@ -160,6 +162,71 @@ namespace
 		return false;
 	}
 
+	/** A console variable the game has (cvar.<name>). */
+	bool HasCVar(const FString& Name)
+	{
+		return !Name.IsEmpty() && IConsoleManager::Get().FindConsoleVariable(*Name) != nullptr;
+	}
+
+	/** A knob that a sweep, an override or a launch value may set, other than a policy knob: a data path or cvar.<name>. */
+	bool CheckDataKnob(FRobotDuelData& Data, const FString& Knob, FString& Why)
+	{
+		FString Name;
+		if (FRobotTacticalLab::SplitCVarKnob(Knob, Name))
+		{
+			if (HasCVar(Name)) return true;
+			Why = FString::Printf(TEXT("%s: the game has no console variable %s"), *Knob, *Name);
+			return false;
+		}
+		FProperty* Leaf = nullptr; void* Ptr = nullptr;
+		return ResolveKnob(Data, Knob, Leaf, Ptr, Why);
+	}
+
+	/** Every number or yes/no below Obj, by its path. */
+	void CollectPaths(const FJsonObject& Obj, const FString& Prefix, TArray<FString>& Out)
+	{
+		for (const TPair<FString, TSharedPtr<FJsonValue>>& Item : Obj.Values)
+		{
+			if (!Item.Value.IsValid()) continue;
+			const FString Path = Prefix.IsEmpty() ? Item.Key : Prefix + TEXT(".") + Item.Key;
+			if (Item.Value->Type == EJson::Object)
+			{
+				const TSharedPtr<FJsonObject> Inner = Item.Value->AsObject();
+				if (Inner.IsValid()) CollectPaths(*Inner, Path, Out);
+			}
+			else if (Item.Value->Type == EJson::Number || Item.Value->Type == EJson::Boolean) Out.Add(Path);
+		}
+	}
+
+	/** "1.5", "-2": a number, nothing else around it. */
+	bool ParseNumber(const FString& Text, double& Out)
+	{
+		const FString T = Text.TrimStartAndEnd();
+		if (T.IsEmpty() || !T.IsNumeric()) return false;
+		Out = FCString::Atod(*T);
+		return FMath::IsFinite(Out);
+	}
+
+	/** "1.5" or "x1.2" (a factor). */
+	bool ParseLaunchValue(const FString& Text, FRobotTacticalSet& Out)
+	{
+		const FString T = Text.TrimStartAndEnd();
+		Out.bScale = T.StartsWith(TEXT("x"), ESearchCase::IgnoreCase);
+		return ParseNumber(Out.bScale ? T.Mid(1) : T, Out.Value);
+	}
+
+	/** "knob:rest" -> knob and rest. */
+	bool SplitLaunchItem(const FString& Item, FString& Knob, FString& Rest, FString& Error)
+	{
+		if (!Item.Split(TEXT(":"), &Knob, &Rest) || Knob.TrimStartAndEnd().IsEmpty() || Rest.TrimStartAndEnd().IsEmpty())
+		{
+			Error = FString::Printf(TEXT("%s: expected knob:value"), *Item);
+			return false;
+		}
+		Knob.TrimStartAndEndInline();
+		return true;
+	}
+
 	/** The mean of Values and its percentile bootstrap interval: a value (one block) is the unit that is resampled. */
 	void Bootstrap(const TArray<float>& Values, const FTacticalStandVerdict& Rule, uint32 Seed, float& Mean, float& Lo, float& Hi)
 	{
@@ -264,8 +331,8 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 	if (Def.TickRate != 0 && (Def.TickRate < 20 || Def.TickRate > 240)) E.Add(TEXT("tickRate must be 0 or in [20, 240]"));
 	for (const TPair<FString, float>& O : Def.Overrides)
 	{
-		FProperty* Leaf = nullptr; void* Ptr = nullptr; FString Why;
-		if (!ResolveKnob(Mutable, O.Key, Leaf, Ptr, Why)) E.Add(FString::Printf(TEXT("overrides: %s"), *Why));
+		FString Why;
+		if (!CheckDataKnob(Mutable, O.Key, Why)) E.Add(FString::Printf(TEXT("overrides: %s"), *Why));
 	}
 	if (Def.Scenarios.IsEmpty()) E.Add(TEXT("no scenarios"));
 
@@ -350,8 +417,8 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 			}
 			else
 			{
-				FProperty* Leaf = nullptr; void* Ptr = nullptr; FString Why;
-				if (!ResolveKnob(Mutable, Sw.Knob, Leaf, Ptr, Why)) E.Add(FString::Printf(TEXT("%s: %s"), *Where, *Why));
+				FString Why;
+				if (!CheckDataKnob(Mutable, Sw.Knob, Why)) E.Add(FString::Printf(TEXT("%s: %s"), *Where, *Why));
 			}
 		}
 	}
@@ -529,6 +596,13 @@ bool FRobotTacticalLab::SplitPolicyKnob(const FString& Knob, FString& Who, FStri
 	return true;
 }
 
+bool FRobotTacticalLab::SplitCVarKnob(const FString& Knob, FString& Name)
+{
+	if (!Knob.StartsWith(TEXT("cvar."), ESearchCase::IgnoreCase) || Knob.Len() <= 5) return false;
+	Name = Knob.Mid(5);
+	return true;
+}
+
 bool FRobotTacticalLab::GetKnob(const FRobotDuelData& Data, const FString& Path, double& Out, FString& Error)
 {
 	FProperty* Leaf = nullptr; void* Ptr = nullptr;
@@ -548,4 +622,160 @@ bool FRobotTacticalLab::SetKnob(FRobotDuelData& Data, const FString& Path, doubl
 	if (N->IsFloatingPoint()) N->SetFloatingPointPropertyValue(Ptr, Value);
 	else N->SetIntPropertyValue(Ptr, int64(FMath::RoundToDouble(Value)));
 	return true;
+}
+
+void FRobotTacticalLab::ListKnobs(const FRobotDuelData& Data, TArray<TPair<FString, double>>& Out)
+{
+	Out.Reset();
+	// the data as its JSON (the loader's own names), then every number in it that a knob reaches
+	const TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	if (!FJsonObjectConverter::UStructToJsonObject(FRobotDuelData::StaticStruct(), &Data, Root, 0, int64(CPF_Transient)))
+		UE_LOG(LogTemp, Warning, TEXT("TACTICAL_LAB knobs: part of the data could not be written as JSON; the list stops there"));
+	TArray<FString> Paths;
+	CollectPaths(*Root, FString(), Paths);
+	for (const FString& Path : Paths)
+	{
+		double V = 0.;
+		FString Error;
+		if (GetKnob(Data, Path, V, Error)) Out.Emplace(Path, V);
+	}
+}
+
+FString FRobotTacticalSet::ValueText() const
+{
+	return (bScale ? TEXT("x") : TEXT("")) + FString::SanitizeFloat(Value);
+}
+
+bool FRobotTacticalLab::ParseSets(const FString& Spec, TArray<FRobotTacticalSet>& Out, FString& Error)
+{
+	Out.Reset();
+	TArray<FString> Items;
+	Spec.ParseIntoArray(Items, TEXT("+"), true);
+	if (Items.IsEmpty()) { Error = TEXT("set= needs knob:value"); return false; }
+	for (const FString& Item : Items)
+	{
+		FRobotTacticalSet S;
+		FString Text;
+		if (!SplitLaunchItem(Item, S.Knob, Text, Error)) return false;
+		if (!ParseLaunchValue(Text, S)) { Error = FString::Printf(TEXT("%s: %s is neither a number nor a factor such as x1.2"), *Item, *Text); return false; }
+		if (Out.ContainsByPredicate([&](const FRobotTacticalSet& O) { return O.Knob.Equals(S.Knob, ESearchCase::IgnoreCase); }))
+		{
+			Error = FString::Printf(TEXT("%s is given twice"), *S.Knob);
+			return false;
+		}
+		Out.Add(S);
+	}
+	return true;
+}
+
+bool FRobotTacticalLab::ParseGrid(const FString& Spec, TArray<TArray<FRobotTacticalSet>>& Axes, FString& Error)
+{
+	Axes.Reset();
+	TArray<FString> Items;
+	Spec.ParseIntoArray(Items, TEXT("+"), true);
+	if (Items.IsEmpty()) { Error = TEXT("vary= needs knob:v1/v2"); return false; }
+	int64 Points = 1;
+	for (const FString& Item : Items)
+	{
+		FString Knob, Text;
+		if (!SplitLaunchItem(Item, Knob, Text, Error)) return false;
+		if (Axes.ContainsByPredicate([&](const TArray<FRobotTacticalSet>& A) { return A.Num() > 0 && A[0].Knob.Equals(Knob, ESearchCase::IgnoreCase); }))
+		{
+			Error = FString::Printf(TEXT("%s is given twice"), *Knob);
+			return false;
+		}
+		TArray<FString> Values;
+		Text.ParseIntoArray(Values, TEXT("/"), true);
+		TArray<FRobotTacticalSet> Axis;
+		for (const FString& V : Values)
+		{
+			FString Lo, Hi, Top, Count;
+			if (V.Split(TEXT(".."), &Lo, &Hi))
+			{
+				// lo..hi@n: n values from lo to hi, both ends included
+				FRobotTacticalSet A, B;
+				double N = 0.;
+				if (!Hi.Split(TEXT("@"), &Top, &Count) || !ParseLaunchValue(Lo, A) || !ParseLaunchValue(Top, B) || A.bScale != B.bScale
+					|| !ParseNumber(Count, N) || N < 2. || N > 64. || N != FMath::RoundToDouble(N))
+				{
+					Error = FString::Printf(TEXT("%s: %s is not a range lo..hi@n (n from 2 to 64, both ends numbers or both factors)"), *Knob, *V);
+					return false;
+				}
+				const int32 Steps = int32(N);
+				for (int32 K = 0; K < Steps; ++K)
+				{
+					FRobotTacticalSet S = A;
+					S.Knob = Knob;
+					S.Value = K == Steps - 1 ? B.Value : A.Value + (B.Value - A.Value) * double(K) / double(Steps - 1);
+					Axis.Add(S);
+				}
+			}
+			else
+			{
+				FRobotTacticalSet S;
+				S.Knob = Knob;
+				if (!ParseLaunchValue(V, S)) { Error = FString::Printf(TEXT("%s: %s is neither a number nor a factor such as x1.2"), *Knob, *V); return false; }
+				Axis.Add(S);
+			}
+		}
+		if (Axis.IsEmpty()) { Error = FString::Printf(TEXT("%s: no values"), *Knob); return false; }
+		Points *= Axis.Num();
+		if (Points > MaxGridPoints) { Error = FString::Printf(TEXT("vary= makes more than %d points"), int32(MaxGridPoints)); return false; }
+		Axes.Add(MoveTemp(Axis));
+	}
+	return true;
+}
+
+TArray<TArray<FRobotTacticalSet>> FRobotTacticalLab::GridPoints(const TArray<TArray<FRobotTacticalSet>>& Axes)
+{
+	TArray<TArray<FRobotTacticalSet>> Out;
+	if (Axes.IsEmpty()) return Out;
+	Out.AddDefaulted();
+	for (const TArray<FRobotTacticalSet>& Axis : Axes)
+	{
+		TArray<TArray<FRobotTacticalSet>> Next;
+		for (const TArray<FRobotTacticalSet>& Point : Out)
+			for (const FRobotTacticalSet& V : Axis)
+			{
+				TArray<FRobotTacticalSet> More = Point;
+				More.Add(V);
+				Next.Add(MoveTemp(More));
+			}
+		Out = MoveTemp(Next);
+	}
+	return Out;
+}
+
+TArray<FString> FRobotTacticalLab::CheckSets(const FTacticalStandDef& Def, const TArray<int32>& Scenarios, const TArray<FRobotTacticalSet>& Sets, const FRobotDuelData& Data)
+{
+	TArray<FString> E;
+	FRobotDuelData& Mutable = const_cast<FRobotDuelData&>(Data); // only read: ResolveKnob walks a mutable path
+	for (const FRobotTacticalSet& S : Sets)
+	{
+		FString Who, Param;
+		if (!SplitPolicyKnob(S.Knob, Who, Param))
+		{
+			FString Why;
+			if (!CheckDataKnob(Mutable, S.Knob, Why)) E.AddUnique(Why);
+			continue;
+		}
+		if (S.bScale) { E.AddUnique(FString::Printf(TEXT("%s: a factor (x) is for data knobs and console variables; give a policy knob its value"), *S.Knob)); continue; }
+		for (const int32 I : Scenarios)
+		{
+			if (!Def.Scenarios.IsValidIndex(I)) continue;
+			const FTacticalStandScenario& Sc = Def.Scenarios[I];
+			TArray<const FTacticalStandPolicy*> Targets;
+			if (Who == TEXT("a")) Targets.Add(&Sc.A);
+			else if (Who == TEXT("b"))
+			{
+				if (IsLadder(Sc) || IsAssault(Sc)) { E.AddUnique(FString::Printf(TEXT("%s: %s plays a in every episode and has no b policy"), *S.Knob, *Sc.Id)); continue; }
+				Targets.Add(&Sc.B);
+			}
+			else for (const FTacticalStandSituation& X : Sc.Situations) Targets.Add(&X.EnemyPolicy);
+			for (const FTacticalStandPolicy* T : Targets)
+				if (RobotTacticalPolicies::Exists(T->Policy) && !RobotTacticalPolicies::ParamNames(T->Policy).Contains(Param))
+					E.AddUnique(FString::Printf(TEXT("%s: in %s, policy %s has no parameter %s"), *S.Knob, *Sc.Id, *T->Policy, *Param));
+		}
+	}
+	return E;
 }

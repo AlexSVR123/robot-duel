@@ -273,25 +273,27 @@ namespace
 	};
 
 	/** bait (TC04 A): shows itself past the wall's end to draw fire and goes back behind it (as peek, but out until it
-	 *  is shot at or has been in sight Exposure seconds), until it sees the enemy run hot; then it pushes: no more
-	 *  orders, the plain AI fights from there. Hot, by what this observation shows:
+	 *  is shot at or has been in sight Exposure seconds; flinch = 0: out the whole Exposure, shot at or not), until it
+	 *  sees the enemy run hot; then it pushes: no more orders, the plain AI fights from there. Hot, by what this
+	 *  observation shows:
 	 *   - the target panel: OVERHEAT or core heat at 90%, or guns with hotShare of its damage per second at 90% heat
 	 *     or locked;
 	 *   - world cues only: guns with hotShare of its damage per second smoking, glowing white or venting, or a pause in
 	 *     its fire: it fired in the last two seconds, it can see this robot, and it has not fired for Pause seconds.
 	 *  After Limit seconds it pushes anyway. holdFire = 1: no shots of its own before the push. The push: range = 0
 	 *  gives no more orders (the plain AI, which may fight from cover); range > 0 walks at the enemy as push does and
-	 *  fights it in the open from that many metres. */
+	 *  fights it in the open from that many metres. Its notes tell how close the enemy came to running hot: the hottest
+	 *  gun and core the panel showed before the push (-1: no panel) and how many showings fire cut short. */
 	struct FBaitPolicy : public IRobotTacticalPolicy
 	{
 		enum class EPhase : uint8 { Hide, Out, Back, Push };
 		FVector2D Cover, Out;
 		float Exposure = 1.2f, Rest = 1.f, Arrive = 1.f, HotShare = 0.5f, Limit = 15.f, Pause = 1.f, Timeout = 5.f, Range = 0.f;
-		bool bHoldFire = false;
+		bool bHoldFire = false, bFlinch = true;
 		FAdvance Advance;
 		EPhase Phase = EPhase::Hide;
-		float PhaseAt = 0.f, Shown = 0.f, LastFire = -1.e6f, PushAt = -1.f;
-		int32 Shows = 0;
+		float PhaseAt = 0.f, Shown = 0.f, LastFire = -1.e6f, PushAt = -1.f, GunHeatMax = -1.f, CoreHeatMax = -1.f;
+		int32 Shows = 0, Flinches = 0;
 		FString Cue = TEXT("none");
 		explicit FBaitPolicy(const TMap<FString, float>& P)
 			: Cover(Point(P, TEXT("coverX"), TEXT("coverZ"))), Out(Point(P, TEXT("peekX"), TEXT("peekZ"))),
@@ -299,7 +301,16 @@ namespace
 			  Arrive(FMath::Max(0.3f, Param(P, TEXT("arrive"), 1.f))), HotShare(FMath::Clamp(Param(P, TEXT("hotShare"), 0.5f), 0.05f, 1.f)),
 			  Limit(FMath::Max(0.f, Param(P, TEXT("limit"), 15.f))), Pause(FMath::Max(0.f, Param(P, TEXT("pause"), 1.f))),
 			  Timeout(FMath::Max(1.f, Param(P, TEXT("timeout"), 5.f))), Range(FMath::Max(0.f, Param(P, TEXT("range"), 0.f))),
-			  bHoldFire(Param(P, TEXT("holdFire"), 0.f) > 0.5f) {}
+			  bHoldFire(Param(P, TEXT("holdFire"), 0.f) > 0.5f), bFlinch(Param(P, TEXT("flinch"), 1.f) > 0.5f) {}
+
+		/** The hottest the panel has shown the enemy's live guns and core so far. */
+		void NoteHeat(const FRobotTacticalEnemy& E)
+		{
+			if (!E.bVisible || !E.bPanel) return;
+			CoreHeatMax = FMath::Max(CoreHeatMax, E.bOverheated ? 1.f : E.CoreHeat);
+			for (const FRobotTacticalGun& Gun : E.Guns)
+				if (!Gun.bLost) GunHeatMax = FMath::Max(GunHeatMax, Gun.bLocked ? 1.f : Gun.Heat);
+		}
 
 		bool Hot(const FRobotTacticalView& View, const TCHAR*& Why) const
 		{
@@ -332,6 +343,7 @@ namespace
 			}
 			if (View.Enemy.bVisible) { Advance.Last = View.Enemy.Pos; Advance.bSeen = true; }
 			if (View.Enemy.bFiringSeen || View.Enemy.bFiringHeard) LastFire = View.Time;
+			NoteHeat(View.Enemy);
 			const TCHAR* Why = nullptr;
 			const bool bHot = Hot(View, Why);
 			if (bHot || View.Time >= Limit)
@@ -347,9 +359,12 @@ namespace
 				if (Within(View.Self.Pos, Cover, Arrive + 0.3f) && View.Time - PhaseAt >= Rest) { Phase = EPhase::Out; PhaseAt = View.Time; Shown = 0.f; ++Shows; }
 				break;
 			case EPhase::Out:
+			{
 				if (View.Enemy.bVisible) Shown += View.Dt;
-				if (Shown >= Exposure || (Shown > 0.f && View.Self.UnderFireAge < 0.25f) || View.Time - PhaseAt >= Timeout) { Phase = EPhase::Back; PhaseAt = View.Time; }
+				const bool bShotAt = bFlinch && Shown > 0.f && Shown < Exposure && View.Self.UnderFireAge < 0.25f;
+				if (Shown >= Exposure || bShotAt || View.Time - PhaseAt >= Timeout) { Phase = EPhase::Back; PhaseAt = View.Time; Flinches += bShotAt ? 1 : 0; }
 				break;
+			}
 			case EPhase::Back:
 				if (Within(View.Self.Pos, Cover, Arrive + 0.3f)) { Phase = EPhase::Hide; PhaseAt = View.Time; }
 				break;
@@ -360,7 +375,10 @@ namespace
 			Order.Arrive = Arrive;
 			Order.bHoldFire = bHoldFire;
 		}
-		virtual FString Notes() const override { return FString::Printf(TEXT("shows=%d push_s=%.1f cue=%s"), Shows, PushAt, *Cue); }
+		virtual FString Notes() const override
+		{
+			return FString::Printf(TEXT("shows=%d push_s=%.1f cue=%s flinched=%d gun_heat_max=%.2f core_heat_max=%.2f"), Shows, PushAt, *Cue, Flinches, GunHeatMax, CoreHeatMax);
+		}
 	};
 }
 
@@ -383,7 +401,7 @@ TArray<FString> RobotTacticalPolicies::ParamNames(const FString& Id)
 	if (Id == TEXT("peek")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ"), TEXT("exposure"), TEXT("rest"), TEXT("arrive"), TEXT("linger"), TEXT("timeout"), TEXT("timeTo") };
 	if (Id == TEXT("disarm")) return { TEXT("aimAt"), TEXT("guns") };
 	if (Id == TEXT("assault")) return { TEXT("x"), TEXT("z"), TEXT("r"), TEXT("rush") };
-	if (Id == TEXT("bait")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ"), TEXT("exposure"), TEXT("rest"), TEXT("arrive"), TEXT("hotShare"), TEXT("limit"), TEXT("pause"), TEXT("timeout"), TEXT("holdFire"), TEXT("range") };
+	if (Id == TEXT("bait")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ"), TEXT("exposure"), TEXT("rest"), TEXT("arrive"), TEXT("hotShare"), TEXT("limit"), TEXT("pause"), TEXT("timeout"), TEXT("holdFire"), TEXT("range"), TEXT("flinch") };
 	return {};
 }
 
