@@ -173,7 +173,8 @@ Switches and tools:
   `rd.AI.DisarmPlan` 1 and 0, with where every robot is each half second (`disarm.tsv`); 3v3 frame time with
   `rd.HeatCues` 1 and 0 in turn every 5 s for a minute, every part and pilot with fifty times its hit points so that
   all six robots fight, heat up and vent to the end (`perf.tsv`, with the CPU time of the cue code itself, which a
-  frame-time difference in a busy match cannot show). It checks what it shows
+  frame-time difference in a busy match cannot show; `perf_segments.tsv` has each 5 s stretch, so the spread between
+  stretches with the same setting shows the noise). In the guard case the ally holds its ground. It checks what it shows
   (`checks.txt`). Run it in a rendered game, not with `-nullrhi`, for the pictures and the GPU time.
 - Tests: `RobotDuel.Readability.HeatCue`, `RobotDuel.Readability.HeatCueOnRealGuns` (the real heat code with the
   trigger held, for every gun), `RobotDuel.AI.DisarmedPlan`, `RobotDuel.HUD.TargetPanelSetting`.
