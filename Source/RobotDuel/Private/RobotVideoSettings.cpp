@@ -237,6 +237,7 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 			GConfig->GetFloat(Section, TEXT("AnnouncerLevel"), V.AnnouncerLevel, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
+			GConfig->GetInt(Section, TEXT("ZoomLevels"), V.ZoomLevels, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("PartLockAlways"), V.bPartLockAlways, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("PartLockSensitivity"), V.PartLockSensitivity, GGameUserSettingsIni);
@@ -261,6 +262,7 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 		V.PartLockRadius = FMath::IsFinite(V.PartLockRadius) ? FMath::Clamp(V.PartLockRadius, .5f, 3.f) : 1.f;
 		if (!V.bPartLock) V.bPartLockAlways = false;
 		V.AnnouncerLevel = FMath::IsFinite(V.AnnouncerLevel) ? FMath::Clamp(V.AnnouncerLevel, -1.f, 1.f) : 1.f;
+		V.ZoomLevels = SanitizeZoomLevels(V.ZoomLevels);
 		FRobotHitTuning::Load(); // the hidden hit-feedback tuning (rd.Hits.*)
 		FRobotMovementPace::Load();
 		if (V.Language.IsEmpty()) V.Language = FRobotLocale::DefaultLanguage();
@@ -337,6 +339,7 @@ void FRobotVideo::Save()
 		GConfig->SetFloat(Section, TEXT("AnnouncerLevel"), V.AnnouncerLevel, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
+		GConfig->SetInt(Section, TEXT("ZoomLevels"), V.ZoomLevels, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("PartLockAlways"), V.bPartLockAlways, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("PartLockSensitivity"), V.PartLockSensitivity, GGameUserSettingsIni);
@@ -391,6 +394,7 @@ FString FRobotVideo::RowName(ERobotVideoRow Row)
 	case ERobotVideoRow::Announcer: return TEXT("Announcer");
 	case ERobotVideoRow::Controls: return TEXT("Controls");
 	case ERobotVideoRow::MouseSens: return TEXT("Mouse sensitivity");
+	case ERobotVideoRow::ZoomLevels: return TEXT("Zoom levels");
 	case ERobotVideoRow::View: return TEXT("Pilot view");
 	case ERobotVideoRow::CockpitMotion: return TEXT("Cockpit motion");
 	case ERobotVideoRow::Language: return TEXT("Language");
@@ -435,6 +439,13 @@ FString FRobotVideo::RowValue(ERobotVideoRow Row)
 		: FString::Printf(TEXT("Voice %d%%"), FMath::RoundToInt(V.AnnouncerLevel * 100.f));
 	case ERobotVideoRow::Controls: return V.bArcadeControls ? TEXT("Arcade") : TEXT("Classic (tank)");
 	case ERobotVideoRow::MouseSens: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.MouseSens * 100.f));
+	case ERobotVideoRow::ZoomLevels:
+		switch (SanitizeZoomLevels(V.ZoomLevels))
+		{
+		case 2: return TEXT("2 (2.5x, 4x)");
+		case 3: return TEXT("3 (2.5x, 4x, 6x)");
+		default: return TEXT("1 (hold)");
+		}
 	case ERobotVideoRow::View: return V.bCockpitView ? TEXT("Cockpit") : TEXT("Behind the robot");
 	case ERobotVideoRow::CockpitMotion: return V.CockpitMotion < 0.05f ? FString(TEXT("Steady")) : FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.CockpitMotion * 100.f));
 	case ERobotVideoRow::Language: return V.Language == TEXT("ru") ? TEXT("Russian") : TEXT("English");
@@ -469,6 +480,7 @@ FString FRobotVideo::RowHint(ERobotVideoRow Row)
 	case ERobotVideoRow::Announcer: return TEXT("Callouts for kills, streaks, broken parts and control points, read out by the announcer. Text only keeps the callouts and mutes the voice.");
 	case ERobotVideoRow::Controls: return TEXT("Arcade: W/S/A/D move where the camera looks and the legs turn by themselves; the mouse aims. Classic: A/D turn the legs, Z/X sidestep.");
 	case ERobotVideoRow::MouseSens: return TEXT("How fast the camera and the crosshair follow the mouse.");
+	case ERobotVideoRow::ZoomLevels: return TEXT("1: zoom while Shift is held, the mouse wheel picks the magnification. 2 or 3: each press of Shift steps to the next level (2.5x, 4x, 6x) and the press after the last returns to the normal view; the wheel moves between the levels.");
 	case ERobotVideoRow::View: return FString::Printf(TEXT("Cockpit: fly from inside the cabin, with the gun barrels in view. %s switches during a fight."), *BindingKey(ERobotAimBinding::CockpitView).GetDisplayName().ToString());
 	case ERobotVideoRow::CockpitMotion: return TEXT("How much steps, recoil and hits throw the cockpit view about. Steady keeps the picture still.");
 	case ERobotVideoRow::Language: return TEXT("Menus, battle text and gear names. Key labels such as WASD stay as printed on the keyboard.");
@@ -535,6 +547,7 @@ void FRobotVideo::Step(UWorld* World, ERobotVideoRow Row, int32 Dir)
 	}
 	case ERobotVideoRow::Controls: V.bArcadeControls = !V.bArcadeControls; break;
 	case ERobotVideoRow::MouseSens: V.MouseSens = StepF(V.MouseSens, 0.1f, 0.3f, 3.f, Dir); break;
+	case ERobotVideoRow::ZoomLevels: V.ZoomLevels = FMath::Clamp(SanitizeZoomLevels(V.ZoomLevels) + (Dir < 0 ? -1 : 1), 1, MaxZoomLevels); break;
 	case ERobotVideoRow::PartLockSensitivity: V.PartLockSensitivity = StepF(V.PartLockSensitivity, .25f, .5f, 2.f, Dir); break;
 	case ERobotVideoRow::PartLockRelease: V.PartLockReleaseSensitivity = StepF(V.PartLockReleaseSensitivity, .25f, .5f, 2.f, Dir); break;
 	case ERobotVideoRow::PartLockRadius: V.PartLockRadius = StepF(V.PartLockRadius, .25f, .5f, 3.f, Dir); break;
