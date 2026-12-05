@@ -59,6 +59,9 @@ enum class ERobotNetEv : uint8
 	PlasmaSplat,
 	// a held beam's sound (FRobotSound::Beam): every machine keeps the loops running for itself
 	SndBeam,
+	// an energy shield soaked a hit: its cells light up where it was struck (URobotModuleComponent::ShieldFlash);
+	// F0 below 0: the robot's own round went out through it and the window opened there (ShieldWindow)
+	ShieldHit,
 	Count
 };
 

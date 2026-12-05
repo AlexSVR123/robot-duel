@@ -65,6 +65,9 @@ namespace
 	TAutoConsoleVariable<int32> CVarDroneArmor(TEXT("rd.DroneArmor"), 1,
 		TEXT("Drone armour (rules.droneArmor): 1 on; 0 off, drones keep their authored hit points and ignore the robot's defensive modules (for A/B bot matches)."));
 
+	TAutoConsoleVariable<int32> CVarShieldField(TEXT("rd.ShieldField"), 1,
+		TEXT("Energy shield look: 1 the faint blue honeycomb that lights up where it is struck (needs the generated M_RD_ShieldFieldV1); 0 the old glowing ellipsoid, for before/after pictures."));
+
 	int32 BestTierOf(const ARobotPawn* R)
 	{
 		int32 Best = 0;
@@ -762,16 +765,20 @@ void URobotModuleComponent::AddModule(const FFittedModule& F)
 	{
 		bShield = true; bShieldUp = true; bBroken = false;
 		ShieldM = Mk; ShieldHp = ShieldMax = FMath::Max(1.f, Mk.Hp); ShieldIdle = 9.f; ShieldBoot = 0.f;
-		// the visible field: one additive bubble round the whole robot (skipped without the generated effect material)
-		if (!ShieldMesh && FRobotArt::FxAddMaterial() && R->GetRootComponent())
+		for (RobotShieldField::FRipple& Rp : ShieldRipples) Rp = RobotShieldField::FRipple();
+		ShieldExitDir = FVector3f::ZeroVector; ShieldExitAge = RobotShieldField::ExitLife;
+		// the visible field: a honeycomb shell round the whole robot, or the old glowing bubble (ShieldLook picks which);
+		// skipped without the generated effect materials
+		if (!ShieldMesh && (FRobotArt::FxAddMaterial() || FRobotArt::ShieldFieldMaterial()) && R->GetRootComponent())
 		{
 			ShieldMesh = NewObject<UStaticMeshComponent>(R, TEXT("ShieldField"));
 			ShieldMesh->ComponentTags.Add(TEXT("RobotFx"));
 			ShieldMesh->SetupAttachment(R->GetRootComponent());
-			ShieldMesh->SetStaticMesh(FRobotShapes::Sphere());
 			ShieldMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			ShieldMesh->SetCastShadow(false);
-			ShieldMesh->SetMaterial(0, FRobotArt::FxAdd(R, NAME_None, false));
+			ShieldMesh->SetBoundsScale(1.15f); // a dent and its ring move the shell a few centimetres
+			bLookSet = false;
+			UseShieldLook(false);
 			ShieldMesh->RegisterComponent();
 			ShieldMesh->SetRelativeLocation(FVector::ZeroVector);
 		}
@@ -953,7 +960,7 @@ float URobotModuleComponent::ShieldHit(ARobotPawn* Src, const FString& Kind, con
 	if (Take > ShieldHp) { Pass += (Take - ShieldHp) / Drain; Take = ShieldHp; }
 	ShieldHp -= Take;
 	ShieldIdle = 0.f;
-	ShieldGlow = FMath::Min(0.8f, ShieldGlow + 0.08f + Take / ShieldMax * 0.7f);
+	if (!bHexLook) ShieldGlow = FMath::Min(0.8f, ShieldGlow + 0.08f + Take / ShieldMax * 0.7f); // the honeycomb's glow: ShieldFlash
 	R->Heat += Take * ShieldM.Heat; // soaking hits loads the reactor
 	if (Src && Src != R) Src->Tally.Dmg += Take;
 	URobotCombatSubsystem::CreditSupers(R, Src, Take);
@@ -961,25 +968,13 @@ float URobotModuleComponent::ShieldHit(ARobotPawn* Src, const FString& Kind, con
 	URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	if (C && Take > 0.5f) C->Float(Pt, Fmt0(Take), FLinearColor(0.56f, 0.91f, 1.f), 0.85f);
 	if (Take > 0.f)
-		if (ARobotFxHost* Fx = ARobotFxHost::Get(this))
-		{
-			// a ripple on the field where it was struck, and a bright splash
-			const FVector2D Rr = ShieldRadii();
-			FVector N = Pt - ShieldCentre();
-			N = FVector(N.X / (Rr.X * Rr.X), N.Y / (Rr.X * Rr.X), N.Z / (Rr.Y * Rr.Y)).GetSafeNormal();
-			const FLinearColor G = FieldColor(R);
-			const float K = FMath::Clamp(0.5f + Take / 25.f, 0.5f, 1.8f);
-			FRobotParticle Ring;
-			Ring.Look = ERobotFxLook::Ring; Ring.Shape = ERobotFxShape::Plane;
-			Ring.Pos = Pt; Ring.Rot = FRotationMatrix::MakeFromZ(N).ToQuat();
-			Ring.Size0 = FVector(0.3f * K, 0.3f * K, 1.f); Ring.Size1 = FVector(1.6f * K, 1.6f * K, 1.f);
-			Ring.Color0 = G * 4.f; Ring.Color1 = G * 0.5f; Ring.Life = 0.35f;
-			Fx->Spawn(Ring);
-			FRobotParticle Sp;
-			Sp.Pos = Pt; Sp.Size0 = FVector(0.5f + Take * 0.02f); Sp.Size1 = Sp.Size0 * 1.4f;
-			Sp.Color0 = FLinearColor(0.75f, 0.96f, 1.f) * 5.f; Sp.Color1 = G; Sp.Life = 0.18f;
-			Fx->Spawn(Sp);
-		}
+	{
+		// the field lights up where it was struck, on this machine and on every client (no sparks: nothing metal was hit)
+		const float K = RobotShieldField::HitStrength(Take);
+		ShieldFlash(Pt, K);
+		if (FRobotNet::HasRemotes(this) && !FRobotNet::bReplaying)
+			FRobotNet::Record(this, MoveTemp(FRobotNetEvent(ERobotNetEv::ShieldHit).SetSrc(FRobotNet::IdOf(R)).SetA(Pt).SetF(0, K)));
+	}
 	FRobotSound::Play(this, TEXT("shield_hit"), Pt, FMath::Clamp(0.3f + Take / 40.f, 0.3f, 1.f), 90.f);
 	if (ShieldHp <= 0.01f) CollapseShield();
 	// Downstream armor/body entry points apply the same resistance once. Return
@@ -994,9 +989,10 @@ void URobotModuleComponent::CollapseShield()
 	bShieldUp = false;
 	ShieldHp = 0.f;
 	ShieldReboot = ShieldM.Reboot;
+	ShieldCollapse = RobotShieldField::CollapseTime; // the honeycomb flares and swells as it gives out
 	const FVector C0 = ShieldCentre();
 	const FVector2D Rr = ShieldRadii();
-	const FLinearColor G = FieldColor(R);
+	const FLinearColor G = bHexLook ? RobotShieldField::Color() : FieldColor(R);
 	if (ARobotFxHost* Fx = ARobotFxHost::Get(this))
 		for (int32 i = 0; i < 34; ++i)
 		{
@@ -1019,7 +1015,8 @@ void URobotModuleComponent::NetShield(float Hp, bool bUp, bool bBrokenNow)
 {
 	if (!bShield) return;
 	if (bUp && !bShieldUp) ShieldBoot = 0.f;
-	if (Hp < ShieldHp - 0.5f && bUp) ShieldGlow = FMath::Min(1.f, ShieldGlow + 0.6f); // it took a hit
+	if (!bUp && !bBrokenNow && bShieldUp) ShieldCollapse = RobotShieldField::CollapseTime;
+	if (Hp < ShieldHp - 0.5f && bUp) ShieldGlow = FMath::Min(1.f, ShieldGlow + (bHexLook ? 0.25f : 0.6f)); // it took a hit (its flash comes as an event)
 	bShieldUp = bUp || bBrokenNow;
 	bBroken = bBrokenNow;
 	ShieldHp = Hp;
@@ -1044,25 +1041,152 @@ void URobotModuleComponent::TickShield(float Dt)
 	}
 }
 
+void URobotModuleComponent::UseShieldLook(bool bHex)
+{
+	ARobotPawn* R = Robot.Get();
+	if (!ShieldMesh || !R || (bLookSet && bHex == bHexLook)) return;
+	bLookSet = true;
+	bHexLook = bHex;
+	if (bHex)
+	{
+		ShieldMesh->SetStaticMesh(RobotShieldField::Mesh());
+		ShieldMesh->SetMaterial(0, FRobotArt::ShieldFieldMaterial());
+	}
+	else
+	{
+		ShieldMesh->SetStaticMesh(FRobotShapes::Sphere());
+		ShieldMesh->SetMaterial(0, FRobotArt::FxAdd(R, NAME_None, false));
+	}
+}
+
 void URobotModuleComponent::ShieldLook(float Dt)
 {
 	ARobotPawn* R = Robot.Get();
 	if (!ShieldMesh || !R) return;
-	ShieldClock += Dt;
-	ShieldGlow = FMath::Max(0.f, ShieldGlow - Dt * 2.5f);
-	ShieldBoot = FMath::Min(1.f, ShieldBoot + Dt * 1.4f);
-	const bool bVis = ShieldUp() && !R->bDead;
+	const float LookDt = Dt * FMath::Max(0.f, ShieldLookRate);
+	ShieldClock += LookDt;
+	ShieldGlow = FMath::Max(0.f, ShieldGlow - LookDt * 2.5f);
+	ShieldBoot = FMath::Min(1.f, ShieldBoot + LookDt * 1.4f);
+	ShieldCollapse = FMath::Max(0.f, ShieldCollapse - LookDt);
+	RobotShieldField::AgeRipples(MakeArrayView(ShieldRipples), LookDt);
+	ShieldExitAge = FMath::Min(ShieldExitAge + LookDt, RobotShieldField::ExitLife);
+	if (ShieldExitAge >= RobotShieldField::ExitLife) ShieldExitDir = FVector3f::ZeroVector;
+	UseShieldLook(CVarShieldField.GetValueOnGameThread() != 0 && FRobotArt::ShieldFieldMaterial() && RobotShieldField::Mesh());
+	const bool bUp = ShieldUp() && !R->bDead;
+	const bool bVis = bUp || (bHexLook && ShieldCollapse > 0.f && !R->bDead);
 	ShieldMesh->SetVisibility(bVis);
 	if (!bVis) return;
 	const float F = ShieldHp / FMath::Max(1.f, ShieldMax);
-	// flickers when weak
-	const float Flick = F < 0.3f ? (FMath::FRand() < 0.14f ? 0.08f : 0.7f + 0.3f * FMath::FRand()) : 0.93f + 0.07f * FMath::Sin(ShieldClock * 31.f);
 	const float Boot = 1.f - FMath::Square(1.f - ShieldBoot);
-	const float I = (0.03f + 0.045f * F + ShieldGlow * 0.45f) * Flick * Boot * (R->CloakT > 0.f ? 0.15f : 1.f);
-	const FLinearColor G = FieldColor(R);
-	ShieldMesh->SetCustomPrimitiveDataVector4(0, FVector4(G.R * I, G.G * I, G.B * I, 1.f));
-	const FVector2D Rr = ShieldRadii() * FMath::Lerp(0.6f, 1.f, Boot);
-	ShieldMesh->SetRelativeScale3D(FVector(Rr.X, Rr.X, Rr.Y) / 50.f); // the engine sphere is 100 cm across
+	const float Cloak = R->CloakT > 0.f ? 0.15f : 1.f;
+	if (!bHexLook)
+	{
+		// the old look: one evenly glowing bubble, flickering when weak
+		const float Flick = F < 0.3f ? (FMath::FRand() < 0.14f ? 0.08f : 0.7f + 0.3f * FMath::FRand()) : 0.93f + 0.07f * FMath::Sin(ShieldClock * 31.f);
+		const float I = (0.03f + 0.045f * F + ShieldGlow * 0.45f) * Flick * Boot * Cloak;
+		const FLinearColor G = FieldColor(R);
+		ShieldMesh->SetCustomPrimitiveDataVector4(0, FVector4(G.R * I, G.G * I, G.B * I, 1.f));
+		const FVector2D Rr = ShieldRadii() * FMath::Lerp(0.6f, 1.f, Boot);
+		ShieldMesh->SetRelativeScale3D(FVector(Rr.X, Rr.X, Rr.Y) / 50.f); // the engine sphere is 100 cm across
+		return;
+	}
+	// the honeycomb (RobotShieldField.h has the layout of the data): faint while idle, lit where it is struck
+	float Alpha = Cloak * (0.96f + 0.04f * FMath::Sin(ShieldClock * 29.f));
+	if (bUp && F < 0.3f && ShieldLookRate > 0.f) Alpha *= FMath::FRand() < 0.12f ? 0.35f : 0.75f + 0.25f * FMath::FRand(); // a weak field stutters
+	float Pulse = FMath::Min(1.f, ShieldGlow);
+	FVector2D Rr = ShieldRadii() * FMath::Lerp(0.92f, 1.f, Boot);
+	if (!bUp)
+	{
+		// collapsing: every cell flares, the shell swells a little and is gone
+		const float K = ShieldCollapse / RobotShieldField::CollapseTime;
+		Alpha *= K; Pulse = 1.f; Rr *= 1.f + 0.08f * (1.f - K);
+	}
+	const FLinearColor Col = RobotShieldField::Color();
+	ShieldMesh->SetCustomPrimitiveDataVector4(0, FVector4(Col.R, Col.G, Col.B, Alpha));
+	ShieldMesh->SetCustomPrimitiveDataVector4(4, FVector4(bUp ? F : 0.f, ShieldClock, ShieldBoot, Pulse));
+	for (int32 I = 0; I < RobotShieldField::MaxRipples; ++I)
+	{
+		const RobotShieldField::FRipple& Rp = ShieldRipples[I];
+		const FVector3f D = Rp.IsLive() ? Rp.Dir * Rp.Strength : FVector3f::ZeroVector;
+		ShieldMesh->SetCustomPrimitiveDataVector4(8 + 4 * I, FVector4(D.X, D.Y, D.Z, Rp.Age));
+	}
+	const FVector3f X = bUp ? ShieldExitDir : FVector3f::ZeroVector;
+	ShieldMesh->SetCustomPrimitiveDataVector4(32, FVector4(X.X, X.Y, X.Z, ShieldExitAge));
+	ShieldMesh->SetRelativeScale3D(FVector(Rr.X, Rr.X, Rr.Y) / RobotShieldField::MeshRadius);
+}
+
+void URobotModuleComponent::ShieldFlash(const FVector& WorldPt, float Strength)
+{
+	ARobotPawn* R = Robot.Get();
+	if (!R || !bShield || Strength <= 0.f) return;
+	if (ShieldMesh && bHexLook)
+	{
+		// into the shell's own space: the unit sphere the material works on
+		const FVector Local = ShieldMesh->GetComponentTransform().InverseTransformPosition(WorldPt);
+		RobotShieldField::AddRipple(MakeArrayView(ShieldRipples), FVector3f(Local.GetSafeNormal()), Strength);
+		ShieldGlow = FMath::Min(1.f, ShieldGlow + 0.04f + 0.12f * Strength);
+		return;
+	}
+	if (ARobotFxHost* Fx = ARobotFxHost::Get(this))
+	{
+		// the old look: a ripple on the field where it was struck, and a bright splash
+		const FVector2D Rr = ShieldRadii();
+		FVector N = WorldPt - ShieldCentre();
+		N = FVector(N.X / (Rr.X * Rr.X), N.Y / (Rr.X * Rr.X), N.Z / (Rr.Y * Rr.Y)).GetSafeNormal();
+		const FLinearColor G = FieldColor(R);
+		const float K = FMath::Clamp(0.5f + (Strength - 0.35f) * 1.28f, 0.5f, 1.8f);
+		FRobotParticle Ring;
+		Ring.Look = ERobotFxLook::Ring; Ring.Shape = ERobotFxShape::Plane;
+		Ring.Pos = WorldPt; Ring.Rot = FRotationMatrix::MakeFromZ(N).ToQuat();
+		Ring.Size0 = FVector(0.3f * K, 0.3f * K, 1.f); Ring.Size1 = FVector(1.6f * K, 1.6f * K, 1.f);
+		Ring.Color0 = G * 4.f; Ring.Color1 = G * 0.5f; Ring.Life = 0.35f;
+		Fx->Spawn(Ring);
+		FRobotParticle Sp;
+		Sp.Pos = WorldPt; Sp.Size0 = FVector(0.5f + (Strength - 0.35f) * 0.64f); Sp.Size1 = Sp.Size0 * 1.4f;
+		Sp.Color0 = FLinearColor(0.75f, 0.96f, 1.f) * 5.f; Sp.Color1 = G; Sp.Life = 0.18f;
+		Fx->Spawn(Sp);
+	}
+}
+
+bool URobotModuleComponent::ShieldExitPoint(const FVector& Muzzle, const FVector& Dir, FVector& Out) const
+{
+	if (!ShieldUp()) return false;
+	const FVector C = ShieldCentre();
+	const FVector2D Rr = ShieldRadii();
+	const FVector Sc(1.f / Rr.X, 1.f / Rr.X, 1.f / Rr.Y);
+	const FVector Pa = (Muzzle - C) * Sc, D = Dir.GetSafeNormal() * Sc;
+	const float Aa = FVector::DotProduct(D, D);
+	const float Bb = FVector::DotProduct(Pa, D);
+	const float Cc = FVector::DotProduct(Pa, Pa) - 1.f;
+	if (Cc >= 0.f || Aa < 1e-12f) return false; // the muzzle sticks out of the field: the round never crosses it
+	const float T = (-Bb + FMath::Sqrt(Bb * Bb - Aa * Cc)) / Aa; // inside, so the far root is ahead and always real
+	Out = Muzzle + Dir.GetSafeNormal() * T;
+	return true;
+}
+
+void URobotModuleComponent::ShieldShotOut(const FVector& Muzzle, const FVector& Dir)
+{
+	ARobotPawn* R = Robot.Get();
+	FVector Pt;
+	if (!R || R->bDead || !ShieldExitPoint(Muzzle, Dir, Pt)) return;
+	ShieldWindow(Pt);
+	if (!FRobotNet::HasRemotes(this) || FRobotNet::bReplaying) return;
+	// a burst keeps the window open: tell the clients at most every 60 ms (the window lives 130), or at once when the aim swings
+	const UWorld* W = GetWorld();
+	const double Now = W ? W->GetTimeSeconds() : 0.0;
+	const FVector Dn = (Pt - ShieldCentre()).GetSafeNormal();
+	if (Now - ShieldExitSentAt < 0.06 && FVector::DotProduct(Dn, ShieldExitSentDir) > 0.995f) return;
+	ShieldExitSentAt = Now;
+	ShieldExitSentDir = Dn;
+	FRobotNet::Record(this, MoveTemp(FRobotNetEvent(ERobotNetEv::ShieldHit).SetSrc(FRobotNet::IdOf(R)).SetA(Pt).SetF(0, -1.f)));
+}
+
+void URobotModuleComponent::ShieldWindow(const FVector& WorldPt, float Age)
+{
+	if (!bShield || !ShieldMesh || !bHexLook) return; // the old ellipsoid shows nothing for it
+	const FVector Local = ShieldMesh->GetComponentTransform().InverseTransformPosition(WorldPt);
+	ShieldExitDir = RobotShieldField::CellCentre(FVector3f(Local.GetSafeNormal()));
+	ShieldExitAge = FMath::Clamp(Age, 0.f, RobotShieldField::ExitLife);
 }
 
 float URobotModuleComponent::BlastThrough(const FVector& Pos, float RadiusM, float Dmg, ARobotPawn* Src)
