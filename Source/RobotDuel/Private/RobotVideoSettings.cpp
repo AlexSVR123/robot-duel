@@ -39,6 +39,8 @@ namespace
 		{&FRobotVideo::PartLockKeyName,TEXT("PartLockKey"),TEXT("Y"),TEXT("Auto aim key"),TEXT("Hold to track a visible enemy near the crosshair. Not required in Always mode.")},
 		{&FRobotVideo::PartLockLeftKeyName,TEXT("PartLockLeftKey"),TEXT("Q"),TEXT("Previous target key"),TEXT("Each press selects the next visible enemy to the left. Hold mode still requires its activation key.")},
 		{&FRobotVideo::PartLockRightKeyName,TEXT("PartLockRightKey"),TEXT("E"),TEXT("Next target key"),TEXT("Each press selects the next visible enemy to the right. Hold mode still requires its activation key.")},
+		// Optional: no key until the player assigns one. An empty default name is an invalid key.
+		{&FRobotVideo::PartLockDismountKeyName,TEXT("PartLockDismountKey"),TEXT(""),TEXT("Drop target key"),TEXT("Optional. Drops the current target so you can aim by hand. Auto aim takes that enemy again only after the crosshair has left it and come back. Backspace clears this key while assigning.")},
 		{&FRobotVideo::PartLockCockpitKeyName,TEXT("PartLockCockpitKey"),TEXT("R"),TEXT("Select head / cabin"),TEXT("Select the tracked enemy's head or cabin. Weapons and armour plates are not separate choices.")},
 		{&FRobotVideo::PartLockCoreKeyName,TEXT("PartLockCoreKey"),TEXT("T"),TEXT("Select core"),TEXT("Select the tracked enemy's core.")},
 		{&FRobotVideo::PartLockLeftArmKeyName,TEXT("PartLockLeftArmKey"),TEXT("F"),TEXT("Select left arm"),TEXT("Select the tracked enemy's arm on the left of your screen.")},
@@ -132,6 +134,12 @@ void FRobotVideo::SanitizeAimBindings(FRobotVideo& Settings)
 	{
 		const auto Binding = ERobotAimBinding(Index);
 		const FKey Key(AimKeyName(Settings, Binding));
+		// An optional action without a usable key is simply unassigned; the others keep theirs.
+		if (IsOptionalBinding(Binding) && !SupportedAimKey(Key, Binding))
+		{
+			AimKeyName(Settings, Binding) = NAME_None;
+			continue;
+		}
 		if (!SupportedAimKey(Key, Binding) || Seen.Contains(Key))
 		{
 			for (int32 DefaultIndex = 0; DefaultIndex < BindingCount(); ++DefaultIndex)
@@ -150,6 +158,51 @@ FString FRobotVideo::BindingName(ERobotAimBinding Binding)
 FString FRobotVideo::BindingHint(ERobotAimBinding Binding)
 {
 	return ValidAimBinding(Binding) ? AimBindings[int32(Binding)].Hint : TEXT("");
+}
+
+bool FRobotVideo::IsOptionalBinding(ERobotAimBinding Binding)
+{
+	return Binding == ERobotAimBinding::Dismount;
+}
+
+FString FRobotVideo::BindingValue(ERobotAimBinding Binding)
+{
+	const FKey Key = BindingKey(Binding);
+	return Key.IsValid() ? Key.GetDisplayName().ToString() : FString(TEXT("Not set"));
+}
+
+bool FRobotVideo::ClearAimKey(ERobotAimBinding Binding)
+{
+	if (!ValidAimBinding(Binding) || !IsOptionalBinding(Binding)) return false;
+	AimKeyName(Get(), Binding) = NAME_None;
+	Save();
+	return true;
+}
+
+ERobotVideoRow FRobotVideo::AimRowSetting(int32 Row)
+{
+	if (Row == 0) return ERobotVideoRow::PartLock;
+	switch (Row - BindingCount())
+	{
+	case 1: return ERobotVideoRow::PartLockSensitivity;
+	case 2: return ERobotVideoRow::PartLockRelease;
+	case 3: return ERobotVideoRow::PartLockRadius;
+	default: return ERobotVideoRow::Count;
+	}
+}
+
+bool FRobotVideo::AimRowBinding(int32 Row, ERobotAimBinding& Binding)
+{
+	if (Row < 1 || Row > BindingCount()) return false;
+	Binding = ERobotAimBinding(Row - 1);
+	return true;
+}
+
+int32 FRobotVideo::AimRowOf(ERobotVideoRow Row)
+{
+	for (int32 Index = 0; Index < AimRowCount(); ++Index)
+		if (AimRowSetting(Index) == Row) return Index;
+	return INDEX_NONE;
 }
 
 TArray<FIntPoint> FRobotVideo::Resolutions()
@@ -187,6 +240,8 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 			GConfig->GetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("PartLockAlways"), V.bPartLockAlways, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("PartLockSensitivity"), V.PartLockSensitivity, GGameUserSettingsIni);
+			GConfig->GetFloat(Section, TEXT("PartLockReleaseSensitivity"), V.PartLockReleaseSensitivity, GGameUserSettingsIni);
+			GConfig->GetFloat(Section, TEXT("PartLockRadius"), V.PartLockRadius, GGameUserSettingsIni);
 			for (int32 Index = 0; Index < BindingCount(); ++Index)
 			{
 				FString KeyName;
@@ -202,6 +257,8 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 		}
 		SanitizeAimBindings(V);
 		V.PartLockSensitivity = FMath::IsFinite(V.PartLockSensitivity) ? FMath::Clamp(V.PartLockSensitivity, .5f, 2.f) : 1.f;
+		V.PartLockReleaseSensitivity = FMath::IsFinite(V.PartLockReleaseSensitivity) ? FMath::Clamp(V.PartLockReleaseSensitivity, .5f, 2.f) : 1.f;
+		V.PartLockRadius = FMath::IsFinite(V.PartLockRadius) ? FMath::Clamp(V.PartLockRadius, .5f, 3.f) : 1.f;
 		if (!V.bPartLock) V.bPartLockAlways = false;
 		V.AnnouncerLevel = FMath::IsFinite(V.AnnouncerLevel) ? FMath::Clamp(V.AnnouncerLevel, -1.f, 1.f) : 1.f;
 		FRobotHitTuning::Load(); // the hidden hit-feedback tuning (rd.Hits.*)
@@ -283,6 +340,8 @@ void FRobotVideo::Save()
 		GConfig->SetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("PartLockAlways"), V.bPartLockAlways, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("PartLockSensitivity"), V.PartLockSensitivity, GGameUserSettingsIni);
+		GConfig->SetFloat(Section, TEXT("PartLockReleaseSensitivity"), V.PartLockReleaseSensitivity, GGameUserSettingsIni);
+		GConfig->SetFloat(Section, TEXT("PartLockRadius"), V.PartLockRadius, GGameUserSettingsIni);
 		for (int32 Index = 0; Index < BindingCount(); ++Index)
 			GConfig->SetString(Section, AimBindings[Index].ConfigKey, *(V.*AimBindings[Index].Field).ToString(), GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("CockpitView"), V.bCockpitView, GGameUserSettingsIni);
@@ -340,6 +399,8 @@ FString FRobotVideo::RowName(ERobotVideoRow Row)
 	case ERobotVideoRow::PartLockLeftKey: return TEXT("Previous target key");
 	case ERobotVideoRow::PartLockRightKey: return TEXT("Next target key");
 	case ERobotVideoRow::PartLockSensitivity: return TEXT("Part switch sensitivity");
+	case ERobotVideoRow::PartLockRelease: return TEXT("Lock release sensitivity");
+	case ERobotVideoRow::PartLockRadius: return TEXT("Lock-on radius");
 	default: return FString();
 	}
 }
@@ -382,6 +443,8 @@ FString FRobotVideo::RowValue(ERobotVideoRow Row)
 	case ERobotVideoRow::PartLockLeftKey: return BindingKey(ERobotAimBinding::LeftTarget).GetDisplayName().ToString();
 	case ERobotVideoRow::PartLockRightKey: return BindingKey(ERobotAimBinding::RightTarget).GetDisplayName().ToString();
 	case ERobotVideoRow::PartLockSensitivity: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.PartLockSensitivity * 100.f));
+	case ERobotVideoRow::PartLockRelease: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.PartLockReleaseSensitivity * 100.f));
+	case ERobotVideoRow::PartLockRadius: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.PartLockRadius * 100.f));
 	default: return FString();
 	}
 }
@@ -409,11 +472,13 @@ FString FRobotVideo::RowHint(ERobotVideoRow Row)
 	case ERobotVideoRow::View: return FString::Printf(TEXT("Cockpit: fly from inside the cabin, with the gun barrels in view. %s switches during a fight."), *BindingKey(ERobotAimBinding::CockpitView).GetDisplayName().ToString());
 	case ERobotVideoRow::CockpitMotion: return TEXT("How much steps, recoil and hits throw the cockpit view about. Steady keeps the picture still.");
 	case ERobotVideoRow::Language: return TEXT("Menus, battle text and gear names. Key labels such as WASD stay as printed on the keyboard.");
-	case ERobotVideoRow::PartLock: return TEXT("Hold key: track while the assigned key is held. Always: acquire a visible enemy near the crosshair. A sharp mouse flick releases tracking.");
+	case ERobotVideoRow::PartLock: return TEXT("Hold key: track while the assigned key is held. Always: acquire a visible enemy near the crosshair. A sharp or long mouse movement, or moving past the edge of the enemy, releases tracking.");
 	case ERobotVideoRow::PartLockKey: return TEXT("Click to assign the hold key. Choose an unused key or a mouse side button. Escape cancels. This key is not required in Always mode.");
 	case ERobotVideoRow::PartLockLeftKey: return TEXT("Click to assign previous target. Each press selects the next visible enemy to the left. Hold mode still requires its activation key.");
 	case ERobotVideoRow::PartLockRightKey: return TEXT("Click to assign next target. Each press selects the next visible enemy to the right. Hold mode still requires its activation key.");
 	case ERobotVideoRow::PartLockSensitivity: return TEXT("Higher values need less mouse movement to select another part. Independent of camera sensitivity and game speed.");
+	case ERobotVideoRow::PartLockRelease: return TEXT("Higher values need less mouse movement to leave the lock: a sharp flick, a long movement, or moving past the edge of the enemy. Lower values hold on more firmly.");
+	case ERobotVideoRow::PartLockRadius: return TEXT("How far from the crosshair an enemy can be for auto aim to lock on. The crosshair directly on an enemy always locks.");
 	default: return FString();
 	}
 }
@@ -471,6 +536,8 @@ void FRobotVideo::Step(UWorld* World, ERobotVideoRow Row, int32 Dir)
 	case ERobotVideoRow::Controls: V.bArcadeControls = !V.bArcadeControls; break;
 	case ERobotVideoRow::MouseSens: V.MouseSens = StepF(V.MouseSens, 0.1f, 0.3f, 3.f, Dir); break;
 	case ERobotVideoRow::PartLockSensitivity: V.PartLockSensitivity = StepF(V.PartLockSensitivity, .25f, .5f, 2.f, Dir); break;
+	case ERobotVideoRow::PartLockRelease: V.PartLockReleaseSensitivity = StepF(V.PartLockReleaseSensitivity, .25f, .5f, 2.f, Dir); break;
+	case ERobotVideoRow::PartLockRadius: V.PartLockRadius = StepF(V.PartLockRadius, .25f, .5f, 3.f, Dir); break;
 	case ERobotVideoRow::PartLock:
 	{
 		const int32 Current = !V.bPartLock ? 0 : V.bPartLockAlways ? 2 : 1;

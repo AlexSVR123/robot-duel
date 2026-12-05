@@ -419,4 +419,131 @@ bool FRobotPartLockSweepTest::RunTest(const FString&)
 	TestFalse(TEXT("retries are spaced out in real time"), FRobotPartLock::HoldRetryDue(Held, true, true, 1.f / 60.f));
 	return true;
 }
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotPartLockEdgeReleaseTest, "RobotDuel.PartLock.EdgeAndRelease",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotPartLockEdgeReleaseTest::RunTest(const FString&)
+{
+	const float NaN = std::numeric_limits<float>::quiet_NaN();
+	TestEqual(TEXT("default release sensitivity keeps the tuned thresholds"), FRobotPartLock::ReleaseScale(1.f), 1.f);
+	TestEqual(TEXT("the highest release sensitivity halves every threshold for leaving"), FRobotPartLock::ReleaseScale(2.f), 2.f);
+	TestEqual(TEXT("release sensitivity is clamped above"), FRobotPartLock::ReleaseScale(5.f), 2.f);
+	TestEqual(TEXT("release sensitivity is clamped below"), FRobotPartLock::ReleaseScale(.1f), .5f);
+	TestEqual(TEXT("an invalid release sensitivity means the default"), FRobotPartLock::ReleaseScale(NaN), 1.f);
+	TestEqual(TEXT("default lock-on radius keeps the tuned radii"), FRobotPartLock::RadiusScale(1.f), 1.f);
+	TestEqual(TEXT("the widest lock-on radius triples them"), FRobotPartLock::RadiusScale(3.f), 3.f);
+	TestEqual(TEXT("lock-on radius is clamped above"), FRobotPartLock::RadiusScale(10.f), 3.f);
+	TestEqual(TEXT("lock-on radius is clamped below"), FRobotPartLock::RadiusScale(0.f), .5f);
+	TestEqual(TEXT("an invalid lock-on radius means the default"), FRobotPartLock::RadiusScale(NaN), 1.f);
+	TestEqual(TEXT("two pushes past the edge leave by default"), FRobotPartLock::EdgeSteps(2, 1.f), 2);
+	TestEqual(TEXT("the highest release sensitivity leaves on the first push"), FRobotPartLock::EdgeSteps(2, 2.f), 1);
+	TestEqual(TEXT("the lowest release sensitivity needs twice the pushes"), FRobotPartLock::EdgeSteps(2, .5f), 4);
+	TestEqual(TEXT("an invalid release sensitivity keeps the console count"), FRobotPartLock::EdgeSteps(2, NaN), 2);
+	TestEqual(TEXT("zero turns edge release off at every sensitivity"), FRobotPartLock::EdgeSteps(0, 2.f), 0);
+	TestEqual(TEXT("a negative count turns edge release off"), FRobotPartLock::EdgeSteps(-3, 1.f), 0);
+	TestEqual(TEXT("a single push never rounds down to off"), FRobotPartLock::EdgeSteps(1, 2.f), 1);
+	TestEqual(TEXT("a huge console count is bounded"), FRobotPartLock::EdgeSteps(1000, .5f), 40);
+
+	{
+		FRobotPartLockState S;
+		S.Key = TEXT("armR"); S.bVisible = true; S.bWasHeld = true;
+		TestFalse(TEXT("one push past the edge keeps the lock"), FRobotPartLock::ConsumeEdge(S, FVector2D(1, 0), 10.));
+		TestEqual(TEXT("the push is counted"), S.EdgePushes, 1);
+		TestTrue(TEXT("a second push the same way leaves"), FRobotPartLock::ConsumeEdge(S, FVector2D(1, .2), 10.4));
+		TestTrue(TEXT("leaving clears the selection"), S.Key.IsNone() && !S.bVisible);
+		TestEqual(TEXT("the edge reason is explicit"), S.ReleaseReason, FName(TEXT("mouse_edge")));
+		TestTrue(TEXT("leaving keeps the fresh-press barrier and asks Always mode for quiet hands"), S.bNeedsRelease && S.bWasHeld && S.bAutoNeedsQuiet);
+		TestEqual(TEXT("the count starts over after leaving"), S.EdgePushes, 0);
+	}
+	{
+		FRobotPartLockState S;
+		S.Key = TEXT("armR");
+		TestFalse(TEXT("right"), FRobotPartLock::ConsumeEdge(S, FVector2D(1, 0), 1.));
+		TestFalse(TEXT("then left is a new count, not a second push"), FRobotPartLock::ConsumeEdge(S, FVector2D(-1, 0), 1.2));
+		TestFalse(TEXT("then down is a new count again"), FRobotPartLock::ConsumeEdge(S, FVector2D(0, 1), 1.4));
+		TestEqual(TEXT("nudges on different sides never add up"), S.EdgePushes, 1);
+		TestTrue(TEXT("down again within the window leaves"), FRobotPartLock::ConsumeEdge(S, FVector2D(.6, .8), 1.6));
+	}
+	{
+		FRobotPartLockState S;
+		S.Key = TEXT("cockpit");
+		TestFalse(TEXT("up"), FRobotPartLock::ConsumeEdge(S, FVector2D(0, -1), 5.));
+		TestFalse(TEXT("a push more than a second later starts over"), FRobotPartLock::ConsumeEdge(S, FVector2D(0, -1), 6.5));
+		TestFalse(TEXT("a clock that went back starts over"), FRobotPartLock::ConsumeEdge(S, FVector2D(0, -1), 6.));
+		TestTrue(TEXT("a wider console window joins pushes farther apart"), FRobotPartLock::ConsumeEdge(S, FVector2D(0, -1), 7.5, 2, 2.f));
+	}
+	{
+		FRobotPartLockState S;
+		S.Key = TEXT("legL");
+		TestTrue(TEXT("one step leaves on the first push"), FRobotPartLock::ConsumeEdge(S, FVector2D(-1, 0), 1., 1));
+		S.Key = TEXT("legL");
+		TestFalse(TEXT("zero steps never leaves"), FRobotPartLock::ConsumeEdge(S, FVector2D(-1, 0), 2., 0));
+		TestFalse(TEXT("zero steps keeps no count"), FRobotPartLock::ConsumeEdge(S, FVector2D(-1, 0), 2.1, 0) || S.EdgePushes != 0);
+		FRobotPartLock::ConsumeEdge(S, FVector2D(-1, 0), 3.);
+		TestFalse(TEXT("an invalid direction is ignored"), FRobotPartLock::ConsumeEdge(S, FVector2D(NaN, 0), 3.1));
+		TestEqual(TEXT("an invalid direction clears the count"), S.EdgePushes, 0);
+		FRobotPartLock::ConsumeEdge(S, FVector2D(-1, 0), 4.);
+		TestFalse(TEXT("an invalid time is ignored"), FRobotPartLock::ConsumeEdge(S, FVector2D(-1, 0), double(NaN)));
+		TestFalse(TEXT("a zero direction is ignored"), FRobotPartLock::ConsumeEdge(S, FVector2D::ZeroVector, 4.1));
+		TestEqual(TEXT("the selection survived every ignored push"), S.Key, FName(TEXT("legL")));
+	}
+
+	// The reported problem: a slow, steady turn while locked. It is far below flick and sweep speed,
+	// so before the edge rule it switched to the outer part and then stayed there for as long as the
+	// hand kept moving. Same physical movement at every frame rate, in gesture units per second.
+	const TArray<FRobotPartLockCandidate> Parts = {
+		{TEXT("torso"), FVector2D(500, 400), FVector::ZeroVector},
+		{TEXT("cockpit"), FVector2D(500, 320), FVector::ZeroVector},
+		{TEXT("armL"), FVector2D(390, 380), FVector::ZeroVector},
+		{TEXT("armR"), FVector2D(610, 380), FVector::ZeroVector},
+		{TEXT("legL"), FVector2D(400, 540), FVector::ZeroVector},
+		{TEXT("legR"), FVector2D(600, 540), FVector::ZeroVector}
+	};
+	struct FEdgeTurnCase { FVector2D Velocity; FName Start; int32 Switches; float Sensitivity; };
+	const FEdgeTurnCase Turns[] = {
+		{FVector2D(60, 0), TEXT("torso"), 1, 1.f},   // core, right arm, then past it
+		{FVector2D(0, -60), TEXT("legL"), 2, 1.f},   // leg, core, cabin, then above it
+		{FVector2D(60, 0), TEXT("torso"), 1, .5f},   // the firmest setting needs four pushes
+		{FVector2D(60, 0), TEXT("torso"), 1, 2.f}    // the lightest leaves on the first
+	};
+	for (const FEdgeTurnCase& Turn : Turns)
+		for (const int32 Hz : {30, 60, 144, 240})
+		{
+			const float Dt = 1.f / Hz;
+			const int32 Pushes = FRobotPartLock::EdgeSteps(2, Turn.Sensitivity);
+			FRobotPartLockState S;
+			S.Key = Turn.Start; S.bVisible = true; S.bWasHeld = true;
+			FVector2D Direction;
+			int32 Switches = 0;
+			bool Fast = false;
+			float LeftAt = -1.f;
+			for (int32 I = 0; I < 4 * Hz && LeftAt < 0.f; ++I)
+			{
+				const double Now = (I + 1) * double(Dt);
+				const FVector2D Motion = Turn.Velocity * Dt;
+				const float Leave = FRobotPartLock::ReleaseScale(Turn.Sensitivity);
+				Fast |= FRobotPartLock::ConsumeFlick(S, Motion, Dt, 1200.f / Leave, 48.f / Leave)
+					|| FRobotPartLock::ConsumeSweep(S, Motion, Dt, 80.f / Leave);
+				if (Fast) break;
+				if (!FRobotPartLock::ConsumeGesture(S, Motion, Dt, Direction)) continue;
+				const FName Next = FRobotPartLock::Neighbour(Parts, S.Key, Direction);
+				if (!Next.IsNone()) { S.Key = Next; S.EdgePushes = 0; S.LastEdgeAt = -1.; ++Switches; }
+				else if (FRobotPartLock::ConsumeEdge(S, Direction, Now, Pushes)) LeftAt = float(Now);
+			}
+			const FString Case = FString::Printf(TEXT("%d Hz, %s at %.0f, sensitivity %.1f"), Hz, *Turn.Start.ToString(),
+				Turn.Velocity.Size(), Turn.Sensitivity);
+			TestFalse(Case + TEXT(": a slow turn is neither a flick nor a sweep"), Fast);
+			TestEqual(*(Case + TEXT(": it still steps across the robot first")), Switches, Turn.Switches);
+			// Each gesture is 16 units of travel. The 0.1 s repeat delay after a gesture drops the movement
+			// of whole input frames, so up to one frame less of it at a low frame rate.
+			const int32 Gestures = Turn.Switches + Pushes;
+			const float Travel = Gestures * 16.f / 60.f;
+			const float Soonest = Travel + (Gestures - 1) * (.1f - Dt) - .005f;
+			const float Latest = Travel + (Gestures - 1) * .1f + Gestures * Dt + .005f;
+			TestTrue(Case + FString::Printf(TEXT(": then leaves past the edge (%.3f s, expected %.3f to %.3f s)"), LeftAt, Soonest, Latest),
+				LeftAt >= Soonest && LeftAt <= Latest);
+			TestEqual(*(Case + TEXT(": the edge reason is explicit")), S.ReleaseReason, FName(TEXT("mouse_edge")));
+		}
+	return true;
+}
 #endif

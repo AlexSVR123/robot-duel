@@ -885,7 +885,8 @@ void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* 
 void ARobotDuelHUD::DrawAimSettings(ARobotDuelGameMode* G, ARobotPlayerController* PC)
 {
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
-	const float Pw0 = 1040.f, Ph0 = 1136.f, OldS = S;
+	// Room for the mode row, every binding, the three sliders and four lines of help.
+	const float Pw0 = 1040.f, Ph0 = 1136.f + 48.f * float(FRobotVideo::AimRowCount() - 15), OldS = S;
 	S = FMath::Min(FMath::Clamp(H/1080.f,.85f,1.4f),FMath::Min(W/(Pw0+40.f),H/(Ph0+40.f)));
 	ON_SCOPE_EXIT { S = OldS; };
 	TGuardValue<bool> ReadableSettings(bStatusText,true);
@@ -903,9 +904,9 @@ void ARobotDuelHUD::DrawAimSettings(ARobotDuelGameMode* G, ARobotPlayerControlle
 	{
 		const float Y=Top+Row*RowH;
 		const bool Focus=PC->AimSettingsRow==Row, Hot=Hovered(CellX,Y,CellW,RowH-5.f*S);
-		const bool KeyRow=Row>0 && Row<=FRobotVideo::BindingCount();
-		const ERobotAimBinding Binding=ERobotAimBinding(Row-1);
-		const ERobotVideoRow Setting=Row==0 ? ERobotVideoRow::PartLock : ERobotVideoRow::PartLockSensitivity;
+		ERobotAimBinding Binding=ERobotAimBinding::Activate;
+		const bool KeyRow=FRobotVideo::AimRowBinding(Row,Binding);
+		const ERobotVideoRow Setting=FRobotVideo::AimRowSetting(Row);
 		const FString Label=KeyRow ? FRobotVideo::BindingName(Binding) : FRobotVideo::RowName(Setting);
 		if(Focus||Hot) DrawRect(FLinearColor(1.f,1.f,1.f,Focus?.07f:.035f),CellX,Y,CellW,RowH-5.f*S);
 		if(Focus) DrawRect(Accent,CellX,Y,4.f*S,RowH-5.f*S);
@@ -913,7 +914,8 @@ void ARobotDuelHUD::DrawAimSettings(ARobotDuelGameMode* G, ARobotPlayerControlle
 		if(KeyRow)
 		{
 			const bool Listening=Capturing && PC->PartLockRebindAction==int32(Binding);
-			const FString Value=Listening ? TEXT("Press a key... Esc cancels") : FRobotVideo::BindingKey(Binding).GetDisplayName().ToString();
+			const FString Value=Listening ? (FRobotVideo::IsOptionalBinding(Binding) ? TEXT("Press a key... Backspace clears") : TEXT("Press a key... Esc cancels"))
+				: FRobotVideo::BindingValue(Binding);
 			DrawRect(Listening?FLinearColor(.12f,.30f,.35f,.98f):FLinearColor(.16f,.19f,.22f,.9f),ValueX,Y+4.f*S,ValueW,36.f*S);
 			Text(Value,ValueX+ValueW*.5f,Y+11.f*S,Listening?Accent:Ink,.92f,1,false,ValueW-16.f*S);
 			if(!Capturing) AddButton(ValueX,Y+4.f*S,ValueW,36.f*S,TEXT("vbind_partlock"),int32(Binding));
