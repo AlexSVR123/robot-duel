@@ -133,6 +133,7 @@ namespace
 			Out.Zone = Wanted.Zone;
 			Out.bHoldFire = Wanted.bHoldFire;
 			Out.bIgnoreHeatLimit = Wanted.bIgnoreHeatLimit;
+			Out.Kneel = Wanted.Kneel.Get(false); // a scripted pilot never kneels on its own
 		}
 
 	private:
@@ -144,6 +145,8 @@ namespace
 			S.Health = Me.Health01();
 			if (const FRobotPart* T = Me.Part(TEXT("torso"))) S.Core = FMath::Clamp(T->Hp / FMath::Max(1.f, T->MaxHp), 0.f, 1.f);
 			if (Me.IncomingFrom.Get() == Enemy && Me.IncomingAt > -1.e8) S.UnderFireAge = float(Now - Me.IncomingAt);
+			S.bCanKneel = Me.CanKneel();
+			S.Kneel = Me.Kneel.T;
 			const double T0 = Clock.IsValid() ? Clock->T0 : -1.;
 			for (const FRobotWeapon& W : Me.Weapons)
 			{
@@ -525,12 +528,15 @@ namespace
 
 			FMath::RandInit(E.Seed); FMath::SRandInit(E.Seed);
 			bool bOk = false;
-			if (M->bTestDuel && M->State != ERobotMatchState::Menu) bOk = M->RestartTestDuel(BlueKit, RedKit, BlueAi, RedAi);
+			// the scenario's own layout, else the stand's: a rematch keeps the arena, so another layout starts afresh
+			const FString& Layout = FRobotTacticalLab::LayoutOf(Def, Sc);
+			const bool bSameArena = M->ArenaLayout == (FRobotArenaLayout::IsClassic(Layout) ? FString() : Layout);
+			if (M->bTestDuel && M->State != ERobotMatchState::Menu && bSameArena) bOk = M->RestartTestDuel(BlueKit, RedKit, BlueAi, RedAi);
 			if (!bOk)
 			{
 				if (M->State != ERobotMatchState::Menu) M->EnterMenu();
 				M->BlueDifficulty = BlueAi;
-				bOk = M->StartTestDuel(ERobotMatchMode::Watch, Def.Layout, BlueKit, RedKit, RedAi);
+				bOk = M->StartTestDuel(ERobotMatchMode::Watch, Layout, BlueKit, RedKit, RedAi);
 			}
 			if (!bOk || !M->bTestDuel || M->Robots.Num() < 2 || !M->Robots[0] || !M->Robots[1]) { EndEpisode(TEXT("no_start")); return; }
 			M->FinishPerks();
@@ -1004,6 +1010,7 @@ namespace
 				TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
 				O->SetStringField(TEXT("id"), Sc.Id);
 				O->SetNumberField(TEXT("version"), Sc.Version);
+				O->SetStringField(TEXT("layout"), FRobotTacticalLab::LayoutOf(Def, Sc));
 				O->SetStringField(TEXT("a"), Sc.A.Policy);
 				if (FRobotTacticalLab::IsLadder(Sc))
 				{

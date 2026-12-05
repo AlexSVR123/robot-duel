@@ -76,6 +76,8 @@ struct FTacticalStandScenario
 	UPROPERTY() int32 Version = 1;
 	UPROPERTY() FString Name;
 	UPROPERTY() FString Question;
+	/** DATA.arenaLayouts id this scenario is played on; empty: the stand's layout. Places are on this layout. */
+	UPROPERTY() FString Layout;
 	/** "ab" (also when left out): policy A against policy B, in one own and one opposing situation.
 	 *  "ladder": a level against a higher one (Level against EnemyLevel) in one or more "duel" situations. The subject
 	 *  plays A in every episode and B is left out; the verdict is on the lower level's success rate against Ceiling
@@ -194,6 +196,8 @@ struct ROBOTDUEL_API FRobotTacticalLab
 	static TArray<FString> Validate(const FTacticalStandDef& Def, const FRobotDuelData& Data);
 	static const FTacticalStandScenario* FindScenario(const FTacticalStandDef& Def, const FString& Id);
 	static const FTacticalStandSituation* FindSituation(const FTacticalStandScenario& S, const TCHAR* Role);
+	/** The layout a scenario is played on: its own, else the stand's. */
+	static const FString& LayoutOf(const FTacticalStandDef& Def, const FTacticalStandScenario& S) { return S.Layout.IsEmpty() ? Def.Layout : S.Layout; }
 	/** Every policy the scenario names exists in code (RobotTacticalPolicies); otherwise the first missing one. */
 	static bool Implemented(const FTacticalStandScenario& S, FString& Missing);
 
