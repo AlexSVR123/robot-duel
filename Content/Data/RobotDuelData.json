@@ -4930,6 +4930,11 @@
    "accel": 0.4,
    "turn": 0.3
   },
+  "movement": {
+   "reverse": 0.55,
+   "brake": 1.6,
+   "accelFloor": 0.35
+  },
   "splashShare": 0.35,
   "explosionPilotJolt": 0.06,
   "droneEngage": {
@@ -5136,6 +5141,49 @@
    "goalThink": 0.5,
    "goalPace": 1
   }
+ },
+ "aiRules": {
+  "hurtCore": 0.5,
+  "hurtHealth": 0.55,
+  "healMargin": 0.15,
+  "healMinDist": 9,
+  "shieldHealDist": 12,
+  "healStayCore": 0.8,
+  "healStayHealth": 0.75,
+  "healMaxTime": 14,
+  "healCooldown": 10,
+  "rushReach": 24,
+  "fasterRatio": 1.12,
+  "kiteReachMargin": 6,
+  "flankTurnRatio": 1.25,
+  "kiteReachShare": 0.9,
+  "kiteStandOff": 5,
+  "rushRange": 7,
+  "rushWeave": 0.7,
+  "flankRangeShare": 0.8,
+  "chaseAfter": 2.5,
+  "chaseRange": 7,
+  "kiteOrbit": 1.5,
+  "rushOrbit": 0.6,
+  "flankOrbit": 1.8,
+  "chaseOrbit": 1.6,
+  "orbitSeen": 0.8,
+  "orbitUnseen": 1.4,
+  "radialGain": 1.2,
+  "orbitSwapMin": 3,
+  "orbitSwapMax": 6,
+  "coverMinTactics": 0.5,
+  "coverReachShare": 1.5,
+  "coverExposure": 1.5,
+  "coverExposureCare": 2,
+  "coverRest": 0.6,
+  "coverRestCare": 0.8,
+  "coverWound": 0.08,
+  "coverOutTimeout": 5,
+  "coverQuiet": 15,
+  "coverPush": 8,
+  "coverRepick": 6,
+  "coverSeenRepick": 0.8
  },
  "presets": [
   {

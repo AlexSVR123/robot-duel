@@ -176,8 +176,9 @@ rd.BotMatch map=0 layout=parapet size=3+5 bluekit=kit_brawler_gun redkit=kit_bra
 
 The stand asks whether one way of playing a situation beats another: policy A against policy B, flown by the same AI
 pilot, with the real combat code, the `proving` layout (or the scenario's own `layout`) and the core kit. It measures the game and never changes it. No
-balance number, AI default or data file is edited by a run: a sweep or an override changes a loaded value for the run
-and puts it back, test duels pay nothing, and the command-line form refuses to start without `-RDProfileDir=`. A
+balance number, AI default or data file is edited by a run: a sweep, an override or a launch value changes a loaded
+value (or a console variable) for the run and puts it back, test duels pay nothing, and the command-line form refuses
+to start without `-RDProfileDir=`. A
 scenario that does not pass is a valid result, reported with its cause; it is never tuned until it passes.
 
 Code: `RobotTacticalLab.cpp` (the runner), `RobotTacticalStats.cpp` (data, bootstrap, verdict, knobs),
@@ -200,9 +201,11 @@ rd.TacticalLab stop                                           (ends a run; what 
 ```
 
 Other arguments: `observe=panel|cues` (TC04 only one way), `blocks=N` (fewer or more blocks than the suite),
-`out=<folder>`, `commit=<sha>` (recorded in the manifest; otherwise read from `.git`), `tick=N` (game ticks per game
-second, default `tickRate` from the data; `tick=0` goes back to real time times `speed`), `speed=N` (time dilation,
-used only with `tick=0`) and `quit` (leave the game when the run is done). Lists take `+`.
+`seed=N` (the first seed, instead of the suite's or the sweep's), `out=<folder>`, `commit=<sha>` (recorded in the
+manifest; otherwise read from `.git`), `tick=N` (game ticks per game second, default `tickRate` from the data; `tick=0`
+goes back to real time times `speed`), `speed=N` (time dilation, used only with `tick=0`), `tag=<name>` (added to the
+run id) and `quit` (leave the game when the run is done). Lists take `+`. The launch values below change the game
+itself for one run.
 
 Any build, including the packaged Shipping game on the ASUS PC (the game quits when the run is done):
 
@@ -211,8 +214,52 @@ RobotDuel.exe -RDTacticalLab=scenario=all,suite=smoke,commit=<sha> -RDProfileDir
 ```
 
 Results go to `D:/Builds/RobotDuel/Tactics/<run id>/` on Windows (`Saved/Tactics/` elsewhere, or `out=`). The run id
-is the UTC start time and the suite, sweep or `control`. Each episode is also a `TACTICAL_LAB_EPISODE` line in the
-log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
+is the UTC start time and the suite, sweep, `grid` or `control`, then the `tag=`. Each episode is also a
+`TACTICAL_LAB_EPISODE` line in the log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
+
+### Launch values
+
+Any number the game plays with can be changed for one run from the command line, with no new build and no edit to a
+data file: the stand sets it when the run starts and puts it back when it ends.
+
+```
+rd.TacticalLab scenario=TC01 suite=smoke set=reactors.standard.cooling:22                (one value for the whole run)
+rd.TacticalLab scenario=TC01 suite=smoke set=ai.normal.peekReaction:x0.5+rules.movement.reverse:0.7
+rd.TacticalLab scenario=TC01+TC04 vary=reactors.standard.cooling:28/22/18 blocks=32      (a sweep given at launch)
+rd.TacticalLab scenario=TC01 vary=legs.walker.speed:x0.8..x1.2@5+a.exposure:1/1.5/2     (a 5 x 3 grid, 15 points)
+rd.TacticalLab scenario=TC01 suite=decide pace=100                                      (the movement pace, 50 to 100)
+rd.TacticalLab scenario=TC01 suite=smoke stand=D:/Builds/RobotDuel/Tactics/tc01-wide.json (another stand file)
+rd.TacticalLab knobs                                                                     (lists every knob, below)
+RobotDuel.exe -RDTacticalLab=scenario=TC01,vary=aiRules.coverExposure:1/1.5/2,blocks=32,tag=cover -RDProfileDir=<dir> -nullrhi -unattended
+```
+
+- **A knob** is what a sweep names: a value of the game data by its JSON path (`weapons.laser.localHeatCapacity`,
+  `chassis.brawler.hp.arm`, `ai.normal.peekReaction`, `rules.critChance`), including the shared AI rules
+  `aiRules.<name>` and the movement rules `rules.movement.<name>` ([AI.md](AI.md), "Shared rules"); a console variable
+  as `cvar.<name>` (`cvar.rd.AI.Cover`, `cvar.rd.AI.MinHitChance`); or a parameter of a policy, `a.<param>`,
+  `b.<param>` or `enemy.<param>`, which goes into that policy's parameters in every chosen scenario.
+- **A value** is a number, or `x` and a factor on the value the knob holds when the run starts (`x1.2`; data knobs and
+  console variables only).
+- **`set=knob:value+knob:value`** holds those values for the whole run, after the stand file's `overrides`.
+- **`vary=knob:v1/v2/v3+knob:v1/v2`** plays every combination of the values (the last knob turns fastest), each as a
+  sweep value is played: its own blocks with the same seeds (`blocks=` and `seed=`, else the suite's), at the deciding
+  level unless `level=` says otherwise. A value may be a range, `lo..hi@n`: n values evenly from lo to hi, both
+  included (`18..28@6` is 18, 20, 22, 24, 26, 28; `x0.8..x1.2@5` is five factors). At most 1024 points; it cannot be
+  combined with `sweep=`. The report gives each grid's table and its largest leads; `episodes.csv` and `summary.csv`
+  carry the knobs and values in their `knob` and `value` columns, `;` between several, with `grid` as the sweep.
+- **`pace=N`** is `set=cvar.rd.MovementPercent:N` (50 to 100): the legs' speed and acceleration, dash and pounce scaled
+  from the data, as the developer setting does. Console variables are set before the data, so a leg knob in the same
+  `set=` lands on the paced value; do not vary the pace and set a leg knob in the same run, as each new pace rebuilds
+  the legs from the data. The run's pace is in the report and the manifest whether `pace=` was given or not.
+- **`stand=<file>`** reads another stand file (absolute, or under the project folder) instead of
+  `Content/Data/Tactics/TacticalStand.json`: a copy with a moved cover or a new scenario for one experiment. The
+  manifest records its path and checksum.
+- Everything is checked before the first episode: a path that does not resolve, a console variable the game does not
+  have, a policy parameter the policy does not read, a knob both set and varied. In the packaged game the spec cannot
+  hold spaces or commas (commas separate its arguments).
+- **`rd.TacticalLab knobs`** (or `-RDTacticalLab=knobs`) writes `knobs-<time>.csv` to the results folder: every knob
+  of the game data with its value, every `rd.*` console variable, and each scenario's policy
+  parameters (an empty value is the policy's own default).
 
 ### What a run does
 
@@ -236,7 +283,8 @@ log, and the run ends with one `TACTICAL_LAB_COMPLETE` line with every verdict.
   every tick covered four frames of game time and a busy machine coarsened the fight; those results are not
   comparable with fixed-step ones. The manifest records `tickRate`.
 - **Overrides.** `overrides` in the data (now `rules.critChance = 0`, so a lucky crit does not decide a 12 s window)
-  are set for the run and put back after it; the manifest records them. `critChance` only governs the shipped random
+  are set for the run and put back after it; the manifest records them. An override may also be a console variable
+  (`cvar.<name>`). `critChance` only governs the shipped random
   crits: keep `rd.CritMode` at -1 or 0 for a stand run, as zone crits (issue #82) ignore it.
 - **Fair information.** A policy is told its own robot as its own HUD shows it and the enemy through
   `RobotTacticalSight::Gate` only: nothing of the enemy while it is out of sight except its public kit and gunfire
@@ -279,9 +327,18 @@ and a locked gun fired again as soon as one pulse fitted, so there was no window
 The policies: `ai` (the plain AI, no orders), `push` (walks at the enemy, its start `x`, `z` until it has seen it,
 and fights from `range` metres in the open), `anchor`, `stand`, `peek` (`timeTo` 0 times the peek to the biggest
 pull, 1 to the biggest single round), `core`, `disarm`, `bait` (`range` 0 hands the push to the plain AI, above 0
-pushes as `push` does) and `kneel` (walks to `x`, `z`, goes down within `arrive` metres of it, and gets up while an
-enemy in sight is closer than `rise` metres, down again past `rise + 3`; `rise` 0 never gets up). The pilot carries a
-kneel order out only when the robot can kneel ([AI.md](AI.md)); the policy sees `bCanKneel` and how far down it is.
+pushes as `push` does; `flinch` 0 keeps it out for its whole `exposure` when it is shot at, where 1, the default, sends
+it back at the first shot; its notes add `flinched`, the showings fire cut short, and `gun_heat_max` and
+`core_heat_max`, the hottest the panel showed the enemy's live guns and core before the push, -1 without a panel) and
+`kneel` (walks to `x`, `z`, goes down within `arrive` metres of it, and gets up while an enemy in sight is closer
+than `rise` metres, down again past `rise + 3`; `rise` 0 never gets up). The pilot carries a kneel order out only when
+the robot can kneel ([AI.md](AI.md)); the policy sees `bCanKneel` and how far down it is.
+
+TC04 v3's bait never saw its enemy run hot: in the cooling sweep (main-73, December 2026) every bait episode, at every
+value and in both situations, pushed on its time limit (`cue=limit`). It steps back at the first shot, so the enemy
+fires only for moments at a time and its guns cool between showings. `flinch` and the heat notes are there to find out
+how long a showing has to be before the bait can work, for example
+`set=a.flinch:0 vary=a.exposure:1.2/2.4/3.6` (see "Launch values"; an `exposure` near `timeout`, 5 s by default, needs a longer `timeout` too).
 
 ### Level ladder
 
@@ -310,9 +367,11 @@ and its interval). `scenario=all` runs the ladder too, 192 more episodes in a sm
 
 A run folder holds:
 
-- `manifest.json`: commit, build, engine, data and stand versions (with a checksum of the stand file), arguments,
-  overrides, levels, the seeds of each scenario and sweep value, episode counts and wall times. It is written at the
-  start with `"status": "running"` and again at the end (`complete` or `stopped`).
+- `manifest.json`: commit, build, engine, data and stand versions (with the stand file's path and checksum), arguments,
+  overrides, the launch values (`set`: each knob as given and the value it got; `vary`: the axes; `gridPoints`), the
+  movement pace (`movementPace`), levels, the seeds and knob values of each scenario, sweep value and grid point,
+  episode counts and wall times. It is written at the start with `"status": "running"` and again at the end
+  (`complete` or `stopped`).
 - `episodes.csv`: one row per episode, written as it ends: scenario, sweep value, level, observation, situation,
   block, seed, arm (A or B), side, kits, whether it counted, success, alive, enemy out, share of the enemy core
   taken, duration, how it ended (`window`, `enemy_out`, `subject_out`, `over`, `no_start`, `stopped`), damage dealt and
