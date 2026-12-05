@@ -97,6 +97,40 @@ namespace
 		virtual FString Notes() const override { return FString::Printf(TEXT("exposed_s=%.1f"), Exposed); }
 	};
 
+	/** kneel (TC05 A): walks to (x, z) as stand does and goes down on both knees there, to fight from behind the cover at
+	 *  its waist. It gets up when the enemy is seen closer than Rise metres (0: never) and goes down again once it is seen
+	 *  further than Rise + 3 m. It fires whenever the enemy is in sight and it is not on its way down or up. */
+	struct FKneelPolicy : public IRobotTacticalPolicy
+	{
+		FVector2D At;
+		float Arrive = 1.f, Rise = 0.f;
+		bool bUp = false, bWasDown = false;
+		float DownFor = 0.f, FirstDown = -1.f;
+		int32 Downs = 0, Rises = 0;
+		explicit FKneelPolicy(const TMap<FString, float>& P)
+			: At(Point(P, TEXT("x"), TEXT("z"))), Arrive(FMath::Max(0.3f, Param(P, TEXT("arrive"), 1.f))), Rise(FMath::Max(0.f, Param(P, TEXT("rise"), 0.f))) {}
+		virtual void Think(const FRobotTacticalView& View, FRobotTacticalOrder& Out) override
+		{
+			Out.MoveTo = At;
+			Out.Arrive = Arrive;
+			if (Rise > 0.f && View.Enemy.bVisible && View.Enemy.Dist >= 0.f)
+			{
+				if (!bUp && View.Enemy.Dist < Rise) { bUp = true; ++Rises; }
+				else if (bUp && View.Enemy.Dist > Rise + 3.f) bUp = false;
+			}
+			Out.Kneel = !bUp && Within(View.Self.Pos, At, Arrive + 0.3f);
+			const bool bDown = View.Self.Kneel >= 1.f;
+			if (bDown)
+			{
+				DownFor += View.Dt;
+				if (FirstDown < 0.f) FirstDown = View.Time;
+				if (!bWasDown) ++Downs;
+			}
+			bWasDown = bDown;
+		}
+		virtual FString Notes() const override { return FString::Printf(TEXT("down_s=%.1f first_down_s=%.1f downs=%d rises=%d"), DownFor, FirstDown, Downs, Rises); }
+	};
+
 	/** peek (TC01 A): waits behind the wall at (coverX, coverZ) until its main gun is ready, steps out to (peekX, peekZ)
 	 *  past the wall's end, fires and steps back before the reply: Linger seconds after the main gun has fired, or once
 	 *  it has been in the enemy's sight for Exposure seconds, or after Timeout seconds out. Then it rests in cover for
@@ -305,7 +339,7 @@ namespace
 
 TArray<FString> RobotTacticalPolicies::Ids()
 {
-	return { TEXT("ai"), TEXT("push"), TEXT("anchor"), TEXT("stand"), TEXT("peek"), TEXT("core"), TEXT("disarm"), TEXT("bait") };
+	return { TEXT("ai"), TEXT("push"), TEXT("anchor"), TEXT("stand"), TEXT("peek"), TEXT("core"), TEXT("disarm"), TEXT("bait"), TEXT("kneel") };
 }
 
 bool RobotTacticalPolicies::Exists(const FString& Id)
@@ -317,6 +351,7 @@ TArray<FString> RobotTacticalPolicies::ParamNames(const FString& Id)
 {
 	if (Id == TEXT("anchor")) return { TEXT("x"), TEXT("z"), TEXT("leash"), TEXT("wasteful") };
 	if (Id == TEXT("stand")) return { TEXT("x"), TEXT("z"), TEXT("arrive") };
+	if (Id == TEXT("kneel")) return { TEXT("x"), TEXT("z"), TEXT("arrive"), TEXT("rise") };
 	if (Id == TEXT("push")) return { TEXT("x"), TEXT("z"), TEXT("range") };
 	if (Id == TEXT("peek")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ"), TEXT("exposure"), TEXT("rest"), TEXT("arrive"), TEXT("linger"), TEXT("timeout"), TEXT("timeTo") };
 	if (Id == TEXT("disarm")) return { TEXT("aimAt"), TEXT("guns") };
@@ -326,7 +361,7 @@ TArray<FString> RobotTacticalPolicies::ParamNames(const FString& Id)
 
 TArray<FString> RobotTacticalPolicies::RequiredParams(const FString& Id)
 {
-	if (Id == TEXT("anchor") || Id == TEXT("stand")) return { TEXT("x"), TEXT("z") };
+	if (Id == TEXT("anchor") || Id == TEXT("stand") || Id == TEXT("kneel")) return { TEXT("x"), TEXT("z") };
 	if (Id == TEXT("peek") || Id == TEXT("bait")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ") };
 	return {};
 }
@@ -337,6 +372,7 @@ TSharedPtr<IRobotTacticalPolicy> RobotTacticalPolicies::Make(const FString& Id, 
 	if (Id == TEXT("push")) return MakeShared<FPushPolicy>(Params);
 	if (Id == TEXT("anchor")) return MakeShared<FAnchorPolicy>(Params);
 	if (Id == TEXT("stand")) return MakeShared<FStandPolicy>(Params);
+	if (Id == TEXT("kneel")) return MakeShared<FKneelPolicy>(Params);
 	if (Id == TEXT("peek")) return MakeShared<FPeekPolicy>(Params);
 	if (Id == TEXT("core")) return MakeShared<FCorePolicy>();
 	if (Id == TEXT("disarm")) return MakeShared<FDisarmPolicy>(Params);

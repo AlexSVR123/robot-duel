@@ -187,6 +187,10 @@ void ARobotPawn::InitRobot(int32 InTeam, const FRobotLoadout& InLoadout, const F
 	const FLegsDef& Lg = D.Legs.FindChecked(Loadout.Legs);
 	HipM = Ch.Hip * Lg.HipMult;
 	HalfHeightM = (HipM + Ch.Size.H + 0.6f) * 0.5f;
+	// kneeling (RobotKneel.h): a frame that has the timings, on walker legs, gets its pose; a new robot stands
+	KneelDef = Ch.Kneel;
+	KneelPose = Loadout.Legs == TEXT("walker") && Ch.Kneel.Down > 0.f ? RobotLegFit::Kneel(RobotLegFit::ELegs::Walker, Loadout.Chassis == TEXT("aegis"), HipM) : RobotLegFit::FKneelPose();
+	Kneel = FRobotKneel();
 	const float HY = Ch.Size.W * 0.5f + 0.55f;
 	const float HX = FMath::Max(Ch.Size.D * 0.5f + 0.35f, Loadout.Legs == TEXT("tracks") ? 1.5f : 1.0f);
 	Body->SetBoxExtent(FVector(HX, HY, HalfHeightM) * RD_M);
@@ -778,7 +782,7 @@ FVector ARobotPawn::TorsoPos() const
 {
 	float H = 2.f;
 	if (const FChassisDef* Ch = URobotDuelDataSubsystem::D(this).Chassis.Find(Loadout.Chassis)) H = Ch->Size.H;
-	return GetActorLocation() + FVector(0.f, 0.f, (-HalfHeightM + HipM + H * 0.7f) * RD_M);
+	return GetActorLocation() + FVector(0.f, 0.f, (-HalfHeightM + HipM + H * 0.7f) * RD_M - KneelDropCm());
 }
 
 FVector ARobotPawn::PartPos(FName Key) const
@@ -828,6 +832,18 @@ bool ARobotPawn::IsImmobile() const
 	return false;
 }
 
+bool ARobotPawn::CanKneel() const
+{
+	if (!KneelPose.bCan || KneelDef.Down <= 0.f || IsOut() || IsImmobile() || DashT > 0.f || PounceT > 0.f || FRobotNet::IsOnline(this)) return false;
+	const FVector L = GetActorLocation();
+	return L.Z <= FRobotGround::Z(L.X, L.Y) + HalfHeightM * RD_M + 12.f; // on the ground, not in a leap
+}
+
+float ARobotPawn::KneelDropCm() const
+{
+	return Kneel.Holds() ? RobotLegFit::KneelAt(KneelPose, Kneel.Weight()).DropCm : 0.f;
+}
+
 float ARobotPawn::Health01() const
 {
 	const FRobotPart& T = Torso();
@@ -858,7 +874,7 @@ float ARobotPawn::Reach() const
 bool ARobotPawn::SuperReady() const
 {
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
-	if ((SuperId == TEXT("dash") || SuperId == TEXT("pounce")) && IsImmobile()) return false; // nothing left to push off with
+	if ((SuperId == TEXT("dash") || SuperId == TEXT("pounce")) && (IsImmobile() || Kneel.Holds())) return false; // nothing left to push off with, or on its knees
 	return !SuperId.IsEmpty() && FRobotSuperClock::Ready(SuperCd, SuperCharges, SuperMaxCharges()) && SuperBusy <= 0.f && C && C->bFighting && !IsOut() && !IsShopSafe();
 }
 
@@ -886,6 +902,8 @@ void ARobotPawn::Tick(float Dt)
 	const float WeaponDt = Dt;
 	Dt = FMath::Min(Dt, 0.05f);
 	TimeAlive += Dt;
+	// kneeling (RobotKneel.h): down or up at the frame's pace; a wreck stays as it fell
+	if (!IsOut()) Kneel.Step(Dt, Input.bKneel, CanKneel(), float(Vel.Size2D()), KneelDef.Down, KneelDef.Up);
 	if (!IsNetRemoteHuman()) UpdateMovement(Dt); // a friend's robot moves as its inputs arrive (ServerMoves)
 	else NetDropStaleInput(); // and its guns stop when they stop arriving
 	if (const auto* War = ARobotWar::Find(this); War && War->UsesTeamCourtyards()) bSafe = War->IsShopProtected(this);
@@ -936,9 +954,11 @@ void ARobotPawn::UpdateMovement(float Dt)
 	float MobSpeed, MobTurn;
 	Mobility(MobSpeed, MobTurn);
 	const FRobotInput& I = Input;
-	const float Thr = bActive ? FMath::Clamp(I.Throttle, -1.f, 1.f) : 0.f;
-	const float Trn = bActive ? FMath::Clamp(I.Turn, -1.f, 1.f) : 0.f;
-	const float Str = bActive ? FMath::Clamp(I.Strafe, -1.f, 1.f) : 0.f;
+	// on its knees, on the way down or up, or stopping to go down: the legs hold the hull, which neither walks nor turns
+	const bool bLegsFree = bActive && !Kneel.Holds() && !(I.bKneel && CanKneel());
+	const float Thr = bLegsFree ? FMath::Clamp(I.Throttle, -1.f, 1.f) : 0.f;
+	const float Trn = bLegsFree ? FMath::Clamp(I.Turn, -1.f, 1.f) : 0.f;
+	const float Str = bLegsFree ? FMath::Clamp(I.Strafe, -1.f, 1.f) : 0.f;
 
 	HullYaw = WrapAng(HullYaw + Trn * Stats.Turn * DEG * MobTurn * FxTurn * Dt);
 	const FVector Fwd(FMath::Cos(HullYaw), FMath::Sin(HullYaw), 0.f), Right(-FMath::Sin(HullYaw), FMath::Cos(HullYaw), 0.f);
@@ -1073,7 +1093,7 @@ bool ARobotPawn::CanFire(const FRobotWeapon& W, bool bSalvo) const
 	const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(this);
 	const FRobotPart* P = Parts.Find(W.PartKey);
 	const FRobotPart* Mount=Parts.Find(FName(*W.Fit.Slot));
-	return !IsOut() && !IsShopSafe() && JamT <= 0.f && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*this,W,bSalvo) && P && !P->bDestroyed && !P->bDetached && (!Mount || (!Mount->bDestroyed && !Mount->bDetached)) && C && C->bFighting;
+	return !IsOut() && !IsShopSafe() && JamT <= 0.f && !Kneel.InMotion() && W.HasShotHeatRoom() && RobotWeaponHeatBudget::CoreRoom(*this,W,bSalvo) && P && !P->bDestroyed && !P->bDetached && (!Mount || (!Mount->bDestroyed && !Mount->bDetached)) && C && C->bFighting;
 }
 
 void ARobotPawn::UpdateWeapons(float Dt)
@@ -1979,7 +1999,10 @@ void ARobotPawn::UpdateGait(float Dt)
 	}
 
 	// ---- pose: each leg from its foot up to its hip, the knee folded as far as the top of the thigh must come down to
-	// stay on the hip, the sole flat on the ground; the body rides on the legs
+	// stay on the hip, the sole flat on the ground; the body rides on the legs. Kneeling (RobotLegFit::Kneel) brings the
+	// hips down, and each foot steps back from where it stands and rolls onto its toe, heel up.
+	const RobotLegFit::FKneelStep KneelNow = RobotLegFit::KneelAt(KneelPose, Kneel.Weight());
+	const FVector HullAhead = Frame.GetRotation().GetForwardVector().GetSafeNormal2D();
 	for (int32 I = 0; I < LegRigs.Num() && I < Gait.NumFeet; ++I)
 	{
 		const FLegRig& Rig = LegRigs[I];
@@ -1988,14 +2011,14 @@ void ARobotPawn::UpdateGait(float Dt)
 		USceneComponent* Sole = Rig.Sole.Get();
 		if (!Leg || !Leg->GetAttachParent()) continue;
 		const FRobotGaitFoot& F = Gait.Feet[I];
-		const FVector Foot = FVector(F.Pos.X, F.Pos.Y, F.Z) - GaitShift;
-		const FVector Hip = Frame.TransformPosition(Rig.Rest + FVector(0.f, 0.f, Gait.BodyCm));
+		const FVector Foot = FVector(F.Pos.X, F.Pos.Y, F.Z) - GaitShift - HullAhead * KneelNow.BackCm + FVector(0.f, 0.f, KneelNow.AnkleUpCm);
+		const FVector Hip = Frame.TransformPosition(Rig.Rest + FVector(0.f, 0.f, Gait.BodyCm - KneelNow.DropCm));
 		const FTransform Parent = Leg->GetAttachParent()->GetComponentTransform();
 		// the sole keeps the heading it was put down with and lies on the ground (on its slope, where there is one).
 		// RobotLegFit::Pose is shared with RobotLegFitTest, which checks every such pose for plates cutting into the
 		// foot or into each other across the knee, and for the top of the leg leaving its hip.
 		const FQuat Flat = FQuat(FRotator(FMath::RadiansToDegrees(F.Pitch), FMath::RadiansToDegrees(F.Yaw), 0.f));
-		const FQuat OnGround = FQuat::FindBetweenNormals(FVector::UpVector, GroundUp(F.Pos)) * Flat;
+		const FQuat OnGround = FQuat::FindBetweenNormals(FVector::UpVector, GroundUp(F.Pos)) * Flat * FQuat(FRotator(-KneelNow.ToeDownDeg, 0.f, 0.f));
 		const RobotLegFit::FPose P = RobotLegFit::Pose(Parent.InverseTransformVector(Hip - Foot), HipCm, Rig.Knee, Parent.GetRotation(), OnGround);
 		Leg->SetRelativeLocationAndRotation(Parent.InverseTransformPosition(Foot), P.Shin);
 		if (Thigh) Thigh->SetRelativeRotation(P.Thigh);
@@ -2017,7 +2040,7 @@ void ARobotPawn::UpdateGait(float Dt)
 			if (USceneComponent* Sleeve = R.Sleeve.Get()) Sleeve->SetRelativeLocationAndRotation(Top + Dir * R.SleeveAtCm, Turn);
 		}
 	}
-	if (TorsoPivot) TorsoPivot->SetRelativeLocation(FVector(0.f, 0.f, Gait.BodyCm));
+	if (TorsoPivot) TorsoPivot->SetRelativeLocation(FVector(0.f, 0.f, Gait.BodyCm - KneelNow.DropCm));
 }
 
 void ARobotPawn::SyncVisual(float Dt)
