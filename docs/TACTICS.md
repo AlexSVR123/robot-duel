@@ -423,7 +423,11 @@ beat five attackers with the same equipment; TA01 asks it at 1v1, 3v3 and 5v5 on
   and how the attack won (defenders out, objective taken), the defence's rate with its interval, the mean fight length
   and the verdict, with the share of each team put out. A second table, "How the window decides", reads the same
   episodes with a shorter window (60, 90, ... s): an attack win after that time would have been a defence win, so it
-  shows how much of the defence's rate is only the clock. Sweeps get a table per team size.
+  shows how much of the defence's rate is only the clock. Sweeps and a `vary=` grid get a table with a column per
+  team size.
+- **Launch values.** `set=` and `vary=` reach an assault's policies (`set=enemy.rush:1`, `vary=a.leash:1.5/5`) and
+  the game data as in any scenario; `b.` and the places (`a.x`, `enemy.r`, ...) are refused, since an assault has no B
+  and the stand gives every robot its post or the objective.
 - **CSV.** In `episodes.csv` an assault row is the defence's: `success` is a defence win, `subject_alive` any
   defender alive, `enemy_out` every attacker out, `core_lost` the share of attackers out, `own_core_lost` the share of
   defenders out, `dealt` and `taken` the damage each team dealt, `shots` and `hits` the defence's; `end` is

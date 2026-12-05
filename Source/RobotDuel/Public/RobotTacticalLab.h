@@ -302,7 +302,8 @@ struct ROBOTDUEL_API FRobotTacticalLab
 	static TArray<TArray<FRobotTacticalSet>> GridPoints(const TArray<TArray<FRobotTacticalSet>>& Axes);
 	/** Everything wrong with launch values for these scenarios (indices into Def.Scenarios): a data knob that does not
 	 *  resolve, a console variable the game does not have, a policy knob for a parameter the policy it reaches does not
-	 *  read (b. in a ladder or assault), a factor on a policy knob. Empty when they can run. */
+	 *  read (b. in a ladder or assault), an assault's places (x, z, r: the stand sets them), a factor on a policy knob.
+	 *  Empty when they can run. */
 	static TArray<FString> CheckSets(const FTacticalStandDef& Def, const TArray<int32>& Scenarios, const TArray<FRobotTacticalSet>& Sets, const FRobotDuelData& Data);
 	/** What a launch value gives a knob that holds Current. */
 	static double Resolve(const FRobotTacticalSet& Set, double Current) { return Set.bScale ? Current * Set.Value : Set.Value; }

@@ -805,6 +805,8 @@ bool FRobotTacticalLaunchTest::RunTest(const FString&)
 		const TArray<int32> OnAssault = { int32(Ta01 - S.Scenarios.GetData()) };
 		TestTrue(TEXT("assault launch values reach the defence's leash and the attack's rush"), Checks(TEXT("a.leash:2+enemy.rush:1"), OnAssault));
 		TestFalse(TEXT("an assault has no B policy to configure"), Checks(TEXT("b.leash:2"), OnAssault));
+		TestFalse(TEXT("an assault's posts are the stand's, not a launch value"), Checks(TEXT("a.x:0"), OnAssault));
+		TestFalse(TEXT("an assault's objective is the stand's, not a launch value"), Checks(TEXT("enemy.r:9"), OnAssault));
 		TArray<TArray<FRobotTacticalSet>> AssaultAxes;
 		if (TestTrue(TEXT("an assault can vary both team policies"), FRobotTacticalLab::ParseGrid(TEXT("a.leash:1.5/5+enemy.rush:0/1"), AssaultAxes, Error)))
 		{

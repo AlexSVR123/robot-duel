@@ -764,6 +764,13 @@ TArray<FString> FRobotTacticalLab::CheckSets(const FTacticalStandDef& Def, const
 		{
 			if (!Def.Scenarios.IsValidIndex(I)) continue;
 			const FTacticalStandScenario& Sc = Def.Scenarios[I];
+			// the stand gives every robot of an assault its post or the objective as x, z (and r): a value set for them would be
+			// overwritten without a word
+			if (IsAssault(Sc) && Who != TEXT("b") && (Param == TEXT("x") || Param == TEXT("z") || Param == TEXT("r")))
+			{
+				E.AddUnique(FString::Printf(TEXT("%s: %s is an assault, which sets the posts and the objective itself"), *S.Knob, *Sc.Id));
+				continue;
+			}
 			TArray<const FTacticalStandPolicy*> Targets;
 			if (Who == TEXT("a")) Targets.Add(&Sc.A);
 			else if (Who == TEXT("b"))
