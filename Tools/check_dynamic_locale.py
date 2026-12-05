@@ -1374,7 +1374,7 @@ def main():
             errors.append(f"mode name: {key!r} must start with 'Уничтожение', got {value!r}")
     for source, wanted in CASE_CASES.items():
         check(f"case {source!r}", translate(table, prepared, source), wanted)
-    if ["Damage", "damage"] not in case_groups(table):
+    if not any({"Damage", "damage"} <= set(group) for group in case_groups(table)):
         errors.append("the catalog is expected to hold keys that differ only by case")
     for name in PEOPLE:
         check(f"person {name!r}", show_name(table, prepared, name, True), name)
