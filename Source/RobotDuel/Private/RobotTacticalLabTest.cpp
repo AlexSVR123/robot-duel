@@ -381,7 +381,7 @@ bool FRobotTacticalAssaultTest::RunTest(const FString&)
 	// ---- the attackers' play: walk to the objective unseen, fight where they are when they see a defender, hold it once in
 	{
 		const FVector2D Goal(0.f, -30.f);
-		TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("assault"), { { TEXT("x"), Goal.X }, { TEXT("z"), Goal.Y }, { TEXT("r"), 4.5f } });
+		TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("assault"), { { TEXT("x"), 0.f }, { TEXT("z"), -30.f }, { TEXT("r"), 4.5f } });
 		FRobotTacticalView V = View(1.f, FVector2D(0.f, 41.f));
 		FRobotTacticalOrder O;
 		P->Think(V, O);
@@ -393,7 +393,7 @@ bool FRobotTacticalAssaultTest::RunTest(const FString&)
 		O = FRobotTacticalOrder(); P->Think(V, O);
 		TestTrue(TEXT("assault: in the objective, it holds it whatever it sees"), O.MoveTo.IsSet() && O.MoveTo->Equals(Goal));
 		TestTrue(*FString::Printf(TEXT("assault: notes when it first saw a defender and reached the objective (%s)"), *P->Notes()), P->Notes().Contains(TEXT("first_sight_s=5.0 reached_s=9.0")));
-		TSharedPtr<IRobotTacticalPolicy> Rush = RobotTacticalPolicies::Make(TEXT("assault"), { { TEXT("x"), Goal.X }, { TEXT("z"), Goal.Y }, { TEXT("r"), 4.5f }, { TEXT("rush"), 1.f } });
+		TSharedPtr<IRobotTacticalPolicy> Rush = RobotTacticalPolicies::Make(TEXT("assault"), { { TEXT("x"), 0.f }, { TEXT("z"), -30.f }, { TEXT("r"), 4.5f }, { TEXT("rush"), 1.f } });
 		V.Time = 5.f; V.Self.Pos = FVector2D(0.f, 10.f);
 		O = FRobotTacticalOrder(); Rush->Think(V, O);
 		TestTrue(TEXT("assault rush=1: it keeps walking under fire"), O.MoveTo.IsSet() && O.MoveTo->Equals(Goal));

@@ -631,14 +631,14 @@ namespace
 			const FVector2D DefenceLooks = Frame.ToWorld(StartsMid);
 			for (int32 I = 0; I < X.Size; ++I)
 			{
-				ARobotPawn* Def = Defenders[I].Get();
-				ARobotPawn* Att = Attackers[I].Get();
+				ARobotPawn* Guard = Defenders[I].Get(); // not "Def": that is the stand's data
+				ARobotPawn* Raider = Attackers[I].Get();
 				const FTacticalStandPoint& Post = X.Posts[I];
 				const FTacticalStandPoint& Start = X.Starts[I];
-				Def->Place(Frame.ToWorld(FVector2D(Post.X, Post.Z)), Frame.Yaw(Post.Yaw));
-				Att->Place(Frame.ToWorld(FVector2D(Start.X, Start.Z)), Frame.Yaw(Start.Yaw));
-				if (X.SubjectCore < 1.f) WeakenCore(*Def, FMath::Clamp(X.SubjectCore, 0.01f, 1.f));
-				if (X.EnemyCore < 1.f) WeakenCore(*Att, FMath::Clamp(X.EnemyCore, 0.01f, 1.f));
+				Guard->Place(Frame.ToWorld(FVector2D(Post.X, Post.Z)), Frame.Yaw(Post.Yaw));
+				Raider->Place(Frame.ToWorld(FVector2D(Start.X, Start.Z)), Frame.Yaw(Start.Yaw));
+				if (X.SubjectCore < 1.f) WeakenCore(*Guard, FMath::Clamp(X.SubjectCore, 0.01f, 1.f));
+				if (X.EnemyCore < 1.f) WeakenCore(*Raider, FMath::Clamp(X.EnemyCore, 0.01f, 1.f));
 				// each defender holds its own post, every attacker goes for the same objective
 				TMap<FString, float> Hold = ParamsFor(Sc.A, TEXT("a"), E.Variant);
 				Hold.Add(TEXT("x"), Post.X); Hold.Add(TEXT("z"), Post.Z);
@@ -648,7 +648,7 @@ namespace
 				const TSharedPtr<IRobotTacticalPolicy> AttPolicy = RobotTacticalPolicies::Make(X.EnemyPolicy.Policy, Go);
 				DefencePolicies.Add(DefPolicy);
 				AttackPolicies.Add(AttPolicy);
-				if (!Attach(Def, nullptr, DefenceLooks, DefPolicy, E.Observe, Frame, true) || !Attach(Att, nullptr, ZoneAt, AttPolicy, ERobotObserve::Panel, Frame, true))
+				if (!Attach(Guard, nullptr, DefenceLooks, DefPolicy, E.Observe, Frame, true) || !Attach(Raider, nullptr, ZoneAt, AttPolicy, ERobotObserve::Panel, Frame, true))
 				{
 					EndEpisode(TEXT("no_start"));
 					return;
