@@ -2,6 +2,8 @@
 #include "RobotLocale.h"
 #include "RobotSound.h"
 #include "RobotMenuAudio.h"
+#include "RobotHitCallouts.h"
+#include "RobotAnnouncer.h"
 #include "RobotDuelHUD.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -178,6 +180,7 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 			GConfig->GetFloat(Section, TEXT("Volume"), V.Volume, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("MusicVolume"), V.MusicVolume, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("AmbienceVolume"), V.AmbienceVolume, GGameUserSettingsIni);
+			GConfig->GetFloat(Section, TEXT("AnnouncerLevel"), V.AnnouncerLevel, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 			GConfig->GetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
 			GConfig->GetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
@@ -199,6 +202,8 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 		SanitizeAimBindings(V);
 		V.PartLockSensitivity = FMath::IsFinite(V.PartLockSensitivity) ? FMath::Clamp(V.PartLockSensitivity, .5f, 2.f) : 1.f;
 		if (!V.bPartLock) V.bPartLockAlways = false;
+		V.AnnouncerLevel = FMath::IsFinite(V.AnnouncerLevel) ? FMath::Clamp(V.AnnouncerLevel, -1.f, 1.f) : 1.f;
+		FRobotHitTuning::Load(); // the hidden hit-feedback tuning (rd.Hits.*)
 		if (V.Language.IsEmpty()) V.Language = FRobotLocale::DefaultLanguage();
 		FRobotLocale::SetLanguage(V.Language);
 		if (UGameUserSettings* S = Gus())
@@ -270,6 +275,7 @@ void FRobotVideo::Save()
 		GConfig->SetFloat(Section, TEXT("Volume"), V.Volume, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("MusicVolume"), V.MusicVolume, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("AmbienceVolume"), V.AmbienceVolume, GGameUserSettingsIni);
+		GConfig->SetFloat(Section, TEXT("AnnouncerLevel"), V.AnnouncerLevel, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("ArcadeControls"), V.bArcadeControls, GGameUserSettingsIni);
 		GConfig->SetFloat(Section, TEXT("MouseSens"), V.MouseSens, GGameUserSettingsIni);
 		GConfig->SetBool(Section, TEXT("PartLock"), V.bPartLock, GGameUserSettingsIni);
@@ -321,6 +327,7 @@ FString FRobotVideo::RowName(ERobotVideoRow Row)
 	case ERobotVideoRow::Volume: return TEXT("Sound volume");
 	case ERobotVideoRow::MusicVolume: return TEXT("Music volume");
 	case ERobotVideoRow::AmbienceVolume: return TEXT("Menu ambience volume");
+	case ERobotVideoRow::Announcer: return TEXT("Announcer");
 	case ERobotVideoRow::Controls: return TEXT("Controls");
 	case ERobotVideoRow::MouseSens: return TEXT("Mouse sensitivity");
 	case ERobotVideoRow::View: return TEXT("Pilot view");
@@ -361,6 +368,8 @@ FString FRobotVideo::RowValue(ERobotVideoRow Row)
 	case ERobotVideoRow::Volume: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.Volume * 100.f));
 	case ERobotVideoRow::MusicVolume: return V.MusicVolume <= 0.f ? FString(TEXT("Off")) : FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.MusicVolume * 100.f));
 	case ERobotVideoRow::AmbienceVolume: return V.AmbienceVolume <= 0.f ? FString(TEXT("Off")) : FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.AmbienceVolume * 100.f));
+	case ERobotVideoRow::Announcer: return V.AnnouncerLevel < 0.f ? FString(TEXT("Off")) : V.AnnouncerLevel <= 0.f ? FString(TEXT("Text only"))
+		: FString::Printf(TEXT("Voice %d%%"), FMath::RoundToInt(V.AnnouncerLevel * 100.f));
 	case ERobotVideoRow::Controls: return V.bArcadeControls ? TEXT("Arcade") : TEXT("Classic (tank)");
 	case ERobotVideoRow::MouseSens: return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V.MouseSens * 100.f));
 	case ERobotVideoRow::View: return V.bCockpitView ? TEXT("Cockpit") : TEXT("Behind the robot");
@@ -392,6 +401,7 @@ FString FRobotVideo::RowHint(ERobotVideoRow Row)
 	case ERobotVideoRow::Volume: return TEXT("Everything you hear. The music and the menu ambience have their own levels under it.");
 	case ERobotVideoRow::MusicVolume: return TEXT("The main menu theme.");
 	case ERobotVideoRow::AmbienceVolume: return TEXT("Hangar air, distant guns, machinery and radio in the main menu.");
+	case ERobotVideoRow::Announcer: return TEXT("Callouts for kills, streaks, broken parts and control points, read out by the announcer. Text only keeps the callouts and mutes the voice.");
 	case ERobotVideoRow::Controls: return TEXT("Arcade: W/S/A/D move where the camera looks and the legs turn by themselves; the mouse aims. Classic: A/D turn the legs, Z/X sidestep.");
 	case ERobotVideoRow::MouseSens: return TEXT("How fast the camera and the crosshair follow the mouse.");
 	case ERobotVideoRow::View: return FString::Printf(TEXT("Cockpit: fly from inside the cabin, with the gun barrels in view. %s switches during a fight."), *BindingKey(ERobotAimBinding::CockpitView).GetDisplayName().ToString());
@@ -445,6 +455,17 @@ void FRobotVideo::Step(UWorld* World, ERobotVideoRow Row, int32 Dir)
 	case ERobotVideoRow::Volume: V.Volume = StepF(V.Volume, 0.1f, 0.f, 1.5f, Dir); break;
 	case ERobotVideoRow::MusicVolume: V.MusicVolume = StepF(V.MusicVolume, 0.1f, 0.f, 1.f, Dir); break;
 	case ERobotVideoRow::AmbienceVolume: V.AmbienceVolume = StepF(V.AmbienceVolume, 0.1f, 0.f, 1.f, Dir); break;
+	case ERobotVideoRow::Announcer:
+	{
+		// off, text only, then the voice in quarters; a voice level speaks a line so the level can be heard
+		static constexpr float Levels[] = { -1.f, 0.f, .25f, .5f, .75f, 1.f };
+		const int32 N = UE_ARRAY_COUNT(Levels);
+		int32 I = N - 1;
+		for (int32 k = 0; k < N; ++k) if (FMath::IsNearlyEqual(Levels[k], V.AnnouncerLevel, .01f)) I = k;
+		V.AnnouncerLevel = Levels[FMath::Clamp(I + (Dir < 0 ? -1 : 1), 0, N - 1)];
+		if (V.AnnouncerLevel > 0.f) FRobotAnnouncer::SayNow(World, TEXT("engage"));
+		break;
+	}
 	case ERobotVideoRow::Controls: V.bArcadeControls = !V.bArcadeControls; break;
 	case ERobotVideoRow::MouseSens: V.MouseSens = StepF(V.MouseSens, 0.1f, 0.3f, 3.f, Dir); break;
 	case ERobotVideoRow::PartLockSensitivity: V.PartLockSensitivity = StepF(V.PartLockSensitivity, .25f, .5f, 2.f, Dir); break;
