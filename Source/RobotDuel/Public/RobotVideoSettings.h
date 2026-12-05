@@ -19,7 +19,7 @@ enum class ERobotVideoRow : uint8
 {
 	Brightness, Gamma, Contrast, Bloom, MotionBlur,
 	Quality, Resolution, WindowMode, RenderScale, VSync, FrameLimit,
-	UiSize, HudText, Volume, MusicVolume, AmbienceVolume, Announcer, Controls, MouseSens, View, CockpitMotion, Language, PartLock,
+	UiSize, HudText, Volume, MusicVolume, AmbienceVolume, Announcer, Controls, MouseSens, ZoomLevels, View, CockpitMotion, Language, PartLock,
 	PartLockKey, PartLockLeftKey, PartLockRightKey, PartLockSensitivity, PartLockRelease, PartLockRadius,
 	Count
 };
@@ -51,6 +51,8 @@ struct ROBOTDUEL_API FRobotVideo
 	/** Arcade: W/A/S/D move relative to the camera and the legs turn by themselves. Off = classic tank steering. */
 	bool bArcadeControls = true;
 	float MouseSens = 1.f;    // multiplier on the mouse look speed
+	/** Optical zoom steps on the zoom key (RobotAimZoom.h): 1 = hold to zoom, 2 or 3 = each press steps 2.5x, 4x, 6x, then normal. */
+	int32 ZoomLevels = 1;
 	/** Local target/part selection; CVar rd.PartLock can override the enabled flag. */
 	bool bPartLock = false;
 	bool bPartLockAlways = false;
@@ -95,6 +97,9 @@ struct ROBOTDUEL_API FRobotVideo
 	static FKey PartLockKey() { return BindingKey(ERobotAimBinding::Activate); }
 	static constexpr int32 BindingCount() { return int32(ERobotAimBinding::Count); }
 	static constexpr int32 MainRowCount() { return int32(ERobotVideoRow::PartLock) + 1; }
+	static constexpr int32 MaxZoomLevels = 3;
+	/** Saved input is untrusted: anything outside 1..MaxZoomLevels means the default single held zoom. */
+	static int32 SanitizeZoomLevels(int32 Levels) { return Levels >= 1 && Levels <= MaxZoomLevels ? Levels : 1; }
 	/** Mode, every binding, then the three sliders: part switch, release and lock-on radius. */
 	static constexpr int32 AimRowCount() { return BindingCount() + 4; }
 	/** The setting on a row of the auto aim page, or ERobotVideoRow::Count for a key row. */
