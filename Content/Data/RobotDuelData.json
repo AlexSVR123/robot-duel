@@ -5917,6 +5917,291 @@
      "r": 6
     }
    ]
+  },
+  "outpost": {
+   "name": "Outpost",
+   "radius": 48,
+   "wallHeight": 3.4,
+   "spawnDistance": 40,
+   "pillars": [
+    {
+     "x": -9,
+     "y": -7
+    },
+    {
+     "x": -9,
+     "y": 7
+    },
+    {
+     "x": 9,
+     "y": -7
+    },
+    {
+     "x": 9,
+     "y": 7
+    }
+   ],
+   "lowWalls": [
+    {
+     "x": -20,
+     "z": -6,
+     "length": 5,
+     "rot": 0
+    },
+    {
+     "x": -20,
+     "z": 6,
+     "length": 5,
+     "rot": 0
+    },
+    {
+     "x": 20,
+     "z": -6,
+     "length": 5,
+     "rot": 0
+    },
+    {
+     "x": 20,
+     "z": 6,
+     "length": 5,
+     "rot": 0
+    }
+   ],
+   "containers": [
+    {
+     "x": 0,
+     "z": -18.2,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": 0,
+     "z": 18.2,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": -12.5,
+     "z": -18.2,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": -12.5,
+     "z": 18.2,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": 12.5,
+     "z": -18.2,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": 12.5,
+     "z": 18.2,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": -25,
+     "z": -18.2,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": -25,
+     "z": 18.2,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": 25,
+     "z": -18.2,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": 25,
+     "z": 18.2,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 0,
+     "twist": 0
+    },
+    {
+     "x": -9.15,
+     "z": -36,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": -9.15,
+     "z": 36,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": -3.05,
+     "z": -36,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": -3.05,
+     "z": 36,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": 3.05,
+     "z": -36,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": 3.05,
+     "z": 36,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": 9.15,
+     "z": -36,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": 9.15,
+     "z": 36,
+     "rot": 0,
+     "height": 3,
+     "colorIdx": 3,
+     "twist": 0
+    }
+   ],
+   "crates": [],
+   "barrels": [],
+   "shops": [],
+   "marks": [
+    {
+     "name": "objective_blue",
+     "cx": 0,
+     "cz": -30,
+     "r": 4.5
+    },
+    {
+     "name": "objective_red",
+     "cx": 0,
+     "cz": 30,
+     "r": 4.5
+    },
+    {
+     "name": "post_blue_1",
+     "cx": 0,
+     "cz": -22.6,
+     "r": 1
+    },
+    {
+     "name": "post_blue_2",
+     "cx": -12.5,
+     "cz": -22.6,
+     "r": 1
+    },
+    {
+     "name": "post_blue_3",
+     "cx": 12.5,
+     "cz": -22.6,
+     "r": 1
+    },
+    {
+     "name": "post_blue_4",
+     "cx": -25,
+     "cz": -22.6,
+     "r": 1
+    },
+    {
+     "name": "post_blue_5",
+     "cx": 25,
+     "cz": -22.6,
+     "r": 1
+    },
+    {
+     "name": "post_red_1",
+     "cx": 0,
+     "cz": 22.6,
+     "r": 1
+    },
+    {
+     "name": "post_red_2",
+     "cx": -12.5,
+     "cz": 22.6,
+     "r": 1
+    },
+    {
+     "name": "post_red_3",
+     "cx": 12.5,
+     "cz": 22.6,
+     "r": 1
+    },
+    {
+     "name": "post_red_4",
+     "cx": -25,
+     "cz": 22.6,
+     "r": 1
+    },
+    {
+     "name": "post_red_5",
+     "cx": 25,
+     "cz": 22.6,
+     "r": 1
+    },
+    {
+     "name": "staging_blue",
+     "cx": 0,
+     "cz": -41,
+     "r": 9
+    },
+    {
+     "name": "staging_red",
+     "cx": 0,
+     "cz": 41,
+     "r": 9
+    }
+   ]
   }
  },
  "kitPresets": [

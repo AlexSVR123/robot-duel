@@ -1,5 +1,5 @@
 {
-	"version": 5,
+	"version": 6,
 	"about": "The tactical stand (docs/TACTICS.md, 'The tactical stand'). Places are prototype metres in the situation's frame: x across, z toward red, as if the subject played blue; the stand mirrors z for the episodes where the subject plays red. A run changes nothing in the game's data: sweeps and overrides are put back when it ends.",
 	"layout": "proving",
 	"levels": { "rookie": "easy", "veteran": "normal", "ace": "hard" },
@@ -162,6 +162,62 @@
 				{ "name": "aim_error", "knob": "ai.easy.aimError", "values": [ 2.6, 3.4, 4.2, 5.0 ], "blocks": 10, "firstSeed": 9301, "level": "rookie" }
 			],
 			"notes": "v1 (issue #145): the owner's rule that a Rookie should almost never beat the next level up. Mirror duels of three core kit robots (light close-range, medium ballistic, heavy long-range) from the proving ground's own spawns, 60 m apart with the centre containers between them; both pilots fly the plain AI with no orders, so only the levels differ. A block is one seed: each duel twice with the Rookie on blue and twice on red, 12 episodes. A duel still open after 120 s counts as not won by the Rookie and is listed as neither. The ceiling of 15% on the top of the interval passes a Rookie that wins about one duel in ten or fewer with the smoke's 16 blocks. The sweep runs the Rookie's aim error from the old 2.6 up, to show which values keep it under the ceiling."
+		},
+		{
+			"id": "TA01",
+			"version": 1,
+			"kind": "assault",
+			"layout": "outpost",
+			"name": "Hold the line against an equal assault",
+			"question": "Do defenders who hold a cover line in front of their objective beat as many attackers with the same robots, at 1v1, 3v3 and 5v5, without the defence winning almost every fight?",
+			"metric": "defence",
+			"window": 180,
+			"capture": 10,
+			"floor": 0.5,
+			"ceiling": 0.8,
+			"observe": [ "panel" ],
+			"a": { "policy": "anchor", "params": { "leash": 1.5 } },
+			"situations": [
+				{
+					"role": "assault",
+					"name": "One defender on the centre post against one attacker",
+					"size": 1,
+					"subjectKit": "kit_brawler_gun", "enemyKit": "kit_brawler_gun",
+					"posts": [ { "x": 0, "z": -22.6, "yaw": 0 } ],
+					"starts": [ { "x": 0, "z": 41, "yaw": 180 } ],
+					"zone": { "x": 0, "z": -30, "r": 4.5 },
+					"enemyPolicy": { "policy": "assault", "params": {} },
+					"enemyCore": 1
+				},
+				{
+					"role": "assault",
+					"name": "Three defenders on the centre posts against three attackers",
+					"size": 3,
+					"subjectKit": "kit_brawler_gun", "enemyKit": "kit_brawler_gun",
+					"posts": [ { "x": 0, "z": -22.6, "yaw": 0 }, { "x": -12.5, "z": -22.6, "yaw": 0 }, { "x": 12.5, "z": -22.6, "yaw": 0 } ],
+					"starts": [ { "x": 0, "z": 41, "yaw": 180 }, { "x": -4, "z": 41, "yaw": 180 }, { "x": 4, "z": 41, "yaw": 180 } ],
+					"zone": { "x": 0, "z": -30, "r": 4.5 },
+					"enemyPolicy": { "policy": "assault", "params": {} },
+					"enemyCore": 1
+				},
+				{
+					"role": "assault",
+					"name": "Five defenders on the whole line against five attackers",
+					"size": 5,
+					"subjectKit": "kit_brawler_gun", "enemyKit": "kit_brawler_gun",
+					"posts": [ { "x": 0, "z": -22.6, "yaw": 0 }, { "x": -12.5, "z": -22.6, "yaw": 0 }, { "x": 12.5, "z": -22.6, "yaw": 0 }, { "x": -25, "z": -22.6, "yaw": 0 }, { "x": 25, "z": -22.6, "yaw": 0 } ],
+					"starts": [ { "x": 0, "z": 41, "yaw": 180 }, { "x": -4, "z": 41, "yaw": 180 }, { "x": 4, "z": 41, "yaw": 180 }, { "x": -8, "z": 41, "yaw": 180 }, { "x": 8, "z": 41, "yaw": 180 } ],
+					"zone": { "x": 0, "z": -30, "r": 4.5 },
+					"enemyPolicy": { "policy": "assault", "params": {} },
+					"enemyCore": 1
+				}
+			],
+			"sweeps": [
+				{ "name": "move_bloom", "knob": "ai.normal.moveBloom", "values": [ 0, 0.5, 1, 1.5 ], "blocks": 10, "firstSeed": 9401, "level": "veteran" },
+				{ "name": "rush", "knob": "enemy.rush", "values": [ 0, 1 ], "blocks": 10, "firstSeed": 9411, "level": "veteran" },
+				{ "name": "leash", "knob": "a.leash", "values": [ 1.5, 5 ], "blocks": 10, "firstSeed": 9421, "level": "veteran" }
+			],
+			"notes": "v1 (issue #159): the owner expects five robots holding a defence to beat five attacking robots with the same equipment. Fought on the outpost layout (DATA.arenaLayouts.outpost, docs/TACTICS.md \"Assault\"): each side has a line of low containers 18 m out from the centre with posts 4.4 m behind it, the objective (r 4.5 m) 7.4 m behind the posts, and a tall staging wall that hides the attack's starts 41 m out. Every robot is an autocannon brawler at the same level; both teams fly the plain AI under the stand's orders: a defender holds its post (anchor, leash 1.5 m) and fights from there, an attacker walks to the objective while it sees nobody and fights as the AI does when it sees a defender (assault). The attack wins by putting every defender out, or by standing in the objective with no defender in it for 10 s; the defence wins by putting every attacker out or holding until 180 s. A block is one seed: each size with the defence on blue and on red. The defence passes when its win rate is over the floor (50%: an edge) and under the ceiling (80%: not a wall that cannot be taken). The window curve in the report shows how much of the defence's rate is only the clock. Sweeps: move_bloom (the AI's aim penalty while it moves: the attack moves, the defence does not), rush (attackers that keep walking under fire) and leash (defenders that may leave their post by 5 m)."
 		}
 	]
 }

@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="960" viewBox="0 0 860 960" font-family="Helvetica, Arial, sans-serif">
+<rect width="860" height="960" fill="#24272b"/>
+<circle cx="430.0" cy="440.0" r="400.0" fill="#33363b" stroke="#c8a028" stroke-width="3"/>
+<line x1="96.7" y1="840.0" x2="96.7" y2="40.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="30.0" y1="773.3" x2="830.0" y2="773.3" stroke="#3d4146" stroke-width="1"/>
+<line x1="180.0" y1="840.0" x2="180.0" y2="40.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="30.0" y1="690.0" x2="830.0" y2="690.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="263.3" y1="840.0" x2="263.3" y2="40.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="30.0" y1="606.7" x2="830.0" y2="606.7" stroke="#3d4146" stroke-width="1"/>
+<line x1="346.7" y1="840.0" x2="346.7" y2="40.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="30.0" y1="523.3" x2="830.0" y2="523.3" stroke="#3d4146" stroke-width="1"/>
+<line x1="430.0" y1="840.0" x2="430.0" y2="40.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="30.0" y1="440.0" x2="830.0" y2="440.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="513.3" y1="840.0" x2="513.3" y2="40.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="30.0" y1="356.7" x2="830.0" y2="356.7" stroke="#3d4146" stroke-width="1"/>
+<line x1="596.7" y1="840.0" x2="596.7" y2="40.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="30.0" y1="273.3" x2="830.0" y2="273.3" stroke="#3d4146" stroke-width="1"/>
+<line x1="680.0" y1="840.0" x2="680.0" y2="40.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="30.0" y1="190.0" x2="830.0" y2="190.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="763.3" y1="840.0" x2="763.3" y2="40.0" stroke="#3d4146" stroke-width="1"/>
+<line x1="30.0" y1="106.7" x2="830.0" y2="106.7" stroke="#3d4146" stroke-width="1"/>
+<circle cx="430.0" cy="690.0" r="37.5" fill="#4b93d8" fill-opacity="0.25" stroke="#4b93d8" stroke-width="2"/>
+<text x="471.5" y="694.0" fill="#dddddd" font-size="11">objective</text>
+<circle cx="430.0" cy="190.0" r="37.5" fill="#d65a40" fill-opacity="0.25" stroke="#d65a40" stroke-width="2"/>
+<text x="471.5" y="194.0" fill="#dddddd" font-size="11">objective</text>
+<circle cx="430.0" cy="781.7" r="75.0" fill="none" stroke="#78e678" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="509.0" y="785.7" fill="#a8ffa8" font-size="11">attack starts here</text>
+<circle cx="430.0" cy="98.3" r="75.0" fill="none" stroke="#78e678" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="509.0" y="102.3" fill="#a8ffa8" font-size="11">attack starts here</text>
+<polygon points="372.7,498.3 355.0,480.7 337.3,498.3 355.0,516.0" fill="#aaaaaa" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="372.7,381.7 355.0,364.0 337.3,381.7 355.0,399.3" fill="#aaaaaa" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="522.7,498.3 505.0,480.7 487.3,498.3 505.0,516.0" fill="#aaaaaa" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="522.7,381.7 505.0,364.0 487.3,381.7 505.0,399.3" fill="#aaaaaa" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="284.2,485.8 242.5,485.8 242.5,494.2 284.2,494.2" fill="#d6a92a" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="284.2,385.8 242.5,385.8 242.5,394.2 284.2,394.2" fill="#d6a92a" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="617.5,485.8 575.8,485.8 575.8,494.2 617.5,494.2" fill="#d6a92a" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="617.5,385.8 575.8,385.8 575.8,394.2 617.5,394.2" fill="#d6a92a" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="455.4,581.2 404.6,581.2 404.6,602.1 455.4,602.1" fill="#6f9fbf" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="455.4,277.9 404.6,277.9 404.6,298.8 455.4,298.8" fill="#6f9fbf" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="351.2,581.2 300.4,581.2 300.4,602.1 351.2,602.1" fill="#6f9fbf" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="351.2,277.9 300.4,277.9 300.4,298.8 351.2,298.8" fill="#6f9fbf" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="559.6,581.2 508.8,581.2 508.8,602.1 559.6,602.1" fill="#6f9fbf" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="559.6,277.9 508.8,277.9 508.8,298.8 559.6,298.8" fill="#6f9fbf" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="247.1,581.2 196.2,581.2 196.2,602.1 247.1,602.1" fill="#6f9fbf" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="247.1,277.9 196.2,277.9 196.2,298.8 247.1,298.8" fill="#6f9fbf" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="663.8,581.2 612.9,581.2 612.9,602.1 663.8,602.1" fill="#6f9fbf" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="663.8,277.9 612.9,277.9 612.9,298.8 663.8,298.8" fill="#6f9fbf" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="379.2,729.6 328.3,729.6 328.3,750.4 379.2,750.4" fill="#2a4f66" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="379.2,129.6 328.3,129.6 328.3,150.4 379.2,150.4" fill="#2a4f66" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="430.0,729.6 379.2,729.6 379.2,750.4 430.0,750.4" fill="#2a4f66" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="430.0,129.6 379.2,129.6 379.2,150.4 430.0,150.4" fill="#2a4f66" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="480.8,729.6 430.0,729.6 430.0,750.4 480.8,750.4" fill="#2a4f66" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="480.8,129.6 430.0,129.6 430.0,150.4 480.8,150.4" fill="#2a4f66" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="531.7,729.6 480.8,729.6 480.8,750.4 531.7,750.4" fill="#2a4f66" stroke="#0a0a0a" stroke-width="1"/>
+<polygon points="531.7,129.6 480.8,129.6 480.8,150.4 531.7,150.4" fill="#2a4f66" stroke="#0a0a0a" stroke-width="1"/>
+<text x="430.0" y="595.7" fill="#ffffff" font-size="11" text-anchor="middle">1</text>
+<text x="430.0" y="292.3" fill="#ffffff" font-size="11" text-anchor="middle">1</text>
+<text x="325.8" y="595.7" fill="#ffffff" font-size="11" text-anchor="middle">1</text>
+<text x="325.8" y="292.3" fill="#ffffff" font-size="11" text-anchor="middle">1</text>
+<text x="534.2" y="595.7" fill="#ffffff" font-size="11" text-anchor="middle">1</text>
+<text x="534.2" y="292.3" fill="#ffffff" font-size="11" text-anchor="middle">1</text>
+<text x="221.7" y="595.7" fill="#ffffff" font-size="11" text-anchor="middle">1</text>
+<text x="221.7" y="292.3" fill="#ffffff" font-size="11" text-anchor="middle">1</text>
+<text x="638.3" y="595.7" fill="#ffffff" font-size="11" text-anchor="middle">1</text>
+<text x="638.3" y="292.3" fill="#ffffff" font-size="11" text-anchor="middle">1</text>
+<text x="353.8" y="744.0" fill="#ffffff" font-size="11" text-anchor="middle">3</text>
+<text x="353.8" y="144.0" fill="#ffffff" font-size="11" text-anchor="middle">3</text>
+<text x="404.6" y="744.0" fill="#ffffff" font-size="11" text-anchor="middle">3</text>
+<text x="404.6" y="144.0" fill="#ffffff" font-size="11" text-anchor="middle">3</text>
+<text x="455.4" y="744.0" fill="#ffffff" font-size="11" text-anchor="middle">3</text>
+<text x="455.4" y="144.0" fill="#ffffff" font-size="11" text-anchor="middle">3</text>
+<text x="506.2" y="744.0" fill="#ffffff" font-size="11" text-anchor="middle">3</text>
+<text x="506.2" y="144.0" fill="#ffffff" font-size="11" text-anchor="middle">3</text>
+<circle cx="430.0" cy="628.3" r="6" fill="#4b93d8" stroke="#0a0a0a" stroke-width="1"/>
+<text x="430.0" y="646.3" fill="#dddddd" font-size="10" text-anchor="middle">1</text>
+<circle cx="325.8" cy="628.3" r="6" fill="#4b93d8" stroke="#0a0a0a" stroke-width="1"/>
+<text x="325.8" y="646.3" fill="#dddddd" font-size="10" text-anchor="middle">2</text>
+<circle cx="534.2" cy="628.3" r="6" fill="#4b93d8" stroke="#0a0a0a" stroke-width="1"/>
+<text x="534.2" y="646.3" fill="#dddddd" font-size="10" text-anchor="middle">3</text>
+<circle cx="221.7" cy="628.3" r="6" fill="#4b93d8" stroke="#0a0a0a" stroke-width="1"/>
+<text x="221.7" y="646.3" fill="#dddddd" font-size="10" text-anchor="middle">4</text>
+<circle cx="638.3" cy="628.3" r="6" fill="#4b93d8" stroke="#0a0a0a" stroke-width="1"/>
+<text x="638.3" y="646.3" fill="#dddddd" font-size="10" text-anchor="middle">5</text>
+<circle cx="430.0" cy="251.7" r="6" fill="#d65a40" stroke="#0a0a0a" stroke-width="1"/>
+<text x="430.0" y="241.7" fill="#dddddd" font-size="10" text-anchor="middle">1</text>
+<circle cx="325.8" cy="251.7" r="6" fill="#d65a40" stroke="#0a0a0a" stroke-width="1"/>
+<text x="325.8" y="241.7" fill="#dddddd" font-size="10" text-anchor="middle">2</text>
+<circle cx="534.2" cy="251.7" r="6" fill="#d65a40" stroke="#0a0a0a" stroke-width="1"/>
+<text x="534.2" y="241.7" fill="#dddddd" font-size="10" text-anchor="middle">3</text>
+<circle cx="221.7" cy="251.7" r="6" fill="#d65a40" stroke="#0a0a0a" stroke-width="1"/>
+<text x="221.7" y="241.7" fill="#dddddd" font-size="10" text-anchor="middle">4</text>
+<circle cx="638.3" cy="251.7" r="6" fill="#d65a40" stroke="#0a0a0a" stroke-width="1"/>
+<text x="638.3" y="241.7" fill="#dddddd" font-size="10" text-anchor="middle">5</text>
+<rect x="30" y="868" width="14" height="14" fill="#aaaaaa" stroke="#0a0a0a"/>
+<text x="50" y="880" fill="#dddddd" font-size="12">pillar 7 m</text>
+<rect x="195" y="868" width="14" height="14" fill="#d6a92a" stroke="#0a0a0a"/>
+<text x="215" y="880" fill="#dddddd" font-size="12">low wall 1.6 m</text>
+<rect x="360" y="868" width="14" height="14" fill="#6f9fbf" stroke="#0a0a0a"/>
+<text x="380" y="880" fill="#dddddd" font-size="12">container x1 (2.6 m)</text>
+<rect x="525" y="868" width="14" height="14" fill="#2a4f66" stroke="#0a0a0a"/>
+<text x="545" y="880" fill="#dddddd" font-size="12">container x3 (7.8 m)</text>
+<circle cx="697" cy="875" r="6" fill="#4b93d8" stroke="#0a0a0a"/>
+<text x="710" y="880" fill="#dddddd" font-size="12">post (blue holds)</text>
+<text x="30" y="904" fill="#dddddd" font-size="12">Outpost (DATA.arenaLayouts.outpost): radius 48 m, spawns 40 m from the centre, grid 10 m, red at the top.</text>
+<text x="30" y="922" fill="#dddddd" font-size="12">Each side: a line of low containers 18.2 m out, posts 4.4 m behind it, the objective 7.4 m behind the posts,</text>
+<text x="30" y="940" fill="#dddddd" font-size="12">and a tall staging wall that hides the attack's starts. Drawn from the data, not a game capture; numbers on containers: levels.</text>
+</svg>

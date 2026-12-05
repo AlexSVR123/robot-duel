@@ -2,7 +2,10 @@
 // the classic arena is still DATA.arena and online still builds it; the "proving" layout is mirrored, its spawns are clear
 // and out of each other's sight, the AI has a route through the centre and one through the flank choke, the four covers hide
 // every kit frame and can be left both ways, the lane is long and open, the flank is out of sight of the centre and the
-// close-quarters corners are close. The kit robots use only the kit and are not overloaded. See docs/TACTICS.md.
+// close-quarters corners are close. The "outpost" layout (the tactical stand's assault, TA01) is mirrored, its posts are
+// held behind a low line that hides a defender's legs and not its guns, the attack's staging area is out of sight of every
+// post, and the attack has a route to the objective. The kit robots use only the kit and are not overloaded. See
+// docs/TACTICS.md.
 // The thresholds are the ones the layout was designed to (the same checks were run on the data before it went in).
 #include "RobotArenaLayout.h"
 #if WITH_DEV_AUTOMATION_TESTS
@@ -34,6 +37,18 @@ namespace RobotArenaLayoutTest
 	/** Two yaws that are mirror images across the x axis (z -> -z) for a box that looks the same turned 180 degrees. */
 	bool MirrorYaw(float A, float B) { const float S = FMath::Fmod(FMath::Abs(A + B), 180.f); return S < 0.01f || S > 179.99f; }
 	bool Same(float A, float B) { return FMath::Abs(A - B) < 0.01f; }
+
+	/** Every pillar, wall, container, crate and barrel has a twin at (x, -z). */
+	bool Mirrored(const FMapDef& M)
+	{
+		bool bMirror = true;
+		for (const FVector2D& P : M.Pillars) bMirror &= M.Pillars.ContainsByPredicate([&](const FVector2D& Q) { return Same(P.X, Q.X) && Same(P.Y, -Q.Y); });
+		for (const FVector2D& P : M.Barrels) bMirror &= M.Barrels.ContainsByPredicate([&](const FVector2D& Q) { return Same(P.X, Q.X) && Same(P.Y, -Q.Y); });
+		for (const FMapWall& W : M.LowWalls) bMirror &= M.LowWalls.ContainsByPredicate([&](const FMapWall& Q) { return Same(W.X, Q.X) && Same(W.Z, -Q.Z) && Same(W.Length, Q.Length) && MirrorYaw(W.Rot, Q.Rot); });
+		for (const FMapCrate& C : M.Crates) bMirror &= M.Crates.ContainsByPredicate([&](const FMapCrate& Q) { return Same(C.X, Q.X) && Same(C.Z, -Q.Z) && C.Stack == Q.Stack; });
+		for (const FMapContainer& C : M.Containers) bMirror &= M.Containers.ContainsByPredicate([&](const FMapContainer& Q) { return Same(C.X, Q.X) && Same(C.Z, -Q.Z) && C.Height == Q.Height && MirrorYaw(C.Rot, Q.Rot) && Same(C.Twist, -Q.Twist); });
+		return bMirror;
+	}
 
 	/** Fraction of the area ahead of P (toward Dir, within Cone degrees, 10 - 55 m away) that P can see at eye height. */
 	float ForwardView(const TArray<FBlock>& B, float R, const FVector2D& P, const FVector2D& Dir, float EnemySide, float Cone)
@@ -84,15 +99,7 @@ bool FRobotArenaLayoutTest::RunTest(const FString&)
 	};
 
 	// ---- mirrored: every piece has a twin at (x, -z)
-	{
-		bool bMirror = true;
-		for (const FVector2D& P : M.Pillars) bMirror &= M.Pillars.ContainsByPredicate([&](const FVector2D& Q) { return Same(P.X, Q.X) && Same(P.Y, -Q.Y); });
-		for (const FVector2D& P : M.Barrels) bMirror &= M.Barrels.ContainsByPredicate([&](const FVector2D& Q) { return Same(P.X, Q.X) && Same(P.Y, -Q.Y); });
-		for (const FMapWall& W : M.LowWalls) bMirror &= M.LowWalls.ContainsByPredicate([&](const FMapWall& Q) { return Same(W.X, Q.X) && Same(W.Z, -Q.Z) && Same(W.Length, Q.Length) && MirrorYaw(W.Rot, Q.Rot); });
-		for (const FMapCrate& C : M.Crates) bMirror &= M.Crates.ContainsByPredicate([&](const FMapCrate& Q) { return Same(C.X, Q.X) && Same(C.Z, -Q.Z) && C.Stack == Q.Stack; });
-		for (const FMapContainer& C : M.Containers) bMirror &= M.Containers.ContainsByPredicate([&](const FMapContainer& Q) { return Same(C.X, Q.X) && Same(C.Z, -Q.Z) && C.Height == Q.Height && MirrorYaw(C.Rot, Q.Rot) && Same(C.Twist, -Q.Twist); });
-		TestTrue(TEXT("proving is mirrored: every pillar, wall, container, crate and barrel has a twin on the other side"), bMirror);
-	}
+	TestTrue(TEXT("proving is mirrored: every pillar, wall, container, crate and barrel has a twin on the other side"), Mirrored(M));
 
 	// ---- spawns: clear of solid pieces and out of each other's sight
 	TestTrue(TEXT("both spawns are 5 m clear of solid pieces and 8 m inside the ring"), !Near(B, BlueSpawn, 5.f) && !Near(B, RedSpawn, 5.f) && S + 8.f <= R);
@@ -254,6 +261,109 @@ bool FRobotArenaLayoutTest::RunTest(const FString&)
 		TestTrue(TEXT("every kit frame is used"), FramesUsed.Num() == KitFrames.Num());
 		TestTrue(TEXT("every kit gun is used"), GunsUsed.Num() == KitGuns.Num());
 		TestTrue(TEXT("a kit robot can be found by id and by number"), D.KitPresets.Num() > 1 && FRobotArenaLayout::KitIndex(D, D.KitPresets[1].Id) == 1 && FRobotArenaLayout::KitIndex(D, TEXT("1")) == 1 && FRobotArenaLayout::KitIndex(D, TEXT("no_such_kit")) == INDEX_NONE);
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotOutpostLayoutTest, "RobotDuel.Arena.OutpostLayout", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotOutpostLayoutTest::RunTest(const FString&)
+{
+	using namespace RobotArenaLayoutTest;
+	FRobotDuelData D; FString Json;
+	if (!TestTrue(TEXT("game data loads"), FFileHelper::LoadFileToString(Json, *(FPaths::ProjectContentDir() / TEXT("Data/RobotDuelData.json")))
+		&& FJsonObjectConverter::JsonObjectStringToUStruct(Json, &D, 0, 0))) return false;
+	const FMapDef* Found = D.ArenaLayouts.Find(TEXT("outpost"));
+	if (!TestNotNull(TEXT("DATA.arenaLayouts has \"outpost\""), Found)) return false;
+	TestTrue(TEXT("offline builds it, online still builds the classic arena"), &FRobotArenaLayout::InPlay(D, TEXT("outpost"), false) == Found && &FRobotArenaLayout::InPlay(D, TEXT("outpost"), true) == &D.Arena);
+	TestTrue(TEXT("the layout list has outpost"), FRobotArenaLayout::Ids(D).Contains(TEXT("outpost")));
+
+	const FMapDef& M = *Found;
+	const TArray<FBlock> B = FRobotArenaLayout::Blocks(M);
+	const float R = M.Radius, S = M.SpawnDistance;
+	TestTrue(TEXT("outpost is mirrored: every pillar, wall, container, crate and barrel has a twin on the other side"), Mirrored(M));
+	auto Mark = [&](const FString& Name) -> const FWarZone*
+	{
+		const FWarZone* Z = FRobotArenaLayout::Mark(M, Name);
+		TestNotNull(*FString::Printf(TEXT("outpost marks %s"), *Name), Z);
+		return Z;
+	};
+	// blue holds the south (z < 0) and the attack on it starts in red's staging area; red is the mirror image
+	TArray<FVector2D> Posts;
+	for (int32 I = 1; I <= 5; ++I)
+	{
+		const FWarZone* Pb = Mark(FString::Printf(TEXT("post_blue_%d"), I));
+		const FWarZone* Pr = Mark(FString::Printf(TEXT("post_red_%d"), I));
+		if (Pb) Posts.Add(At(*Pb));
+		TestTrue(*FString::Printf(TEXT("post %d is mirrored"), I), Pb && Pr && Same(Pb->CX, Pr->CX) && Same(Pb->CZ, -Pr->CZ) && Pb->CZ < 0.f);
+	}
+	const FWarZone* Goal = Mark(TEXT("objective_blue"));
+	const FWarZone* GoalRed = Mark(TEXT("objective_red"));
+	const FWarZone* Staging = Mark(TEXT("staging_red"));
+	const FWarZone* StagingBlue = Mark(TEXT("staging_blue"));
+	if (!Goal || !GoalRed || !Staging || !StagingBlue || Posts.Num() != 5) return false;
+	TestTrue(TEXT("the objectives and staging areas are mirrored"), Same(Goal->CX, GoalRed->CX) && Same(Goal->CZ, -GoalRed->CZ) && Same(Goal->R, GoalRed->R)
+		&& Same(Staging->CX, StagingBlue->CX) && Same(Staging->CZ, -StagingBlue->CZ) && Staging->CZ > 0.f);
+
+	// ---- the spawns: clear, inside the ring and out of each other's sight
+	{
+		const FVector2D BlueSpawn(0.f, -S), RedSpawn(0.f, S);
+		TestTrue(TEXT("both spawns are 2 m clear of solid pieces and 6 m inside the ring"), !Near(B, BlueSpawn, 2.f) && !Near(B, RedSpawn, 2.f) && S + 6.f <= R);
+		int32 Leaks = 0;
+		for (float E1 : Eyes) for (float E2 : { 1.f, 3.4f, 4.7f, 5.5f }) for (int32 D1 = -2; D1 <= 2; D1 += 2) for (int32 D2 = -2; D2 <= 2; D2 += 2)
+			Leaks += Blocked(B, BlueSpawn + FVector2D(D1, 0.f), E1, RedSpawn + FVector2D(D2, 0.f), E2) ? 0 : 1;
+		TestEqual(TEXT("no line of sight from one spawn to the other"), Leaks, 0);
+	}
+
+	// ---- the posts: held (clear of the AI's wall nudge, 1.9 + 1.2 m), behind a line that hides the legs and not the guns
+	for (const FVector2D& P : Posts)
+	{
+		TestTrue(*FString::Printf(TEXT("post (%.1f, %.1f) is 3.1 m clear of every block and inside the ring"), P.X, P.Y), !Near(B, P, 3.1f) && P.Size() < R - 3.f);
+		int32 All = 0, Legs = 0, Guns = 0;
+		for (int32 X = -45; X <= 45; X += 3)
+			for (int32 Z = -45; Z <= 45; Z += 3)
+			{
+				const FVector2D G(X, Z);
+				const float Dist = FVector2D::Distance(G, P);
+				if (Z <= -10 || G.SizeSquared() > FMath::Square(R - 2.f) || Dist < 15.f || Dist > 60.f) continue;
+				++All;
+				Legs += Blocked(B, G, 3.9f, P, 1.2f) ? 1 : 0;
+				Guns += Blocked(B, G, 3.9f, P, 3.9f) ? 0 : 1;
+			}
+		const float Hidden = All ? float(Legs) / All : 0.f, Seen = All ? float(Guns) / All : 0.f;
+		TestTrue(*FString::Printf(TEXT("post (%.1f, %.1f): legs hidden from %.0f%% of the places ahead, guns over the line seen from %.0f%%"), P.X, P.Y, Hidden * 100.f, Seen * 100.f), All > 0 && Hidden >= .75f && Seen >= .6f);
+	}
+
+	// ---- the staging area: clear, and out of sight of every post (eyes to bodies, 2 m either side of each start)
+	{
+		int32 Leaks = 0;
+		bool bClear = true;
+		for (int32 Dx = -8; Dx <= 8; Dx += 4)
+		{
+			const FVector2D Start(Staging->CX + Dx, Staging->CZ);
+			bClear &= !Near(B, Start, 1.5f) && Start.Size() < R - 3.f;
+			for (const FVector2D& P : Posts)
+				for (float E1 : Eyes) for (float E2 : { 1.f, 3.4f, 3.9f, 4.4f, 4.7f, 5.5f }) for (int32 Side = -2; Side <= 2; Side += 2)
+					Leaks += Blocked(B, P, E1, Start + FVector2D(Side, 0.f), E2) ? 0 : 1;
+		}
+		TestTrue(TEXT("the staging area has room for five starts 4 m apart, 1.5 m clear of every block"), bClear);
+		TestEqual(TEXT("no post can see into the staging area"), Leaks, 0);
+	}
+
+	// ---- the objective: open, inside the ring, behind the posts, and the attack has a way to it
+	{
+		const FVector2D G = At(*Goal);
+		TestTrue(TEXT("the objective is open (no block inside it) and inside the ring"), !Near(B, G, Goal->R) && G.Size() + Goal->R <= R - 2.f);
+		for (const FVector2D& P : Posts)
+		{
+			const float Back = FRobotArenaLayout::RouteLength(M, B, P, G);
+			TestTrue(*FString::Printf(TEXT("post (%.1f, %.1f) is outside the objective and %.0f m from it on foot (at most 30)"), P.X, P.Y, Back), FVector2D::Distance(P, G) > Goal->R && Back > 0.f && Back <= 30.f);
+		}
+		for (int32 Dx = -8; Dx <= 8; Dx += 4)
+		{
+			const FVector2D Start(Staging->CX + Dx, Staging->CZ);
+			const float Route = FRobotArenaLayout::RouteLength(M, B, Start, G), Straight = FVector2D::Distance(Start, G);
+			TestTrue(*FString::Printf(TEXT("the attack has a route from (%.0f, %.0f) to the objective: %.0f m, at most 1.4 times the straight %.0f m"), Start.X, Start.Y, Route, Straight), Route > 0.f && Route <= 1.4f * Straight);
+		}
 	}
 	return true;
 }

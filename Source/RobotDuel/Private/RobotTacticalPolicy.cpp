@@ -81,6 +81,33 @@ namespace
 		}
 	};
 
+	/** assault (an assault's attackers, docs/TACTICS.md "Assault"): goes for the objective, the circle of r metres round
+	 *  (x, z). With an enemy in sight outside the objective it fights where it is, as the plain AI does (it holds its
+	 *  range, the team picks the target); with nobody in sight it walks on to the objective, and once inside it holds it
+	 *  and fights from there. rush = 1: it keeps walking in whatever it sees and fights on the way. The stand hands every
+	 *  attacker the same objective as x, z and r. */
+	struct FAssaultPolicy : public IRobotTacticalPolicy
+	{
+		FVector2D At;
+		float R = 4.f;
+		bool bRush = false;
+		float FirstSight = -1.f, Reached = -1.f, InZone = 0.f;
+		explicit FAssaultPolicy(const TMap<FString, float>& P)
+			: At(Point(P, TEXT("x"), TEXT("z"))), R(FMath::Max(1.f, Param(P, TEXT("r"), 4.f))), bRush(Param(P, TEXT("rush"), 0.f) > 0.5f) {}
+		virtual void Think(const FRobotTacticalView& View, FRobotTacticalOrder& Out) override
+		{
+			const bool bIn = Within(View.Self.Pos, At, R);
+			if (bIn) { InZone += View.Dt; if (Reached < 0.f) Reached = View.Time; }
+			if (View.Enemy.bVisible && FirstSight < 0.f) FirstSight = View.Time;
+			if (bRush || bIn || !View.Enemy.bVisible)
+			{
+				Out.MoveTo = At;
+				Out.Arrive = FMath::Max(1.f, R * 0.5f);
+			}
+		}
+		virtual FString Notes() const override { return FString::Printf(TEXT("first_sight_s=%.1f reached_s=%.1f in_zone_s=%.1f"), FirstSight, Reached, InZone); }
+	};
+
 	/** stand (TC01 B): stands at (x, z) in the open and trades fire from there. */
 	struct FStandPolicy : public IRobotTacticalPolicy
 	{
@@ -305,7 +332,7 @@ namespace
 
 TArray<FString> RobotTacticalPolicies::Ids()
 {
-	return { TEXT("ai"), TEXT("push"), TEXT("anchor"), TEXT("stand"), TEXT("peek"), TEXT("core"), TEXT("disarm"), TEXT("bait") };
+	return { TEXT("ai"), TEXT("push"), TEXT("anchor"), TEXT("stand"), TEXT("peek"), TEXT("core"), TEXT("disarm"), TEXT("bait"), TEXT("assault") };
 }
 
 bool RobotTacticalPolicies::Exists(const FString& Id)
@@ -320,6 +347,7 @@ TArray<FString> RobotTacticalPolicies::ParamNames(const FString& Id)
 	if (Id == TEXT("push")) return { TEXT("x"), TEXT("z"), TEXT("range") };
 	if (Id == TEXT("peek")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ"), TEXT("exposure"), TEXT("rest"), TEXT("arrive"), TEXT("linger"), TEXT("timeout"), TEXT("timeTo") };
 	if (Id == TEXT("disarm")) return { TEXT("aimAt"), TEXT("guns") };
+	if (Id == TEXT("assault")) return { TEXT("x"), TEXT("z"), TEXT("r"), TEXT("rush") };
 	if (Id == TEXT("bait")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ"), TEXT("exposure"), TEXT("rest"), TEXT("arrive"), TEXT("hotShare"), TEXT("limit"), TEXT("pause"), TEXT("timeout"), TEXT("holdFire"), TEXT("range") };
 	return {};
 }
@@ -327,6 +355,7 @@ TArray<FString> RobotTacticalPolicies::ParamNames(const FString& Id)
 TArray<FString> RobotTacticalPolicies::RequiredParams(const FString& Id)
 {
 	if (Id == TEXT("anchor") || Id == TEXT("stand")) return { TEXT("x"), TEXT("z") };
+	if (Id == TEXT("assault")) return { TEXT("x"), TEXT("z"), TEXT("r") };
 	if (Id == TEXT("peek") || Id == TEXT("bait")) return { TEXT("coverX"), TEXT("coverZ"), TEXT("peekX"), TEXT("peekZ") };
 	return {};
 }
@@ -341,5 +370,6 @@ TSharedPtr<IRobotTacticalPolicy> RobotTacticalPolicies::Make(const FString& Id, 
 	if (Id == TEXT("core")) return MakeShared<FCorePolicy>();
 	if (Id == TEXT("disarm")) return MakeShared<FDisarmPolicy>(Params);
 	if (Id == TEXT("bait")) return MakeShared<FBaitPolicy>(Params);
+	if (Id == TEXT("assault")) return MakeShared<FAssaultPolicy>(Params);
 	return nullptr;
 }
