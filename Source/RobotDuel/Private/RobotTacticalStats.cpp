@@ -386,11 +386,6 @@ bool FRobotTacticalLab::IsAssault(const FTacticalStandScenario& S)
 	return S.Kind.Equals(TEXT("assault"), ESearchCase::IgnoreCase);
 }
 
-const FString& FRobotTacticalLab::LayoutOf(const FTacticalStandDef& Def, const FTacticalStandScenario& S)
-{
-	return S.Layout.IsEmpty() ? Def.Layout : S.Layout;
-}
-
 FRobotTacticalJudgement FRobotTacticalLab::JudgeBand(const FRobotTacticalCompare& R, float Floor, float Ceiling, const FTacticalStandVerdict& Rule)
 {
 	FRobotTacticalJudgement J;

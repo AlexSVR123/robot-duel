@@ -110,8 +110,6 @@ struct FTacticalStandScenario
 	 *  robots and the same level, one team size per "assault" situation. B is left out; the verdict is on the defence's
 	 *  win rate between Floor and Ceiling (docs/TACTICS.md, "Assault"). */
 	UPROPERTY() FString Kind;
-	/** The arena layout this scenario is fought on (DATA.arenaLayouts); empty: the stand's own layout. */
-	UPROPERTY() FString Layout;
 	/** Ladder: the subject's level and its enemy's, stand levels (rookie, veteran, ace). A ladder always runs at these,
 	 *  whatever level= says. */
 	UPROPERTY() FString Level;
@@ -258,8 +256,6 @@ struct ROBOTDUEL_API FRobotTacticalLab
 	static FRobotTacticalJudgement JudgeCeiling(const FRobotTacticalCompare& Rate, float Ceiling, const FTacticalStandVerdict& Rule);
 	/** The scenario is an assault (Kind "assault"). */
 	static bool IsAssault(const FTacticalStandScenario& S);
-	/** The layout a scenario is fought on: its own, else the stand's. */
-	static const FString& LayoutOf(const FTacticalStandDef& Def, const FTacticalStandScenario& S);
 	/** An assault's verdict on the defence's win rate (Rate over blocks). PASS: Floor < Rate.Lo and Rate.Hi < Ceiling (the
 	 *  defence has the edge and is not too strong). FAIL: Rate.Hi <= Floor (no edge), or Rate.Lo >= Ceiling (too strong).
 	 *  Otherwise, or with fewer than Rule.MinBlocks blocks, INCONCLUSIVE. */
