@@ -26,7 +26,7 @@ bool FRobotAimSettingsBindingTest::RunTest(const FString&)
 			&& FRobotVideo::IsAllowedAimKey(Defaults[Index],Binding) && !Seen.Contains(Defaults[Index]));
 		Seen.Add(Defaults[Index]);
 	}
-	TestEqual(TEXT("main settings keep their original number of rows"),FRobotVideo::MainRowCount(),22);
+	TestEqual(TEXT("main settings keep their rows: the original 22 and the announcer"),FRobotVideo::MainRowCount(),23);
 	TestEqual(TEXT("the controls subpage covers mode, thirteen bindings and sensitivity"),FRobotVideo::AimRowCount(),15);
 	TestTrue(TEXT("a free keyboard key and a side mouse button may activate auto aim"),
 		FRobotVideo::IsAllowedAimKey(EKeys::U,ERobotAimBinding::Activate)
