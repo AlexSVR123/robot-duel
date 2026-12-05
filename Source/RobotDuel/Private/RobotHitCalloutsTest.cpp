@@ -1,5 +1,6 @@
-// Hit feedback (issue #146): the rules behind the damage count, bursts, kill runs, streaks and holding the line, the
-// hidden settings rows, and the announcer's lines on disk. RobotHitCallouts.h.
+// Hit feedback (issues #146 and #157): the rules behind the damage count, its colour from the hit part's health and the
+// big-hit flash, bursts, kill runs, streaks and holding the line, the hidden settings rows, and the announcer's lines on
+// disk. RobotHitCallouts.h.
 #include "RobotHitCallouts.h"
 #include "RobotAnnouncer.h"
 
@@ -46,6 +47,72 @@ bool FRobotHitCounterRulesTest::RunTest(const FString&)
 	TestTrue(TEXT("heat reaches 1 at tier 1"), FMath::IsNearlyEqual(FRobotDamageCount::Heat(120.f, T), 1.f, .001f));
 	TestTrue(TEXT("heat lies between tiers between them"), FMath::IsNearlyEqual(FRobotDamageCount::Heat(160.f, T), 1.5f, .001f));
 	TestEqual(TEXT("heat stops at 3"), FRobotDamageCount::Heat(5000.f, T), 3.f);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotHitPartColourTest, "RobotDuel.HitFeedback.PartColour",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotHitPartColourTest::RunTest(const FString&)
+{
+	FRobotHitTuning T; // red and pulsing at 15% left; a hit flashes from 40% of a part
+	const float NaN = std::numeric_limits<float>::quiet_NaN();
+	// the colour scale: grey on a whole part, red at the low mark and under it, smooth in between
+	TestEqual(TEXT("a whole part is grey"), FRobotDamageCount::Danger(1.f, T), 0.f);
+	TestEqual(TEXT("no part known is grey"), FRobotDamageCount::Danger(-1.f, T), 0.f);
+	TestEqual(TEXT("nonsense is grey"), FRobotDamageCount::Danger(NaN, T), 0.f);
+	TestEqual(TEXT("at the low mark it is red"), FRobotDamageCount::Danger(.15f, T), 3.f);
+	TestEqual(TEXT("a broken part is red"), FRobotDamageCount::Danger(0.f, T), 3.f);
+	TestTrue(TEXT("halfway between whole and the low mark is between yellow and orange"), FMath::IsNearlyEqual(FRobotDamageCount::Danger(.575f, T), 1.5f, .001f));
+	bool bRises = true;
+	for (float L = 1.f; L > .16f; L -= .05f) bRises &= FRobotDamageCount::Danger(L - .05f, T) > FRobotDamageCount::Danger(L, T);
+	TestTrue(TEXT("the less health is left, the hotter the colour"), bRises);
+	TestTrue(TEXT("under the low mark the figure pulses"), FRobotDamageCount::IsLow(.14f, T) && FRobotDamageCount::IsLow(0.f, T));
+	TestFalse(TEXT("at the mark and above it does not"), FRobotDamageCount::IsLow(.15f, T) || FRobotDamageCount::IsLow(.6f, T));
+	TestFalse(TEXT("nor when the part is not known"), FRobotDamageCount::IsLow(-1.f, T) || FRobotDamageCount::IsLow(NaN, T));
+	T.PartLow = .3f;
+	TestTrue(TEXT("a higher low mark makes the same part red and pulsing"), FRobotDamageCount::Danger(.25f, T) == 3.f && FRobotDamageCount::IsLow(.25f, T));
+	T = FRobotHitTuning();
+
+	// the big-hit flash: nothing under the threshold, then stronger with the share, at its most at 95%
+	TestEqual(TEXT("a hit of 39% of a part does not flash"), FRobotDamageCount::BigPower(.39f, T), 0.f);
+	TestTrue(TEXT("40% flashes, softly"), FMath::IsNearlyEqual(FRobotDamageCount::BigPower(.4f, T), .25f, .001f));
+	TestTrue(TEXT("95% (a full railgun hit) is the brightest"), FMath::IsNearlyEqual(FRobotDamageCount::BigPower(.95f, T), 1.f, .001f));
+	TestEqual(TEXT("more than the part had is no brighter"), FRobotDamageCount::BigPower(1.6f, T), 1.f);
+	TestTrue(TEXT("in between, a bigger share flashes more"), FRobotDamageCount::BigPower(.7f, T) > FRobotDamageCount::BigPower(.5f, T));
+	TestEqual(TEXT("nonsense does not flash"), FRobotDamageCount::BigPower(NaN, T), 0.f);
+	T.BigHit = .6f;
+	TestEqual(TEXT("a higher threshold leaves 50% dark"), FRobotDamageCount::BigPower(.5f, T), 0.f);
+	T.BigHit = .01f;
+	TestEqual(TEXT("the threshold never goes under what the server reports"), FRobotDamageCount::BigPower(.15f, T), 0.f);
+	T = FRobotHitTuning();
+
+	// a count follows the part of its latest hit; a hit with no part (a shield) leaves the colour
+	FRobotDamageCount C;
+	TestEqual(TEXT("a count starts grey"), C.PartLeft, 1.f);
+	C.Add(20.f, 10., T, .7f);
+	TestEqual(TEXT("a hit sets the part's health"), C.PartLeft, .7f);
+	C.Add(10.f, 10.2, T);
+	TestEqual(TEXT("a shield hit keeps it"), C.PartLeft, .7f);
+	C.Add(30.f, 10.4, T, .05f);
+	TestEqual(TEXT("finishing a part turns it at once"), C.PartLeft, .05f);
+	C.Add(30.f, 10.5, T, 1.f);
+	TestEqual(TEXT("a hit on a whole part turns it back"), C.PartLeft, 1.f);
+	C.Heavy(.95f, 95.f, 10.5);
+	TestTrue(TEXT("a heavy hit is kept with its damage and time"), C.HeavyShare == .95f && C.HeavyAmount == 95.f && C.HeavyAt == 10.5);
+	C.Heavy(NaN, 5.f, 10.6);
+	TestEqual(TEXT("nonsense does not replace it"), C.HeavyShare, .95f);
+	C.Add(5.f, 30., T);
+	TestTrue(TEXT("a new count forgets the old part and flash"), C.PartLeft == 1.f && C.HeavyShare == 0.f && C.HeavyAt < 0.);
+
+	// the part's health, and how it crosses the network
+	TestEqual(TEXT("health left is a share"), FRobotHitCallouts::PartLeft(30.f, 120.f, false), .25f);
+	TestEqual(TEXT("a broken part has none"), FRobotHitCallouts::PartLeft(30.f, 120.f, true), 0.f);
+	TestEqual(TEXT("below zero is none"), FRobotHitCallouts::PartLeft(-5.f, 120.f, false), 0.f);
+	TestEqual(TEXT("a part without health is broken"), FRobotHitCallouts::PartLeft(5.f, 0.f, false), 0.f);
+	TestEqual(TEXT("unknown stays unknown over the network"), FRobotHitCallouts::UnpackLeft(FRobotHitCallouts::PackLeft(-1.f)), -1.f);
+	TestEqual(TEXT("a whole part arrives whole"), FRobotHitCallouts::UnpackLeft(FRobotHitCallouts::PackLeft(1.f)), 1.f);
+	TestEqual(TEXT("a broken part arrives broken"), FRobotHitCallouts::UnpackLeft(FRobotHitCallouts::PackLeft(0.f)), 0.f);
+	TestTrue(TEXT("and the rest within half a percent"), FMath::IsNearlyEqual(FRobotHitCallouts::UnpackLeft(FRobotHitCallouts::PackLeft(.333f)), .333f, .005f));
 	return true;
 }
 
@@ -155,6 +222,17 @@ bool FRobotHitTuningRowsTest::RunTest(const FString&)
 	FRobotHitTuning::Step(ERobotHitTune::CounterPlace, -1);
 	TestEqual(TEXT("backwards from the first is the last"), FRobotHitTuning::Current().Place, ERobotCounterPlace::Off);
 	TestEqual(TEXT("the shown value names the choice"), FRobotHitTuning::Value(ERobotHitTune::CounterPlace), FString(TEXT("Off")));
+
+	// the part colour and big-hit rows (#157): shares shown as percent, held inside their ranges, read by the rules
+	FRobotHitTuning::Set(ERobotHitTune::BigHit, Defaults.BigHit);
+	TestEqual(TEXT("the big hit starts at 40%"), FRobotHitTuning::Value(ERobotHitTune::BigHit), FString(TEXT("40%")));
+	FRobotHitTuning::Step(ERobotHitTune::BigHit, 1);
+	TestTrue(TEXT("a step up is five points"), FMath::IsNearlyEqual(FRobotHitTuning::Current().BigHit, .45f, .001f));
+	FRobotHitTuning::Set(ERobotHitTune::BigHit, 0.f);
+	TestTrue(TEXT("the big hit can't go under a fifth"), FMath::IsNearlyEqual(FRobotHitTuning::Get(ERobotHitTune::BigHit), .2f, .001f));
+	FRobotHitTuning::Set(ERobotHitTune::PartLow, .9f);
+	TestTrue(TEXT("the low mark stops at half a part"), FMath::IsNearlyEqual(FRobotHitTuning::Current().PartLow, .5f, .001f));
+	TestEqual(TEXT("and shows as percent"), FRobotHitTuning::Value(ERobotHitTune::PartLow), FString(TEXT("50%")));
 	return true;
 }
 
