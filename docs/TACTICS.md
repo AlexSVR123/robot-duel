@@ -327,9 +327,18 @@ and a locked gun fired again as soon as one pulse fitted, so there was no window
 The policies: `ai` (the plain AI, no orders), `push` (walks at the enemy, its start `x`, `z` until it has seen it,
 and fights from `range` metres in the open), `anchor`, `stand`, `peek` (`timeTo` 0 times the peek to the biggest
 pull, 1 to the biggest single round), `core`, `disarm`, `bait` (`range` 0 hands the push to the plain AI, above 0
-pushes as `push` does) and `kneel` (walks to `x`, `z`, goes down within `arrive` metres of it, and gets up while an
-enemy in sight is closer than `rise` metres, down again past `rise + 3`; `rise` 0 never gets up). The pilot carries a
-kneel order out only when the robot can kneel ([AI.md](AI.md)); the policy sees `bCanKneel` and how far down it is.
+pushes as `push` does; `flinch` 0 keeps it out for its whole `exposure` when it is shot at, where 1, the default, sends
+it back at the first shot; its notes add `flinched`, the showings fire cut short, and `gun_heat_max` and
+`core_heat_max`, the hottest the panel showed the enemy's live guns and core before the push, -1 without a panel) and
+`kneel` (walks to `x`, `z`, goes down within `arrive` metres of it, and gets up while an enemy in sight is closer
+than `rise` metres, down again past `rise + 3`; `rise` 0 never gets up). The pilot carries a kneel order out only when
+the robot can kneel ([AI.md](AI.md)); the policy sees `bCanKneel` and how far down it is.
+
+TC04 v3's bait never saw its enemy run hot: in the cooling sweep (main-73, December 2026) every bait episode, at every
+value and in both situations, pushed on its time limit (`cue=limit`). It steps back at the first shot, so the enemy
+fires only for moments at a time and its guns cool between showings. `flinch` and the heat notes are there to find out
+how long a showing has to be before the bait can work, for example
+`set=a.flinch:0 vary=a.exposure:1.2/2.4/3.6` (see "Launch values"; an `exposure` near `timeout`, 5 s by default, needs a longer `timeout` too).
 
 ### Level ladder
 

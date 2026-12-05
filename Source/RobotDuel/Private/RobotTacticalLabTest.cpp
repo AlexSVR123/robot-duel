@@ -492,6 +492,30 @@ bool FRobotTacticalPoliciesTest::RunTest(const FString&)
 		FRobotTacticalOrder O;
 		P->Think(V, O);
 		TestTrue(TEXT("bait range=12: OVERHEAT on the panel, it walks at the enemy"), O.MoveTo.IsSet() && O.MoveTo->Equals(FVector2D(-10.f, 11.5f)) && FMath::IsNearlyEqual(O.Arrive, 12.f));
+		// shot at while it shows itself: back at once, or (flinch = 0) out the whole exposure; the notes keep the heat seen
+		auto StaysOut = [&](float Flinch)
+		{
+			TMap<FString, float> Params = Corner;
+			Params.Add(TEXT("flinch"), Flinch);
+			TSharedPtr<IRobotTacticalPolicy> Bait = RobotTacticalPolicies::Make(TEXT("bait"), Params);
+			FRobotTacticalOrder Step;
+			Bait->Think(View(1.f, Cover), Step);
+			FRobotTacticalTruth Warm = Laser;
+			Warm.CoreHeat = 0.4f;
+			for (FRobotTacticalTruthGun& G : Warm.Guns) G.Heat = 0.6f;
+			FRobotTacticalView Shot = View(1.2f, Peek);
+			Shot.Enemy = RobotTacticalSight::Gate(Warm, ERobotObserve::Panel);
+			Shot.Self.UnderFireAge = 0.1f;
+			Step = FRobotTacticalOrder();
+			Bait->Think(Shot, Step);
+			const bool bOut = Step.MoveTo.IsSet() && Step.MoveTo->Equals(Peek);
+			const FString BaitNotes = Bait->Notes();
+			TestTrue(*FString::Printf(TEXT("bait flinch=%.0f: notes carry the hottest gun and core seen (%s)"), Flinch, *BaitNotes), BaitNotes.Contains(TEXT("gun_heat_max=0.60 core_heat_max=0.40")));
+			TestTrue(*FString::Printf(TEXT("bait flinch=%.0f: notes count the showings fire cut short (%s)"), Flinch, *BaitNotes), BaitNotes.Contains(Flinch > 0.5f ? TEXT("flinched=1") : TEXT("flinched=0")));
+			return bOut;
+		};
+		TestFalse(TEXT("bait: shot at while out, it goes back"), StaysOut(1.f));
+		TestTrue(TEXT("bait flinch=0: shot at while out, it stays out"), StaysOut(0.f));
 	}
 	// kneel: to its place, down once there; up for an enemy seen closer than rise, down again once it is further off
 	{
