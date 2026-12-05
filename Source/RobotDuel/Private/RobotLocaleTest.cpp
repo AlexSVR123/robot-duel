@@ -109,7 +109,8 @@ bool FRobotLocaleDynamicTest::RunTest(const FString&)
 	TestEqual(TEXT("the energy wall, ready"), FRobotLocale::Tr(TEXT("Bulwark: READY (F)")), FString(TEXT("Оплот: ГОТОВ (F)")));
 	TestEqual(TEXT("fusion tier"), FRobotLocale::Tr(TEXT("TIER II")), FString(TEXT("УРОВЕНЬ II")));
 	TestEqual(TEXT("pilot rank"), FRobotLocale::Tr(TEXT("Staff Sergeant")), FString(TEXT("Штаб-сержант")));
-	TestEqual(TEXT("sector result"), FRobotLocale::Tr(TEXT("Sector Control: enemy reserves exhausted")), FString(TEXT("Контроль секторов: резерв врага исчерпан")));
+	TestEqual(TEXT("sector result names the side that ran out"), FRobotLocale::Tr(TEXT("Sector Control: Red team's reserves ran out")), FString(TEXT("Контроль секторов: резерв красных исчерпан")));
+	TestEqual(TEXT("elimination result names the side wiped out"), FRobotLocale::Tr(TEXT("Blue team wiped out")), FString(TEXT("Команда синих уничтожена")));
 	TestEqual(TEXT("duel result"), FRobotLocale::Tr(TEXT("Core destroyed")), FString(TEXT("Ядро уничтожено")));
 	TestEqual(TEXT("timed result keeps both scores"), FRobotLocale::Tr(TEXT("Time up: 5 kills to 3")), FString(TEXT("Время вышло: счёт убийств 5:3")));
 	TestEqual(TEXT("winner line keeps the name"), FRobotLocale::Tr(TEXT("Scout wins: Core destroyed")), FString(TEXT("Победитель: Scout (ядро уничтожено)")));

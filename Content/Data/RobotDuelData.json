@@ -5025,10 +5025,10 @@
     "perScore": 3
    },
    "sectorControl": {
-    "winPerMinute": 100,
-    "lossPerMinute": 35,
+    "winPerMinute": 230,
+    "lossPerMinute": 77,
     "maxMinutes": 20,
-    "perScore": 3
+    "perScore": 1.7
    },
    "rankThresholds": [1000, 2500, 5000, 8500, 13000, 19000, 27000, 37000, 50000, 66000, 86000, 110000, 140000, 180000, 230000, 300000, 400000, 540000, 720000, 1000000],
    "rankNames": ["Recruit", "Cadet", "Pilot", "Pilot First Class", "Corporal", "Sergeant", "Staff Sergeant", "Warrant Officer", "Ensign", "Lieutenant", "Captain", "Major", "Commander", "Colonel", "Brigadier", "General", "Marshal", "Ace", "Veteran Ace", "Legend", "Iron Legend"]
@@ -5038,9 +5038,9 @@
    "perKill": 50,
    "perAssist": 20,
    "perPart": 10,
-   "perCapture": 40,
-   "perPointSecond": 0.8,
-   "perContestSecond": 1.5,
+   "perCapture": 100,
+   "perPointSecond": 2,
+   "perContestSecond": 3,
    "perLoot": 10,
    "perDeath": -15,
    "assistShare": 0.1,

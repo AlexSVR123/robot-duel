@@ -16,7 +16,7 @@ Issue #161. After a match every pilot sits in one table, sorted by how much they
 | Share | The pilot's share of their team's score, with a bar. Only when a team has more than one pilot. |
 | Awards | Up to `maxShown` badges, the most prestigious first, then `+N`. Point at one for why it was won. |
 
-Team matches put the team totals above the table. On the online host the table stops short of the seat list; a client sees the same table above its Leave button.
+In team matches a line above the table shows what decides the mode, so it always agrees with the result (issue #172): reserves left in Sector Control, kills in salvage war, robots still standing in an elimination. It used to sum the pilots' scores, which said the losers did better when they won the fighting and lost the beacons. The places rank each pilot's own play, so a losing team can hold the top places; the line's tooltip says so. The end reasons under the title name the team ("Sector Control: Red team's reserves ran out", "Blue team wiped out"), because both sides read them. On the online host the table stops short of the seat list; a client sees the same table above its Leave button.
 
 ## During the match
 
@@ -24,7 +24,7 @@ Issue #168. Holding Tab in the countdown or the fight shows the same table, titl
 
 ## Match score
 
-`perDamage` per point of damage, `perKill`, `perAssist`, `perPart` (a part destroyed), `perCapture`, `perPointSecond` for a second on a point (`perContestSecond` when the point is contested), `perLoot` per salvage picked up in salvage war, `perActivity` times the activity, and `perDeath` per death in modes with respawns only. An assist is at least `assistShare` of the robot's strength in the last `assistWindow` seconds before someone else took it out. The experience a match pays follows this score: see [EXPERIENCE.md](EXPERIENCE.md).
+`perDamage` per point of damage, `perKill`, `perAssist`, `perPart` (a part destroyed), `perCapture`, `perPointSecond` for a second on a point (`perContestSecond` when the point is contested), `perLoot` per salvage picked up in salvage war, `perActivity` times the activity, and `perDeath` per death in modes with respawns only. An assist is at least `assistShare` of the robot's strength in the last `assistWindow` seconds before someone else took it out. The experience a match pays follows this score: see [EXPERIENCE.md](EXPERIENCE.md). Beacons decide Sector Control, so a capture (100) is worth about a kill with its damage and a second on a point (2, contested 3) about a second of fighting; a real match showed the old 40 and 0.8 left the places to the fighting (EXPERIENCE.md, "A real match").
 
 ## Activity
 

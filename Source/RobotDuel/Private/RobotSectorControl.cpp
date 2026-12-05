@@ -89,7 +89,8 @@ void ARobotWar::TickSector(float Dt)
 	for(int32 I=0;I<2;++I)Reserves[I]=FMath::Max(0.f,Reserves[I]-DrainRate(I)*FMath::Max(0.f,Dt));
 	if(Reserves[0]<=0 || Reserves[1]<=0)
 	{
-		FinishSector(Reserves[0]<=0?1:0,TEXT("Sector Control: enemy reserves exhausted"));return;
+		// the reason names the side that ran out: the results screen shows it to both teams (issue #172)
+		FinishSector(Reserves[0]<=0?1:0,Reserves[0]<=0?TEXT("Sector Control: Blue team's reserves ran out"):TEXT("Sector Control: Red team's reserves ran out"));return;
 	}
 	if(T<TimeLimit())return;
 	if(!FMath::IsNearlyEqual(Reserves[0],Reserves[1],.01f))

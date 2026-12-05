@@ -46,7 +46,7 @@ def rules(overrides):
 def pilot(name, team, **k):
     line = dict(name=name, team=team, dmg=0, k=0, a=0, parts=0, d=0, cap=0, pt=0, contest=0, alive=0, combat=0,
                 dist=0, pursuit=0, near=0, pressure=0, loot=0, shots=0, hits=0, streak=0, chain=0, first=False,
-                last=0, held=0, rate=0, shop=0.1)
+                last=0, held=0, rate=0, shop=0.1, act=None)
     line.update(k)
     return line
 
@@ -200,6 +200,8 @@ def old_experience(L, mode, won, seconds, held):
 def run(R, match):
     lines, mode, seconds = match["lines"], match["mode"], match["seconds"]
     active = activities(R, lines, mode)
+    # a replayed real match pins each pilot's activity as the screen showed it (its parts were not recorded)
+    active = [L["act"] if L["act"] is not None else a for L, a in zip(lines, active)]
     scores = [score(R, L, mode, a) for L, a in zip(lines, active)]
     order = sorted(range(len(lines)), key=lambda i: (-round(scores[i], 2), -lines[i]["k"], -lines[i]["dmg"], lines[i]["d"], i))
     place = {i: p + 1 for p, i in enumerate(order)}
@@ -261,13 +263,26 @@ MATCHES = [
     dict(id="duel_stomp", title="Duel, a stomp (1 min)", mode=ARENA, seconds=70, winner=0, lines=[
         pilot("Winner", 0, dmg=1250, k=1, parts=6, alive=70, combat=60, dist=120, pursuit=30),
         pilot("Loser", 1, dmg=200, d=1, alive=70, combat=40, dist=90, pursuit=5)]),
+    # Fighting at the scale of a real match (issue #172: the Village match below had 4,266-8,054 damage and 44 deaths
+    # in 10.5 minutes); time on points and captures as a point holder, a fragger and the rest would spend them.
     dict(id="sector", title="Sector Control 3v3 (12 min)", mode=SECTOR, seconds=720, winner=0, held={0: 1.8, 1: 1.0}, lines=[
-        pilot("Point holder (won)", 0, dmg=1500, k=1, a=3, parts=4, d=1, cap=3, pt=420, contest=150, alive=640, combat=260, dist=1400, pursuit=60, near=560, pressure=300),
-        pilot("Fragger (won)", 0, dmg=4200, k=5, a=2, parts=12, d=2, cap=1, pt=90, contest=40, alive=600, combat=380, dist=2600, pursuit=220, near=200, pressure=150, streak=3),
-        pilot("Passive at base (won)", 0, dmg=600, a=1, parts=1, d=1, pt=30, alive=690, combat=80, dist=700, pursuit=20, near=90, pressure=20, shop=0.4),
-        pilot("Point holder (lost)", 1, dmg=1300, k=1, a=1, parts=3, d=2, cap=2, pt=300, contest=180, alive=600, combat=250, dist=1300, pursuit=40, near=470, pressure=260),
-        pilot("Sniper (lost)", 1, dmg=3600, k=3, a=1, parts=9, d=1, alive=690, combat=300, dist=600, pursuit=15, near=120, pressure=220),
-        pilot("Charges in and dies (lost)", 1, dmg=1100, a=1, parts=2, d=3, pt=40, contest=40, alive=520, combat=200, dist=1900, pursuit=160, near=250, pressure=60)]),
+        pilot("Point holder (won)", 0, dmg=3800, k=3, a=6, parts=10, d=4, cap=6, pt=300, contest=110, alive=600, combat=300, dist=1800, pursuit=80, near=520, pressure=320),
+        pilot("Fragger (won)", 0, dmg=9500, k=13, a=4, parts=26, d=6, cap=1, pt=70, contest=30, alive=570, combat=420, dist=2900, pursuit=260, near=220, pressure=170, streak=4),
+        pilot("Passive at base (won)", 0, dmg=1500, k=1, a=2, parts=3, d=3, pt=30, alive=660, combat=110, dist=800, pursuit=25, near=100, pressure=25, shop=0.4),
+        pilot("Point holder (lost)", 1, dmg=3300, k=3, a=3, parts=8, d=6, cap=4, pt=240, contest=130, alive=560, combat=280, dist=1600, pursuit=60, near=450, pressure=280),
+        pilot("Sniper (lost)", 1, dmg=8200, k=8, a=3, parts=20, d=4, alive=640, combat=330, dist=700, pursuit=20, near=130, pressure=230),
+        pilot("Charges in and dies (lost)", 1, dmg=2800, k=1, a=3, parts=5, d=9, pt=40, contest=40, alive=470, combat=230, dist=2200, pursuit=190, near=260, pressure=70)]),
+    # A real match, read off the owner's results screen (issue #172): Sector Control on Village, 3v3, 10:32, Red won on
+    # reserves. Damage, K/A/D, time on points, captures for the top three and activity are as shown; the rest
+    # (captures below third, parts, contested seconds) is backed out of the scores the screen showed under the
+    # weights of the time (perCapture 40, perPointSecond 0.8, perContestSecond 1.5).
+    dict(id="village", title="Village, Sector Control 3v3, a real match (10:32, Red won)", mode=SECTOR, seconds=632, winner=1, held={0: 1.0, 1: 1.6}, lines=[
+        pilot("Blue 3", 0, dmg=6542, k=14, a=2, d=4, cap=3, pt=89, contest=22, parts=12, act=0.92, alive=550, streak=4),
+        pilot("Owner (you)", 0, dmg=8054, k=7, a=7, d=8, cap=1, pt=47, contest=20, parts=23, act=0.83, alive=470),
+        pilot("Red 1", 1, dmg=7063, k=5, a=0, d=8, cap=6, pt=176, contest=20, parts=8, act=0.77, alive=470),
+        pilot("Red 2", 1, dmg=7076, k=8, a=1, d=12, cap=2, pt=168, contest=19, parts=4, act=0.79, alive=400),
+        pilot("Red 3", 1, dmg=4870, k=7, a=2, d=4, cap=2, pt=137, contest=14, parts=10, act=0.75, alive=550),
+        pilot("Blue 2", 0, dmg=4266, k=3, a=4, d=8, cap=1, pt=121, contest=26, parts=11, act=0.65, alive=470)]),
     dict(id="salvage", title="Salvage War 3v3 (10 min)", mode=SALVAGE, seconds=600, winner=0, lines=[
         pilot("Fragger (won)", 0, dmg=3800, k=6, a=1, parts=11, d=2, alive=560, combat=330, dist=2200, pursuit=200, loot=3, rate=7, streak=3),
         pilot("Salvage collector (won)", 0, dmg=900, k=1, a=2, parts=2, d=1, alive=580, combat=120, dist=3400, pursuit=60, loot=12, rate=6),
@@ -307,12 +322,17 @@ def checks(results):
     out.append(("Point holder / fragger of the winners, sector control", "0.8 or more", round(v, 2), v >= 0.8))
     v = xp("salvage", "Salvage collector (won)") / xp("salvage", "Sits in the core (won)")
     out.append(("Salvage collector / pilot sitting in the core, both won", "> 1", round(v, 2), v > 1))
+    # issue #172, the real Village match: the same play won instead of lost, and beacon work against fighting
+    v = xp("village_won", "Owner (you)") / xp("village", "Owner (you)")
+    out.append(("The same play, won / lost (Village, real match)", "1.3 to 1.6", round(v, 2), 1.3 <= v <= 1.6))
+    v = xp("village", "Owner (you)", "place") - xp("village", "Red 1", "place")
+    out.append(("Village: Red 1 (6 captures) places above the owner (most damage, 1 capture)", "> 0", v, v > 0))
     return out
 
 
 def per_minute(results):
     out = []
-    for match in ("arena_close", "sector", "salvage"):
+    for match in ("arena_close", "sector", "village", "salvage"):
         rows = results[match]
         minutes = next(m["seconds"] for m in MATCHES if m["id"] == match) / 60
         new = sum(r["xp"] for r in rows) / len(rows) / minutes
@@ -329,6 +349,8 @@ def main():
     args = parser.parse_args()
     R = rules(args.set)
     results = {m["id"]: run(R, m) for m in MATCHES}
+    village = next(m for m in MATCHES if m["id"] == "village")
+    results["village_won"] = run(R, dict(village, winner=1 - village["winner"]))  # for a check; not printed
     for m in MATCHES:
         rows = results[m["id"]]
         if args.markdown:

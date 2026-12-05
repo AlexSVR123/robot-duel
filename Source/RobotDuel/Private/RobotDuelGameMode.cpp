@@ -983,7 +983,7 @@ void ARobotDuelGameMode::OnRobotOut(ARobotPawn* Robot, const FString& Reason)
 	if (War) { if (State != ERobotMatchState::Menu) War->OnRobotOut(Robot, Reason); return; } // a kill scores, the loser respawns
 	if(IsTeamBattle() && State!=ERobotMatchState::Menu && State!=ERobotMatchState::Over && Robots.Contains(Robot))
 	{
-		if(AliveOnTeam(Robot->Team)==0){EndMatch(Robot,TEXT("Enemy team eliminated"));return;}
+		if(AliveOnTeam(Robot->Team)==0){EndMatch(Robot,Robot->Team==0?TEXT("Blue team wiped out"):TEXT("Red team wiped out"));return;} // both teams read it (issue #172)
 		for(ARobotPawn* R:Robots)if(R && !R->IsOut() && (!R->Enemy.IsValid() || R->Enemy->IsOut()))
 		{
 			ARobotPawn* Closest=nullptr;double Best=TNumericLimits<double>::Max();
