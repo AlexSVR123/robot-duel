@@ -1645,8 +1645,8 @@ namespace
 				{
 					// an assault is judged per team size: TA01/5v5/veteran/panel=PASS
 					const int32 Size = C.bAssault ? Scn(C.Scenario).Situations[C.Situation].Size : 0;
-					const FString Tag = C.bAssault ? FString::Printf(TEXT("/%dv%d"), Size, Size) : FString();
-					Line += FString::Printf(TEXT(" %s%s/%s/%s=%s"), *Scn(C.Scenario).Id, *Tag, *C.Level, RobotTacticalSight::ObserveName(C.Observe), *VerdictText(C));
+					const FString Teams = C.bAssault ? FString::Printf(TEXT("/%dv%d"), Size, Size) : FString(); // not "Tag": that is the run's tag=
+					Line += FString::Printf(TEXT(" %s%s/%s/%s=%s"), *Scn(C.Scenario).Id, *Teams, *C.Level, RobotTacticalSight::ObserveName(C.Observe), *VerdictText(C));
 				}
 			for (const TPair<int32, FString>& N : NotImplemented) Line += FString::Printf(TEXT(" %s=NOT_IMPLEMENTED"), *Scn(N.Key).Id);
 			UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB_COMPLETE %s"), *Line);
