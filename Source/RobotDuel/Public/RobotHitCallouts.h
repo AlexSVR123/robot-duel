@@ -1,9 +1,13 @@
 // Hit feedback (issue #146): what a pilot is told about the damage their own fire does.
 //
 //  - Damage dealt: one running count per enemy you are hurting, drawn over that enemy or above the crosshair
-//    (rd.Hits.CounterPlace). It rolls up to the true total, kicks on every hit and warms from white to red with the
-//    damage inside the burst window. After rd.Hits.CounterHold seconds without a hit it fades over rd.Hits.CounterFade;
-//    a hit while it still shows brings it back, and once it is gone the next hit starts a new count.
+//    (rd.Hits.CounterPlace). It rolls up to the true total and kicks on every hit. After rd.Hits.CounterHold seconds
+//    without a hit it fades over rd.Hits.CounterFade; a hit while it still shows brings it back, and once it is gone
+//    the next hit starts a new count.
+//  - The count's colour (issue #157) is the health left on the part the latest hit landed on: light grey on a healthy
+//    part, then yellow, orange and red, reached at rd.Hits.PartLow, below which the figure pulses. It also grows a
+//    little as the part runs out, so the state never rests on colour alone. One hit that takes rd.Hits.BigHit of a
+//    part's health or more flashes the figure big and bright, the more the bigger the share (most at 95%).
 //  - Bursts: that windowed damage reaching rd.Hits.Burst1/2/3 stamps a callout on the count, once per tier per count.
 //  - Parts your fire breaks (arm, leg, gun, the main gun, the cockpit) stamp the count too.
 //  - Match moments get a banner: a kill, kills in a row inside rd.Hits.MultiWindow, kill streaks, the first kill of the
@@ -15,7 +19,11 @@
 // combat and the war rules, and a pilot playing online is told through ARobotPlayerController::ClientHitEvent. Dealt
 // damage comes from URobotCombatSubsystem::CreditSupers, the same figure as the "Damage dealt" stat; online it reaches
 // the pilot as a running total per enemy (ClientDamageDealt, unreliable: a lost update is made good by the next).
-// Bursts are judged where the count is drawn. The HUD keeps real time, so slow motion does not stretch it.
+// "One hit" is everything one attacker's fire did to one robot in one frame (a rocket's splash over three plates, a
+// shotgun's pellets); the part that took most of it is the part the hit landed on. Online the server sends that part's
+// health with the running total, and hits that took a fifth of a part or more in full (ClientHeavyHit), so the pilot's
+// own rd.Hits.BigHit decides the flash. Bursts are judged where the count is drawn. The HUD keeps real time, so slow
+// motion does not stretch it.
 //
 // Every threshold and window is a console variable rd.Hits.* and a row on a hidden page of the settings screen
 // (Ctrl+Shift+H there), saved to GameUserSettings.ini, so they can be tuned without a rebuild. docs/HIT_FEEDBACK.md.
@@ -60,6 +68,7 @@ enum class ERobotHitEvent : uint8
 enum class ERobotHitTune : uint8
 {
 	CounterPlace, CounterHold, CounterFade,
+	PartLow, BigHit,
 	BurstWindow, Burst1, Burst2, Burst3,
 	MultiWindow, Streak1, Streak2, Streak3,
 	OutnumberedBy, OutnumberedWindow, OutnumberedClear,
@@ -75,6 +84,8 @@ struct ROBOTDUEL_API FRobotHitTuning
 {
 	ERobotCounterPlace Place = ERobotCounterPlace::OverEnemy;
 	float Hold = 2.f, Fade = 1.f;
+	/** Health left on the hit part (0..1) where the count is red and pulses; share of a part one hit must take to flash. */
+	float PartLow = .15f, BigHit = .4f;
 	float BurstWindow = 1.f;
 	float Burst[3] = { 120.f, 200.f, 300.f };
 	float MultiWindow = 4.f;
@@ -119,19 +130,35 @@ struct ROBOTDUEL_API FRobotDamageCount
 	TArray<FVector2D> Recent;
 	/** Bumped by every hit, for the kick. */
 	uint64 Hits = 0;
+	/** Health left (0..1) on the part the latest hit landed on; 1 until a hit says which part. */
+	float PartLeft = 1.f;
+	/** The latest hit that took a large share of a part: the share (0..1+), its damage and when. */
+	float HeavyShare = 0.f, HeavyAmount = 0.f;
+	double HeavyAt = -100.;
 
 	/** 1 while the count holds, then down to 0 over the fade. */
 	float Visibility(double Now, float Hold, float Fade) const;
 	bool IsLive(double Now, float Hold, float Fade) const { return Visibility(Now, Hold, Fade) > 0.f; }
-	/** A hit of Amount at Now. A count that has faded out starts again. Returns the burst tier this hit reaches for the
-	 *  first time in the count (1..3), else 0. */
-	int32 Add(float Amount, double Now, const FRobotHitTuning& T);
+	/** A hit of Amount at Now on a part with Left (0..1) of its health still on; Left < 0: no part (a shield). A count
+	 *  that has faded out starts again. Returns the burst tier this hit reaches for the first time in the count (1..3),
+	 *  else 0. */
+	int32 Add(float Amount, double Now, const FRobotHitTuning& T, float Left = -1.f);
+	/** The hit just added took Share of its part's health (Amount in all): the HUD flashes it when that is big. */
+	void Heavy(float Share, float Amount, double Now);
 	/** Damage inside the burst window that ends at Now. */
 	float Windowed(double Now, float Window) const;
 	/** 0..3: the tier a windowed figure reaches. */
 	static int32 TierOf(float Windowed, const FRobotHitTuning& T);
-	/** 0 (cool) .. 3 (the top tier), smooth between tiers: the count's colour. */
+	/** 0 (cool) .. 3 (the top tier), smooth between tiers: the burst meter's colour. */
 	static float Heat(float Windowed, const FRobotHitTuning& T);
+	/** 0 (a healthy part: grey) .. 3 (at or under PartLow: red), smooth: the count's colour and size. Unknown: 0. */
+	static float Danger(float Left, const FRobotHitTuning& T);
+	/** Under PartLow: the figure pulses. */
+	static bool IsLow(float Left, const FRobotHitTuning& T);
+	/** 0 when one hit took less than BigHit of its part; from there .25 up to 1 at 95% of the part. */
+	static float BigPower(float Share, const FRobotHitTuning& T);
+	/** The smallest share the server reports as a heavy hit; the pilot's BigHit can't go under it. */
+	static constexpr float HeavyFloor = .2f;
 };
 
 /** Kills in a row and the streak of one pilot (game seconds). */
@@ -207,8 +234,11 @@ struct FRobotHitFeed
 struct ROBOTDUEL_API FRobotHitCallouts
 {
 	// ---- server and offline: the facts ----
-	/** Dealt damage Src did to Victim (URobotCombatSubsystem::CreditSupers). */
-	static void ReportDealt(ARobotPawn* Src, ARobotPawn* Victim, float Dealt);
+	/** Dealt damage Src did to Victim (URobotCombatSubsystem::CreditSupers), on Victim's part Zone (none: its shield).
+	 *  The frame's damage is gathered into one hit and judged on the next tick. */
+	static void ReportDealt(ARobotPawn* Src, ARobotPawn* Victim, float Dealt, FName Zone = NAME_None);
+	/** Health left on a part, 0..1: none on a broken or lost part. */
+	static float PartLeft(float Hp, float MaxHp, bool bBroken);
 	/** Src's fire broke a part of Victim's: one of ArmOff, LegOff, GunOff, Disarmed, CockpitBreach. */
 	static void ReportPart(ARobotPawn* Src, ARobotPawn* Victim, ERobotHitEvent Kind);
 	/** Src was credited with taking Victim out (after Victim is out). */
@@ -219,14 +249,21 @@ struct ROBOTDUEL_API FRobotHitCallouts
 	static void ReportPointLost(UWorld* World, int32 Team, const FString& Name);
 	/** A new battle: chains, streaks, the first kill, payback and every count start again (ARobotDuelGameMode::ClearBattle). */
 	static void Reset(UWorld* World);
-	/** Every frame on every machine (URobotCombatSubsystem::Tick): online damage totals, holding the line, the announcer. */
+	/** Every frame on every machine (URobotCombatSubsystem::Tick): the last frame's hits, online damage totals, holding
+	 *  the line, the announcer. */
 	static void Tick(UWorld* World);
 
 	// ---- this machine: what the pilot sees ----
-	/** Pilot (on this machine) dealt Amount to Victim. Also the online path, with the delta of the running total. */
-	static void Count(const ARobotPawn* Pilot, const ARobotPawn* Victim, float Amount);
-	/** Online: a running total of what Pilot dealt to Victim. */
-	static void CountTotal(const ARobotPawn* Pilot, const ARobotPawn* Victim, float Total);
+	/** Pilot (on this machine) dealt Amount to Victim, on a part with Left of its health still on (< 0: unknown). Also
+	 *  the online path, with the delta of the running total. */
+	static void Count(const ARobotPawn* Pilot, const ARobotPawn* Victim, float Amount, float Left = -1.f);
+	/** Online: a running total of what Pilot dealt to Victim, and the health left on the part it last hit. */
+	static void CountTotal(const ARobotPawn* Pilot, const ARobotPawn* Victim, float Total, float Left = -1.f);
+	/** The hit just counted took Share of its part's health, Amount in all (the count flashes when that is big). */
+	static void Heavy(const ARobotPawn* Pilot, const ARobotPawn* Victim, float Share, float Amount);
+	/** Health left on a part over the network: 0..250, 255 for none. */
+	static uint8 PackLeft(float Left);
+	static float UnpackLeft(uint8 Packed);
 	/** Show (and speak) a callout to the pilot of this machine. */
 	static void Show(const ARobotPawn* Pilot, ERobotHitEvent Kind, int32 Count, const ARobotPawn* Victim, const FString& Name);
 	/** Engage, Victory and Defeat: no robot needed, only the announcer. */
@@ -236,8 +273,9 @@ struct ROBOTDUEL_API FRobotHitCallouts
 	static const FRobotHitFeed* Find(const ARobotPawn* Pilot);
 	/** The preview feed starts empty. */
 	static void ClearPreview();
-	/** The settings preview: a hit on the made-up enemy Name, and a callout as if it happened now (spoken at once). */
-	static void PreviewHit(UWorld* World, float Amount, const FString& Name);
+	/** The settings preview: a hit on the made-up enemy Name (its part left with Left of its health, and Share of the
+	 *  part taken by this hit), and a callout as if it happened now (spoken at once). */
+	static void PreviewHit(UWorld* World, float Amount, const FString& Name, float Left = -1.f, float Share = 0.f);
 	static void PreviewShow(UWorld* World, ERobotHitEvent Kind, int32 Count, const FString& Name);
 	/** A burst, part or banner kind? */
 	static bool IsStamp(ERobotHitEvent Kind) { return Kind == ERobotHitEvent::Burst || (Kind >= ERobotHitEvent::ArmOff && Kind <= ERobotHitEvent::CockpitBreach); }
