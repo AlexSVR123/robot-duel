@@ -1,10 +1,16 @@
 // The tactical stand's runner (RobotTacticalLab.h, docs/TACTICS.md "The tactical stand").
 //   Editor / development builds, console:
 //     rd.TacticalLab [scenario=TC01+TC03|all] [suite=smoke|decide] [level=rookie|veteran|ace|all] [sweep=<name>|all]
-//                    [observe=panel|cues] [blocks=N] [control] [out=<dir>] [commit=<sha>] [speed=4] [quit]
+//                    [observe=panel|cues] [blocks=N] [seed=N] [control] [out=<dir>] [commit=<sha>] [speed=4] [quit]
+//                    [set=<knob>:<value>+...] [vary=<knob>:<v1>/<v2>/<lo>..<hi>@<n>+...] [pace=50..100] [stand=<file>] [tag=<name>]
+//     rd.TacticalLab knobs     writes every knob (data, console variables, the stand's policy parameters) to knobs-<time>.csv.
 //     rd.TacticalLab stop      ends a run early; what has been measured is still written.
 //   Any build, including the packaged Shipping game (the game quits when the run is done; -RDProfileDir= is required):
 //     -RDTacticalLab=scenario=all,suite=smoke,level=veteran -RDProfileDir=<dir>
+// Launch values (docs/TACTICS.md, "Launch values") change any knob for one run without a new build: set= for the whole
+// run, vary= for a grid of runs (every combination of the values given), pace= for the movement pace. A knob is a data
+// path (reactors.standard.cooling, aiRules.rushReach, rules.movement.reverse), a console variable (cvar.rd.AI.Cover) or a
+// policy parameter (a.exposure, b.x, enemy.leash); a value is a number or a factor on the loaded value (x1.2).
 // Every episode is a test duel on the proving ground (RobotTestDuel.cpp) between two core kit robots flown by AI pilots
 // of the chosen level. The subject's pilot follows policy A or B (RobotTacticalPolicy.h), the enemy's its situation's
 // policy; each policy sees only what RobotTacticalSight.h lets through. One seed gives one block: A and B, each with the
@@ -13,8 +19,9 @@
 // Results go to <out>/<run id>/: manifest.json, episodes.csv, summary.csv and report.md. The default <out> is
 // D:/Builds/RobotDuel/Tactics on Windows, Saved/Tactics elsewhere.
 //
-// The stand measures the game, it never changes it: a sweep or an override changes a loaded value of the data for the
-// run and puts it back, nothing is written to disk but the results, and test duels pay nothing.
+// The stand measures the game, it never changes it: a sweep, an override or a launch value changes a loaded value of the
+// data (or a console variable) for the run and puts it back, nothing is written to disk but the results, and test duels
+// pay nothing.
 #include "RobotTacticalLab.h"
 #include "RobotAIController.h"
 #include "RobotArena.h"
@@ -236,10 +243,25 @@ namespace
 		return TEXT("unknown");
 	}
 
+	/** One setting of a scenario's knobs that the run plays: a value of one of its sweeps, or a point of the vary= grid. */
 	struct FStandVariant
 	{
-		int32 Scenario = 0, Sweep = 0;
-		float Value = 0.f;
+		int32 Scenario = 0;
+		/** The scenario's sweep it comes from (index into its Sweeps), or INDEX_NONE for a point of the vary= grid. */
+		int32 Sweep = INDEX_NONE;
+		/** Its place among the sweep's values or the grid's points. */
+		int32 Point = 0;
+		TArray<FRobotTacticalSet> Sets;
+		/** What each of Sets gave its knob once it was set (a factor worked out); empty before. */
+		TArray<double> Resolved;
+	};
+
+	/** A knob set for the run and what it held before: a data value, or a console variable's text. */
+	struct FKnobSaved
+	{
+		FString Knob;
+		double Value = 0.;
+		FString Text;
 	};
 
 	struct FStandEpisode
@@ -275,9 +297,17 @@ namespace
 		TArray<FStandEpisode> Plan;
 		TMap<int32, FString> NotImplemented;
 		int32 Index = -1;
-		FString RunId, Dir, Commit, Args, Suite = TEXT("smoke"), SweepArg, ObserveArg;
+		FString RunId, Dir, Commit, Args, Suite = TEXT("smoke"), SweepArg, ObserveArg, StandPath, Tag;
 		bool bQuit = false, bControl = false, bStop = false, bDone = false;
-		int32 BlocksArg = 0;
+		int32 BlocksArg = 0, SeedArg = 0;
+		/** Launch values: set= (and pace=) for the whole run, vary= axes and every point of their grid. */
+		TArray<FRobotTacticalSet> Sets;
+		TArray<TArray<FRobotTacticalSet>> Axes;
+		TArray<TArray<FRobotTacticalSet>> Grid;
+		/** The data knobs and console variables set for the whole run (overrides, then set=), with the value each got. */
+		TArray<TPair<FString, double>> LaunchApplied;
+		/** The movement pace the run plays at (DATA after rd.MovementPercent, FRobotMovementBaseline). */
+		float RunPace = 0.f;
 		float Speed = 4.f;
 		/** Ticks per game second with a fixed step (FTacticalStandDef::TickRate); 0: real time times Speed. */
 		int32 TickRate = 0;
@@ -294,10 +324,10 @@ namespace
 		TSharedPtr<IRobotTacticalPolicy> SubjectPolicy, EnemyPolicy;
 		float FoeCoreFull = 1.f, FoeCoreStart = 0.f, SubCoreFull = 1.f, SubCoreStart = 0.f;
 
-		// values of the data changed for the run, with what they were
-		TArray<TPair<FString, double>> Overridden;
+		// values of the data and console variables changed for the run and for the variant in play, with what they were
+		TArray<FKnobSaved> Overridden;
 		int32 ActiveVariant = INDEX_NONE;
-		TOptional<TPair<FString, double>> VariantSaved;
+		TArray<FKnobSaved> VariantSaved;
 		FString SavedBlueSkill;
 
 		TMap<FString, FStandGroup> Groups;
@@ -328,43 +358,135 @@ namespace
 			return FString::Printf(TEXT("%d|%d|%s|%d|%d"), Scenario, Variant, *Level, int32(Observe), Situation);
 		}
 
+		/** The scenario sweep a variant comes from; null for the base run and for a point of the vary= grid. */
 		const FTacticalStandSweep* SweepOf(int32 Variant) const
 		{
-			if (!Variants.IsValidIndex(Variant)) return nullptr;
+			if (!Variants.IsValidIndex(Variant) || Variants[Variant].Sweep == INDEX_NONE) return nullptr;
 			const FStandVariant& V = Variants[Variant];
 			return &Scn(V.Scenario).Sweeps[V.Sweep];
 		}
+		/** The sweep's name, "grid" for vary=, "-" for the base run. */
+		FString FamilyName(int32 Variant) const
+		{
+			if (!Variants.IsValidIndex(Variant)) return TEXT("-");
+			const FTacticalStandSweep* Sw = SweepOf(Variant);
+			return Sw ? Sw->Name : FString(TEXT("grid"));
+		}
+		/** The variant's knobs and values, ";" between several: "-" for the base run. */
+		FString KnobsOf(int32 Variant) const
+		{
+			if (!Variants.IsValidIndex(Variant)) return TEXT("-");
+			return FString::JoinBy(Variants[Variant].Sets, TEXT(";"), [](const FRobotTacticalSet& S) { return S.Knob; });
+		}
+		FString ValuesOf(int32 Variant) const
+		{
+			if (!Variants.IsValidIndex(Variant)) return TEXT("-");
+			return FString::JoinBy(Variants[Variant].Sets, TEXT(";"), [](const FRobotTacticalSet& S) { return S.ValueText(); });
+		}
+		/** "base", or "knob=value knob=value" for the log. */
+		FString LabelOf(int32 Variant) const
+		{
+			if (!Variants.IsValidIndex(Variant)) return TEXT("base");
+			return FString::JoinBy(Variants[Variant].Sets, TEXT(" "), [](const FRobotTacticalSet& S) { return S.Label(); });
+		}
+		/** Report order: a one-knob variant by its value, a grid point by its place in the grid. */
+		bool PointLess(int32 A, int32 B) const
+		{
+			const FStandVariant& X = Variants[A];
+			const FStandVariant& Y = Variants[B];
+			if (X.Sets.Num() == 1 && Y.Sets.Num() == 1 && X.Sets[0].Value != Y.Sets[0].Value) return X.Sets[0].Value < Y.Sets[0].Value;
+			return X.Point < Y.Point;
+		}
 
-		/** A policy's parameters for this episode, with a sweep's policy knob applied. */
+		/** A policy's parameters for this episode, with the launch's and the variant's policy knobs applied. */
 		TMap<FString, float> ParamsFor(const FTacticalStandPolicy& P, const TCHAR* Who, int32 Variant) const
 		{
 			TMap<FString, float> Out = P.Params;
-			FString W, Param;
-			if (const FTacticalStandSweep* Sw = SweepOf(Variant))
-				if (FRobotTacticalLab::SplitPolicyKnob(Sw->Knob, W, Param) && W == Who) Out.Add(Param, Variants[Variant].Value);
+			auto Put = [&Out, Who](const TArray<FRobotTacticalSet>& From)
+			{
+				FString W, Param;
+				for (const FRobotTacticalSet& S : From)
+					if (FRobotTacticalLab::SplitPolicyKnob(S.Knob, W, Param) && W == Who) Out.Add(Param, float(S.Value));
+			};
+			Put(Sets);
+			if (Variants.IsValidIndex(Variant)) Put(Variants[Variant].Sets);
 			return Out;
 		}
 
-		bool SetData(const FString& Knob, double Value, double& Old)
+		/** Sets one data knob or console variable; Old is what it held, New what it holds now (a factor worked out). */
+		bool SetOne(const FRobotTacticalSet& S, FKnobSaved& Old, double& New)
 		{
-			FRobotDuelData* D = Data();
-			FString Error;
-			if (!D || !FRobotTacticalLab::GetKnob(*D, Knob, Old, Error) || !FRobotTacticalLab::SetKnob(*D, Knob, Value, Error))
+			Old.Knob = S.Knob;
+			FString Name, Error;
+			if (FRobotTacticalLab::SplitCVarKnob(S.Knob, Name))
 			{
-				UE_LOG(LogTemp, Error, TEXT("TACTICAL_LAB knob %s: %s"), *Knob, *Error);
+				IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(*Name);
+				if (!V) { UE_LOG(LogTemp, Error, TEXT("TACTICAL_LAB knob %s: no console variable %s"), *S.Knob, *Name); return false; }
+				Old.Text = V->GetString();
+				Old.Value = V->GetFloat();
+				New = FRobotTacticalLab::Resolve(S, Old.Value);
+				V->Set(*FString::SanitizeFloat(New), ECVF_SetByConsole);
+				return true;
+			}
+			FRobotDuelData* D = Data();
+			if (!D || !FRobotTacticalLab::GetKnob(*D, S.Knob, Old.Value, Error))
+			{
+				UE_LOG(LogTemp, Error, TEXT("TACTICAL_LAB knob %s: %s"), *S.Knob, *Error);
+				return false;
+			}
+			New = FRobotTacticalLab::Resolve(S, Old.Value);
+			if (!FRobotTacticalLab::SetKnob(*D, S.Knob, New, Error))
+			{
+				UE_LOG(LogTemp, Error, TEXT("TACTICAL_LAB knob %s: %s"), *S.Knob, *Error);
 				return false;
 			}
 			return true;
 		}
 
+		/** Sets values for the run or a variant: console variables first, since rd.MovementPercent rebuilds the legs from
+		 *  the data's baseline and a leg knob must land after it, then the data. Policy knobs are left to ParamsFor. What
+		 *  each knob held goes on Saved in the order set; Applied, if given, gets each knob and its new value. */
+		bool ApplySets(const TArray<FRobotTacticalSet>& In, TArray<FKnobSaved>& Saved, TArray<TPair<FString, double>>* Applied)
+		{
+			for (const bool bCVars : { true, false })
+			{
+				for (const FRobotTacticalSet& S : In)
+				{
+					FString Who, Param, Name;
+					if (FRobotTacticalLab::SplitPolicyKnob(S.Knob, Who, Param) || FRobotTacticalLab::SplitCVarKnob(S.Knob, Name) != bCVars) continue;
+					FKnobSaved Old;
+					double New = 0.;
+					if (!SetOne(S, Old, New)) return false;
+					Saved.Add(Old);
+					if (Applied) Applied->Emplace(S.Knob, New);
+				}
+				if (bCVars) Data(); // a new movement pace reaches the data here (URobotDuelDataSubsystem::Get), before any leg knob
+			}
+			return true;
+		}
+
+		/** Puts back what Saved holds, last set first, and lets the data take up a console variable put back. */
+		void RestoreSaved(TArray<FKnobSaved>& Saved)
+		{
+			bool bCVar = false;
+			for (int32 I = Saved.Num() - 1; I >= 0; --I)
+			{
+				const FKnobSaved& K = Saved[I];
+				FString Name, Error;
+				if (FRobotTacticalLab::SplitCVarKnob(K.Knob, Name))
+				{
+					if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(*Name)) V->Set(*K.Text, ECVF_SetByConsole);
+					bCVar = true;
+				}
+				else if (FRobotDuelData* D = Data()) FRobotTacticalLab::SetKnob(*D, K.Knob, K.Value, Error);
+			}
+			Saved.Reset();
+			if (bCVar) Data();
+		}
+
 		void RestoreVariant()
 		{
-			if (VariantSaved.IsSet())
-			{
-				double Ignored = 0.;
-				SetData(VariantSaved->Key, VariantSaved->Value, Ignored);
-				VariantSaved.Reset();
-			}
+			RestoreSaved(VariantSaved);
 			ActiveVariant = INDEX_NONE;
 		}
 
@@ -372,13 +494,17 @@ namespace
 		{
 			if (Variant == ActiveVariant) return true;
 			RestoreVariant();
+			if (!Variants.IsValidIndex(Variant)) { ActiveVariant = Variant; return true; }
+			FStandVariant& X = Variants[Variant];
+			TArray<TPair<FString, double>> Applied;
+			if (!ApplySets(X.Sets, VariantSaved, &Applied)) { RestoreVariant(); return false; } // every episode of it then fails to start
 			ActiveVariant = Variant;
-			const FTacticalStandSweep* Sw = SweepOf(Variant);
-			FString Who, Param;
-			if (!Sw || FRobotTacticalLab::SplitPolicyKnob(Sw->Knob, Who, Param)) return true; // a policy knob goes into the parameters
-			double Old = 0.;
-			if (!SetData(Sw->Knob, Variants[Variant].Value, Old)) return false;
-			VariantSaved = TPair<FString, double>(Sw->Knob, Old);
+			X.Resolved.Reset();
+			for (const FRobotTacticalSet& S : X.Sets)
+			{
+				const TPair<FString, double>* A = Applied.FindByPredicate([&](const TPair<FString, double>& P) { return P.Key == S.Knob; });
+				X.Resolved.Add(A ? A->Value : S.Value); // a policy knob is its value
+			}
 			return true;
 		}
 
@@ -405,8 +531,7 @@ namespace
 		void RestoreAll()
 		{
 			RestoreVariant();
-			for (int32 I = Overridden.Num() - 1; I >= 0; --I) { double Ignored = 0.; SetData(Overridden[I].Key, Overridden[I].Value, Ignored); }
-			Overridden.Reset();
+			RestoreSaved(Overridden);
 		}
 
 		void BuildPlan()
@@ -417,18 +542,38 @@ namespace
 				FString Missing;
 				if (!FRobotTacticalLab::Implemented(Sc, Missing)) { NotImplemented.Add(S, Missing); continue; }
 				TArray<int32> Vs;
-				if (SweepArg.IsEmpty()) Vs.Add(INDEX_NONE);
+				if (!Grid.IsEmpty())
+				{
+					// vary=: every point of the grid, each played like a sweep value
+					for (int32 K = 0; K < Grid.Num(); ++K)
+					{
+						Vs.Add(Variants.Num());
+						FStandVariant& Point = Variants.AddDefaulted_GetRef();
+						Point.Scenario = S; Point.Point = K; Point.Sets = Grid[K];
+					}
+				}
+				else if (SweepArg.IsEmpty()) Vs.Add(INDEX_NONE);
 				else
+				{
 					for (int32 K = 0; K < Sc.Sweeps.Num(); ++K)
 						if (SweepArg == TEXT("all") || Sc.Sweeps[K].Name.Equals(SweepArg, ESearchCase::IgnoreCase))
-							for (const float Value : Sc.Sweeps[K].Values) { Vs.Add(Variants.Num()); Variants.Add({ S, K, Value }); }
+							for (int32 J = 0; J < Sc.Sweeps[K].Values.Num(); ++J)
+							{
+								Vs.Add(Variants.Num());
+								FStandVariant& Value = Variants.AddDefaulted_GetRef();
+								Value.Scenario = S; Value.Sweep = K; Value.Point = J;
+								FRobotTacticalSet& One = Value.Sets.AddDefaulted_GetRef();
+								One.Knob = Sc.Sweeps[K].Knob;
+								One.Value = Sc.Sweeps[K].Values[J];
+							}
+				}
 				if (Vs.IsEmpty()) UE_LOG(LogTemp, Warning, TEXT("TACTICAL_LAB %s has no sweep %s"), *Sc.Id, *SweepArg);
 				for (const int32 V : Vs)
 				{
 					const FTacticalStandSweep* Sw = SweepOf(V);
 					const FTacticalStandSuite* Su = Def.Suites.Find(Suite);
 					const int32 Blocks = BlocksArg > 0 ? BlocksArg : Sw ? Sw->Blocks : Su ? Su->Blocks : 16;
-					const int32 First = Sw ? Sw->FirstSeed : Su ? Su->FirstSeed : 1;
+					const int32 First = SeedArg > 0 ? SeedArg : Sw ? Sw->FirstSeed : Su ? Su->FirstSeed : 1;
 					// a sweep runs at its own level unless level= was given
 					// a ladder always runs at its own level, against its own enemy level
 					const TArray<FString> Ls = FRobotTacticalLab::IsLadder(Sc) ? TArray<FString>{ Sc.Level }
@@ -628,11 +773,10 @@ namespace
 			}
 			else { ++Gr.NoStart; if (!bStarted) ++NoStarts; }
 
-			const FTacticalStandSweep* Sw = SweepOf(E.Variant);
 			const bool bPlayA = E.bA || bControl || FRobotTacticalLab::IsLadder(Sc);
 			const FString Row = FString::Join(TArray<FString>{
-				RunId, Sc.Id, FString::FromInt(Sc.Version), Sw ? Sw->Name : FString(TEXT("-")), Sw ? Sw->Knob : FString(TEXT("-")),
-				Sw ? FString::SanitizeFloat(Variants[E.Variant].Value) : FString(TEXT("-")), E.Level, AiOf(E.Level), AiOf(EnemyLevel(Sc, E.Level)),
+				RunId, Sc.Id, FString::FromInt(Sc.Version), Csv(FamilyName(E.Variant)), Csv(KnobsOf(E.Variant)),
+				Csv(ValuesOf(E.Variant)), E.Level, AiOf(E.Level), AiOf(EnemyLevel(Sc, E.Level)),
 				RobotTacticalSight::ObserveName(E.Observe), X.Role, FString::FromInt(E.Block), FString::FromInt(E.Seed),
 				E.bA ? TEXT("A") : TEXT("B"), bPlayA ? Sc.A.Policy : Sc.B.Policy, E.bSubjectRed ? TEXT("red") : TEXT("blue"), X.SubjectKit, X.EnemyKit,
 				FString::FromInt(bCounts ? 1 : 0), FString::FromInt(bSuccess ? 1 : 0), FString::FromInt(bAlive ? 1 : 0), FString::FromInt(bFoeOut ? 1 : 0),
@@ -643,7 +787,7 @@ namespace
 				FString::Printf(TEXT("%.2f"), FPlatformTime::Seconds() - EpisodeWall), FString::Printf(TEXT("%.3f"), OwnLost) }, TEXT(","));
 			FFileHelper::SaveStringToFile(Row + LINE_TERMINATOR, *(Dir / TEXT("episodes.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM, &IFileManager::Get(), FILEWRITE_Append);
 			UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB_EPISODE %d/%d %s %s %s %s block=%d seed=%d %s subject=%s success=%d end=%s t=%.1f core_lost=%.2f"),
-				Index + 1, Plan.Num(), *Sc.Id, Sw ? *FString::Printf(TEXT("%s=%g"), *Sw->Knob, Variants[E.Variant].Value) : TEXT("base"), *E.Level,
+				Index + 1, Plan.Num(), *Sc.Id, *LabelOf(E.Variant), *E.Level,
 				RobotTacticalSight::ObserveName(E.Observe), E.Block, E.Seed, E.bA ? TEXT("A") : TEXT("B"), E.bSubjectRed ? TEXT("red") : TEXT("blue"),
 				bSuccess ? 1 : 0, End, T, CoreLost);
 
@@ -747,7 +891,7 @@ namespace
 			for (const FCell& C : All)
 			{
 				const FTacticalStandScenario& Sc = Scn(C.Scenario);
-				const FTacticalStandSweep* Sw = SweepOf(C.Variant);
+				const FString Family = Csv(FamilyName(C.Variant)), Knobs = Csv(KnobsOf(C.Variant)), Values = Csv(ValuesOf(C.Variant));
 				if (C.bLadder)
 				{
 					// a ladder: one row per duel and one for all of them, which carries the verdict. runs_a and rate_a are
@@ -757,8 +901,7 @@ namespace
 						const int32 Runs = FMath::Max(1, Cmp.RunsA);
 						const float Core = Gr ? Gr->CoreLost[0] + Gr->CoreLost[1] : C.CoreTaken, Time = Gr ? Gr->Duration[0] + Gr->Duration[1] : C.Duration;
 						Out += FString::Join(TArray<FString>{
-							RunId, Sc.Id, FString::FromInt(Sc.Version), Sw ? Sw->Name : FString(TEXT("-")), Sw ? Sw->Knob : FString(TEXT("-")),
-							Sw ? FString::SanitizeFloat(Variants[C.Variant].Value) : FString(TEXT("-")), C.Level, AiOf(C.Level), RobotTacticalSight::ObserveName(C.Observe),
+							RunId, Sc.Id, FString::FromInt(Sc.Version), Family, Knobs, Values, C.Level, AiOf(C.Level), RobotTacticalSight::ObserveName(C.Observe),
 							Csv(Situation), FString::FromInt(Cmp.Blocks), FString::FromInt(Cmp.RunsA), FString::Printf(TEXT("%.3f"), Cmp.RateA), TEXT("0"), TEXT("0.000"),
 							FString::Printf(TEXT("%.3f"), Cmp.Diff), FString::Printf(TEXT("%.3f"), Cmp.Lo), FString::Printf(TEXT("%.3f"), Cmp.Hi),
 							FString::Printf(TEXT("%.3f"), Core / Runs), TEXT("0.000"), FString::Printf(TEXT("%.2f"), Time / Runs), TEXT("0.00"),
@@ -775,8 +918,7 @@ namespace
 					const FStandGroup* Gr = K == 0 ? C.OwnG : C.OppG;
 					if (!Gr) continue;
 					Out += FString::Join(TArray<FString>{
-						RunId, Sc.Id, FString::FromInt(Sc.Version), Sw ? Sw->Name : FString(TEXT("-")), Sw ? Sw->Knob : FString(TEXT("-")),
-						Sw ? FString::SanitizeFloat(Variants[C.Variant].Value) : FString(TEXT("-")), C.Level, AiOf(C.Level), RobotTacticalSight::ObserveName(C.Observe),
+						RunId, Sc.Id, FString::FromInt(Sc.Version), Family, Knobs, Values, C.Level, AiOf(C.Level), RobotTacticalSight::ObserveName(C.Observe),
 						K == 0 ? TEXT("own") : TEXT("opposing"), FString::FromInt(Cmp.Blocks), FString::FromInt(Cmp.RunsA), FString::Printf(TEXT("%.3f"), Cmp.RateA),
 						FString::FromInt(Cmp.RunsB), FString::Printf(TEXT("%.3f"), Cmp.RateB), FString::Printf(TEXT("%.3f"), Cmp.Diff), FString::Printf(TEXT("%.3f"), Cmp.Lo),
 						FString::Printf(TEXT("%.3f"), Cmp.Hi),
@@ -811,14 +953,28 @@ namespace
 				TEXT("Development / Editor"),
 #endif
 				*FEngineVersion::Current().ToString());
-			R += FString::Printf(TEXT("- Data: RobotDuelData.json version %d; TacticalStand.json version %d (crc %08x)\n"), D ? D->Version : 0, Def.Version, FCrc::StrCrc32(*DataText));
+			R += FString::Printf(TEXT("- Data: RobotDuelData.json version %d; %s version %d (crc %08x)%s\n"), D ? D->Version : 0, *FPaths::GetCleanFilename(StandPath), Def.Version, FCrc::StrCrc32(*DataText),
+				StandPath == FRobotTacticalLab::DataPath() ? TEXT("") : *FString::Printf(TEXT(", read from `%s` (stand=)"), *StandPath));
 			const FString Pace = TickRate > 0 ? FString::Printf(TEXT("fixed step of 1/%d s, as fast as the machine allows"), TickRate) : FString::Printf(TEXT("speed %.0fx of real frame time"), Speed);
-			R += FString::Printf(TEXT("- %s; levels: %s; the enemy flies at %s (a ladder at its own); %s\n"), SweepArg.IsEmpty() ? *FString::Printf(TEXT("Suite %s"), *Suite) : *FString::Printf(TEXT("Sweep %s"), *SweepArg),
+			const FString What = !Grid.IsEmpty() ? FString::Printf(TEXT("Grid of %d points (vary=)"), Grid.Num()) : SweepArg.IsEmpty() ? FString::Printf(TEXT("Suite %s"), *Suite) : FString::Printf(TEXT("Sweep %s"), *SweepArg);
+			R += FString::Printf(TEXT("- %s; levels: %s; the enemy flies at %s (a ladder at its own); %s\n"), *What,
 				*FString::JoinBy(PlannedLevels(), TEXT(", "), [&](const FString& L) { return FString::Printf(TEXT("%s (ai %s)"), *L, *AiOf(L)); }),
 				Def.EnemyLevel.IsEmpty() ? TEXT("the subject's level") : *FString::Printf(TEXT("%s (ai %s)"), *Def.EnemyLevel, *AiOf(Def.EnemyLevel)), *Pace);
 			FString Ov;
 			for (const TPair<FString, float>& O : Def.Overrides) Ov += FString::Printf(TEXT("%s`%s` = %g"), Ov.IsEmpty() ? TEXT("") : TEXT(", "), *O.Key, O.Value);
 			R += FString::Printf(TEXT("- Overrides for the run (put back at the end, never saved): %s\n"), Ov.IsEmpty() ? TEXT("none") : *Ov);
+			if (!Sets.IsEmpty())
+				R += FString::Printf(TEXT("- Launch values (set=, pace=; put back at the end): %s\n"), *FString::JoinBy(Sets, TEXT(", "), [&](const FRobotTacticalSet& S)
+				{
+					const TPair<FString, double>* A = LaunchApplied.FindByPredicate([&](const TPair<FString, double>& P) { return P.Key == S.Knob; });
+					return FString::Printf(TEXT("`%s`%s"), *S.Label(), A && S.bScale ? *FString::Printf(TEXT(" (%s)"), *FString::SanitizeFloat(A->Value)) : TEXT(""));
+				}));
+			if (!Axes.IsEmpty())
+				R += FString::Printf(TEXT("- Grid (vary=): %s\n"), *FString::JoinBy(Axes, TEXT("; "), [](const TArray<FRobotTacticalSet>& Axis)
+				{
+					return FString::Printf(TEXT("`%s` %s"), *Axis[0].Knob, *FString::JoinBy(Axis, TEXT("/"), [](const FRobotTacticalSet& S) { return S.ValueText(); }));
+				}));
+			R += FString::Printf(TEXT("- Movement pace %.0f%% (rd.MovementPercent; the legs' speed and acceleration, dash and pounce scaled from the data)\n"), RunPace);
 			R += FString::Printf(TEXT("- Episodes: %d counted, %d could not start; wall time %s\n"), Episodes, NoStarts, *Hms(WallTotal));
 			for (const TPair<int32, double>& Wt : ScenarioWall) R += FString::Printf(TEXT("  - %s: %s\n"), *Scn(Wt.Key).Id, *Hms(Wt.Value));
 			R += FString::Printf(TEXT("- Arguments: `%s`\n"), *Args);
@@ -866,24 +1022,23 @@ namespace
 						R += FString::Printf(TEXT("- %s, %s: %s. %s\n"), *C.Level, RobotTacticalSight::ObserveName(C.Observe), *VerdictText(C), *C.J.Cause);
 				R += TEXT("\n");
 
-				// sweeps: where the answer flips
-				TArray<int32> SweepIds;
-				for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE) SweepIds.AddUnique(Variants[C.Variant].Sweep);
-				for (const int32 K : SweepIds)
+				// sweeps and the vary= grid: where the answer flips, and the best values
+				TArray<int32> Families; // a scenario sweep by its index; INDEX_NONE is the grid
+				for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE) Families.AddUnique(Variants[C.Variant].Sweep);
+				for (const int32 K : Families)
 				{
-					const FTacticalStandSweep& Sw = Sc.Sweeps[K];
 					TArray<FString> Keys;
 					for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE && Variants[C.Variant].Sweep == K) Keys.AddUnique(FString::Printf(TEXT("%s|%d"), *C.Level, int32(C.Observe)));
 					for (const FString& LK : Keys)
 					{
 						TArray<const FCell*> Row;
 						for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE && Variants[C.Variant].Sweep == K && FString::Printf(TEXT("%s|%d"), *C.Level, int32(C.Observe)) == LK) Row.Add(&C);
-						Row.Sort([&](const FCell& A, const FCell& B) { return Variants[A.Variant].Value < Variants[B.Variant].Value; });
+						Row.Sort([&](const FCell& A, const FCell& B) { return PointLess(A.Variant, B.Variant); });
 						if (Row.IsEmpty()) continue;
-						R += FString::Printf(TEXT("### Sweep %s: `%s` (%s, %s)\n\n| Value | Own A - B | Own interval | Opposing A - B | Opposing interval | Verdict |\n|---|---|---|---|---|---|\n"),
-							*Sw.Name, *Sw.Knob, *Row[0]->Level, RobotTacticalSight::ObserveName(Row[0]->Observe));
+						R += FString::Printf(TEXT("### %s %s: `%s` (%s, %s)\n\n| Value | Own A - B | Own interval | Opposing A - B | Opposing interval | Verdict |\n|---|---|---|---|---|---|\n"),
+							K == INDEX_NONE ? TEXT("Grid") : TEXT("Sweep"), *FamilyName(Row[0]->Variant), *KnobsOf(Row[0]->Variant), *Row[0]->Level, RobotTacticalSight::ObserveName(Row[0]->Observe));
 						for (const FCell* C : Row)
-							R += FString::Printf(TEXT("| %g | %s | %s | %s | %s | %s |\n"), Variants[C->Variant].Value, *Pts(C->Own.Diff), *Range(C->Own), *Pts(C->Opp.Diff), *Range(C->Opp), *VerdictText(*C));
+							R += FString::Printf(TEXT("| %s | %s | %s | %s | %s | %s |\n"), *ValuesOf(C->Variant), *Pts(C->Own.Diff), *Range(C->Own), *Pts(C->Opp.Diff), *Range(C->Opp), *VerdictText(*C));
 						R += TEXT("\n") + SweepReading(Row) + TEXT("\n\n");
 					}
 				}
@@ -921,51 +1076,67 @@ namespace
 				Line(TEXT("**all**"), Base->Own, Base->Won, Base->Lost, Base->Neither);
 				R += FString::Printf(TEXT("\n- %s against %s: %s. %s\n\n"), *Sc.Level, *Sc.EnemyLevel, *VerdictText(*Base), *Base->J.Cause);
 			}
-			TArray<int32> SweepIds;
-			for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE) SweepIds.AddUnique(Variants[C.Variant].Sweep);
-			for (const int32 K : SweepIds)
+			TArray<int32> Families; // a scenario sweep by its index; INDEX_NONE is the vary= grid
+			for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE) Families.AddUnique(Variants[C.Variant].Sweep);
+			for (const int32 K : Families)
 			{
 				TArray<const FCell*> Row;
 				for (const FCell& C : All) if (C.Scenario == S && C.Variant != INDEX_NONE && Variants[C.Variant].Sweep == K) Row.Add(&C);
-				Row.Sort([&](const FCell& A, const FCell& B) { return Variants[A.Variant].Value < Variants[B.Variant].Value; });
-				R += FString::Printf(TEXT("### Sweep %s: `%s`\n\n| Value | Episodes | Win rate of %s | Interval | Verdict |\n|---|---|---|---|---|\n"), *Sc.Sweeps[K].Name, *Sc.Sweeps[K].Knob, *Sc.Level);
-				TArray<float> Passing;
+				Row.Sort([&](const FCell& A, const FCell& B) { return PointLess(A.Variant, B.Variant); });
+				if (Row.IsEmpty()) continue;
+				R += FString::Printf(TEXT("### %s %s: `%s`\n\n| Value | Episodes | Win rate of %s | Interval | Verdict |\n|---|---|---|---|---|\n"),
+					K == INDEX_NONE ? TEXT("Grid") : TEXT("Sweep"), *FamilyName(Row[0]->Variant), *KnobsOf(Row[0]->Variant), *Sc.Level);
+				TArray<FString> Passing;
 				for (const FCell* C : Row)
 				{
-					R += FString::Printf(TEXT("| %g | %d | %s | [%s, %s] | %s |\n"), Variants[C->Variant].Value, C->Own.RunsA, *Pct(C->Own.RateA), *Pct(C->Own.Lo), *Pct(C->Own.Hi), *VerdictText(*C));
-					if (C->J.Verdict == ERobotTacticalVerdict::Pass) Passing.Add(Variants[C->Variant].Value);
+					R += FString::Printf(TEXT("| %s | %d | %s | [%s, %s] | %s |\n"), *ValuesOf(C->Variant), C->Own.RunsA, *Pct(C->Own.RateA), *Pct(C->Own.Lo), *Pct(C->Own.Hi), *VerdictText(*C));
+					if (C->J.Verdict == ERobotTacticalVerdict::Pass) Passing.Add(ValuesOf(C->Variant));
 				}
 				R += Passing.IsEmpty() ? FString(TEXT("\nNo swept value passes.\n\n"))
-					: FString::Printf(TEXT("\nValues that pass (text only, nothing was changed): %s.\n\n"), *FString::JoinBy(Passing, TEXT(", "), [](float V) { return FString::Printf(TEXT("%g"), V); }));
+					: FString::Printf(TEXT("\nValues that pass (text only, nothing was changed): %s.\n\n"), *FString::Join(Passing, TEXT(", ")));
 			}
 			if (!Sc.Notes.IsEmpty()) R += FString::Printf(TEXT("Notes: %s\n\n"), *Sc.Notes);
 			return R;
 		}
 
-		/** Where along a sweep the answer changes, and the values where A passes: a proposal in words only. */
+		/** Where along a sweep the answer changes, and the values where A passes: a proposal in words only. A grid of several
+		 *  knobs has no line to flip along: it lists its best points instead. */
 		FString SweepReading(const TArray<const FCell*>& Row) const
 		{
+			const bool bGrid = Variants[Row[0]->Variant].Sets.Num() > 1;
 			TArray<FString> Flips;
-			for (int32 I = 1; I < Row.Num(); ++I)
+			for (int32 I = 1; I < Row.Num() && !bGrid; ++I)
 			{
 				const FCell& A = *Row[I - 1];
 				const FCell& B = *Row[I];
-				const float Va = Variants[A.Variant].Value, Vb = Variants[B.Variant].Value;
-				if ((A.Own.Diff > 0.f) != (B.Own.Diff > 0.f)) Flips.Add(FString::Printf(TEXT("A's lead changes sign between %g and %g"), Va, Vb));
+				const FString Va = ValuesOf(A.Variant), Vb = ValuesOf(B.Variant);
+				if ((A.Own.Diff > 0.f) != (B.Own.Diff > 0.f)) Flips.Add(FString::Printf(TEXT("A's lead changes sign between %s and %s"), *Va, *Vb));
 				if ((A.J.Verdict == ERobotTacticalVerdict::Pass) != (B.J.Verdict == ERobotTacticalVerdict::Pass))
-					Flips.Add(FString::Printf(TEXT("the verdict goes from %s to %s between %g and %g"), *VerdictText(A), *VerdictText(B), Va, Vb));
+					Flips.Add(FString::Printf(TEXT("the verdict goes from %s to %s between %s and %s"), *VerdictText(A), *VerdictText(B), *Va, *Vb));
 			}
-			TArray<float> Passing;
+			TArray<FString> Passing;
 			const FCell* Best = Row[0];
 			for (const FCell* C : Row)
 			{
-				if (C->J.Verdict == ERobotTacticalVerdict::Pass) Passing.Add(Variants[C->Variant].Value);
+				if (C->J.Verdict == ERobotTacticalVerdict::Pass) Passing.Add(ValuesOf(C->Variant));
 				if (C->Own.Diff > Best->Own.Diff) Best = C;
 			}
-			FString Text = Flips.IsEmpty() ? FString(TEXT("No flip inside the swept values.")) : FString::Printf(TEXT("Flip: %s."), *FString::Join(Flips, TEXT("; ")));
+			FString Text;
+			if (bGrid)
+			{
+				TArray<const FCell*> Top = Row;
+				Top.Sort([](const FCell& A, const FCell& B) { return A.Own.Diff > B.Own.Diff; });
+				Top.SetNum(FMath::Min(5, Top.Num()));
+				Text = FString::Printf(TEXT("Largest leads of A in its own situation: %s."), *FString::JoinBy(Top, TEXT("; "), [&](const FCell* C)
+				{
+					return FString::Printf(TEXT("%s: %s %s, opposing %s"), *ValuesOf(C->Variant), *Pts(C->Own.Diff), *Range(C->Own), *Pts(C->Opp.Diff));
+				}));
+			}
+			else Text = Flips.IsEmpty() ? FString(TEXT("No flip inside the swept values.")) : FString::Printf(TEXT("Flip: %s."), *FString::Join(Flips, TEXT("; ")));
 			if (bControl) return Text;
-			if (Passing.IsEmpty()) Text += FString::Printf(TEXT(" No value passes; A's lead is largest at %g (%s points)."), Variants[Best->Variant].Value, *Pts(Best->Own.Diff));
-			else Text += FString::Printf(TEXT(" Proposed range where A is the better play (text only, nothing was changed): %g to %g."), Passing[0], Passing.Last());
+			if (Passing.IsEmpty()) Text += FString::Printf(TEXT(" No value passes; A's lead is largest at %s (%s points)."), *ValuesOf(Best->Variant), *Pts(Best->Own.Diff));
+			else if (bGrid) Text += FString::Printf(TEXT(" Points where A is the better play (text only, nothing was changed): %s."), *FString::Join(Passing, TEXT(", ")));
+			else Text += FString::Printf(TEXT(" Proposed range where A is the better play (text only, nothing was changed): %s to %s."), *Passing[0], *Passing.Last());
 			return Text;
 		}
 
@@ -987,7 +1158,7 @@ namespace
 			J->SetStringField(TEXT("arguments"), Args);
 			J->SetNumberField(TEXT("dataVersion"), D ? D->Version : 0);
 			J->SetNumberField(TEXT("standVersion"), Def.Version);
-			J->SetStringField(TEXT("standFile"), FRobotTacticalLab::DataPath());
+			J->SetStringField(TEXT("standFile"), StandPath);
 			J->SetStringField(TEXT("standCrc32"), FString::Printf(TEXT("%08x"), FCrc::StrCrc32(*DataText)));
 			J->SetStringField(TEXT("suite"), Suite);
 			J->SetStringField(TEXT("sweep"), SweepArg);
@@ -1003,6 +1174,32 @@ namespace
 			TSharedRef<FJsonObject> Ov = MakeShared<FJsonObject>();
 			for (const TPair<FString, float>& O : Def.Overrides) Ov->SetNumberField(O.Key, O.Value);
 			J->SetObjectField(TEXT("overrides"), Ov);
+			// the launch values: set= and pace= as given and the value each knob got, the vary= axes, the movement pace
+			TArray<TSharedPtr<FJsonValue>> Given;
+			for (const FRobotTacticalSet& S : Sets)
+			{
+				TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+				O->SetStringField(TEXT("knob"), S.Knob);
+				O->SetStringField(TEXT("value"), S.ValueText());
+				if (const TPair<FString, double>* A = LaunchApplied.FindByPredicate([&](const TPair<FString, double>& P) { return P.Key == S.Knob; })) O->SetNumberField(TEXT("set"), A->Value);
+				Given.Add(MakeShared<FJsonValueObject>(O));
+			}
+			J->SetArrayField(TEXT("set"), Given);
+			TArray<TSharedPtr<FJsonValue>> Vary;
+			for (const TArray<FRobotTacticalSet>& Axis : Axes)
+			{
+				TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+				O->SetStringField(TEXT("knob"), Axis[0].Knob);
+				TArray<TSharedPtr<FJsonValue>> Values;
+				for (const FRobotTacticalSet& S : Axis) Values.Add(MakeShared<FJsonValueString>(S.ValueText()));
+				O->SetArrayField(TEXT("values"), Values);
+				Vary.Add(MakeShared<FJsonValueObject>(O));
+			}
+			J->SetArrayField(TEXT("vary"), Vary);
+			J->SetNumberField(TEXT("gridPoints"), Grid.Num());
+			J->SetNumberField(TEXT("movementPace"), RunPace);
+			J->SetNumberField(TEXT("firstSeed"), SeedArg);
+			J->SetStringField(TEXT("tag"), Tag);
 			TArray<TSharedPtr<FJsonValue>> Scs;
 			for (const int32 S : Scenarios)
 			{
@@ -1030,7 +1227,23 @@ namespace
 					TSharedRef<FJsonObject> Rn = MakeShared<FJsonObject>();
 					int32 First = MAX_int32, Last = MIN_int32;
 					for (const FStandEpisode& E : Plan) if (E.Scenario == S && E.Variant == V) { First = FMath::Min(First, E.Seed); Last = FMath::Max(Last, E.Seed); }
-					if (const FTacticalStandSweep* Sw = SweepOf(V)) { Rn->SetStringField(TEXT("knob"), Sw->Knob); Rn->SetNumberField(TEXT("value"), Variants[V].Value); }
+					if (Variants.IsValidIndex(V))
+					{
+						const FStandVariant& X = Variants[V];
+						Rn->SetStringField(TEXT("sweep"), FamilyName(V));
+						Rn->SetNumberField(TEXT("point"), X.Point);
+						if (X.Sets.Num() == 1 && !X.Sets[0].bScale) { Rn->SetStringField(TEXT("knob"), X.Sets[0].Knob); Rn->SetNumberField(TEXT("value"), X.Sets[0].Value); }
+						TArray<TSharedPtr<FJsonValue>> Assigned;
+						for (int32 K = 0; K < X.Sets.Num(); ++K)
+						{
+							TSharedRef<FJsonObject> One = MakeShared<FJsonObject>();
+							One->SetStringField(TEXT("knob"), X.Sets[K].Knob);
+							One->SetStringField(TEXT("value"), X.Sets[K].ValueText());
+							if (X.Resolved.IsValidIndex(K)) One->SetNumberField(TEXT("set"), X.Resolved[K]);
+							Assigned.Add(MakeShared<FJsonValueObject>(One));
+						}
+						Rn->SetArrayField(TEXT("set"), Assigned);
+					}
 					Rn->SetNumberField(TEXT("firstSeed"), First);
 					Rn->SetNumberField(TEXT("lastSeed"), Last);
 					Runs.Add(MakeShared<FJsonValueObject>(Rn));
@@ -1098,6 +1311,79 @@ namespace
 		if (bQuit && W) { FTimerHandle Exit; W->GetTimerManager().SetTimer(Exit, [] { FPlatformMisc::RequestExit(false); }, .35f, false); }
 	}
 
+	/** Where results go: out=, else D:/Builds/RobotDuel/Tactics on Windows, Saved/Tactics elsewhere. */
+	FString ResultsRoot(const FString& Line)
+	{
+		FString Root;
+		if (FParse::Value(*Line, TEXT("out="), Root, false)) return Root;
+#if PLATFORM_WINDOWS
+		return TEXT("D:/Builds/RobotDuel/Tactics");
+#else
+		return FPaths::ProjectSavedDir() / TEXT("Tactics");
+#endif
+	}
+
+	/** The stand file of a run: stand=<file> (absolute, or under the project folder), else TacticalStand.json. */
+	FString StandFileOf(const FString& Line)
+	{
+		FString Path;
+		if (!FParse::Value(*Line, TEXT("stand="), Path, false) || Path.IsEmpty()) return FRobotTacticalLab::DataPath();
+		return FPaths::IsRelative(Path) ? FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / Path) : Path;
+	}
+
+	/** rd.TacticalLab knobs: every knob a launch value can turn, with what it holds now, to knobs-<time>.csv in the results
+	 *  folder: the game data by JSON path, the game's console variables (cvar.rd.*), and the policy parameters of the
+	 *  stand's scenarios (a., b., enemy.; empty value: the policy's own default). */
+	void WriteKnobs(UWorld* W, const FString& Line, bool bQuit)
+	{
+		URobotDuelDataSubsystem* S = URobotDuelDataSubsystem::Get(W);
+		if (!S || !S->IsLoaded()) { Fail(W, bQuit, TEXT("the game data is not loaded")); return; }
+		FString Out = TEXT("knob,value,kind,where") LINE_TERMINATOR;
+		TArray<TPair<FString, double>> Knobs;
+		FRobotTacticalLab::ListKnobs(S->GetData(), Knobs);
+		for (const TPair<FString, double>& K : Knobs) Out += FString::Printf(TEXT("%s,%s,data,") LINE_TERMINATOR, *Csv(K.Key), *FString::SanitizeFloat(K.Value));
+		int32 CVars = 0;
+		IConsoleManager::Get().ForEachConsoleObjectThatStartsWith(FConsoleObjectVisitor::CreateLambda([&Out, &CVars](const TCHAR* Name, IConsoleObject* Obj)
+		{
+			if (IConsoleVariable* V = Obj ? Obj->AsVariable() : nullptr)
+			{
+				Out += FString::Printf(TEXT("cvar.%s,%s,cvar,") LINE_TERMINATOR, *Csv(Name), *Csv(V->GetString()));
+				++CVars;
+			}
+		}), TEXT("rd."));
+		int32 Params = 0;
+		FTacticalStandDef Def;
+		FString Error;
+		const FString StandPath = StandFileOf(Line);
+		if (FRobotTacticalLab::Load(StandPath, Def, Error))
+		{
+			for (const FTacticalStandScenario& Sc : Def.Scenarios)
+			{
+				auto Policy = [&](const FTacticalStandPolicy& P, const TCHAR* Who, const FString& Where)
+				{
+					for (const FString& Param : RobotTacticalPolicies::ParamNames(P.Policy))
+					{
+						const float* Given = P.Params.Find(Param);
+						Out += FString::Printf(TEXT("%s.%s,%s,policy,%s") LINE_TERMINATOR, Who, *Param, Given ? *FString::SanitizeFloat(*Given) : TEXT(""), *Csv(FString::Printf(TEXT("%s %s (%s)"), *Sc.Id, *Where, *P.Policy)));
+						++Params;
+					}
+				};
+				Policy(Sc.A, TEXT("a"), TEXT("a"));
+				if (!FRobotTacticalLab::IsLadder(Sc)) Policy(Sc.B, TEXT("b"), TEXT("b"));
+				for (const FTacticalStandSituation& X : Sc.Situations) Policy(X.EnemyPolicy, TEXT("enemy"), X.Role + TEXT(" enemy"));
+			}
+		}
+		else UE_LOG(LogTemp, Warning, TEXT("TACTICAL_LAB knobs: %s, so no policy parameters are listed"), *Error);
+		const FString Root = ResultsRoot(Line);
+		IFileManager::Get().MakeDirectory(*Root, true);
+		const FString File = FPaths::ConvertRelativePathToFull(Root / (TEXT("knobs-") + FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S")) + TEXT(".csv")));
+		if (!FFileHelper::SaveStringToFile(Out, *File, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)) { Fail(W, bQuit, FString::Printf(TEXT("cannot write %s"), *File)); return; }
+		const FString Done = FString::Printf(TEXT("file=%s data=%d cvars=%d policy=%d"), *File, Knobs.Num(), CVars, Params);
+		UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB_KNOBS %s"), *Done);
+		FRobotDiagnostics::Event(W, TEXT("tactical_lab_knobs"), Done);
+		if (bQuit && W) { FTimerHandle Exit; W->GetTimerManager().SetTimer(Exit, [] { FPlatformMisc::RequestExit(false); }, .35f, false); }
+	}
+
 	void StartTacticalLab(UWorld* W, const FString& Line, bool bQuit)
 	{
 		ARobotDuelGameMode* M = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr;
@@ -1110,6 +1396,7 @@ namespace
 			else UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB nothing is running"));
 			return;
 		}
+		if (Tokens.Contains(TEXT("knobs"))) { WriteKnobs(W, Line, bQuit); return; }
 		if (LabRun.IsValid() && !LabRun->bDone && LabRun->World.IsValid()) { UE_LOG(LogTemp, Warning, TEXT("TACTICAL_LAB a run is in progress (rd.TacticalLab stop ends it)")); return; }
 		if (M->IsOnlineHost() || M->bClientPresentation) { Fail(W, bQuit, TEXT("offline only")); return; }
 
@@ -1119,9 +1406,10 @@ namespace
 		Run->bQuit = bQuit;
 		Run->bControl = Tokens.Contains(TEXT("control"));
 		FString Error;
-		if (!FFileHelper::LoadFileToString(Run->DataText, *FRobotTacticalLab::DataPath()) || !FRobotTacticalLab::Parse(Run->DataText, Run->Def, Error))
+		Run->StandPath = StandFileOf(Line);
+		if (!FFileHelper::LoadFileToString(Run->DataText, *Run->StandPath) || !FRobotTacticalLab::Parse(Run->DataText, Run->Def, Error))
 		{
-			Fail(W, bQuit, FString::Printf(TEXT("%s: %s"), *FRobotTacticalLab::DataPath(), Error.IsEmpty() ? TEXT("cannot read") : *Error));
+			Fail(W, bQuit, FString::Printf(TEXT("%s: %s"), *Run->StandPath, Error.IsEmpty() ? TEXT("cannot read") : *Error));
 			return;
 		}
 		const FTacticalStandDef& Def = Run->Def;
@@ -1134,6 +1422,10 @@ namespace
 		FParse::Value(*Line, TEXT("sweep="), Run->SweepArg);
 		FParse::Value(*Line, TEXT("observe="), Run->ObserveArg);
 		FParse::Value(*Line, TEXT("blocks="), Run->BlocksArg);
+		FParse::Value(*Line, TEXT("seed="), Run->SeedArg);
+		if (FParse::Value(*Line, TEXT("tag="), Run->Tag, false))
+			for (int32 I = 0; I < Run->Tag.Len(); ++I) // a folder name
+				if (!FChar::IsAlnum(Run->Tag[I]) && Run->Tag[I] != TEXT('-') && Run->Tag[I] != TEXT('_')) Run->Tag[I] = TEXT('_');
 		Run->Speed = Def.Speed;
 		FParse::Value(*Line, TEXT("speed="), Run->Speed);
 		Run->Speed = FMath::Clamp(Run->Speed, 1.f, 16.f);
@@ -1154,17 +1446,47 @@ namespace
 		if (Run->Levels.Contains(TEXT("all"))) { Run->Levels = { TEXT("rookie"), TEXT("veteran"), TEXT("ace") }; }
 		for (const FString& L : Run->Levels) if (!Def.Levels.Contains(L)) { Fail(W, bQuit, FString::Printf(TEXT("no level %s (rookie, veteran, ace)"), *L)); return; }
 
-		// where the results go
-		FString Root;
-		if (!FParse::Value(*Line, TEXT("out="), Root, false))
+		// launch values (docs/TACTICS.md, "Launch values"): pace=, set= and vary= turn any knob for this run only
+		FString Spec;
+		if (FParse::Value(*Line, TEXT("pace="), Spec, false))
 		{
-#if PLATFORM_WINDOWS
-			Root = TEXT("D:/Builds/RobotDuel/Tactics");
-#else
-			Root = FPaths::ProjectSavedDir() / TEXT("Tactics");
-#endif
+			FRobotTacticalSet Pace;
+			Pace.Knob = TEXT("cvar.rd.MovementPercent");
+			if (!Spec.IsNumeric() || FCString::Atod(*Spec) < FRobotMovementPace::MinPercent || FCString::Atod(*Spec) > FRobotMovementPace::MaxPercent)
+			{
+				Fail(W, bQuit, FString::Printf(TEXT("pace=%s: give the movement pace in percent, %.0f to %.0f"), *Spec, FRobotMovementPace::MinPercent, FRobotMovementPace::MaxPercent));
+				return;
+			}
+			Pace.Value = FCString::Atod(*Spec);
+			Run->Sets.Add(Pace);
 		}
-		const FString Label = Run->bControl ? FString(TEXT("control")) : !Run->SweepArg.IsEmpty() ? TEXT("sweep-") + Run->SweepArg : Run->Suite;
+		if (FParse::Value(*Line, TEXT("set="), Spec, false))
+		{
+			TArray<FRobotTacticalSet> Given;
+			if (!FRobotTacticalLab::ParseSets(Spec, Given, Error)) { Fail(W, bQuit, TEXT("set=: ") + Error); return; }
+			for (const FRobotTacticalSet& S : Given)
+				if (Run->Sets.ContainsByPredicate([&](const FRobotTacticalSet& O) { return O.Knob.Equals(S.Knob, ESearchCase::IgnoreCase); })) { Fail(W, bQuit, FString::Printf(TEXT("%s is given by pace= and set=; give it once"), *S.Knob)); return; }
+			Run->Sets.Append(Given);
+		}
+		if (FParse::Value(*Line, TEXT("vary="), Spec, false))
+		{
+			if (!Run->SweepArg.IsEmpty()) { Fail(W, bQuit, TEXT("vary= and sweep= cannot be combined: vary= is a sweep given at launch")); return; }
+			if (!FRobotTacticalLab::ParseGrid(Spec, Run->Axes, Error)) { Fail(W, bQuit, TEXT("vary=: ") + Error); return; }
+			for (const TArray<FRobotTacticalSet>& Axis : Run->Axes)
+				if (Run->Sets.ContainsByPredicate([&](const FRobotTacticalSet& O) { return O.Knob.Equals(Axis[0].Knob, ESearchCase::IgnoreCase); })) { Fail(W, bQuit, FString::Printf(TEXT("%s is both set and varied"), *Axis[0].Knob)); return; }
+			Run->Grid = FRobotTacticalLab::GridPoints(Run->Axes);
+		}
+		{
+			TArray<FRobotTacticalSet> All = Run->Sets;
+			for (const TArray<FRobotTacticalSet>& Axis : Run->Axes) All.Append(Axis);
+			const TArray<FString> Bad = FRobotTacticalLab::CheckSets(Def, Run->Scenarios, All, D);
+			if (!Bad.IsEmpty()) { Fail(W, bQuit, TEXT("launch values do not check: ") + FString::Join(Bad, TEXT("; "))); return; }
+		}
+
+		// where the results go
+		const FString Root = ResultsRoot(Line);
+		FString Label = Run->bControl ? FString(TEXT("control")) : !Run->Grid.IsEmpty() ? FString(TEXT("grid")) : !Run->SweepArg.IsEmpty() ? TEXT("sweep-") + Run->SweepArg : Run->Suite;
+		if (!Run->Tag.IsEmpty()) Label += TEXT("-") + Run->Tag;
 		Run->RunId = FDateTime::UtcNow().ToString(TEXT("%Y%m%d-%H%M%S")) + TEXT("-") + Label;
 		Run->Dir = FPaths::ConvertRelativePathToFull(Root / Run->RunId);
 		if (!IFileManager::Get().MakeDirectory(*Run->Dir, true))
@@ -1179,13 +1501,19 @@ namespace
 		Run->BuildPlan();
 		if (Run->Plan.IsEmpty() && Run->NotImplemented.IsEmpty()) { Fail(W, bQuit, TEXT("nothing to run")); return; }
 
-		// the run's overrides, put back by Complete
+		// the run's values, put back by Complete: the stand file's overrides, then the launch's own (pace=, set=); policy
+		// knobs go into the policies' parameters instead (ParamsFor)
+		TArray<FRobotTacticalSet> ForRun;
 		for (const TPair<FString, float>& O : Def.Overrides)
 		{
-			double Old = 0.;
-			if (!Run->SetData(O.Key, O.Value, Old)) { Run->RestoreAll(); Fail(W, bQuit, FString::Printf(TEXT("override %s"), *O.Key)); return; }
-			Run->Overridden.Add(TPair<FString, double>(O.Key, Old));
+			FRobotTacticalSet S;
+			S.Knob = O.Key;
+			S.Value = O.Value;
+			ForRun.Add(S);
 		}
+		ForRun.Append(Run->Sets);
+		if (!Run->ApplySets(ForRun, Run->Overridden, &Run->LaunchApplied)) { Run->RestoreAll(); Fail(W, bQuit, TEXT("a run value could not be set (see the log)")); return; }
+		if (const FRobotDuelData* Now = Run->Data()) Run->RunPace = Now->MovementPacePercent;
 		Run->SavedBlueSkill = M->BlueDifficulty;
 		Run->FixStep();
 		Run->StartedUtc = FDateTime::UtcNow();
@@ -1193,7 +1521,7 @@ namespace
 		FFileHelper::SaveStringToFile(TEXT("run_id,scenario,scenario_version,sweep,knob,value,level,ai_level,enemy_ai_level,observe,situation,block,seed,arm,policy,subject_side,subject_kit,enemy_kit,counted,success,subject_alive,enemy_out,core_lost,duration_s,end,dealt,taken,shots,hits,subject_notes,enemy_notes,wall_s,own_core_lost") LINE_TERMINATOR,
 			*(Run->Dir / TEXT("episodes.csv")), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 		Run->WriteManifest(TEXT("running"), 0.);
-		UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB start run=%s episodes=%d scenarios=%d levels=%s dir=%s commit=%s"), *Run->RunId, Run->Plan.Num(), Run->Scenarios.Num(), *FString::Join(Run->PlannedLevels(), TEXT("+")), *Run->Dir, *Run->Commit);
+		UE_LOG(LogTemp, Display, TEXT("TACTICAL_LAB start run=%s episodes=%d scenarios=%d levels=%s points=%d pace=%.0f dir=%s commit=%s"), *Run->RunId, Run->Plan.Num(), Run->Scenarios.Num(), *FString::Join(Run->PlannedLevels(), TEXT("+")), Run->Grid.Num(), Run->RunPace, *Run->Dir, *Run->Commit);
 		FRobotDiagnostics::Event(W, TEXT("tactical_lab_start"), FString::Printf(TEXT("run=%s episodes=%d dir=%s"), *Run->RunId, Run->Plan.Num(), *Run->Dir));
 		LabRun = Run;
 		W->GetTimerManager().SetTimer(Run->Timer, [Run] { Run->Step(); }, .1f, true);
@@ -1230,7 +1558,7 @@ bool RobotTacticalLabPackageRun(UWorld* World)
 namespace
 {
 	FAutoConsoleCommandWithWorldAndArgs TacticalLabCommand(TEXT("rd.TacticalLab"),
-		TEXT("The tactical stand (docs/TACTICS.md): [scenario=TC01+TC03|all] [suite=smoke|decide] [level=rookie|veteran|ace|all] [sweep=<name>|all] [observe=panel|cues] [blocks=N] [control] [out=<dir>] [commit=<sha>] [speed=4] [quit]; stop ends a run."),
+		TEXT("The tactical stand (docs/TACTICS.md): [scenario=TC01+TC03|all] [suite=smoke|decide] [level=rookie|veteran|ace|all] [sweep=<name>|all] [observe=panel|cues] [blocks=N] [seed=N] [control] [out=<dir>] [commit=<sha>] [speed=4] [quit] [set=knob:value+...] [vary=knob:v1/v2/lo..hi@n+...] [pace=50..100] [stand=<file>] [tag=<name>]; knobs lists every knob; stop ends a run."),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateLambda([](const TArray<FString>& Args, UWorld* W) { StartTacticalLab(W, FString::Join(Args, TEXT(" ")), Args.Contains(TEXT("quit"))); }));
 }
 #endif

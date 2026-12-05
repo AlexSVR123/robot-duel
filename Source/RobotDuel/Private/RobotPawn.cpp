@@ -966,9 +966,10 @@ void ARobotPawn::UpdateMovement(float Dt)
 	const FSuperDef* Od = OdT > 0.f ? D.Supers.Find(TEXT("overdrive")) : nullptr;
 	const FSuperDef* Fort = FortT > 0.f ? D.Supers.Find(TEXT("fortress")) : nullptr;
 	const float Top = Stats.Speed * MobSpeed * (Od ? Od->Speed : 1.f) * (Fort ? Fort->Speed : 1.f) * (SlowT > 0.f ? SlowMult : 1.f);
-	const float Tf = Thr * Top * (Thr < 0.f ? 0.55f : 1.f);
+	const FMovementRules& MoveRule = D.Rules.Movement; // reverse share, braking and the damaged-legs floor (DATA.rules.movement)
+	const float Tf = Thr * Top * (Thr < 0.f ? MoveRule.Reverse : 1.f);
 	const bool bBraking = FMath::Abs(Vf) > 0.5f && FMath::Sign(Tf - Vf) != FMath::Sign(Vf);
-	const float A = Stats.Accel * FMath::Max(0.35f, MobSpeed) * (bBraking ? 1.6f : 1.f) * (IsOut() ? 0.6f : 1.f);
+	const float A = Stats.Accel * FMath::Max(MoveRule.AccelFloor, MobSpeed) * (bBraking ? MoveRule.Brake : 1.f) * (IsOut() ? 0.6f : 1.f);
 	Vf += FMath::Clamp(Tf - Vf, -A * Dt, A * Dt);
 	if (Lg.Strafe > 0.f && Str != 0.f) Vr += FMath::Clamp(Str * Top * Lg.Strafe - Vr, -A * Dt, A * Dt);
 	else Vr *= FMath::Exp(-Lg.Grip * Dt);
