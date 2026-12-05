@@ -4,7 +4,7 @@
 //  - battle: a damage panel per robot in the top corners: a front-view robot profile with every part and gun
 //    painted by its health (plate rim, fire outline, cross when destroyed), plus plates, pilot, heat, guns, superpower,
 //    crosshair with the part under it, combat log, floating damage numbers, countdown;
-//  - results: winner, stats table, credits, rematch / menu buttons.
+//  - results: winner, one table of every pilot ranked by match score (RobotMatchTableHUD.cpp), experience, rematch / menu buttons.
 // Every clickable thing is registered as an FHudButton while drawing; the player controller hit-tests them.
 // Replace with UMG widgets when the art direction is set; all the data is on ARobotPawn and the game mode.
 #pragma once
@@ -203,6 +203,16 @@ private:
 	/** Experience gained, rank progress, and the codex / mastery lines later tasks add. Height comes from ExperienceHeight. */
 	void DrawExperience(const ARobotDuelGameMode* G, float X, float Y, float Width);
 	float ExperienceHeight(const ARobotDuelGameMode* G) const;
+	/** The results table (issue #161, RobotMatchTableHUD.cpp): every pilot of the match ranked by match score, with rank
+	 *  insignia, the numbers behind the score, the team share and the match awards. Returns the height drawn; RowScale
+	 *  below 1 squeezes the rows when the screen is short. */
+	float DrawMatchTable(const ARobotDuelGameMode* G, float X, float Y, float W, float RowScale = 1.f);
+	float MatchTableHeight(const ARobotDuelGameMode* G, float RowScale = 1.f) const;
+	/** Online client: the results panel over the finished match (title, table, this person's experience). */
+	void DrawClientResults(ARobotDuelGameMode* V);
+	/** The hover text box, drawn last; the results screen keeps its own tooltips although it blocks the rest. */
+	void DrawTooltipBox();
+	bool bResultsTooltip = false;
 	/** Video / sound settings screen over everything else (main menu button, Esc or O in a match). */
 	void DrawSettings(ARobotDuelGameMode* G, class ARobotPlayerController* PC);
 	void DrawAimSettings(ARobotDuelGameMode* G, class ARobotPlayerController* PC);

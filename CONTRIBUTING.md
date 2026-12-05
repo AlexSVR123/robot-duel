@@ -46,6 +46,7 @@ A project rule that every change keeps: **everything that changes a robot's numb
 | Damage and weapons | `RobotCombat`, `RobotProjectile`, `RobotWeaponFx`, `RobotCoreArmor` |
 | AI and purchases | `RobotAIController`, `RobotWar` |
 | Match/menu/HUD | `RobotDuelGameMode`, `RobotDuelHUD`, other `RobotHud*` / `RobotMenu*` files |
+| Results table: match score, activity, awards, insignia | `RobotMatchStats`, `RobotMatchScore`, `RobotMatchTableHUD`, `RobotInsignia`; [docs/MATCH_RESULTS.md](docs/MATCH_RESULTS.md) |
 | Profile, contracts, bot campaign | `RobotProfile`, `RobotContracts`, `RobotCampaign`; [docs/PROFILE.md](docs/PROFILE.md), [docs/CONTRACTS.md](docs/CONTRACTS.md), [docs/CAMPAIGN.md](docs/CAMPAIGN.md) |
 | Online state | `RobotNet`, `RobotNetPawn` |
 | Maps and art | `RobotArena`, map-specific `RobotVillage*`, `RobotWinter*`, `RobotTropical*`, `RobotMars*`, and `Tools/` |

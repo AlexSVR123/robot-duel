@@ -643,81 +643,47 @@ void ARobotDuelHUD::DrawResults(ARobotDuelGameMode* G)
 	const bool bPickRobot = G->CanChangeRematchRobot();
 	const bool bOfflineOnly = !bPickRobot && G->RematchBuildEnabled() && G->IsOnlineHost();
 	const float CauseH = Cause.IsEmpty() ? 0.f : 28.f * S, PickH = bPickRobot || bOfflineOnly ? 44.f * S : 0.f;
-	const float Bw = 600.f * S, Bh = (G->War || G->IsTeamBattle() ? 450.f : 390.f) * S + FMath::Max(0.f, Xp - 30.f * S) + CauseH + PickH, Bx = W * 0.5f - Bw * 0.5f, By = H * 0.5f - Bh * 0.5f;
+	// issue #161: one table of every pilot; on a short screen its rows squeeze rather than push the buttons off
+	const float Fixed = 118.f * S + CauseH + 16.f * S + PickH + Xp + (Xp > 0.f ? 8.f * S : 0.f) + 74.f * S;
+	float RowK = 1.f, TableH = MatchTableHeight(G, 1.f);
+	if (TableH > 0.f && Fixed + TableH > H - 16.f * S) { RowK = FMath::Clamp((H - 16.f * S - Fixed) / TableH, 0.6f, 1.f); TableH = MatchTableHeight(G, RowK); }
+	// the online host keeps the next match's seats on the right (DrawNetSlots in DrawHUD)
+	const float RightEdge = G->IsOnlineHost() && ARobotNetGameState::Get(this) ? W - 444.f * S - 16.f * S : W - 16.f * S;
+	const float Bw = FMath::Max(600.f * S, FMath::Min(1400.f * S, RightEdge - 16.f * S)), Bh = Fixed + TableH;
+	const float Bx = FMath::Max(16.f * S, FMath::Min(W * 0.5f - Bw * 0.5f, RightEdge - Bw)), By = FMath::Max(8.f * S, H * 0.5f - Bh * 0.5f);
+	const float Cx = Bx + Bw * 0.5f;
 	const bool bVsAI = !G->IsWatchMode() && G->LocalRobot();
 	const bool bWon = bVsAI && ((G->War || G->IsTeamBattle())?G->WinningTeam==G->LocalRobot()->Team:G->Winner == G->LocalRobot());
 	const FLinearColor Band = bVsAI ? (bWon ? FLinearColor(0.3f, 0.75f, 0.45f) : FLinearColor(0.85f, 0.3f, 0.22f)) : (G->Winner ? G->Winner->TeamColor : Mute);
 	Panel(Bx, By, Bw, Bh, FLinearColor(0.04f, 0.05f, 0.06f, 0.94f), PanelEdge);
 	DrawRect(Band, Bx, By, Bw, 6.f * S);
 	const FRobotDisplay Title = bVsAI ? FRobotDisplay(bWon ? TEXT("VICTORY") : TEXT("DEFEAT")) : G->IsTeamBattle() && G->WinningTeam>=0?FRobotDisplay(G->WinningTeam==0?TEXT("BLUE TEAM WINS"):TEXT("RED TEAM WINS")):(G->Winner?FRobotLocale::Format(TEXT("%s WINS"),*Upper(RobotNames::Shown(*G->Winner))):FRobotDisplay(TEXT("DRAW")));
-	Text(Title, W * 0.5f, By + 22.f * S, Ink, 2.f, 1, true);
-	Text(FRobotDisplay::Ready(RobotNames::Line(GetWorld(), G->EndReason)), W * 0.5f, By + 82.f * S, Mute, 0.9f, 1);
-	if (!Cause.IsEmpty()) Text(Cause, W * 0.5f, By + 110.f * S, Warn, 0.82f, 1, false, Bw - 48.f * S);
-	float Ry = By + 118.f * S + CauseH;
-	if(G->IsTeamBattle())
-	{
-		FRobotTally Totals[2];for(const ARobotPawn* R:G->Robots)if(R && R->Team>=0 && R->Team<2)
-		{
-			auto& T=Totals[R->Team];T.Dmg+=R->Tally.Dmg;T.Shots+=R->Tally.Shots;T.Hits+=R->Tally.Hits;T.Parts+=R->Tally.Parts;T.Plates+=R->Tally.Plates;
-		}
-		Text(TEXT("BLUE TEAM"),Bx+360.f*S,Ry,Blue,.9f,1);Text(TEXT("RED TEAM"),Bx+500.f*S,Ry,Red,.9f,1);Ry+=28.f*S;
-		auto TeamLine=[&](const FString& Label,const FString& A,const FString& B){Text(Label,Bx+30.f*S,Ry,Mute,.85f);Text(A,Bx+360.f*S,Ry,Ink,.85f,1);Text(B,Bx+500.f*S,Ry,Ink,.85f,1);Ry+=26.f*S;};
-		if(G->War)TeamLine(TEXT("Kills"),FString::FromInt(G->War->Sides[0].Kills),FString::FromInt(G->War->Sides[1].Kills));
-		else TeamLine(TEXT("Robots standing"),FString::Printf(TEXT("%d / 3"),G->AliveOnTeam(0)),FString::Printf(TEXT("%d / 3"),G->AliveOnTeam(1)));
-		TeamLine(TEXT("Damage dealt"),FString::Printf(TEXT("%.0f"),Totals[0].Dmg),FString::Printf(TEXT("%.0f"),Totals[1].Dmg));
-		TeamLine(TEXT("Parts destroyed"),FString::FromInt(Totals[0].Parts),FString::FromInt(Totals[1].Parts));
-		TeamLine(TEXT("Plates broken"),FString::FromInt(Totals[0].Plates),FString::FromInt(Totals[1].Plates));
-		TeamLine(TEXT("Match time"),FString::Printf(TEXT("%d:%02d"),FMath::FloorToInt(G->MatchTime/60.f),FMath::FloorToInt(G->MatchTime)%60),TEXT(""));
-		if(!G->IsWatchMode() && G->LocalRobot())Text(FString::Printf(TEXT("%s %.0f %s | %s"),*FRobotLocale::Tr(TEXT("You:")),G->LocalRobot()->Tally.Dmg,*FRobotLocale::Tr(TEXT("damage")),*FRobotLocale::Tr(G->LocalRobot()->IsOut()?TEXT("robot destroyed"):TEXT("survived"))),W*.5f,Ry+8.f*S,Mute,.85f,1);
-	}
-	if (!G->IsTeamBattle() && G->Robots.Num() >= 2 && G->Robots[0] && G->Robots[1])
-	{
-		const ARobotPawn* A = G->Robots[0];
-		const ARobotPawn* B = G->Robots[1];
-		Text(FRobotDisplay::Ready(RobotNames::Shown(*A)), Bx + 360.f * S, Ry, A->TeamColor, 0.85f, 1);
-		Text(FRobotDisplay::Ready(RobotNames::Shown(*B)), Bx + 500.f * S, Ry, B->TeamColor, 0.85f, 1);
-		Ry += 26.f * S;
-		int32 Row = 0;
-		auto Line = [&](const FString& Label, const FString& Va, const FString& Vb)
-		{
-			if (Row++ % 2 == 0) DrawRect(FLinearColor(1.f, 1.f, 1.f, 0.04f), Bx + 16.f * S, Ry - 2.f * S, Bw - 32.f * S, 24.f * S);
-			Text(Label, Bx + 30.f * S, Ry, Mute, 0.82f);
-			Text(Va, Bx + 360.f * S, Ry, Ink, 0.82f, 1);
-			Text(Vb, Bx + 500.f * S, Ry, Ink, 0.82f, 1);
-			Ry += 24.f * S;
-		};
-		auto Acc = [](const ARobotPawn* R) { return R->Tally.Shots ? FString::Printf(TEXT("%d%%"), FMath::RoundToInt(100.f * R->Tally.Hits / R->Tally.Shots)) : FString(TEXT("-")); };
-		if (G->War)
-		{
-			Line(TEXT("Kills"), FString::FromInt(G->War->Sides[0].Kills), FString::FromInt(G->War->Sides[1].Kills));
-			Line(TEXT("Credits earned"), FString::FromInt(FMath::RoundToInt(G->War->Sides[0].Earned)), FString::FromInt(FMath::RoundToInt(G->War->Sides[1].Earned)));
-		}
-		Line(TEXT("Damage dealt"), FString::Printf(TEXT("%d"), FMath::RoundToInt(A->Tally.Dmg)), FString::Printf(TEXT("%d"), FMath::RoundToInt(B->Tally.Dmg)));
-		Line(TEXT("Accuracy"), Acc(A), Acc(B));
-		Line(TEXT("Parts destroyed"), FString::FromInt(A->Tally.Parts), FString::FromInt(B->Tally.Parts));
-		Line(TEXT("Plates broken"), FString::FromInt(A->Tally.Plates), FString::FromInt(B->Tally.Plates));
-		Line(TEXT("Ricochets taken"), FString::FromInt(A->Tally.Rics), FString::FromInt(B->Tally.Rics));
-		Line(TEXT("Match time"), FString::Printf(TEXT("%d:%02d"), FMath::FloorToInt(G->MatchTime / 60.f), FMath::FloorToInt(G->MatchTime) % 60), FString());
-	}
+	Text(Title, Cx, By + 22.f * S, Ink, 2.f, 1, true);
+	const FString Clock = FString::Printf(TEXT("%d:%02d"), FMath::FloorToInt(G->MatchTime / 60.f), FMath::FloorToInt(G->MatchTime) % 60);
+	Text(FRobotDisplay::Ready(RobotNames::Line(GetWorld(), G->EndReason) + TEXT("   |   ") + Clock), Cx, By + 82.f * S, Mute, 0.9f, 1, false, Bw - 48.f * S);
+	if (!Cause.IsEmpty()) Text(Cause, Cx, By + 110.f * S, Warn, 0.82f, 1, false, Bw - 48.f * S);
+	DrawMatchTable(G, Bx + 24.f * S, By + 118.f * S + CauseH, Bw - 48.f * S, RowK);
+	bResultsTooltip = !ItemTooltip.IsEmpty();
 	if (PickH > 0.f)
 	{
 		const float Py = By + Bh - 74.f * S - Xp - PickH + 4.f * S, Ah = 32.f * S, Aw = 44.f * S;
 		if (bPickRobot)
 		{
 			const FLinearColor ArrowFill(0.16f, 0.19f, 0.22f, 0.95f);
-			const float Nx = Bx + 250.f * S, Nw = Bw - 250.f * S - 40.f * S;
-			Text(TEXT("Rematch robot  (Left/Right)"), Bx + 30.f * S, Py + 6.f * S, Mute, 0.82f);
+			const float Px = Cx - 300.f * S, Nx = Px + 250.f * S, Nw = 310.f * S;
+			Text(TEXT("Rematch robot  (Left/Right)"), Px, Py + 6.f * S, Mute, 0.82f);
 			TextButton(Nx, Py, Aw, Ah, TEXT("<"), TEXT("rematchrobot"), 0, ArrowFill, Ink, 0.9f);
 			Text(FRobotDisplay(G->RematchRobotName()), Nx + Nw * 0.5f, Py + 6.f * S, G->RematchRobotChanged() ? Warn : Ink, 0.85f, 1, false, Nw - Aw * 2.f - 12.f * S);
 			TextButton(Nx + Nw - Aw, Py, Aw, Ah, TEXT(">"), TEXT("rematchrobot"), 1, ArrowFill, Ink, 0.9f);
 		}
-		else Text(TEXT("Robot change for the rematch is offline only: online, each player picks a robot in the lobby"), W * 0.5f, Py + 6.f * S, Mute, 0.78f, 1, false, Bw - 48.f * S);
+		else Text(TEXT("Robot change for the rematch is offline only: online, each player picks a robot in the lobby"), Cx, Py + 6.f * S, Mute, 0.78f, 1, false, Bw - 48.f * S);
 	}
-	DrawExperience(G, Bx + 40.f * S, By + Bh - 74.f * S - Xp, Bw - 80.f * S); // takes the place of the old "+credits" line and the room added to the panel
+	const float XpW = FMath::Min(Bw - 80.f * S, 720.f * S);
+	DrawExperience(G, Cx - XpW * 0.5f, By + Bh - 74.f * S - Xp, XpW); // takes the place of the old "+credits" line and the room added to the panel
 	const float Btw = 250.f * S, Bth = 50.f * S, Bty = By + Bh - 70.f * S;
 	// a campaign fight is fought once: Enter goes on to the run's page (StartMatch sends it there)
-	TextButton(W * 0.5f - Btw - 10.f * S, Bty, Btw, Bth, G->CampaignFight != INDEX_NONE ? TEXT("Continue  (Enter)") : TEXT("Rematch  (Enter)"), TEXT("rematch"), 0, FLinearColor(Accent.R, Accent.G, Accent.B, 0.95f), FLinearColor(0.05f, 0.05f, 0.05f), 1.f);
-	TextButton(W * 0.5f + 10.f * S, Bty, Btw, Bth, TEXT("Main menu  (Tab)"), TEXT("menu"), 0, FLinearColor(0.16f, 0.19f, 0.22f, 0.95f), Ink, 1.f);
+	TextButton(Cx - Btw - 10.f * S, Bty, Btw, Bth, G->CampaignFight != INDEX_NONE ? TEXT("Continue  (Enter)") : TEXT("Rematch  (Enter)"), TEXT("rematch"), 0, FLinearColor(Accent.R, Accent.G, Accent.B, 0.95f), FLinearColor(0.05f, 0.05f, 0.05f), 1.f);
+	TextButton(Cx + 10.f * S, Bty, Btw, Bth, TEXT("Main menu  (Tab)"), TEXT("menu"), 0, FLinearColor(0.16f, 0.19f, 0.22f, 0.95f), Ink, 1.f);
 }
 
 // ------------------------------------------------------------------ frame
@@ -728,6 +694,7 @@ void ARobotDuelHUD::DrawHUD()
 	ON_SCOPE_EXIT { TidyRobotPins(); };
 	Buttons.Reset();
 	ItemTooltip.Reset();
+	bResultsTooltip = false;
 #if !UE_BUILD_SHIPPING
 	WeaponRegions.Reset();TeamRegions.Reset();
 #endif
@@ -743,10 +710,12 @@ void ARobotDuelHUD::DrawHUD()
 	ARobotDuelGameMode* G = ARobotDuelGameMode::View(this);
 	if (FRobotNet::IsClient(this) && (!G || G->State==ERobotMatchState::Menu || G->State==ERobotMatchState::Over) && URobotCombatSubsystem::Get(this) && URobotDuelDataSubsystem::Get(this) && URobotDuelDataSubsystem::Get(this)->IsLoaded())
 	{
-		if (ARobotNetGameState* GS = ARobotNetGameState::Get(this)) DrawNetClient(GS);
+		ARobotNetGameState* GS = ARobotNetGameState::Get(this);
+		if (GS) DrawNetClient(GS);
 		else Text(TEXT("Connecting..."), W * 0.5f, H * 0.5f, Ink, 1.5f, 1);
 		ARobotPlayerController* CPC = Cast<ARobotPlayerController>(GetOwningPlayerController());
 		if (CPC && CPC->bSettingsOpen) { Buttons.Reset(); DrawSettings(nullptr, CPC); }
+		else if (GS && GS->MatchState == ERobotMatchState::Over) DrawTooltipBox(); // the results table's hover text
 		return;
 	}
 	if (!G || !URobotCombatSubsystem::Get(this) || !URobotDuelDataSubsystem::Get(this) || !URobotDuelDataSubsystem::Get(this)->IsLoaded())
@@ -768,34 +737,38 @@ void ARobotDuelHUD::DrawHUD()
 	ARobotPlayerController* SPC = Cast<ARobotPlayerController>(GetOwningPlayerController());
 	if (SPC && SPC->bSettingsOpen) { Buttons.Reset(); DrawSettings(G, SPC); return; } // only the settings take clicks
 	const bool bBlockingModal=(G->Perk.bOpen && !G->Perk.bWar) || (G->State==ERobotMatchState::Over && (!SPC || !SPC->bInspectResults));
-	if(bBlockingModal)ItemTooltip.Reset();
+	if(bBlockingModal && !bResultsTooltip)ItemTooltip.Reset(); // the results table explains its own rows and badges
 	if (G->State != ERobotMatchState::Menu && !bBlockingModal && !(G->War && G->War->bShopOpen)) DrawInspectionControls(G);
-	if (!ItemTooltip.IsEmpty())
+	DrawTooltipBox();
+}
+
+void ARobotDuelHUD::DrawTooltipBox()
+{
+	if (!Canvas || ItemTooltip.IsEmpty()) return;
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	TGuardValue<bool> ReadableTooltip(bStatusText, true);
+	const float Padding = 12.f;
+	// The tooltip is kept as the English source and translated here, where the robots' names in it are known.
+	// The box stays the original width. Its row height follows the measured glyphs, so a taller font does not clip.
+	const FRobotDisplay TooltipText = ItemTooltip.bReady ? ItemTooltip : FRobotDisplay::Ready(RobotNames::Tooltip(GetWorld(), ItemTooltip.Text));
+	const float Width = FMath::Min(420.f, W - 32.f);
+	const auto Lines = Wrap(TooltipText, 0.82f, FMath::Max(40.f, Width - Padding * 2.f));
+	UFont* TipFont = GEngine->GetMediumFont();
+	const float TipScale = TextFontScale(0.82f);
+	float LineH = 0.f;
+	for (const FString& Line : Lines)
 	{
-		TGuardValue<bool> ReadableTooltip(bStatusText, true);
-		const float Padding = 12.f;
-		// The tooltip is kept as the English source and translated here, where the robots' names in it are known.
-		// The box stays the original width. Its row height follows the measured glyphs, so a taller font does not clip.
-		const FRobotDisplay TooltipText = ItemTooltip.bReady ? ItemTooltip : FRobotDisplay::Ready(RobotNames::Tooltip(GetWorld(), ItemTooltip.Text));
-		const float Width = FMath::Min(420.f, W - 32.f);
-		const auto Lines = Wrap(TooltipText, 0.82f, FMath::Max(40.f, Width - Padding * 2.f));
-		UFont* TipFont = GEngine->GetMediumFont();
-		const float TipScale = TextFontScale(0.82f);
-		float LineH = 0.f;
-		for (const FString& Line : Lines)
-		{
-			float Lw = 0.f, Lh = 0.f;
-			GetTextSize(Line, Lw, Lh, TipFont, TipScale);
-			LineH = FMath::Max(LineH, Lh);
-		}
-		if (LineH < 1.f) LineH = 16.f;
-		const float RowHeight = LineH + 4.f;
-		const float Height = FMath::Max(1, Lines.Num()) * RowHeight + Padding * 2.f;
-		const float X = FMath::Clamp(float(Mouse.X + 18.f), 8.f, FMath::Max(8.f, W - Width - 8.f)), Y = FMath::Clamp(float(Mouse.Y + 20.f), 8.f, FMath::Max(8.f, H - Height - 8.f));
-		Panel(X, Y, Width, Height, FLinearColor(0.025f, 0.035f, 0.045f, 0.98f), PanelEdge);
-		float Ty = Y + Padding;
-		for (const FString& Line : Lines) { Text(FRobotDisplay::Ready(Line), X + Padding, Ty, Ink, 0.82f); Ty += RowHeight; }
+		float Lw = 0.f, Lh = 0.f;
+		GetTextSize(Line, Lw, Lh, TipFont, TipScale);
+		LineH = FMath::Max(LineH, Lh);
 	}
+	if (LineH < 1.f) LineH = 16.f;
+	const float RowHeight = LineH + 4.f;
+	const float Height = FMath::Max(1, Lines.Num()) * RowHeight + Padding * 2.f;
+	const float X = FMath::Clamp(float(Mouse.X + 18.f), 8.f, FMath::Max(8.f, W - Width - 8.f)), Y = FMath::Clamp(float(Mouse.Y + 20.f), 8.f, FMath::Max(8.f, H - Height - 8.f));
+	Panel(X, Y, Width, Height, FLinearColor(0.025f, 0.035f, 0.045f, 0.98f), PanelEdge);
+	float Ty = Y + Padding;
+	for (const FString& Line : Lines) { Text(FRobotDisplay::Ready(Line), X + Padding, Ty, Ink, 0.82f); Ty += RowHeight; }
 }
 
 void ARobotDuelHUD::DrawSettings(ARobotDuelGameMode* G, ARobotPlayerController* PC)
@@ -1553,14 +1526,7 @@ float ARobotDuelHUD::DrawNetSlots(ARobotNetGameState* GS, ARobotDuelGameMode* G,
 
 void ARobotDuelHUD::DrawNetClient(ARobotNetGameState* GS)
 {
-	if(GS->MatchState!=ERobotMatchState::Menu && GS->Presentation()){auto* V=GS->Presentation();DrawBattle(V);DrawInspectionControls(V);if(GS->MatchState==ERobotMatchState::Over){TextButton(Canvas->ClipX*.5f-120.f*S,Canvas->ClipY-100.f*S,240.f*S,42.f*S,TEXT("Leave online"),TEXT("netleave"),0,PanelFill,Ink);Text(GS->EndReason,Canvas->ClipX*.5f,110.f*S,Warn,1.1f,1);
-		if(const float Xp=ExperienceHeight(V);Xp>0.f) // this person's own experience, added on their own PC
-		{
-			const float Pw=520.f*S,Ph=Xp+70.f*S,Px=Canvas->ClipX*.5f-Pw*.5f,Py=150.f*S;const ARobotPawn* Me=V->LocalRobot();
-			Panel(Px,Py,Pw,Ph,FLinearColor(0.04f,0.05f,0.06f,0.94f),PanelEdge);
-			Text(Me && V->WinningTeam==Me->Team?TEXT("VICTORY"):TEXT("DEFEAT"),Canvas->ClipX*.5f,Py+14.f*S,Ink,1.4f,1,true);
-			DrawExperience(V,Px+30.f*S,Py+62.f*S,Pw-60.f*S);
-		}}return;}
+	if(GS->MatchState!=ERobotMatchState::Menu && GS->Presentation()){auto* V=GS->Presentation();DrawBattle(V);DrawInspectionControls(V);if(GS->MatchState==ERobotMatchState::Over){ItemTooltip.Reset();TextButton(Canvas->ClipX*.5f-120.f*S,Canvas->ClipY-100.f*S,240.f*S,42.f*S,TEXT("Leave online"),TEXT("netleave"),0,PanelFill,Ink);DrawClientResults(V);}return;}
 	const float W = Canvas->ClipX, H = Canvas->ClipY;
 	if (GS->MatchState == ERobotMatchState::Menu)
 	{
@@ -1598,6 +1564,30 @@ void ARobotDuelHUD::DrawNetClient(ARobotNetGameState* GS)
 	}
 	DrawNetBattle(GS);
 	if (GS->MatchState == ERobotMatchState::Over) DrawNetResults(GS);
+}
+
+void ARobotDuelHUD::DrawClientResults(ARobotDuelGameMode* V)
+{
+	// the finished match as the host ranked it (the tallies are replicated), and this person's own experience, added on their own PC
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const float Xp = ExperienceHeight(V), XpBlock = Xp > 0.f ? Xp + 20.f * S : 0.f;
+	const float Bottom = H - 112.f * S, Fixed = 104.f * S + XpBlock + 16.f * S; // above "Leave online"
+	float RowK = 1.f, TableH = MatchTableHeight(V, 1.f);
+	if (TableH > 0.f && Fixed + TableH > Bottom - 16.f * S) { RowK = FMath::Clamp((Bottom - 16.f * S - Fixed) / TableH, 0.6f, 1.f); TableH = MatchTableHeight(V, RowK); }
+	const float Bw = FMath::Min(1400.f * S, W - 32.f * S), Bh = Fixed + TableH, Bx = W * 0.5f - Bw * 0.5f, By = FMath::Max(8.f * S, (Bottom - Bh) * 0.5f);
+	const ARobotPawn* Me = V->LocalRobot();
+	const bool bWon = Me && V->WinningTeam == Me->Team;
+	Panel(Bx, By, Bw, Bh, FLinearColor(0.04f, 0.05f, 0.06f, 0.94f), PanelEdge);
+	DrawRect(Me ? (bWon ? FLinearColor(0.3f, 0.75f, 0.45f) : FLinearColor(0.85f, 0.3f, 0.22f)) : Mute, Bx, By, Bw, 6.f * S);
+	const FRobotDisplay Title = Me ? FRobotDisplay(bWon ? TEXT("VICTORY") : TEXT("DEFEAT")) : V->WinningTeam == 0 ? FRobotDisplay(TEXT("BLUE TEAM WINS")) : V->WinningTeam == 1 ? FRobotDisplay(TEXT("RED TEAM WINS")) : FRobotDisplay(TEXT("DRAW"));
+	Text(Title, W * 0.5f, By + 16.f * S, Ink, 1.6f, 1, true);
+	Text(FRobotDisplay::Ready(RobotNames::Line(GetWorld(), V->EndReason)), W * 0.5f, By + 66.f * S, Mute, 0.9f, 1, false, Bw - 48.f * S);
+	DrawMatchTable(V, Bx + 24.f * S, By + 104.f * S, Bw - 48.f * S, RowK);
+	if (Xp > 0.f)
+	{
+		const float XpW = FMath::Min(Bw - 80.f * S, 720.f * S);
+		DrawExperience(V, W * 0.5f - XpW * 0.5f, By + 104.f * S + TableH + 20.f * S, XpW);
+	}
 }
 
 void ARobotDuelHUD::DrawNetBattle(ARobotNetGameState* GS)
