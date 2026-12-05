@@ -71,6 +71,9 @@ struct ROBOTDUEL_API FRobotArt
 	/** Glowing hot metal laid over a gun's own model, strongest at the muzzle (RobotHotMetalArt.cpp); null until generated. */
 	static UMaterialInterface* HotMetalMaterial();
 	static void EnsureHotMetalGenerated();
+	/** M_RD_ShieldFieldV2: the energy shield's honeycomb field (RobotShieldField.cpp); null until the editor has generated it. */
+	static UMaterialInterface* ShieldFieldMaterial();
+	static void EnsureShieldGenerated();
 	/** Deferred decal for blast craters, soot and chipped concrete (RobotScarArt.cpp); null until generated. */
 	static UMaterialInterface* ScarMaterial();
 	/** M_RD_Melt: deferred decal for laser melt scars (bare metal, raised rim, heat tint, emissive Glow). */
