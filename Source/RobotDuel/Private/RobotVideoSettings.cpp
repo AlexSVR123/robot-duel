@@ -4,6 +4,7 @@
 #include "RobotMenuAudio.h"
 #include "RobotHitCallouts.h"
 #include "RobotAnnouncer.h"
+#include "RobotMovementPace.h"
 #include "RobotDuelHUD.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
@@ -204,6 +205,7 @@ void FRobotVideo::LoadAndApply(UWorld* World)
 		if (!V.bPartLock) V.bPartLockAlways = false;
 		V.AnnouncerLevel = FMath::IsFinite(V.AnnouncerLevel) ? FMath::Clamp(V.AnnouncerLevel, -1.f, 1.f) : 1.f;
 		FRobotHitTuning::Load(); // the hidden hit-feedback tuning (rd.Hits.*)
+		FRobotMovementPace::Load();
 		if (V.Language.IsEmpty()) V.Language = FRobotLocale::DefaultLanguage();
 		FRobotLocale::SetLanguage(V.Language);
 		if (UGameUserSettings* S = Gus())

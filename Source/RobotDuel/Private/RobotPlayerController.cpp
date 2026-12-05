@@ -13,6 +13,7 @@
 #include "RobotDuelHUD.h"
 #include "RobotGarage.h"
 #include "RobotHitCallouts.h"
+#include "RobotDevSettings.h"
 #include "RobotDuelData.h"
 #include "RobotWar.h"
 #include "RobotVideoSettings.h"
@@ -278,12 +279,12 @@ void ARobotPlayerController::TickSettings(ARobotDuelGameMode* G)
 	}
 	if(bHitsDevOpen)
 	{
-		const int32 N=int32(ERobotHitTune::Count);
+		const int32 N=FRobotDevSettings::RowCount();
 		HitsDevRow=FMath::Clamp(HitsDevRow,0,N-1);
 		if(WasInputKeyJustPressed(EKeys::Up) || WasInputKeyJustPressed(EKeys::W))HitsDevRow=(HitsDevRow+N-1)%N;
 		if(WasInputKeyJustPressed(EKeys::Down) || WasInputKeyJustPressed(EKeys::S))HitsDevRow=(HitsDevRow+1)%N;
 		const int32 Dir=(WasInputKeyJustPressed(EKeys::Right) || WasInputKeyJustPressed(EKeys::D)?1:0)-(WasInputKeyJustPressed(EKeys::Left) || WasInputKeyJustPressed(EKeys::A)?1:0);
-		if(Dir)FRobotHitTuning::Step(ERobotHitTune(HitsDevRow),Dir);
+		if(Dir)FRobotDevSettings::Step(GetWorld(),HitsDevRow,Dir);
 		if(WasInputKeyJustPressed(EKeys::Escape) || WasInputKeyJustPressed(EKeys::BackSpace))bHitsDevOpen=false;
 		else if(WasInputKeyJustPressed(EKeys::O))CloseSettings();
 		return;
@@ -384,12 +385,12 @@ void ARobotPlayerController::DoButton(ARobotDuelGameMode* G, const FHudButton& B
 	if(B.Action==TEXT("vaim_open")){bAimSettingsOpen=true;AimSettingsRow=0;PartLockBindMessage.Reset();return;}
 	if(B.Action==TEXT("vaim_close")){bAimSettingsOpen=false;bRebindingPartLock=false;PartLockBindMessage.Reset();return;}
 	if(B.Action==TEXT("vbind_partlock")){BeginAimKeyBinding(B.Arg);return;}
-	if(B.Action==TEXT("vhits_set") && B.Arg>=0 && B.Arg/2<int32(ERobotHitTune::Count))
+	if(B.Action==TEXT("vhits_set") && B.Arg>=0 && B.Arg/2<FRobotDevSettings::RowCount())
 	{
-		HitsDevRow=B.Arg/2;FRobotHitTuning::Step(ERobotHitTune(HitsDevRow),(B.Arg%2)?1:-1);return;
+		HitsDevRow=B.Arg/2;FRobotDevSettings::Step(GetWorld(),HitsDevRow,(B.Arg%2)?1:-1);return;
 	}
 	if(B.Action==TEXT("vhits_preview")){if(auto* H=Cast<ARobotDuelHUD>(GetHUD()))H->HitsPreview(B.Arg);return;}
-	if(B.Action==TEXT("vhits_defaults")){FRobotHitTuning::ResetAll();return;}
+	if(B.Action==TEXT("vhits_defaults")){FRobotDevSettings::ResetAll(GetWorld());return;}
 	if(B.Action==TEXT("vhits_close")){bHitsDevOpen=false;return;}
 	if (B.Action == TEXT("vset"))
 	{

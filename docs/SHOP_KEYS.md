@@ -45,7 +45,7 @@ the new snapshot, another stale request is rejected rather than interpreted
 as a replacement. Credits are excluded from the equipment stamp because income
 continues to change; current affordability is checked by the host's quote.
 
-The checked shop RPC was introduced in protocol 3; the movement update now uses protocol 4. Both host and client
+The checked shop RPC was introduced in protocol 3; the movement update now uses protocol 5. Both host and client
 need the updated build.
 
 ## Validation
