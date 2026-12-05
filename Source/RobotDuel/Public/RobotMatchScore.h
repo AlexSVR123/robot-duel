@@ -2,12 +2,12 @@
 // share of their team's score and the match achievements they earned.
 //
 // The score adds up what helped the team win: damage dealt, kills, assists, parts destroyed, control point captures,
-// seconds on the points (contested seconds count more) and activity. A death costs points only where robots come back
-// (salvage war, sector control). Activity is made of parts that each compare a pilot with the best of the match: kill
+// seconds on the points (contested seconds count more), salvage picked up in salvage war and activity. A death costs
+// points only where robots come back (salvage war, sector control). Activity is made of parts that each compare a pilot with the best of the match: kill
 // participation, share of the team's damage, distance covered, closing in on enemies, time up, time in combat, and in
 // sector control time near the points and pressure on them, in salvage war the salvage picked up. Every weight is in
-// RobotDuelData.json (rules.matchScore) and every achievement threshold too (rules.matchAwards). The score is display
-// only: it changes no stats or prices.
+// RobotDuelData.json (rules.matchScore) and every achievement threshold too (rules.matchAwards). The score changes no
+// stats or prices; the experience a match pays follows it (RobotRewards.h, docs/EXPERIENCE.md).
 //
 // The figures come from FRobotTally (RobotMatchStats.h adds assists and the timers), so the host and online clients rank
 // the same match the same way. This file is plain rules on numbers, so the tests can drive it alone.

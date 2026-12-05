@@ -15,7 +15,7 @@ namespace
 	{
 		FMatchScoreRules R;
 		R.PerDamage = 0.1f; R.PerKill = 50.f; R.PerAssist = 20.f; R.PerPart = 10.f; R.PerCapture = 40.f;
-		R.PerPointSecond = 0.5f; R.PerContestSecond = 1.f; R.PerDeath = -15.f;
+		R.PerPointSecond = 0.5f; R.PerContestSecond = 1.f; R.PerLoot = 10.f; R.PerDeath = -15.f;
 		R.AssistShare = 0.1f; R.AssistWindow = 15.f; R.CombatWindow = 5.f; R.PerActivity = 100.f;
 		R.Activity = FMatchActivityWeights(); // kill participation 3, damage share 2, distance 1, pursuit 1, time up 2, combat 1, points 1.5 + 1.5, salvage 1
 		return R;
@@ -64,6 +64,10 @@ bool FRobotMatchScoreTest::RunTest(const FString&)
 	TestEqual(TEXT("a quiet point"), FRobotMatchScore::Score(R, Line(0, 0.f, 0, 0, 0, 0, 0, 100.f, 0.f), Sector), 50.f);
 	TestEqual(TEXT("the score never goes below zero"), FRobotMatchScore::Score(R, Line(0, 0.f, 0, 0, 9), Sector), 0.f);
 	TestEqual(TEXT("bad damage counts as none"), FRobotMatchScore::Score(R, Line(0, std::numeric_limits<float>::quiet_NaN(), 0, 0, 0), Arena), 0.f);
+	FRobotScoreLine Collector = Line(0, 0.f, 0, 0, 0);
+	Collector.Loot = 12;
+	TestEqual(TEXT("salvage picked up scores in salvage war"), FRobotMatchScore::Score(R, Collector, FRobotScoreMode{ true, false, true }), 120.f);
+	TestEqual(TEXT("and nowhere else"), FRobotMatchScore::Score(R, Collector, Sector), 0.f);
 
 	const FRobotScoreLine Idle = Line(0, 0.f, 0, 0, 0);
 	TestEqual(TEXT("half the match's activity is worth half the activity points"), FRobotMatchScore::Score(R, Idle, Arena, 0.5f), 50.f);
@@ -237,6 +241,7 @@ bool FRobotMatchScoreDataTest::RunTest(const FString&)
 	const FMatchAwardRules& A = D.Rules.MatchAwards;
 	TestTrue(TEXT("damage, kills, assists and objectives all score"), S.PerDamage > 0.f && S.PerKill > 0.f && S.PerAssist > 0.f && S.PerPart > 0.f && S.PerCapture > 0.f && S.PerPointSecond > 0.f);
 	TestTrue(TEXT("a contested second is worth at least a quiet one"), S.PerContestSecond >= S.PerPointSecond);
+	TestTrue(TEXT("salvage picked up scores, less than a kill"), S.PerLoot > 0.f && S.PerLoot < S.PerKill);
 	TestTrue(TEXT("a death never adds points"), S.PerDeath <= 0.f);
 	TestTrue(TEXT("an assist is worth less than a kill"), S.PerAssist < S.PerKill);
 	TestTrue(TEXT("assist and combat windows are sensible"), S.AssistShare > 0.f && S.AssistShare < 1.f && S.AssistWindow >= 1.f && S.CombatWindow >= 1.f);

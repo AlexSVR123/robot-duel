@@ -604,8 +604,9 @@ void ARobotDuelHUD::DrawExperience(const ARobotDuelGameMode* G, float X, float Y
 	if (bRankUp) XpLine = XpLine + FRobotLocale::Format(TEXT("   RANK UP: %s"), *RankLabel);
 	Text(XpLine, Cx, Y, Warn, 1.05f, 1);
 	FString Parts;
-	for (const FRobotRewardLine& L : M.Lines) Parts += FString::Printf(TEXT("%s%s %s"), Parts.IsEmpty() ? TEXT("") : TEXT("   |   "), *L.Label, *Num(L.Experience));
-	Text(Parts, Cx, Y + 30.f * S, Mute, 0.72f, 1, false, Width);
+	// each label on its own: the joined line is no catalog entry, and a common word inside it is not looked up
+	for (const FRobotRewardLine& L : M.Lines) Parts += FString::Printf(TEXT("%s%s %s"), Parts.IsEmpty() ? TEXT("") : TEXT("   |   "), *FRobotLocale::Tr(L.Label), *Num(L.Experience));
+	Text(FRobotDisplay::Ready(Parts), Cx, Y + 30.f * S, Mute, 0.72f, 1, false, Width);
 	int64 From = 0, To = 0;
 	const bool bNext = FRobotRewards::RankSpan(Rules, M.RankAfter, From, To);
 	const float BarY = Y + 56.f * S, BarH = 8.f * S;

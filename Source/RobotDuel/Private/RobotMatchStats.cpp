@@ -196,3 +196,42 @@ void FRobotMatchStats::Reset(UWorld* World)
 {
 	if (World) AllStats().Remove(World);
 }
+
+bool FRobotMatchStats::Counted(const ARobotPawn* Robot)
+{
+	return IsValid(Robot) && !Robot->IsActorBeingDestroyed();
+}
+
+FRobotScoreLine FRobotMatchStats::LineOf(const ARobotPawn& R)
+{
+	const FRobotTally& T = R.Tally;
+	FRobotScoreLine L;
+	L.Team = R.Team; L.Damage = T.Dmg; L.Kills = T.Kills; L.Assists = T.Assists; L.Deaths = T.Deaths; L.Parts = T.Parts;
+	L.Captures = T.Captures; L.Shots = T.Shots; L.Hits = T.Hits;
+	L.PointTime = T.PointTime; L.ContestTime = T.ContestTime; L.AliveTime = T.AliveTime; L.CombatTime = T.CombatTime;
+	L.BestStreak = T.BestStreak; L.BestChain = T.BestChain; L.LastStanding = T.LastStanding; L.HeldLine = T.HeldLine; L.bFirstKill = T.bFirstKill;
+	L.Distance = T.Distance; L.PursuitTime = T.PursuitTime; L.NearPointTime = T.NearPointTime; L.PressureTime = T.PressureTime; L.Loot = T.Loot;
+	return L;
+}
+
+FRobotScoreMode FRobotMatchStats::ModeOf(const ARobotDuelGameMode& G)
+{
+	FRobotScoreMode Mode;
+	Mode.bRespawns = G.War != nullptr;
+	Mode.bPoints = G.War && G.War->IsSectorControl();
+	Mode.bLoot = G.War && !G.War->IsSectorControl();
+	return Mode;
+}
+
+TArray<FRobotScoreLine> FRobotMatchStats::Lines(const ARobotDuelGameMode& G, TArray<const ARobotPawn*>* OutRobots)
+{
+	TArray<FRobotScoreLine> Out;
+	if (OutRobots) OutRobots->Reset();
+	for (const TObjectPtr<ARobotPawn>& R : G.Robots)
+	{
+		if (!Counted(R.Get())) continue;
+		Out.Add(LineOf(*R));
+		if (OutRobots) OutRobots->Add(R.Get());
+	}
+	return Out;
+}

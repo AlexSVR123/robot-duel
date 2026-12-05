@@ -12,6 +12,7 @@
 #include "RobotInsignia.h"
 #include "RobotLocale.h"
 #include "RobotMatchScore.h"
+#include "RobotMatchStats.h"
 #include "RobotNames.h"
 #include "RobotNet.h"
 #include "RobotOnline.h"
@@ -55,19 +56,7 @@ namespace
 		float TeamScore[2] = { 0.f, 0.f };
 	};
 
-	FRobotScoreLine LineOf(const ARobotPawn& R)
-	{
-		const FRobotTally& T = R.Tally;
-		FRobotScoreLine L;
-		L.Team = R.Team; L.Damage = T.Dmg; L.Kills = T.Kills; L.Assists = T.Assists; L.Deaths = T.Deaths; L.Parts = T.Parts;
-		L.Captures = T.Captures; L.Shots = T.Shots; L.Hits = T.Hits;
-		L.PointTime = T.PointTime; L.ContestTime = T.ContestTime; L.AliveTime = T.AliveTime; L.CombatTime = T.CombatTime;
-		L.BestStreak = T.BestStreak; L.BestChain = T.BestChain; L.LastStanding = T.LastStanding; L.HeldLine = T.HeldLine; L.bFirstKill = T.bFirstKill;
-		L.Distance = T.Distance; L.PursuitTime = T.PursuitTime; L.NearPointTime = T.NearPointTime; L.PressureTime = T.PressureTime; L.Loot = T.Loot;
-		return L;
-	}
-
-	bool Counted(const ARobotPawn* R) { return IsValid(R) && !R->IsActorBeingDestroyed(); }
+	bool Counted(const ARobotPawn* R) { return FRobotMatchStats::Counted(R); }
 
 	FString Clock(float Seconds)
 	{
@@ -96,9 +85,7 @@ namespace
 		FTable T;
 		if (!G) return T;
 		const FRobotDuelData& D = URobotDuelDataSubsystem::D(Ctx);
-		T.Mode.bRespawns = G->War != nullptr;
-		T.Mode.bPoints = G->War && G->War->IsSectorControl();
-		T.Mode.bLoot = G->War && !G->War->IsSectorControl();
+		T.Mode = FRobotMatchStats::ModeOf(*G);
 		// online, a seat says who is a person and what rank their game reported, before and after this match
 		const ARobotNetGameState* GS = G->IsOnlineHost() || FRobotNet::IsClient(Ctx) ? ARobotNetGameState::Get(Ctx) : nullptr;
 		const ARobotPawn* Me = G->IsWatchMode() ? nullptr : G->LocalRobot();
@@ -124,7 +111,7 @@ namespace
 				if (const ARobotAIController* AI = Cast<ARobotAIController>(R->GetController())) P.Level = AI->L.Name;
 				else if (GS) P.Level = GS->Skill; // a client has no AI controllers: online every bot flies at the lobby's level
 			}
-			T.Lines.Add(LineOf(*R));
+			T.Lines.Add(FRobotMatchStats::LineOf(*R));
 			if (R->Team >= 0 && R->Team < 2) ++Count[R->Team];
 		}
 		T.bTeams = Count[0] > 1 || Count[1] > 1;
@@ -217,6 +204,7 @@ float ARobotDuelHUD::DrawMatchTable(const ARobotDuelGameMode* G, float X, float 
 		Head(TEXT("SCORE"), ScoreR, ScoreW, 2, FRobotDisplay::Ready(FRobotLocale::Format(TEXT("Damage x%s, kill %d, assist %d, part %d, capture %d, a second on a point %s (contested %s), activity up to %d."),
 			*FString::SanitizeFloat(Rules.PerDamage), FMath::RoundToInt(Rules.PerKill), FMath::RoundToInt(Rules.PerAssist), FMath::RoundToInt(Rules.PerPart), FMath::RoundToInt(Rules.PerCapture),
 			*FString::SanitizeFloat(Rules.PerPointSecond), *FString::SanitizeFloat(Rules.PerContestSecond), FMath::RoundToInt(Rules.PerActivity)).Text
+			+ (T.Mode.bLoot ? FString(TEXT("\n")) + FRobotLocale::Format(TEXT("A salvage pickup: %d."), FMath::RoundToInt(Rules.PerLoot)).Text : FString())
 			+ (T.Mode.bRespawns ? FString(TEXT("\n")) + FRobotLocale::Format(TEXT("A death: %d."), FMath::RoundToInt(Rules.PerDeath)).Text : FString())));
 		Head(TEXT("DAMAGE"), DmgR, DmgW, 2, FRobotDisplay(TEXT("Damage dealt to enemy robots.")));
 		Head(TEXT("K / A / D"), KadR, KadW, 2, FRobotDisplay(TEXT("Kills / assists / deaths. An assist: at least a tenth of the robot's strength in the last 15 seconds before someone else took it out.")));

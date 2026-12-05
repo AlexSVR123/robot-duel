@@ -20,7 +20,7 @@ Team matches put the team totals above the table. On the online host the table s
 
 ## Match score
 
-`perDamage` per point of damage, `perKill`, `perAssist`, `perPart` (a part destroyed), `perCapture`, `perPointSecond` for a second on a point (`perContestSecond` when the point is contested), `perActivity` times the activity, and `perDeath` per death in modes with respawns only. An assist is at least `assistShare` of the robot's strength in the last `assistWindow` seconds before someone else took it out.
+`perDamage` per point of damage, `perKill`, `perAssist`, `perPart` (a part destroyed), `perCapture`, `perPointSecond` for a second on a point (`perContestSecond` when the point is contested), `perLoot` per salvage picked up in salvage war, `perActivity` times the activity, and `perDeath` per death in modes with respawns only. An assist is at least `assistShare` of the robot's strength in the last `assistWindow` seconds before someone else took it out. The experience a match pays follows this score: see [EXPERIENCE.md](EXPERIENCE.md).
 
 ## Activity
 

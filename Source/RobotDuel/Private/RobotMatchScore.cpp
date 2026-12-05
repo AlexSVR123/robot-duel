@@ -119,6 +119,7 @@ float FRobotMatchScore::Score(const FMatchScoreRules& R, const FRobotScoreLine& 
 	Add(TEXT("Captures"), float(L.Captures), L.Captures * R.PerCapture);
 	const float Contest = FMath::Clamp(L.ContestTime, 0.f, FMath::Max(0.f, L.PointTime));
 	Add(TEXT("Time on points"), FMath::Max(0.f, L.PointTime), (FMath::Max(0.f, L.PointTime) - Contest) * R.PerPointSecond + Contest * R.PerContestSecond);
+	if (Mode.bLoot) Add(TEXT("Salvage picked up"), float(FMath::Max(0, L.Loot)), FMath::Max(0, L.Loot) * R.PerLoot);
 	const float Active = FMath::IsFinite(Activity) ? FMath::Clamp(Activity, 0.f, 1.f) : 0.f;
 	Add(TEXT("Activity"), Active * 100.f, Active * R.PerActivity);
 	if (Mode.bRespawns) Add(TEXT("Deaths"), float(L.Deaths), L.Deaths * R.PerDeath);

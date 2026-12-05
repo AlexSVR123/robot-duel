@@ -5004,23 +5004,26 @@
   "rewards": {
    "win": 350,
    "loss": 120,
-   "perDamage": 0.4,
-   "perPartDestroyed": 30,
+   "perScore": 2,
+   "recognition": {
+    "minPilots": 4,
+    "first": 0.15,
+    "second": 0.1,
+    "third": 0.05,
+    "perAward": 0.03,
+    "maxAwards": 4
+   },
    "salvageWar": {
-    "winPerMinute": 150,
-    "lossPerMinute": 50,
+    "winPerMinute": 100,
+    "lossPerMinute": 35,
     "maxMinutes": 20,
-    "perKill": 150,
-    "perCapture": 100,
-    "perCredit": 0.25
+    "perScore": 3
    },
    "sectorControl": {
-    "winPerMinute": 150,
-    "lossPerMinute": 50,
+    "winPerMinute": 100,
+    "lossPerMinute": 35,
     "maxMinutes": 20,
-    "perKill": 100,
-    "perCapture": 250,
-    "perCredit": 0.25
+    "perScore": 3
    },
    "rankThresholds": [1000, 2500, 5000, 8500, 13000, 19000, 27000, 37000, 50000, 66000, 86000, 110000, 140000, 180000, 230000, 300000, 400000, 540000, 720000, 1000000],
    "rankNames": ["Recruit", "Cadet", "Pilot", "Pilot First Class", "Corporal", "Sergeant", "Staff Sergeant", "Warrant Officer", "Ensign", "Lieutenant", "Captain", "Major", "Commander", "Colonel", "Brigadier", "General", "Marshal", "Ace", "Veteran Ace", "Legend", "Iron Legend"]
@@ -5031,8 +5034,9 @@
    "perAssist": 20,
    "perPart": 10,
    "perCapture": 40,
-   "perPointSecond": 0.5,
-   "perContestSecond": 1,
+   "perPointSecond": 0.8,
+   "perContestSecond": 1.5,
+   "perLoot": 10,
    "perDeath": -15,
    "assistShare": 0.1,
    "assistWindow": 15,

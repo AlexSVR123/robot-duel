@@ -11,7 +11,9 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "RobotMatchScore.h"
 
+class ARobotDuelGameMode;
 class ARobotPawn;
 class UWorld;
 
@@ -35,6 +37,15 @@ struct ROBOTDUEL_API FRobotMatchStats
 	static void Tick(UWorld* World, float Dt);
 	/** A new battle (ARobotDuelGameMode::ClearBattle). */
 	static void Reset(UWorld* World);
+
+	// ---- the finished match as the results table and the experience read it ----
+	/** A robot of the match that is still there to rank. */
+	static bool Counted(const ARobotPawn* Robot);
+	static FRobotScoreLine LineOf(const ARobotPawn& Robot);
+	static FRobotScoreMode ModeOf(const ARobotDuelGameMode& Match);
+	/** One line per counted robot of Match.Robots, in that order (OutRobots gets the robots), so every PC ranks the
+	 *  match the same way. */
+	static TArray<FRobotScoreLine> Lines(const ARobotDuelGameMode& Match, TArray<const ARobotPawn*>* OutRobots = nullptr);
 
 	// ---- the rules on their own, for tests ----
 	/** Who of Hits earns an assist on a victim of Durability that went out at Now, apart from Killer. */

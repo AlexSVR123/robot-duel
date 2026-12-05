@@ -504,16 +504,29 @@ USTRUCT(BlueprintType)
 struct FWarRewardRules
 {
 	GENERATED_BODY()
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WinPerMinute = 150.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LossPerMinute = 50.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float WinPerMinute = 100.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float LossPerMinute = 35.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float MaxMinutes = 20.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerKill = 150.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerCapture = 100.f;
-	/** per war credit the robot earned in the match */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerCredit = 0.25f;
+	/** Experience per point of the pilot's match score on the results table (RobotMatchScore.h). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerScore = 3.f;
 };
 
-/** Pilot experience per match and the rank ladder. Display only: nothing here reaches combat. */
+/** The results table's recognition as experience: a share of the match-score experience for the first three places and
+ *  for each award (RobotMatchScore.h), only in matches of at least MinPilots pilots. */
+USTRUCT(BlueprintType)
+struct FRewardRecognition
+{
+	GENERATED_BODY()
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MinPilots = 4;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float First = 0.15f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Second = 0.10f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Third = 0.05f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerAward = 0.03f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) int32 MaxAwards = 4;
+};
+
+/** Pilot experience per match and the rank ladder. Display only: nothing here reaches combat. A match pays its result,
+ *  the pilot's match score from the results table times PerScore, and the recognition (docs/EXPERIENCE.md). */
 USTRUCT(BlueprintType)
 struct FRewardRules
 {
@@ -521,8 +534,9 @@ struct FRewardRules
 	// arena duel and arena team elimination
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Win = 350.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float Loss = 120.f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerDamage = 0.4f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerPartDestroyed = 30.f;
+	/** Experience per point of the pilot's match score on the results table (RobotMatchScore.h). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerScore = 2.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRewardRecognition Recognition;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWarRewardRules SalvageWar;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FWarRewardRules SectorControl;
 	/** Total experience at which each rank after the first begins; must rise. */
@@ -571,8 +585,10 @@ struct FMatchScoreRules
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerPart = 10.f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerCapture = 40.f;
 	/** Per second on a control point with no enemy on it, and per second on a contested one. */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerPointSecond = 0.5f;
-	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerContestSecond = 1.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerPointSecond = 0.8f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerContestSecond = 1.5f;
+	/** Per salvage picked up, in salvage war. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerLoot = 10.f;
 	/** Per death, only where robots come back (salvage war, sector control); usually negative. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) float PerDeath = -15.f;
 	/** An assist: damage of at least this share of the victim's durability, inside AssistWindow seconds before someone

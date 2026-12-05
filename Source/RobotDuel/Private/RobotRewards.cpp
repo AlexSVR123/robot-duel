@@ -3,6 +3,8 @@
 #include "RobotDuelGameMode.h"
 #include "RobotDuelData.h"
 #include "RobotMastery.h"
+#include "RobotMatchScore.h"
+#include "RobotMatchStats.h"
 #include "RobotMenuSession.h"
 #include "RobotPawn.h"
 #include "RobotProfile.h"
@@ -17,25 +19,33 @@ int32 FRobotRewards::Experience(const FRewardRules& Rules, const FRobotMatchResu
 	int32 Total = 0;
 	auto Add = [&](const TCHAR* Label, float Value)
 	{
-		const int32 N = FMath::Max(0, FMath::RoundToInt(Value));
+		const int32 N = FMath::IsFinite(Value) ? FMath::Max(0, FMath::RoundToInt(Value)) : 0;
 		Total += N;
 		if (OutLines && N > 0) OutLines->Add({ Label, N });
 	};
 	const TCHAR* Outcome = Result.bWon ? TEXT("Victory") : TEXT("Defeat");
-	if (Result.Mode == ERobotRewardMode::Arena)
+	float PerScore = Rules.PerScore;
+	if (Result.Mode == ERobotRewardMode::Arena) Add(Outcome, Result.bWon ? Rules.Win : Rules.Loss);
+	else
 	{
-		Add(Outcome, Result.bWon ? Rules.Win : Rules.Loss);
-		Add(TEXT("Damage"), Result.Damage * Rules.PerDamage);
-		Add(TEXT("Parts"), Result.Parts * Rules.PerPartDestroyed);
-		return Total;
+		// Large maps run five to ten times longer than an arena duel, so the result is paid by the minute.
+		const FWarRewardRules& W = Result.Mode == ERobotRewardMode::SectorControl ? Rules.SectorControl : Rules.SalvageWar;
+		const float Minutes = FMath::Clamp(Result.Seconds / 60.f, 0.f, FMath::Max(0.f, W.MaxMinutes));
+		Add(Outcome, (Result.bWon ? W.WinPerMinute : W.LossPerMinute) * Minutes);
+		PerScore = W.PerScore;
 	}
-	// Large maps run five to ten times longer than an arena duel, so the result bonus is paid by the minute.
-	const FWarRewardRules& W = Result.Mode == ERobotRewardMode::SectorControl ? Rules.SectorControl : Rules.SalvageWar;
-	const float Minutes = FMath::Clamp(Result.Seconds / 60.f, 0.f, FMath::Max(0.f, W.MaxMinutes));
-	Add(Outcome, (Result.bWon ? W.WinPerMinute : W.LossPerMinute) * Minutes);
-	Add(TEXT("Kills"), Result.Kills * W.PerKill);
-	Add(TEXT("Captures"), Result.Captures * W.PerCapture);
-	Add(TEXT("Credits earned"), Result.Credits * W.PerCredit);
+	// the same points the results table shows, so the table and the experience never disagree
+	const float FromScore = (FMath::IsFinite(Result.Score) ? FMath::Max(0.f, Result.Score) : 0.f) * FMath::Max(0.f, PerScore);
+	Add(TEXT("Match score"), FromScore);
+	// recognition: a share of that for a top-three place and for each award, only where a full table ranks them
+	const FRewardRecognition& Rec = Rules.Recognition;
+	if (Result.Pilots >= FMath::Max(1, Rec.MinPilots))
+	{
+		if (Result.Place == 1) Add(TEXT("1st place"), FromScore * Rec.First);
+		else if (Result.Place == 2) Add(TEXT("2nd place"), FromScore * Rec.Second);
+		else if (Result.Place == 3) Add(TEXT("3rd place"), FromScore * Rec.Third);
+		Add(TEXT("Match awards"), FromScore * Rec.PerAward * FMath::Clamp(Result.Awards, 0, FMath::Max(0, Rec.MaxAwards)));
+	}
 	return Total;
 }
 
@@ -101,8 +111,16 @@ void ARobotDuelGameMode::AwardLocalPlayer()
 	Result.Kills = Me->Tally.Kills;
 	Result.Captures = Me->Tally.Captures;
 	Result.Seconds = MatchTime;
-	const int32 Economy = War ? LocalRobotIndex() : INDEX_NONE;
-	if (War && Economy >= 0 && Economy < ARobotWar::MaxEconomies) Result.Credits = War->Economy(Economy).Earned;
+	// the local pilot's row on the results table: every PC ranks the same replicated tallies the same way
+	{
+		const FRulesDef& Match = URobotDuelDataSubsystem::D(this).Rules;
+		TArray<const ARobotPawn*> Ranked;
+		const TArray<FRobotScoreLine> Lines = FRobotMatchStats::Lines(*this, &Ranked);
+		const int32 Mine = Ranked.IndexOfByKey(Me);
+		Result.Pilots = Lines.Num();
+		for (const FRobotScoreRow& Row : FRobotMatchScore::Rank(Match.MatchScore, Match.MatchAwards, Lines, FRobotMatchStats::ModeOf(*this)))
+			if (Row.Source == Mine) { Result.Score = Row.Score; Result.Place = Row.Place; Result.Awards = Row.Awards.Num(); }
+	}
 
 	Summary = FRobotMatchSummary();
 	Summary.Gained = FRobotRewards::Experience(Rules, Result, &Summary.Lines);

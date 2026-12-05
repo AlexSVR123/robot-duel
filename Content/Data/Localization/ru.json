@@ -2266,5 +2266,11 @@
   "%d kills in quick succession.": "Убийств за короткое время: %d.",
   "The last robot of the team up, and took out the last enemy.": "Остался последним в команде и уничтожил последнего врага.",
   "Survived several attackers at once, %d times.": "Выстоял против нескольких врагов сразу, раз: %d.",
-  "Survived several attackers at once.": "Выстоял против нескольких врагов сразу."
+  "Survived several attackers at once.": "Выстоял против нескольких врагов сразу.",
+  "Match score": "Очки матча",
+  "1st place": "1-е место",
+  "2nd place": "2-е место",
+  "3rd place": "3-е место",
+  "Match awards": "Награды за матч",
+  "A salvage pickup: %d.": "Подобранный трофей: %d."
 }
