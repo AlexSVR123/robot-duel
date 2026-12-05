@@ -170,8 +170,13 @@ Switches and tools:
   `Saved/HeatLossReview`: an autocannon and a pulse laser from 20, 40 and 60 m, cold, hot, locked and ready; the
   Skirmisher (Scout), Line holder (Brawler) and Siege tank (Juggernaut) from the front, the side and the rear before
   and after losing the right arm, with the attacker's notice; AI pilots after losing their main gun with
-  `rd.AI.DisarmPlan` 1 and 0; 3v3 frame time with `rd.HeatCues` 1 and 0. It checks what it shows (`checks.txt`). Run
-  it in a rendered game, not with `-nullrhi`, for the pictures and the GPU time.
+  `rd.AI.DisarmPlan` 1 and 0, with where every robot is each half second (`disarm.tsv`); 3v3 frame time with
+  `rd.HeatCues` 1 and 0 in turn every 6 s for a minute, seen from one fixed camera over the whole arena, every part
+  and pilot with fifty times its hit points so that
+  all six robots fight, heat up and vent to the end (`perf.tsv`, with the CPU time of the cue code itself, which a
+  frame-time difference in a busy match cannot show; `perf_segments.tsv` has each 6 s stretch, so the spread between
+  stretches with the same setting shows the noise). In the guard case the ally holds its ground. It checks what it shows
+  (`checks.txt`). Run it in a rendered game, not with `-nullrhi`, for the pictures and the GPU time.
 - Tests: `RobotDuel.Readability.HeatCue`, `RobotDuel.Readability.HeatCueOnRealGuns` (the real heat code with the
   trigger held, for every gun), `RobotDuel.AI.DisarmedPlan`, `RobotDuel.HUD.TargetPanelSetting`.
 

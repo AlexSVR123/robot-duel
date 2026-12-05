@@ -10,7 +10,10 @@
 //           is followed for 10 s, first with rd.AI.DisarmPlan 1, then 0 (as before). The cases: a long gun left
 //           (cover), a short gun left (close), an ally near (guard), nothing left (cover; before: rush). Every gun
 //           does a tenth of its damage, so nobody is knocked out before the 10 s are up; moving and choosing are real.
-//   perf    a 3v3 watch match for 60 s, rd.HeatCues 1 and 0 in turn every 10 s: frame, game, render and GPU ms.
+//   perf    a 3v3 watch match for 60 s seen from one fixed camera over the whole arena, rd.HeatCues 1 and 0 in turn
+//           every 6 s: frame, game, render and GPU ms, and
+//           the CPU time spent in the cue code itself. Every part and pilot has fifty times its hit points, so all
+//           six robots fight (and heat up and vent) for the whole minute.
 // Writes Saved/HeatLossReview: checks.txt, heat.tsv, loss.tsv, disarm.tsv, perf.tsv, and with [capture] the PNGs.
 // rd.HeatLossReview [heat] [loss] [disarm] [perf] [capture] [quit]   (no part named: all four)
 #if !UE_BUILD_SHIPPING
@@ -93,8 +96,8 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 	};
 	struct FPerf
 	{
-		TArray<float> Frame, Game, Render, Gpu;
-		int32 PeakFx = 0;
+		TArray<float> Frame, Game, Render, Gpu, Cue;
+		int32 PeakFx = 0, AliveSum = 0;
 		uint32 Vents = 0;
 	};
 
@@ -135,6 +138,14 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 	int32 PerfCues = 1;
 	uint32 PerfVentBase = 0;
 	bool bPerfOver = false, bPerfStarted = false;
+	/** The 3v3's robots made to last (KeepPerfMatchGoing), and the cue clock at the last frame sampled. */
+	TSet<TWeakObjectPtr<ARobotPawn>> PerfTough;
+	double PerfCueBase = -1.;
+	/** The stretch being measured (one 6 s switch), for perf_segments.tsv: how far stretches with the same setting
+	 *  differ from each other, which is the noise any cues-on/off difference has to stand out from. */
+	FPerf PerfSeg;
+	int32 PerfSegIndex = 0;
+	TArray<float> SegMedian[2];
 
 	UWorld* W() const { return World.Get(); }
 	ARobotDuelGameMode* G() const { return W() ? W()->GetAuthGameMode<ARobotDuelGameMode>() : nullptr; }
@@ -518,6 +529,10 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		ARobotPawn* F = Case == TEXT("guard") ? Spawn(0, Kit(TEXT("brawler"), TEXT("autocannon"), TEXT("laser")), TEXT("Ally"), Side, Yaw, false) : nullptr;
 		for (ARobotPawn* R : { S, E, F }) if (R) { R->bSafe = false; for (FRobotWeapon& Gun : R->Weapons) Gun.Fit.Damage *= .1f; }
 		Fly(S, E); Fly(E, S); Fly(F, E);
+		// The ally holds its ground, inside 5 m of where it starts, so the guard check measures the guard and not how far
+		// a free ally wanders: in the run at d89735f it was 35 m off at the loss and walking away at some 4 m/s, and a
+		// guard at full speed gained only the difference.
+		if (F) if (ARobotAIController* FA = Cast<ARobotAIController>(F->GetController())) { FA->Leash = Side; FA->LeashR = 500.f; }
 		Subject = S; Foe = E; Ally = F;
 		Check(S && E && (Case != TEXT("guard") || F) && Cast<ARobotAIController>(S->GetController()), FString::Printf(TEXT("disarm %s, plan %d: pilots in the arena"), *Case, Plan));
 		Look(FVector(0.f, -3200.f, 3600.f), FVector(0.f, 0.f, 0.f));
@@ -531,7 +546,9 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		Run.LossDist = float(FVector::Dist2D(S->GetActorLocation(), E->GetActorLocation()) / RD_M);
 		const int32 Main = S->MainGunIndex();
 		Check(S->Weapons.IsValidIndex(Main) && S->Weapons[Main].Fit.Slot == TEXT("armR"), Run.Case + TEXT(": the autocannon on the right arm is the main gun"));
-		Say(FString::Printf(TEXT("disarm %s, plan %d: main gun lost %.0f m from the enemy, tactic was %s"), *Run.Case, Run.Plan, Run.LossDist, AI ? *AI->Tactic : TEXT("?")));
+		const ARobotPawn* F = Ally.Get();
+		Say(FString::Printf(TEXT("disarm %s, plan %d: main gun lost %.0f m from the enemy%s, tactic was %s"), *Run.Case, Run.Plan, Run.LossDist,
+			F ? *FString::Printf(TEXT(" and %.0f m from the ally"), FVector::Dist2D(S->GetActorLocation(), F->GetActorLocation()) / RD_M) : TEXT(""), AI ? *AI->Tactic : TEXT("?")));
 		C->DestroyPart(S, TEXT("armR"), E);
 		if (Run.Case == TEXT("unarmed")) C->DestroyPart(S, TEXT("armL"), E);
 	}
@@ -547,7 +564,13 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		if (S->IsOut()) { Run.bOut = true; return; }
 		const float De = float(FVector::Dist2D(S->GetActorLocation(), E->GetActorLocation()) / RD_M);
 		const float Da = F ? float(FVector::Dist2D(S->GetActorLocation(), F->GetActorLocation()) / RD_M) : -1.f;
-		Row(TEXT("disarm.tsv"), FString::Printf(TEXT("%d\t%s\t%.1f\t%s\t%s\t%.1f\t%.1f\t%.2f"), Run.Plan, *Run.Case, Age, *AI->Tactic, FRobotDisarmRules::Tactic(AI->DisarmPlan), De, Da, S->Health01()));
+		// where everyone is (arena metres), what the enemy is doing and whether the pilot sees it: enough to tell a pilot
+		// that does not move from one whose enemy backs away as fast as it comes
+		const ARobotAIController* EAI = Cast<ARobotAIController>(E->GetController());
+		const FVector Sp = S->GetActorLocation() / RD_M, Ep = E->GetActorLocation() / RD_M, Ap = F ? F->GetActorLocation() / RD_M : FVector::ZeroVector;
+		Row(TEXT("disarm.tsv"), FString::Printf(TEXT("%d\t%s\t%.1f\t%s\t%s\t%.1f\t%.1f\t%.2f\t%d\t%.1f\t%s\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f\t%.1f"), Run.Plan, *Run.Case, Age, *AI->Tactic,
+			FRobotDisarmRules::Tactic(AI->DisarmPlan), De, Da, S->Health01(), AI->HasCurrentVisual() ? 1 : 0, S->Vel.Size2D(), EAI ? *EAI->Tactic : TEXT("-"),
+			Sp.X, Sp.Y, Ep.X, Ep.Y, Ap.X, Ap.Y));
 		if (Age < 1.f) return; // the pilot re-thinks twice a second
 		++Run.Samples;
 		Run.Tactics.FindOrAdd(AI->Tactic)++;
@@ -571,7 +594,7 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 	}
 	void AddDisarm()
 	{
-		Add(0.f, [this] { Row(TEXT("disarm.tsv"), TEXT("plan_cvar\tcase\tt_after_loss_s\ttactic\tplan\tenemy_m\tally_m\thealth")); }, nullptr);
+		Add(0.f, [this] { Row(TEXT("disarm.tsv"), TEXT("plan_cvar\tcase\tt_after_loss_s\ttactic\tplan\tenemy_m\tally_m\thealth\tsees_enemy\tspeed_mps\tenemy_tactic\tx_m\ty_m\tenemy_x_m\tenemy_y_m\tally_x_m\tally_y_m")); }, nullptr);
 		for (const int32 Plan : { 1, 0 })
 			for (const TCHAR* Name : { TEXT("cover"), TEXT("close"), TEXT("guard"), TEXT("unarmed") })
 			{
@@ -588,22 +611,50 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 	void SetupPerf()
 	{
 		ClearFixtures(); ClearProps();
-		if (Camera.IsValid()) Camera->Destroy();
 		ARobotDuelGameMode* M = G();
 		if (!M) { Check(false, TEXT("game mode for the 3v3 match")); return; }
 		M->SetActorTickEnabled(true);
 		if (APlayerController* P = PC()) P->SetActorTickEnabled(true);
 		Hud(true);
 		M->EnterMenu(); M->SetMapChoice(0); M->SetMode(ERobotMatchMode::Team3v3Watch); M->StartMatch(); M->FinishPerks(); M->Countdown = 0.f;
-		Row(TEXT("perf.tsv"), TEXT("heat_cues\tframes\tframe_median_ms\tframe_p95_ms\tframe_p99_ms\tgame_median_ms\trender_median_ms\tgpu_median_ms\tpeak_particles\tvents"));
+		// One fixed camera over the whole arena: the watch camera frames the robots, closer or further as they bunch or
+		// spread, and at 2085635 two of the six cues-off stretches ran at 42 ms against 150 to 180 ms for the rest.
+		Look(FVector(0.f, -4600.f, 3400.f), FVector(0.f, 0.f, 200.f));
+		PerfTough.Reset(); PerfCueBase = -1.;
+		KeepPerfMatchGoing();
+		Row(TEXT("perf.tsv"), TEXT("heat_cues\tframes\tframe_median_ms\tframe_p95_ms\tframe_p99_ms\tgame_median_ms\trender_median_ms\tgpu_median_ms\tpeak_particles\tvents\trobots_fighting_mean\tcue_code_median_ms\tcue_code_p95_ms"));
+	}
+	/** The first run's match was over in about 20 s, and the cues-on and cues-off stretches then compared six robots with
+	 *  three. Turning the guns down was not enough (blast jolts and rams hurt pilots too, and the second run still
+	 *  ended early): every part and pilot has fifty times its hit points instead, so all six keep fighting, firing and
+	 *  venting for the minute, with every hit, spark and part loss as heavy as in a real match. */
+	void KeepPerfMatchGoing()
+	{
+		if (const URobotCombatSubsystem* C = Combat())
+			for (ARobotPawn* R : C->AllRobots())
+				if (R && !PerfTough.Contains(TWeakObjectPtr<ARobotPawn>(R)))
+				{
+					PerfTough.Add(TWeakObjectPtr<ARobotPawn>(R));
+					for (TPair<FName, FRobotPart>& Part : R->Parts) { Part.Value.Hp *= 50.f; Part.Value.MaxHp *= 50.f; }
+					R->PilotHp *= 50.f; R->PilotMax *= 50.f;
+				}
 	}
 	void SamplePerf()
 	{
 		if (const ARobotDuelGameMode* M = G()) if (M->State == ERobotMatchState::Over) bPerfOver = true;
-		if (Age < 1.5f || bPerfOver) return; // the first moments after a switch are left out
+		KeepPerfMatchGoing();
+		// the cue code's CPU time in the frame just finished
+		const double CueNow = FRobotHeatCue::CueSeconds, CueMs = PerfCueBase >= 0. ? (CueNow - PerfCueBase) * 1000. : -1.;
+		PerfCueBase = CueNow;
+		if (Age < 1.f || bPerfOver) return; // the first moment after a switch is left out
 		FPerf& P = Perf[PerfCues ? 1 : 0];
+		if (CueMs >= 0.) { P.Cue.Add(float(CueMs)); PerfSeg.Cue.Add(float(CueMs)); }
+		if (const URobotCombatSubsystem* C = Combat())
+			for (ARobotPawn* R : C->AllRobots()) if (R && !R->IsOut() && PerfTough.Contains(TWeakObjectPtr<ARobotPawn>(R))) ++P.AliveSum;
 		P.Frame.Add(float(FApp::GetDeltaTime() * 1000.));
 		P.Game.Add(float(FPlatformTime::ToMilliseconds(GGameThreadTime)));
+		PerfSeg.Frame.Add(P.Frame.Last()); PerfSeg.Game.Add(P.Game.Last());
+		PerfSeg.Gpu.Add(float(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0))));
 		P.Render.Add(float(FPlatformTime::ToMilliseconds(GRenderThreadTime)));
 		P.Gpu.Add(float(FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0))));
 		P.PeakFx = FMath::Max(P.PeakFx, Host()->ParticleCount());
@@ -613,25 +664,56 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		for (int32 Cues = 1; Cues >= 0; --Cues)
 		{
 			const FPerf& P = Perf[Cues];
-			Row(TEXT("perf.tsv"), FString::Printf(TEXT("%d\t%d\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%d\t%u"), Cues, P.Frame.Num(), Percentile(P.Frame, .5f), Percentile(P.Frame, .95f), Percentile(P.Frame, .99f),
-				Percentile(P.Game, .5f), Percentile(P.Render, .5f), Percentile(P.Gpu, .5f), P.PeakFx, P.Vents));
+			Row(TEXT("perf.tsv"), FString::Printf(TEXT("%d\t%d\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%d\t%u\t%.2f\t%.3f\t%.3f"), Cues, P.Frame.Num(), Percentile(P.Frame, .5f), Percentile(P.Frame, .95f), Percentile(P.Frame, .99f),
+				Percentile(P.Game, .5f), Percentile(P.Render, .5f), Percentile(P.Gpu, .5f), P.PeakFx, P.Vents, P.Frame.Num() ? float(P.AliveSum) / P.Frame.Num() : 0.f,
+				Percentile(P.Cue, .5f), Percentile(P.Cue, .95f)));
 			Say(FString::Printf(TEXT("3v3 rd.HeatCues %d: %d frames, frame %.2f ms median, %.2f p95, %.2f p99; game %.2f, render %.2f, GPU %.2f ms median; %d particles at most; %u vents"),
 				Cues, P.Frame.Num(), Percentile(P.Frame, .5f), Percentile(P.Frame, .95f), Percentile(P.Frame, .99f), Percentile(P.Game, .5f), Percentile(P.Render, .5f), Percentile(P.Gpu, .5f), P.PeakFx, P.Vents));
 		}
 		if (bPerfOver) Say(TEXT("3v3: the match ended before the minute was up; the numbers cover the part that was played"));
+		if (Perf[0].Frame.Num() && Perf[1].Frame.Num())
+			Say(FString::Printf(TEXT("3v3: frame, game thread and GPU medians with the cues on minus off: %.2f, %.2f and %.2f ms (one odd stretch can swing these)"),
+				Percentile(Perf[1].Frame, .5f) - Percentile(Perf[0].Frame, .5f), Percentile(Perf[1].Game, .5f) - Percentile(Perf[0].Game, .5f), Percentile(Perf[1].Gpu, .5f) - Percentile(Perf[0].Gpu, .5f)));
+		for (int32 Cues = 1; Cues >= 0; --Cues)
+			if (SegMedian[Cues].Num())
+			{
+				TArray<float> M = SegMedian[Cues]; M.Sort();
+				Say(FString::Printf(TEXT("3v3 rd.HeatCues %d: the %d stretches' median frames run from %.2f to %.2f ms, %.2f ms in the middle"), Cues, M.Num(), M[0], M.Last(), Percentile(M, .5f)));
+			}
+		// the comparison that one odd stretch cannot swing: the middle stretch of each setting
+		if (SegMedian[0].Num() && SegMedian[1].Num())
+		{
+			const float Diff = Percentile(SegMedian[1], .5f) - Percentile(SegMedian[0], .5f);
+			Say(FString::Printf(TEXT("3v3: the middle stretch with the cues on is %.2f ms %s than with them off"), FMath::Abs(Diff), Diff >= 0.f ? TEXT("slower") : TEXT("faster")));
+		}
+		if (Perf[0].Cue.Num() && Perf[1].Cue.Num())
+			Say(FString::Printf(TEXT("3v3: the cue code takes %.3f ms a frame with the cues on (p95 %.3f) and %.3f ms with them off, for six robots"),
+				Percentile(Perf[1].Cue, .5f), Percentile(Perf[1].Cue, .95f), Percentile(Perf[0].Cue, .5f)));
+		Check(!bPerfOver, TEXT("3v3: the match lasts the whole minute"));
 		Check(Perf[0].Frame.Num() >= 100 && Perf[1].Frame.Num() >= 100, TEXT("3v3 frame time measured with the cues on and off"));
 		Check(Perf[1].PeakFx <= Host()->MaxParticles, TEXT("3v3 with the cues stays within the particle budget"));
 	}
+	void EndPerfSegment()
+	{
+		if (!bPerfStarted) return;
+		const FPerf& S = PerfSeg;
+		if (S.Frame.Num()) SegMedian[PerfCues ? 1 : 0].Add(Percentile(S.Frame, .5f));
+		Row(TEXT("perf_segments.tsv"), FString::Printf(TEXT("%d\t%d\t%d\t%.2f\t%.2f\t%.2f\t%.3f"), PerfSegIndex, PerfCues, S.Frame.Num(),
+			Percentile(S.Frame, .5f), Percentile(S.Game, .5f), Percentile(S.Gpu, .5f), Percentile(S.Cue, .5f)));
+		PerfSeg = FPerf();
+		++PerfSegIndex;
+	}
 	void AddPerf()
 	{
-		Add(3.f, [this] { SetupPerf(); }, nullptr);
-		for (int32 I = 0; I < 6; ++I)
+		Add(3.f, [this] { SetupPerf(); Row(TEXT("perf_segments.tsv"), TEXT("segment\theat_cues\tframes\tframe_median_ms\tgame_median_ms\tgpu_median_ms\tcue_code_median_ms")); }, nullptr);
+		for (int32 I = 0; I < 10; ++I)
 		{
 			const int32 Cues = I % 2 == 0 ? 1 : 0;
-			Add(10.f, [this, Cues]
+			Add(6.f, [this, Cues]
 			{
 				// the vents of the stretch before are counted when the next one starts
 				if (bPerfStarted) Perf[PerfCues ? 1 : 0].Vents += FRobotHeatCue::VentEvents - PerfVentBase;
+				EndPerfSegment();
 				bPerfStarted = true;
 				PerfCues = Cues; SetInt(TEXT("rd.HeatCues"), Cues); PerfVentBase = FRobotHeatCue::VentEvents;
 			}, [this](float) { SamplePerf(); });
@@ -639,6 +721,7 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		Add(0.f, [this]
 		{
 			if (bPerfStarted) Perf[PerfCues ? 1 : 0].Vents += FRobotHeatCue::VentEvents - PerfVentBase;
+			EndPerfSegment();
 			SetInt(TEXT("rd.HeatCues"), PrevHeatCues);
 			JudgePerf();
 		}, nullptr);
@@ -701,7 +784,7 @@ struct FHeatLossReview : TSharedFromThis<FHeatLossReview>
 		const bool bDisarm = bAll || Args.Contains(TEXT("disarm")), bPerf = bAll || Args.Contains(TEXT("perf"));
 		Dir = FPaths::ProjectSavedDir() / TEXT("HeatLossReview");
 		IFileManager::Get().MakeDirectory(*Dir, true);
-		for (const TCHAR* F : { TEXT("heat.tsv"), TEXT("loss.tsv"), TEXT("disarm.tsv"), TEXT("perf.tsv") }) IFileManager::Get().Delete(*(Dir / F), false, true, true);
+		for (const TCHAR* F : { TEXT("heat.tsv"), TEXT("loss.tsv"), TEXT("disarm.tsv"), TEXT("perf.tsv"), TEXT("perf_segments.tsv") }) IFileManager::Get().Delete(*(Dir / F), false, true, true);
 		PrevHeatCues = SetInt(TEXT("rd.HeatCues"), 1);
 		PrevDisarm = SetInt(TEXT("rd.AI.DisarmPlan"), 1);
 		if (bHeat || bLoss || bDisarm)
