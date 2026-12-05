@@ -59,7 +59,7 @@ The result is written under the ignored `Releases/Windows` folder. [Detailed set
 | Mouse | Aim / camera |
 | LMB / RMB | Left / right arm weapons |
 | Space | Shoulder weapons |
-| Shift | Zoom |
+| Shift | Zoom: hold by default; with **Settings → Zoom levels** 2 or 3, each press steps 2.5x → 4x → 6x → normal |
 | Y (hold) | Auto aim in Hold mode; Always mode acquires without holding a key |
 | Q / E | Previous / next visible enemy while auto aim is enabled |
 | R / T | Select the tracked enemy's head/cabin / core |

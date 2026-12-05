@@ -34,7 +34,7 @@ namespace
   TWeakObjectPtr<UWorld> World;TWeakObjectPtr<ACameraActor> Camera,SecondCamera;
   int32 Phase=0,Passed=0,Failed=0,Captured=-1;bool Capture=false,Quit=false;
   double Ready=0,Started=0;FString Dir;FVector Point,Right,RayOrigin,RayDirection;FTransform Pose;
-  float NormalSpan=0;FIntPoint Size;
+  float NormalSpan=0;FIntPoint Size;int32 SavedZoomLevels=1;
   ARobotPlayerController* PC()const{return Cast<ARobotPlayerController>(World->GetFirstPlayerController());}
   ARobotDuelGameMode* G()const{return World->GetAuthGameMode<ARobotDuelGameMode>();}
   APlayerCameraManager* M()const{return PC()->PlayerCameraManager.Get();}
@@ -66,6 +66,8 @@ namespace
    }
    if(Phase==0)
    {
+    // The hold checks need the default single level, whatever the pilot saved; End() puts it back without saving.
+    SavedZoomLevels=FRobotVideo::Get().ZoomLevels;FRobotVideo::Get().ZoomLevels=1;
     G()->EnterMenu();G()->SetMode(ERobotMatchMode::VsAI);G()->SetMapChoice(0);G()->StartMatch();
     G()->Perk.bOpen=false;PC()->NetPerk.bOpen=false;G()->State=ERobotMatchState::Fight;G()->MatchTime=10.f;URobotCombatSubsystem::Get(World.Get())->bFighting=true;Quiet();
     ARobotPawn* Target=G()->Robots[1];Target->Place(FVector2D(0,0),PI);
@@ -122,6 +124,41 @@ namespace
    }
    if(Phase==4)
    {
+    // Zoom levels 2 and 3: each fresh press steps the lens; the press after the last level returns to normal.
+    auto& Video=FRobotVideo::Get();
+    auto Press=[this](const FKey& K){Key(K,true);Frames(2);Key(K,false);Frames(40);};
+    auto At=[this](int32 Want,float Mag){return FRobotAimZoom::CycleStep(*PC())==Want && FMath::IsNearlyEqual(FRobotAimZoom::Magnification(*PC()),Mag,.002f);};
+    auto Normal=[this]{return !FRobotAimZoom::Active(*PC()) && FRobotAimZoom::Magnification(*PC())==1.f && FMath::IsNearlyEqual(M()->GetFOVAngle(),70.f,.01f) && M()->GetLockedFOV()<=0.f;};
+    Reset();Video.ZoomLevels=3;Frames(1);
+    Press(EKeys::LeftShift);Check(FRobotAimZoom::Active(*PC()) && At(1,2.5f),TEXT("3 levels: the first press settles at 2.5x and stays after the key is released"));
+    Press(EKeys::LeftShift);Check(At(2,4.f),TEXT("3 levels: the second press steps to 4x"));
+    Press(EKeys::LeftShift);Check(At(3,6.f) && FMath::IsNearlyEqual(Span()/NormalSpan,6.f,.02f),TEXT("3 levels: the third press steps to a real 6x projection"));
+    Press(EKeys::LeftShift);Check(Normal(),TEXT("3 levels: the press after the last level restores the normal lens and removes our override"));
+    Key(EKeys::LeftShift,true);Frames(40);Check(At(1,2.5f),TEXT("the step changes on the press, not on the release"));
+    Frames(40);Check(At(1,2.5f),TEXT("holding the key does not repeat the step"));Key(EKeys::LeftShift,false);Frames(5);
+    FRobotAimZoom::ReviewStep(*PC(),.016f,true,1);Frames(40);Check(At(2,4.f),TEXT("the wheel moves to the next chosen level"));
+    for(int32 I=0;I<5;++I)FRobotAimZoom::ReviewStep(*PC(),.016f,true,1);Frames(40);Check(At(3,6.f),TEXT("the wheel stops at the last chosen level"));
+    for(int32 I=0;I<5;++I)FRobotAimZoom::ReviewStep(*PC(),.016f,true,-1);Frames(40);Check(At(1,2.5f),TEXT("the wheel stops at the first level and never leaves the zoom"));
+    Check(FRobotAimZoom::Active(*PC()),TEXT("a stepped zoom consumes the wheel before spectator distance or speed controls"));
+    PC()->bSettingsOpen=true;FRobotAimZoom::ReviewStep(*PC(),.016f);M()->UpdateCamera(.016f);
+    Check(FRobotAimZoom::Magnification(*PC())==1.f && FRobotAimZoom::CycleStep(*PC())==0,TEXT("settings return a stepped zoom to the normal lens at once"));
+    PC()->bSettingsOpen=false;Frames(35);Check(Normal(),TEXT("closing an interface does not bring the old level back"));
+    Press(EKeys::LeftShift);Check(At(1,2.5f),TEXT("after an interface the next press starts again at the first level"));
+    FRobotAimZoom::ReviewStep(*PC(),.016f,false);Frames(20);Check(Normal(),TEXT("lost focus returns a stepped zoom to the normal lens"));
+    Press(EKeys::RightShift);Check(At(1,2.5f),TEXT("Right Shift steps the levels too"));
+    Reset();Check(Normal(),TEXT("a zoom reset clears the step"));
+    Video.ZoomLevels=2;Frames(1);
+    Press(EKeys::LeftShift);Check(At(1,2.5f),TEXT("2 levels: the first press settles at 2.5x"));
+    Press(EKeys::LeftShift);Check(At(2,4.f),TEXT("2 levels: the second press steps to 4x"));
+    Press(EKeys::LeftShift);Check(Normal(),TEXT("2 levels: the third press restores the normal lens"));
+    Video.ZoomLevels=1;Reset();Key(EKeys::LeftShift,true);Frames(35);
+    Check(FMath::IsNearlyEqual(FRobotAimZoom::Magnification(*PC()),2.5f,.002f) && FRobotAimZoom::CycleStep(*PC())==0,TEXT("back on 1 level the key holds the zoom again"));
+    Key(EKeys::LeftShift,false);Frames(45);Check(Normal(),TEXT("back on 1 level releasing the key ends the zoom"));
+    Reset();
+    Phase=5;Ready=Now+.2;return true;
+   }
+   if(Phase==5)
+   {
     SecondCamera=World->SpawnActor<ACameraActor>();SecondCamera->GetCameraComponent()->SetFieldOfView(62.f);SecondCamera->SetActorTransform(Pose);
     G()->Mode=ERobotMatchMode::Watch;PC()->SetViewTarget(SecondCamera.Get());Key(EKeys::LeftShift,true);Frames(35);
     const float Expected=FMath::RadiansToDegrees(2.f*FMath::Atan(FMath::Tan(FMath::DegreesToRadians(31.f))/2.5f));
@@ -140,6 +177,7 @@ namespace
   bool End()
   {
    if(PC()){Release();FRobotAimZoom::Reset(*PC());}
+   FRobotVideo::Get().ZoomLevels=SavedZoomLevels;
    UE_LOG(LogTemp,Display,TEXT("ZOOM_TEST_COMPLETE passed=%d failed=%d online=%d"),Passed,Failed,G() && G()->IsOnlineHost());
    if(Quit)FPlatformMisc::RequestExit(false);return false;
   }
@@ -160,7 +198,7 @@ namespace
   TArray<FRobotLoadout> Frames;
   int32 Index=-1,View=0,Phase=0,Level=0,Passed=0,Failed=0;
   bool Capture=false,Quit=false,OldCockpit=false,OldCustom=false;
-  float OldMotion=1.f;
+  float OldMotion=1.f;int32 OldZoomLevels=1;
   double Ready=0,Started=0;
   FString Dir;
   TArray<FTransform> Muzzles;
@@ -255,7 +293,7 @@ namespace
    {
     if(View==0){if(++Index>=Frames.Num())return End();}
     Key(false);FRobotAimZoom::Reset(*PC());
-    FRobotVideo::Get().bCockpitView=View!=0;FRobotVideo::Get().CockpitMotion=0.f;
+    FRobotVideo::Get().bCockpitView=View!=0;FRobotVideo::Get().CockpitMotion=0.f;FRobotVideo::Get().ZoomLevels=1; // held zoom, wheel-chosen levels
     G()->SetActorTickEnabled(true);PC()->SetActorTickEnabled(true);G()->EnterMenu();G()->SetMode(ERobotMatchMode::VsAI);G()->SetMapChoice(0);
     G()->bUseCustomLoadouts=true;G()->PlayerLoadout=Frames[Index];G()->EnemyLoadout=Frames[(Index+1)%Frames.Num()];G()->StartMatch();
     G()->Perk.bOpen=false;PC()->NetPerk.bOpen=false;G()->State=ERobotMatchState::Fight;G()->MatchTime=10;
@@ -332,7 +370,7 @@ namespace
   bool End()
   {
    if(PC()){Key(false);FRobotAimZoom::Reset(*PC());PC()->SetActorTickEnabled(true);}
-   FRobotVideo::Get().bCockpitView=OldCockpit;FRobotVideo::Get().CockpitMotion=OldMotion;
+   FRobotVideo::Get().bCockpitView=OldCockpit;FRobotVideo::Get().CockpitMotion=OldMotion;FRobotVideo::Get().ZoomLevels=OldZoomLevels;
    if(G()){G()->SetActorTickEnabled(true);G()->bUseCustomLoadouts=OldCustom;G()->EnterMenu();}
    UE_LOG(LogTemp,Display,TEXT("ZOOM_WEAPON_TEST_COMPLETE passed=%d failed=%d frames=%d"),Passed,Failed,Frames.Num());
    if(Quit)FPlatformMisc::RequestExit(false);return false;
@@ -342,7 +380,7 @@ namespace
  {
   if(!W || !W->GetAuthGameMode<ARobotDuelGameMode>() || !W->GetFirstPlayerController())return;
   auto T=MakeShared<FZoomWeaponReview>();T->World=W;T->Capture=Args.Contains(TEXT("capture"));T->Quit=Args.Contains(TEXT("quit"));
-  T->OldCockpit=FRobotVideo::Get().bCockpitView;T->OldMotion=FRobotVideo::Get().CockpitMotion;T->OldCustom=T->G()->bUseCustomLoadouts;
+  T->OldCockpit=FRobotVideo::Get().bCockpitView;T->OldMotion=FRobotVideo::Get().CockpitMotion;T->OldZoomLevels=FRobotVideo::Get().ZoomLevels;T->OldCustom=T->G()->bUseCustomLoadouts;
   const auto& Data=URobotDuelDataSubsystem::D(W);TArray<FString> Keys;Data.Chassis.GetKeys(Keys);Keys.Sort();
   for(const FString& Chassis:Keys){FRobotLoadout Load;Load.Chassis=Chassis;for(const auto& Preset:Data.Presets)if(Preset.Loadout.Chassis==Chassis){Load=Preset.Loadout;break;}Load.Weapons.Add(TEXT("armL"),TEXT("mg"));Load.Weapons.Add(TEXT("armR"),TEXT("mg"));T->Frames.Add(Load);}
   if(!T->Frames.Num())return;

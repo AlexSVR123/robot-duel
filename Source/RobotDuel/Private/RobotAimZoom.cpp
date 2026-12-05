@@ -5,6 +5,7 @@
 #include "RobotWar.h"
 #include "RobotWeaponRange.h"
 #include "RobotZoomWeaponView.h"
+#include "RobotVideoSettings.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -23,11 +24,31 @@ namespace
   TWeakObjectPtr<URobotZoomWeaponView> WeaponView;
   float PreviousLock=0.f,BaseFov=70.f,LastFov=70.f;
   float LogMag=0.f,Velocity=0.f,ChosenMag=2.5f,ActualMag=1.f;
-  bool OwnsLock=false,Engaged=false,NeedsRelease=false;
+  int32 CycleStep=0; // Zoom levels 2 or 3: the press step, 0 = normal lens
+  bool OwnsLock=false,Engaged=false,NeedsRelease=false,WasDown=false;
  };
  TMap<TWeakObjectPtr<const ARobotPlayerController>,FZoomState> States;
  const FName ZoomAction(TEXT("RobotZoom"));
  constexpr float Levels[]={1.5f,2.f,2.5f,3.f,4.f,6.f};
+ // One per step of the press cycle: the held zoom's default, a middle lens, the held zoom's maximum.
+ constexpr float CycleLevels[]={2.5f,4.f,6.f};
+ static_assert(int32(UE_ARRAY_COUNT(CycleLevels))==FRobotVideo::MaxZoomLevels,"Every zoom level needs a lens");
+ bool ModifiersDown(const ARobotPlayerController& PC,const FInputActionKeyMapping& B)
+ {
+  const bool Shift=PC.IsPilotKeyDown(EKeys::LeftShift)||PC.IsPilotKeyDown(EKeys::RightShift);
+  const bool Ctrl=PC.IsPilotKeyDown(EKeys::LeftControl)||PC.IsPilotKeyDown(EKeys::RightControl);
+  const bool Alt=PC.IsPilotKeyDown(EKeys::LeftAlt)||PC.IsPilotKeyDown(EKeys::RightAlt);
+  const bool Cmd=PC.IsPilotKeyDown(EKeys::LeftCommand)||PC.IsPilotKeyDown(EKeys::RightCommand);
+  return (!B.bShift||Shift) && (!B.bCtrl||Ctrl) && (!B.bAlt||Alt) && (!B.bCmd||Cmd);
+ }
+ // A press of the zoom key this frame, including a tap that went down and up between two ticks.
+ bool Tapped(const ARobotPlayerController& PC)
+ {
+  TArray<FInputActionKeyMapping> Bindings;
+  GetDefault<UInputSettings>()->GetActionMappingByName(ZoomAction,Bindings);
+  for(const auto& B:Bindings)if(PC.WasInputKeyJustPressed(B.Key) && ModifiersDown(PC,B))return true;
+  return false;
+ }
 
  void Restore(FZoomState& S)
  {
@@ -38,7 +59,7 @@ namespace
    if(FMath::IsNearlyEqual(M->GetLockedFOV(),S.LastFov,.01f))
    {if(S.PreviousLock>0.f)M->SetFOV(S.PreviousLock);else M->UnlockFOV();}
   }
-  S.OwnsLock=false;S.Engaged=false;S.LogMag=S.Velocity=0.f;S.ActualMag=1.f;
+  S.OwnsLock=false;S.Engaged=false;S.LogMag=S.Velocity=0.f;S.ActualMag=1.f;S.CycleStep=0;
  }
  UCameraComponent* ViewCamera(const ARobotPlayerController& PC)
  {
@@ -72,23 +93,39 @@ namespace
   if(States.Num()>8)for(auto It=States.CreateIterator();It;++It)if(!It.Key().IsValid())It.RemoveCurrent();
   auto& S=States.FindOrAdd(&PC);
   const bool Down=FRobotAimZoom::Held(PC);
+  // Edge for the press cycle; tracked before the gates so a key held through a menu is not a new press.
+  const bool Pressed=!S.WasDown && (Down || Tapped(PC));
+  S.WasDown=Down;
   if(!Down)S.NeedsRelease=false;
   if(!Allowed(PC,Focused))
   {Restore(S);S.NeedsRelease=Down;return;}
   if(S.Manager.Get()!=PC.PlayerCameraManager.Get()){Restore(S);S.Manager=PC.PlayerCameraManager.Get();}
   if(S.OwnsLock && !FMath::IsNearlyEqual(PC.PlayerCameraManager->GetLockedFOV(),S.LastFov,.01f))
   {Restore(S);S.NeedsRelease=Down;return;}
-  S.Engaged=Down && !S.NeedsRelease;
-  if(S.Engaged && Wheel)
+  const int32 Count=FRobotAimZoom::LevelCount();
+  if(Count<=1)
   {
-   if(Wheel>0){for(float V:Levels)if(V>S.ChosenMag+.01f){S.ChosenMag=V;break;}}
-   else{for(int32 I=UE_ARRAY_COUNT(Levels)-1;I>=0;--I)if(Levels[I]<S.ChosenMag-.01f){S.ChosenMag=Levels[I];break;}}
+   S.CycleStep=0;
+   S.Engaged=Down && !S.NeedsRelease;
+   if(S.Engaged && Wheel)
+   {
+    if(Wheel>0){for(float V:Levels)if(V>S.ChosenMag+.01f){S.ChosenMag=V;break;}}
+    else{for(int32 I=UE_ARRAY_COUNT(Levels)-1;I>=0;--I)if(Levels[I]<S.ChosenMag-.01f){S.ChosenMag=Levels[I];break;}}
+   }
+  }
+  else
+  {
+   S.CycleStep=FMath::Clamp(S.CycleStep,0,Count);
+   if(Pressed)S.CycleStep=FRobotAimZoom::NextCycleStep(S.CycleStep,Count);
+   // The wheel moves between the chosen levels but never leaves the zoom.
+   if(S.CycleStep>0 && Wheel)S.CycleStep=FMath::Clamp(S.CycleStep+(Wheel>0?1:-1),1,Count);
+   S.Engaged=S.CycleStep>0;
   }
   if(!S.OwnsLock && !S.Engaged)return;
   if(!S.OwnsLock)
   {S.PreviousLock=PC.PlayerCameraManager->GetLockedFOV();S.OwnsLock=true;}
   S.BaseFov=S.PreviousLock>0.f?S.PreviousLock:ViewFov(PC);
-  const float Goal=S.Engaged?FMath::Loge(S.ChosenMag):0.f;
+  const float Goal=S.Engaged?FMath::Loge(Count<=1?S.ChosenMag:FRobotAimZoom::CycleMagnification(S.CycleStep)):0.f;
   // Exact critically damped spring in log magnification: smooth reversals and
   // the same transition at 30, 60 or 144 FPS, including paused inspection.
   Dt=FMath::Clamp(Dt,0.f,.1f);
@@ -121,11 +158,7 @@ bool FRobotAimZoom::Held(const ARobotPlayerController& PC)
 {
  TArray<FInputActionKeyMapping> Bindings;
  GetDefault<UInputSettings>()->GetActionMappingByName(ZoomAction,Bindings);
- const bool Shift=PC.IsPilotKeyDown(EKeys::LeftShift)||PC.IsPilotKeyDown(EKeys::RightShift);
- const bool Ctrl=PC.IsPilotKeyDown(EKeys::LeftControl)||PC.IsPilotKeyDown(EKeys::RightControl);
- const bool Alt=PC.IsPilotKeyDown(EKeys::LeftAlt)||PC.IsPilotKeyDown(EKeys::RightAlt);
- const bool Cmd=PC.IsPilotKeyDown(EKeys::LeftCommand)||PC.IsPilotKeyDown(EKeys::RightCommand);
- for(const auto& B:Bindings)if(PC.IsPilotKeyDown(B.Key) && (!B.bShift||Shift) && (!B.bCtrl||Ctrl) && (!B.bAlt||Alt) && (!B.bCmd||Cmd))return true;
+ for(const auto& B:Bindings)if(PC.IsPilotKeyDown(B.Key) && ModifiersDown(PC,B))return true;
  return false;
 }
 
@@ -141,6 +174,15 @@ bool FRobotAimZoom::Active(const ARobotPlayerController& PC){const auto* S=State
 float FRobotAimZoom::Magnification(const ARobotPlayerController& PC){const auto* S=States.Find(&PC);return S?S->ActualMag:1.f;}
 float FRobotAimZoom::MouseScale(const ARobotPlayerController& PC){return 1.f/Magnification(PC);}
 float FRobotAimZoom::Opacity(const ARobotPlayerController& PC){return FMath::Clamp((Magnification(PC)-1.f)*2.f,0.f,1.f);}
+int32 FRobotAimZoom::LevelCount(){return FRobotVideo::SanitizeZoomLevels(FRobotVideo::Get().ZoomLevels);}
+int32 FRobotAimZoom::NextCycleStep(int32 Current,int32 Count)
+{
+ if(Count<=1)return 0;
+ Count=FMath::Min(Count,int32(FRobotVideo::MaxZoomLevels));
+ return Current>=0 && Current<Count?Current+1:0;
+}
+float FRobotAimZoom::CycleMagnification(int32 Level){return Level<=0?1.f:CycleLevels[FMath::Min(Level,int32(UE_ARRAY_COUNT(CycleLevels)))-1];}
+int32 FRobotAimZoom::CycleStep(const ARobotPlayerController& PC){const auto* S=States.Find(&PC);return S && S->Engaged?S->CycleStep:0;}
 #if !UE_BUILD_SHIPPING
 void FRobotAimZoom::ReviewStep(ARobotPlayerController& PC,float Dt,bool Focused,int32 Wheel){Step(PC,Dt,Focused,Wheel);}
 #endif
