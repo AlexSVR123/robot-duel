@@ -10,7 +10,7 @@
 //   UV1 = (centre.x, centre.y), UV2 = (centre.z, dir.x), UV3 = (dir.y, dir.z)
 //                            centre: the cell's centre and dir: this point, both on the unit sphere in the shell's own space.
 //
-// The generated material M_RD_ShieldFieldV1 (built by the editor like the other generated art) draws it unlit and
+// The generated material M_RD_ShieldFieldV2 (built by the editor like the other generated art) draws it unlit and
 // alpha-composite: thin cell edges, a fresnel rim, the middle of the field almost clear. A cell edge thinner than a pixel and
 // a half fades out, and the whole field dims past 15 m, so from afar there is barely a rim. Custom Primitive Data:
 //   0..3   rgb: the field's colour, a: its strength (cloak, a weak field's flicker, the collapse)
@@ -18,7 +18,8 @@
 //   8..31  six hits: xyz = direction on the unit sphere times strength (0 = none), w = age (s)
 //   32..35 the window for the robot's own rounds: xyz = its direction on the unit sphere (0 = shut), w = age (s)
 // A hit lights its cell and the neighbours brighter and bluer, flashes their edges, sends a ring of lit edges out across
-// the field and dents the shell a few centimetres (World Position Offset) with a bend in the picture behind it (refraction).
+// the field and dents the shell a few centimetres (World Position Offset). No refraction: screen-space refraction made
+// the whole bubble a glass ball holding a shrunken copy of the scene.
 // Where the robot's own round goes out, the cell goes dark for a moment inside a bright frame (a synchroniser opening the
 // field for the round); a burst holds it open.
 #pragma once

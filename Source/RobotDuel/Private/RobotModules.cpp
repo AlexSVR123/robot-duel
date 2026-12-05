@@ -66,7 +66,7 @@ namespace
 		TEXT("Drone armour (rules.droneArmor): 1 on; 0 off, drones keep their authored hit points and ignore the robot's defensive modules (for A/B bot matches)."));
 
 	TAutoConsoleVariable<int32> CVarShieldField(TEXT("rd.ShieldField"), 1,
-		TEXT("Energy shield look: 1 the faint blue honeycomb that lights up where it is struck (needs the generated M_RD_ShieldFieldV1); 0 the old glowing ellipsoid, for before/after pictures."));
+		TEXT("Energy shield look: 1 the faint blue honeycomb that lights up where it is struck (needs the generated M_RD_ShieldFieldV2); 0 the old glowing ellipsoid, for before/after pictures."));
 
 	int32 BestTierOf(const ARobotPawn* R)
 	{

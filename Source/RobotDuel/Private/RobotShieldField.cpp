@@ -284,7 +284,7 @@ UStaticMesh* RobotShieldField::Mesh()
 
 namespace
 {
-	const TCHAR* ShieldName = TEXT("M_RD_ShieldFieldV1");
+	const TCHAR* ShieldName = TEXT("M_RD_ShieldFieldV2"); // V2: no refraction (V1 bent the scene like a glass ball)
 	FString ShieldPath() { return FRobotArt::Folder() / ShieldName; }
 }
 
@@ -357,7 +357,7 @@ namespace
 		return N;
 	}
 
-	// The six hits as arrays (Hit: direction x strength, Age: seconds). Shared by the three pieces of code below.
+	// The six hits as arrays (Hit: direction x strength, Age: seconds). Shared by the two pieces of code below.
 	#define RD_SHIELD_HITS \
 		TEXT("float3 hs[6] = { Hit0.xyz, Hit1.xyz, Hit2.xyz, Hit3.xyz, Hit4.xyz, Hit5.xyz };\n") \
 		TEXT("float ages[6] = { Age0, Age1, Age2, Age3, Age4, Age5 };\n")
@@ -438,33 +438,6 @@ namespace
 		TEXT("float veil = saturate(((0.004 + 0.035 * rim) * built * IdleK + 0.04 * fill) * side * FieldA) * (1.0 - opened);\n")
 		TEXT("return float4(col, veil);\n");
 
-	// The slope of the dents and rings on the unit sphere (the shell's own space); it bends the picture behind the field.
-	const TCHAR* SlopeCode =
-		TEXT("float3 p = normalize(float3(UV2.y, UV3.x, UV3.y));\n")
-		TEXT("float3 g = float3(0.0, 0.0, 0.0);\n")
-		RD_SHIELD_HITS
-		TEXT("[unroll] for (int i = 0; i < 6; i++)\n")
-		TEXT("{\n")
-		TEXT("	float s = length(hs[i]);\n")
-		TEXT("	if (s > 0.001)\n")
-		TEXT("	{\n")
-		TEXT("		float a = max(ages[i], 0.0);\n")
-		TEXT("		float3 d = p - hs[i] / s;\n")
-		TEXT("		float dp = max(length(d), 0.0001);\n")
-		TEXT("		float spring = saturate(a / 0.02) * exp(-a * 5.5) * cos(a * 22.0);\n")
-		TEXT("		float rx = (dp - (0.06 + 0.85 * a)) / 0.05;\n")
-		TEXT("		float ring = 0.35 * exp(-rx * rx) * exp(-a / 0.25);\n")
-		TEXT("		g += s * (spring * exp(-dp * dp / 0.02) * (-100.0) * d + ring * (2.0 * rx / 0.05) * d / dp);\n")
-		TEXT("	}\n")
-		TEXT("}\n")
-		TEXT("return g - p * dot(g, p);\n");
-
-	// That slope, turned into tangent space by the graph, tilts the pixel normal (its length is kept from the shell's space).
-	const TCHAR* BentCode =
-		TEXT("float m = length(Gl);\n")
-		TEXT("float3 t = G * (m / max(length(G), 0.00001));\n")
-		TEXT("return normalize(float3(t.x * Tilt, t.y * Tilt, 1.0));\n");
-
 	// The dent: pushed in where it was struck, springing back, with a low ring running out (World Position Offset, cm).
 	const TCHAR* DentCode =
 		TEXT("float3 p = normalize(float3(UV2.y, UV3.x, UV3.y));\n")
@@ -495,7 +468,8 @@ void FRobotArt::EnsureShieldGenerated()
 	// premultiplied: the glow adds to the scene, the opacity only hides a trace of it, so the middle of the field stays clear
 	M->BlendMode = BLEND_AlphaComposite; M->SetShadingModel(MSM_Unlit); M->TwoSided = true;
 	M->bEnableResponsiveAA = true; // thin lit edges on a moving robot would smear otherwise
-	M->RefractionMethod = RM_PixelNormalOffset; // only a dent or a ring bends the picture; the idle field bends nothing
+	// No refraction: the engine's screen-space refraction turned the whole bubble into a glass ball holding a shrunken
+	// copy of the scene. The dent moves the shell itself (World Position Offset), and the lit edges show it bend.
 
 	UMaterialExpression* UV[4];
 	for (int32 I = 0; I < 4; ++I) UV[I] = ShieldUV(M, I);
@@ -520,8 +494,6 @@ void FRobotArt::EnsureShieldGenerated()
 	auto* FarB = ShieldScalar(M, TEXT("FadeEndCm"), 6000.f);
 	auto* Idle = ShieldScalar(M, TEXT("IdleGlow"), 1.f);
 	auto* HitGlow = ShieldScalar(M, TEXT("HitGlow"), 1.f);
-	auto* Tilt = ShieldScalar(M, TEXT("BendTilt"), 0.025f);
-	auto* Ior = ShieldScalar(M, TEXT("BendStrength"), 1.3f);
 	auto* DentCm = ShieldScalar(M, TEXT("DentCm"), 7.f);
 
 	// the point's direction from the centre of the field, in world space: tells the near side from the far one
@@ -537,12 +509,6 @@ void FRobotArt::EnsureShieldGenerated()
 	M->GetExpressionInputForProperty(MP_EmissiveColor)->Connect(0, ShieldMask(M, Field, true));
 	M->GetExpressionInputForProperty(MP_Opacity)->Connect(0, ShieldMask(M, Field, false));
 
-	auto* Slope = ShieldCode(M, CMOT_Float3, SlopeCode, WithHits({ { TEXT("UV2"), UV[2] }, { TEXT("UV3"), UV[3] } }));
-	auto* SlopeWorld = ShieldTransform(M, Slope, TRANSFORMSOURCE_Local, TRANSFORM_World);
-	auto* SlopeTangent = ShieldTransform(M, SlopeWorld, TRANSFORMSOURCE_World, TRANSFORM_Tangent);
-	auto* Bent = ShieldCode(M, CMOT_Float3, BentCode, { { TEXT("G"), SlopeTangent }, { TEXT("Gl"), Slope }, { TEXT("Tilt"), Tilt } });
-	M->GetExpressionInputForProperty(MP_Normal)->Connect(0, Bent);
-	M->GetExpressionInputForProperty(MP_Refraction)->Connect(0, Ior);
 
 	auto* Dent = ShieldCode(M, CMOT_Float3, DentCode, WithHits({ { TEXT("UV2"), UV[2] }, { TEXT("UV3"), UV[3] }, { TEXT("Nrm"), Normal }, { TEXT("DentCm"), DentCm } }));
 	M->GetExpressionInputForProperty(MP_WorldPositionOffset)->Connect(0, Dent);

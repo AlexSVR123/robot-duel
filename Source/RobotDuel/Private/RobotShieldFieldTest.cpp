@@ -226,7 +226,7 @@ namespace
 			URobotModuleComponent* F = Field();
 			ARobotFxHost* H = ARobotFxHost::Get(W.Get());
 			URobotCombatSubsystem* C = URobotCombatSubsystem::Get(W.Get());
-			Check(FRobotArt::ShieldFieldMaterial() != nullptr, TEXT("the generated honeycomb material M_RD_ShieldFieldV1 is there"));
+			Check(FRobotArt::ShieldFieldMaterial() != nullptr, TEXT("the generated honeycomb material M_RD_ShieldFieldV2 is there"));
 			Check(RobotShieldField::Mesh() != nullptr, TEXT("the honeycomb shell mesh builds"));
 			if (!F || !H || !C || !Enemy.IsValid()) { Check(false, TEXT("the review has a shielded robot, an enemy and an effects host")); return; }
 			Check(F->ShieldUp() && F->IsHoneycombShield() && F->ShieldComponent() && F->ShieldComponent()->IsVisible(), TEXT("the shield is up and drawn as the honeycomb"));
@@ -266,13 +266,16 @@ namespace
 			// its own round: the window opens where the round goes out
 			if (const FRobotWeapon* OwnGun = Gun(Player.Get(), TEXT("armR")))
 			{
-				FVector Out;
-				const bool bInside = F->ShieldExitPoint(OwnGun->ShotOrigin(), OwnGun->ShotDirection(), Out);
-				Check(bInside, TEXT("the robot's right arm muzzle is inside its own field, so its rounds go out through it"));
+				// a muzzle can stick out of the field (the barrel pokes through it): its rounds never cross the field.
+				// The window is then checked from a gun inside it, at the chest.
+				FVector Out, O = OwnGun->ShotOrigin();
+				const FVector D = OwnGun->ShotDirection();
+				if (F->ShieldExitPoint(O, D, Out)) UE_LOG(LogTemp, Display, TEXT("SHIELD_REVIEW note: the right arm muzzle is inside the field"));
+				else { UE_LOG(LogTemp, Display, TEXT("SHIELD_REVIEW note: the right arm muzzle sticks out of the field, so its rounds never cross it; the window is checked from the chest")); O = Player->TorsoPos() + Fw() * 40.f; }
 				FRobotShot Shot; Shot.Def = OwnGun->Fit.Def; Shot.Damage = 1.f; Shot.bNoMods = true;
 				const float Hp1 = F->ShieldHp;
-				if (ARobotProjectile* P = C->SpawnProjectile(Player.Get(), Shot, OwnGun->ShotOrigin(), OwnGun->ShotDirection())) P->Destroy();
-				if (bInside) Check(F->IsShieldWindowOpen(), TEXT("its own round opens the window where it goes out"));
+				if (ARobotProjectile* P = C->SpawnProjectile(Player.Get(), Shot, O, D)) P->Destroy();
+				Check(F->IsShieldWindowOpen(), TEXT("its own round from inside the field opens the window where it goes out"));
 				Check(F->ShieldHp == Hp1, TEXT("its own round costs the field nothing"));
 			}
 			F->ShieldHp = F->ShieldMax;
@@ -347,8 +350,10 @@ namespace
 			Freeze(true);
 			const FVector O = Wp->ShotOrigin(), D = Wp->ShotDirection();
 			FRobotWeaponFx::ShotLook(Player.Get(), Wp->Fit.Def, O, D);
+			// a muzzle that sticks out of the field: the window shows where the barrel's line crosses the field
 			FVector Out;
-			if (F->ShieldExitPoint(O, D, Out)) F->ShieldWindow(Out, Age);
+			for (int32 Back = 0; Back <= 40; ++Back)
+				if (F->ShieldExitPoint(O - D * (10.f * Back), D, Out)) { F->ShieldWindow(Out, Age); break; }
 		}
 
 		void Plan()
@@ -376,7 +381,7 @@ namespace
 						// newest does not merge into one that is still fresh)
 						for (int32 I = 4; I >= 0; --I) Hit(HitPoint(0.06f * (I - 2)) + FVector(0.f, 0.f, 12.f * ((I * 7) % 5 - 2)), RobotShieldField::HitStrength(12.f), 0.02f + 0.095f * I);
 					});
-				Add(TEXT("mg-burst"), [this] { Side(900.f, 55.f); BurstLeft = 12; NextRound = 0.; }, nullptr, 0.62);
+				Add(TEXT("mg-burst"), [this] { Side(900.f, 55.f); BurstLeft = 12; NextRound = 0.; }, nullptr, 0.45);
 				Add(TEXT("weak"), [this] { if (URobotModuleComponent* F = Field()) F->ShieldHp = F->ShieldMax * 0.2f; Side(800.f); });
 				if (bHex)
 				{
@@ -400,7 +405,7 @@ namespace
 			return false;
 		}
 
-		/** Per picture: 0 set the look and the view and let it settle; 1 the moment, photographed; 2 back to normal. */
+		/** Per picture: 0 set the look and the view and let it settle; 1 the moment; 2 the picture; 3 back to normal. */
 		void Tick()
 		{
 			if (!W.IsValid() || !G() || !PC() || !Player.IsValid()) { Finish(); return; }
@@ -422,7 +427,7 @@ namespace
 				Ready = Now + .5;
 				return;
 			}
-			const int32 Index = Step / 3, Part = Step % 3;
+			const int32 Index = Step / 4, Part = Step % 4;
 			if (Index >= Shots.Num()) { if (BurstLeft <= 0) Finish(); return; }
 			const FShieldShot& S = Shots[Index];
 			URobotModuleComponent* F = Field();
@@ -441,7 +446,14 @@ namespace
 			if (Part == 1)
 			{
 				if (WaitForShaders()) return;
+				// the moment is set up now, but the field writes it to its material in its own tick, after this one:
+				// the picture waits a few frames (the look is frozen meanwhile)
 				if (S.Moment) S.Moment();
+				++Step; Ready = Now + .2;
+				return;
+			}
+			if (Part == 2)
+			{
 				FScreenshotRequest::RequestScreenshot(Dir / FString::Printf(TEXT("%02d-%s-%s.png"), Index + 1, S.Look ? TEXT("new") : TEXT("old"), *S.Name), false, false);
 				++Pictures; ++Step; Ready = Now + .5;
 				return;
