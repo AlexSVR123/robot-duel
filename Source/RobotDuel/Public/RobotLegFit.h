@@ -124,6 +124,45 @@ namespace RobotLegFit
 	/** The gap (cm) between a shell on a straight leg and the sole turned by SoleInLeg about the ankle. */
 	float Gap(const FShell& OnLeg, const FShell& SoleBox, const FQuat& SoleInLeg);
 
+	/** Down on both knees, kneeling, nothing on the leg may come closer to the ground than this (cm). */
+	constexpr float KneelFloorCm = 2.f;
+	/** How high (cm) the foot is lifted half way down, so that it steps back to its kneeling place instead of sliding there. */
+	constexpr float KneelLiftCm = 6.f;
+
+	/**
+	 * Down on both knees (docs/ROBOT_ANIMATION.md, "Kneeling"). The thigh hangs straight down from the hip to a knee just
+	 * off the ground, the shin lies back from the knee to the ankle and the foot stands on its toe, heel up: the way a
+	 * jointed leg with a forward knee and a long flat foot gets low, where a person's squat would push the knee out past
+	 * the toe. Kneel finds it for one robot by search over the foot's tilt and the knee's height: the lowest hip at which
+	 * no bone, plate or guard of the leg comes within KneelFloorCm of the ground. Positions are in the hull's frame, from
+	 * the hip down: X ahead, Z up, the ground at Z 0.
+	 */
+	struct FKneelPose
+	{
+		/** walkers only: a strider's raked bones and a cat's hock fold another way */
+		bool bCan = false;
+		/** how far the hips come down (cm) */
+		float DropCm = 0.f;
+		/** the ankle: behind the hip and over the ground (cm) */
+		float BackCm = 0.f, AnkleUpCm = 0.f;
+		/** the sole stands on its toe: tilted toe down (deg), the toe this far ahead of the ankle (cm) */
+		float ToeDownDeg = 0.f, ToeCm = 0.f;
+		/** the knee's axis over the ground (cm) and how far it is folded (deg) */
+		float KneeCm = 0.f, BendDeg = 0.f;
+		/** the lowest any bone, plate or guard of the leg comes over the ground (cm), and which */
+		float LowCm = 0.f;
+		const TCHAR* LowPart = TEXT("");
+	};
+	FKneelPose Kneel(ELegs Legs, bool bAegis, float HipM);
+
+	/** Part way down (K: 0 standing, 1 kneeling): the hips come down and the ankle goes back as the sole rolls onto its
+	 *  toe, the toe kept on the ground (lifted KneelLiftCm half way, a step back rather than a slide). */
+	struct FKneelStep
+	{
+		float DropCm = 0.f, BackCm = 0.f, AnkleUpCm = 0.f, ToeDownDeg = 0.f;
+	};
+	FKneelStep KneelAt(const FKneelPose& Pose, float K);
+
 	/** A robot as the walk sees it. */
 	struct FBuild
 	{

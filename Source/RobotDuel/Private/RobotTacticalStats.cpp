@@ -213,12 +213,14 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 	}
 	if (Def.Scenarios.IsEmpty()) E.Add(TEXT("no scenarios"));
 
-	const FMapDef& Map = FRobotArenaLayout::Find(Data, Def.Layout);
-	const TArray<FRobotArenaLayout::FBlock> Solids = FRobotArenaLayout::Blocks(Map);
 	TSet<FString> Ids;
 	for (const FTacticalStandScenario& S : Def.Scenarios)
 	{
 		const FString W = S.Id.IsEmpty() ? FString(TEXT("(scenario without id)")) : S.Id;
+		// the places are on the scenario's own layout, where it has one
+		if (!S.Layout.IsEmpty() && (FRobotArenaLayout::IsClassic(S.Layout) || !FRobotArenaLayout::Has(Data, S.Layout))) E.Add(FString::Printf(TEXT("%s: layout %s is not in DATA.arenaLayouts"), *W, *S.Layout));
+		const FMapDef& Map = FRobotArenaLayout::Find(Data, LayoutOf(Def, S));
+		const TArray<FRobotArenaLayout::FBlock> Solids = FRobotArenaLayout::Blocks(Map);
 		bool bDup = false;
 		Ids.Add(S.Id.ToUpper(), &bDup);
 		if (S.Id.IsEmpty() || bDup) E.Add(FString::Printf(TEXT("%s: every scenario needs its own id"), *W));

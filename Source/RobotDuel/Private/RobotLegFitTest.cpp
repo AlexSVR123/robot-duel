@@ -11,6 +11,8 @@
 //   for, RobotLegFit::HipRoomM (HipStaysOutOfTheHull).
 // The old shin plates, which passed through the foot at every step, and the old stiff leg, which ran up into the hull
 // by up to a metre and a half, must both be caught.
+// Kneel: every frame on walker legs goes down on both knees (RobotLegFit::Kneel) and the same checks hold at every
+// step of the way down, with nothing on the leg in the ground and the toe on it.
 #include "CoreMinimal.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "RobotLegFit.h"
@@ -191,6 +193,115 @@ bool FRobotLegHipTest::RunTest(const FString&)
 				Fit.HipGapCm > 50.f && Fit.HipRiseCm > RoomCm + 30.f);
 		}
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotLegKneelTest, "RobotDuel.Legs.Kneel", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotLegKneelTest::RunTest(const FString&)
+{
+	FString Json;
+	FRobotDuelData D;
+	if (!TestTrue(TEXT("data file reads"), FFileHelper::LoadFileToString(Json, *(FPaths::ProjectContentDir() / TEXT("Data/RobotDuelData.json"))) && FJsonObjectConverter::JsonObjectStringToUStruct(Json, &D, 0, 0))) return false;
+	const FLegsDef* Walker = D.Legs.Find(TEXT("walker"));
+	if (!TestNotNull(TEXT("walker legs are in the data"), Walker)) return false;
+
+	// only a walker's straight bones fold this way
+	TestFalse(TEXT("a strider does not kneel"), RobotLegFit::Kneel(RobotLegFit::ELegs::Strider, false, 2.5f).bCan);
+	TestFalse(TEXT("paws do not kneel"), RobotLegFit::Kneel(RobotLegFit::ELegs::Paws, false, 2.5f).bCan);
+
+	const RobotLegFit::ELegs Kind = RobotLegFit::ELegs::Walker;
+	const RobotLegFit::FShell SoleBox = RobotLegFit::Sole(Kind);
+	const float RoomCm = RobotLegFit::HipRoomM * 100.f;
+	int32 Kneelers = 0;
+	for (const auto& Frame : D.Chassis)
+	{
+		const FChassisDef& Ch = Frame.Value;
+		const FString Robot = Frame.Key + TEXT(" on walker");
+		const bool bAegis = Frame.Key == TEXT("aegis");
+		const float HipM = Ch.Hip * Walker->HipMult, HipCm = HipM * 100.f;
+		if (Ch.Kneel.Down > 0.f)
+		{
+			++Kneelers;
+			TestTrue(Robot + TEXT(": a frame that kneels takes time to get up as well"), Ch.Kneel.Up > 0.f);
+		}
+		const RobotLegFit::FKneelPose K = RobotLegFit::Kneel(Kind, bAegis, HipM);
+		if (!TestTrue(Robot + TEXT(": finds a kneeling pose"), K.bCan)) continue;
+		TestTrue(Robot + FString::Printf(TEXT(": kneeling brings the hips down by about a third of the leg (%.0f of %.0f cm)"), K.DropCm, HipCm), K.DropCm >= HipCm * 0.3f && K.DropCm <= HipCm * 0.45f);
+		TestTrue(Robot + FString::Printf(TEXT(": the knee rests just off the ground (%s %.1f cm over it, the knee's axis %.0f cm)"), K.LowPart, K.LowCm, K.KneeCm),
+			K.LowCm >= RobotLegFit::KneelFloorCm && K.LowCm <= RobotLegFit::KneelFloorCm + 1.f && K.KneeCm <= 50.f);
+		TestTrue(Robot + FString::Printf(TEXT(": the knee folds no further than a walker's knee can (%.0f deg)"), K.BendDeg), K.BendDeg > 80.f && K.BendDeg <= 115.f);
+		TestTrue(Robot + FString::Printf(TEXT(": the foot stands on its toe, heel up (%.0f deg)"), K.ToeDownDeg), K.ToeDownDeg >= 50.f && K.ToeDownDeg <= 80.f);
+
+		// every step of the way down, posed as ARobotPawn::UpdateGait poses it: the foot back and up from under the hip,
+		// the hip down, the sole rolled onto its toe
+		for (const float Side : { -1.f, 1.f })
+		{
+			TArray<RobotLegFit::FShell> Shells, Bones;
+			RobotLegFit::Shells(Kind, bAegis, HipM, Side, Shells);
+			RobotLegFit::Bones(Kind, HipM, Bones);
+			const RobotLegFit::FKnee Knee = RobotLegFit::Knee(Kind, HipM);
+			float Low = 1.e9f, SoleGap = 1.e9f, KneeGap = 1.e9f, HipGap = 0.f, Rise = -1.e9f, ToeLo = 1.e9f, ToeHi = -1.e9f, FullLow = 1.e9f;
+			for (int32 Step = 0; Step <= 50; ++Step)
+			{
+				const RobotLegFit::FKneelStep S = RobotLegFit::KneelAt(K, Step / 50.f);
+				const FVector Ankle(-S.BackCm, 0.f, S.AnkleUpCm), Hip(0.f, 0.f, HipCm - S.DropCm);
+				const RobotLegFit::FPose P = RobotLegFit::Pose(Hip - Ankle, HipCm, Knee, FQuat::Identity, FQuat(FRotator(-S.ToeDownDeg, 0.f, 0.f)));
+				HipGap = FMath::Max(HipGap, P.HipGapCm);
+				// the highest and lowest corner of a box over the ground, placed in the shin's frame
+				auto Reach = [&](const FVector& Loc, const FQuat& Rot, const FVector& SizeM, float& Lo, float& Hi)
+				{
+					const FVector Half = SizeM * 50.;
+					for (int32 C = 0; C < 8; ++C)
+					{
+						const FVector Corner((C & 1) ? Half.X : -Half.X, (C & 2) ? Half.Y : -Half.Y, (C & 4) ? Half.Z : -Half.Z);
+						const float Z = float(Ankle.Z + P.Shin.RotateVector(Loc + Rot.RotateVector(Corner)).Z);
+						Lo = FMath::Min(Lo, Z); Hi = FMath::Max(Hi, Z);
+					}
+				};
+				const bool bDown = Step == 50;
+				float Top = -1.e9f, StepLow = 1.e9f;
+				for (const RobotLegFit::FShell& Sh : Shells)
+				{
+					FVector Loc; FQuat Rot;
+					RobotLegFit::Place(Sh, Knee, P, Loc, Rot);
+					Reach(Loc, Rot, Sh.SizeM, StepLow, Top);
+					SoleGap = FMath::Min(SoleGap, RobotLegFit::Gap(Loc, Rot, Sh.SizeM, P.Sole.RotateVector(SoleBox.LocM * 100.), P.Sole, SoleBox.SizeM));
+					if (!Sh.bThigh) continue;
+					for (const RobotLegFit::FShell& Below : Shells)
+					{
+						if (Below.bThigh) continue;
+						FVector Lb; FQuat Rb;
+						RobotLegFit::Place(Below, Knee, P, Lb, Rb);
+						KneeGap = FMath::Min(KneeGap, RobotLegFit::Gap(Loc, Rot, Sh.SizeM, Lb, Rb, Below.SizeM));
+					}
+				}
+				Low = FMath::Min(Low, StepLow);
+				// the bones meet the foot at the ankle on the way down, as they do in the walk: only the kneeling pose is
+				// held to the floor with them
+				float BoneLow = 1.e9f;
+				for (const RobotLegFit::FShell& Bn : Bones)
+				{
+					FVector Loc; FQuat Rot;
+					RobotLegFit::Place(Bn, Knee, P, Loc, Rot);
+					Reach(Loc, Rot, Bn.SizeM, BoneLow, Top);
+				}
+				if (bDown) FullLow = FMath::Min(StepLow, BoneLow);
+				Rise = FMath::Max(Rise, Top - float(Hip.Z));
+				float SoleLo = 1.e9f, SoleHi = -1.e9f;
+				Reach(P.Sole.RotateVector(SoleBox.LocM * 100.), P.Sole, SoleBox.SizeM, SoleLo, SoleHi);
+				ToeLo = FMath::Min(ToeLo, SoleLo); ToeHi = FMath::Max(ToeHi, SoleLo);
+			}
+			const FString Leg = Robot + (Side < 0.f ? TEXT(", left leg") : TEXT(", right leg"));
+			TestTrue(Leg + FString::Printf(TEXT(": on the way down no plate or guard goes into the ground (lowest %.1f cm)"), Low), Low >= RobotLegFit::KneelFloorCm - 0.05f);
+			TestTrue(Leg + FString::Printf(TEXT(": down on its knees no bone, plate or guard is in the ground (lowest %.1f cm)"), FullLow), FullLow >= RobotLegFit::KneelFloorCm - 0.05f);
+			TestTrue(Leg + FString::Printf(TEXT(": the toe stays on the ground, lifted at most a step (%.1f to %.1f cm)"), ToeLo, ToeHi), ToeLo >= -0.5f && ToeHi <= RobotLegFit::KneelLiftCm + 0.5f);
+			TestTrue(Leg + FString::Printf(TEXT(": no plate or guard cuts into the foot (closest %.1f cm)"), SoleGap), SoleGap >= RobotLegFit::ClearCm);
+			TestTrue(Leg + FString::Printf(TEXT(": the plates above the knee keep off the ones below it (closest %.1f cm)"), KneeGap), KneeGap >= RobotLegFit::ClearCm);
+			TestTrue(Leg + FString::Printf(TEXT(": the top of the leg stays on its hip (%.2f cm off at most)"), HipGap), HipGap <= RobotLegFit::HipHoldCm);
+			TestTrue(Leg + FString::Printf(TEXT(": nothing on the leg rises into the hull past the room left for it (%.1f cm over the hip, room %.0f cm)"), Rise, RoomCm), Rise <= RoomCm);
+		}
+	}
+	TestTrue(TEXT("at least one frame kneels (chassis.*.kneel.down)"), Kneelers > 0);
 	return true;
 }
 

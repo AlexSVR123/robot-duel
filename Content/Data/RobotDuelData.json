@@ -173,7 +173,11 @@
    "cockpitStyle": "top",
    "ricochet": 0.35,
    "cham": 0.1,
-   "superId": "overdrive"
+   "superId": "overdrive",
+   "kneel": {
+    "down": 0.8,
+    "up": 1.0
+   }
   },
   "juggernaut": {
    "name": "Juggernaut frame",
@@ -5915,6 +5919,135 @@
      "cx": -26,
      "cz": 19,
      "r": 6
+    }
+   ]
+  },
+  "parapet": {
+   "name": "Parapet line",
+   "radius": 40,
+   "wallHeight": 3.4,
+   "spawnDistance": 30,
+   "pillars": [],
+   "lowWalls": [],
+   "containers": [
+    {
+     "x": -21,
+     "z": -16,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": -10.5,
+     "z": -16,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": 0,
+     "z": -16,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": 10.5,
+     "z": -16,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": 21,
+     "z": -16,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": -21,
+     "z": 16,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": -10.5,
+     "z": 16,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": 0,
+     "z": 16,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": 10.5,
+     "z": 16,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 2,
+     "twist": 0
+    },
+    {
+     "x": 21,
+     "z": 16,
+     "rot": 0,
+     "height": 1,
+     "colorIdx": 1,
+     "twist": 0
+    },
+    {
+     "x": -30,
+     "z": 0,
+     "rot": 90,
+     "height": 2,
+     "colorIdx": 3,
+     "twist": 0
+    },
+    {
+     "x": 30,
+     "z": 0,
+     "rot": 90,
+     "height": 2,
+     "colorIdx": 3,
+     "twist": 0
+    }
+   ],
+   "crates": [],
+   "barrels": [],
+   "shops": [],
+   "barrel": {
+    "hp": 25,
+    "radius": 5.5,
+    "damage": 45,
+    "impulse": 70
+   },
+   "marks": [
+    {
+     "name": "parapet_bw",
+     "cx": -10.5,
+     "cz": -20.5,
+     "r": 1.2
+    },
+    {
+     "name": "parapet_rw",
+     "cx": -10.5,
+     "cz": 20.5,
+     "r": 1.2
     }
    ]
   }
