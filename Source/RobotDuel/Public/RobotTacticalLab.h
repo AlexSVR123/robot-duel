@@ -1,6 +1,7 @@
 // The tactical stand (docs/TACTICS.md, "The tactical stand"): unattended A/B experiments on the proving ground that ask
 // whether one way of playing a situation beats another, with the real combat code, the core kit robots and the AI
-// levels as the hands that carry the plan out, and level ladders that ask whether a bot level loses to the one above. Scenarios, seeds, thresholds and sweeps live in
+// levels as the hands that carry the plan out, level ladders that ask whether a bot level loses to the one above, and
+// assaults that ask whether a team holding a position beats as many attackers with the same robots. Scenarios, seeds, thresholds and sweeps live in
 // Content/Data/Tactics/TacticalStand.json; RobotTacticalLab.cpp runs them, RobotTacticalStats.cpp judges them.
 //
 // The stand measures the game, it never changes it: a sweep or an override changes a loaded value for the run and puts it
@@ -23,6 +24,17 @@ struct FTacticalStandPoint
 	UPROPERTY() float Yaw = 0.f;
 };
 
+/** A round place in the situation's frame: the objective an assault is fought over. */
+USTRUCT()
+struct FTacticalStandZone
+{
+	GENERATED_BODY()
+	UPROPERTY() float X = 0.f;
+	UPROPERTY() float Z = 0.f;
+	/** Metres. */
+	UPROPERTY() float R = 0.f;
+};
+
 /** A policy (RobotTacticalPolicy.h) and its parameters. */
 USTRUCT()
 struct FTacticalStandPolicy
@@ -38,7 +50,8 @@ struct FTacticalStandSituation
 {
 	GENERATED_BODY()
 	/** "own": the situation A is for, where A must beat B. "opposing": the one where A should not help, where B must be
-	 *  as good or better. "duel": one of a ladder scenario's matches (all of them count together). */
+	 *  as good or better. "duel": one of a ladder scenario's matches (all of them count together). "assault": one team
+	 *  size of an assault scenario (each is judged on its own). */
 	UPROPERTY() FString Role;
 	UPROPERTY() FString Name;
 	UPROPERTY() FString SubjectKit;
@@ -51,6 +64,17 @@ struct FTacticalStandSituation
 	/** The subject's own core starts at this share: a handicap that keeps a situation off the 100% ceiling, so that the
 	 *  play that takes less fire has room to show it. 1 = untouched. */
 	UPROPERTY() float SubjectCore = 1.f;
+
+	// ---- an assault (kind "assault"): the subject is the defending team, the enemy the attacking one. SubjectKit and
+	// EnemyKit are the robot of every defender and every attacker; Subject, Enemy and their yaws are not used.
+	/** Robots per team: 1, 3 or 5. */
+	UPROPERTY() int32 Size = 0;
+	/** The defenders' posts, one per defender: each stands on its own and holds it (policy A gets its x and z). */
+	UPROPERTY() TArray<FTacticalStandPoint> Posts;
+	/** Where the attackers start, one per attacker. */
+	UPROPERTY() TArray<FTacticalStandPoint> Starts;
+	/** The objective: the attack takes it by holding it with no living defender in it for the scenario's Capture seconds. */
+	UPROPERTY() FTacticalStandZone Zone;
 };
 
 /** A sweep: one knob through a list of values, the scenario run at each, to see where the answer flips. The knob is a
@@ -82,18 +106,30 @@ struct FTacticalStandScenario
 	/** "ab" (also when left out): policy A against policy B, in one own and one opposing situation.
 	 *  "ladder": a level against a higher one (Level against EnemyLevel) in one or more "duel" situations. The subject
 	 *  plays A in every episode and B is left out; the verdict is on the lower level's success rate against Ceiling
-	 *  (docs/TACTICS.md, "Level ladder"). */
+	 *  (docs/TACTICS.md, "Level ladder").
+	 *  "assault": a team holding posts (policy A) against as many attackers (each situation's enemyPolicy) with the same
+	 *  robots and the same level, one team size per "assault" situation. B is left out; the verdict is on the defence's
+	 *  win rate between Floor and Ceiling (docs/TACTICS.md, "Assault"). */
 	UPROPERTY() FString Kind;
 	/** Ladder: the subject's level and its enemy's, stand levels (rookie, veteran, ace). A ladder always runs at these,
 	 *  whatever level= says. */
 	UPROPERTY() FString Level;
 	UPROPERTY() FString EnemyLevel;
 	/** Ladder: PASS needs the top of the interval of the lower level's success rate at or under this share; FAIL when
-	 *  even the bottom of the interval is above it. */
+	 *  even the bottom of the interval is above it.
+	 *  Assault: the defence is too strong when it wins this share of fights or more (FAIL when even the bottom of the
+	 *  interval reaches it); PASS needs the top of the interval under it. */
 	UPROPERTY() float Ceiling = 0.15f;
+	/** Assault: the defence has the edge when it wins more than this share of fights (PASS needs the bottom of the
+	 *  interval above it; FAIL when even the top is at or under it). */
+	UPROPERTY() float Floor = 0.5f;
+	/** Assault: seconds the attack must hold the objective, with no living defender in it, to take it. */
+	UPROPERTY() float Capture = 10.f;
 	/** alive_core: alive at the end of the window having taken at least CoreShare of the enemy core's hit points.
 	 *  trade: as alive_core, and the share of the enemy core taken is larger than the share of its own core lost.
-	 *  won_alive: the enemy is out within the window and the subject is not. */
+	 *  won_alive: the enemy is out within the window and the subject is not.
+	 *  defence (an assault's own): the defence wins: every attacker is out, or the window runs out before the attack has
+	 *  put every defender out or taken the objective. */
 	UPROPERTY() FString Metric;
 	/** Seconds of fight. */
 	UPROPERTY() float Window = 12.f;
@@ -233,6 +269,12 @@ struct ROBOTDUEL_API FRobotTacticalLab
 	/** A ladder's verdict. PASS: Rate.Hi <= Ceiling (the lower level wins at most that share). FAIL: Rate.Lo > Ceiling.
 	 *  Otherwise, or with fewer than Rule.MinBlocks blocks, INCONCLUSIVE. */
 	static FRobotTacticalJudgement JudgeCeiling(const FRobotTacticalCompare& Rate, float Ceiling, const FTacticalStandVerdict& Rule);
+	/** The scenario is an assault (Kind "assault"). */
+	static bool IsAssault(const FTacticalStandScenario& S);
+	/** An assault's verdict on the defence's win rate (Rate over blocks). PASS: Floor < Rate.Lo and Rate.Hi < Ceiling (the
+	 *  defence has the edge and is not too strong). FAIL: Rate.Hi <= Floor (no edge), or Rate.Lo >= Ceiling (too strong).
+	 *  Otherwise, or with fewer than Rule.MinBlocks blocks, INCONCLUSIVE. */
+	static FRobotTacticalJudgement JudgeBand(const FRobotTacticalCompare& Rate, float Floor, float Ceiling, const FTacticalStandVerdict& Rule);
 	static const TCHAR* VerdictName(ERobotTacticalVerdict Verdict);
 
 	/** "a.exposure" -> ("a", "exposure"); also b. and enemy. False for a data knob. */
@@ -260,7 +302,8 @@ struct ROBOTDUEL_API FRobotTacticalLab
 	static TArray<TArray<FRobotTacticalSet>> GridPoints(const TArray<TArray<FRobotTacticalSet>>& Axes);
 	/** Everything wrong with launch values for these scenarios (indices into Def.Scenarios): a data knob that does not
 	 *  resolve, a console variable the game does not have, a policy knob for a parameter the policy it reaches does not
-	 *  read (b. in a ladder), a factor on a policy knob. Empty when they can run. */
+	 *  read (b. in a ladder or assault), an assault's places (x, z, r: the stand sets them), a factor on a policy knob.
+	 *  Empty when they can run. */
 	static TArray<FString> CheckSets(const FTacticalStandDef& Def, const TArray<int32>& Scenarios, const TArray<FRobotTacticalSet>& Sets, const FRobotDuelData& Data);
 	/** What a launch value gives a knob that holds Current. */
 	static double Resolve(const FRobotTacticalSet& Set, double Current) { return Set.bScale ? Current * Set.Value : Set.Value; }

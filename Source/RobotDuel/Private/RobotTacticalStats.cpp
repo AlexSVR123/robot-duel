@@ -53,20 +53,76 @@ namespace
 		}
 	}
 
-	bool InArena(const FMapDef& M, const TArray<FRobotArenaLayout::FBlock>& Solids, const FTacticalStandPoint& P, bool bMirror)
+	bool InArena(const FMapDef& M, const TArray<FRobotArenaLayout::FBlock>& Solids, const FTacticalStandPoint& P, bool bMirror, float Pad = 1.5f)
 	{
 		const FVector2D At(P.X, bMirror ? -P.Z : P.Z);
-		return At.Size() < M.Radius - 3.f && !FRobotArenaLayout::NearBlock(Solids, At, 1.5f);
+		return At.Size() < M.Radius - 3.f && !FRobotArenaLayout::NearBlock(Solids, At, Pad);
 	}
 
-	void CheckPolicy(const FTacticalStandPolicy& P, const FString& Where, TArray<FString>& Out)
+	/** Given: parameters the runner fills in itself (an assault hands each robot its own place as x and z). */
+	void CheckPolicy(const FTacticalStandPolicy& P, const FString& Where, TArray<FString>& Out, const TArray<FString>& Given = {})
 	{
 		if (!RobotTacticalPolicies::Exists(P.Policy)) return; // NOT_IMPLEMENTED at run time, not a data error
 		const TArray<FString> Known = RobotTacticalPolicies::ParamNames(P.Policy);
 		for (const TPair<FString, float>& Param : P.Params)
+		{
 			if (!Known.Contains(Param.Key)) Out.Add(FString::Printf(TEXT("%s: policy %s has no parameter %s"), *Where, *P.Policy, *Param.Key));
+			else if (Given.Contains(Param.Key)) Out.Add(FString::Printf(TEXT("%s: %s is set by the stand for each robot; leave it out"), *Where, *Param.Key));
+		}
 		for (const FString& Need : RobotTacticalPolicies::RequiredParams(P.Policy))
-			if (!P.Params.Contains(Need)) Out.Add(FString::Printf(TEXT("%s: policy %s needs %s"), *Where, *P.Policy, *Need));
+			if (!P.Params.Contains(Need) && !Given.Contains(Need)) Out.Add(FString::Printf(TEXT("%s: policy %s needs %s"), *Where, *P.Policy, *Need));
+	}
+
+	/** What an assault's policies may be: the defenders hold their posts, the attackers go for the objective or fight
+	 *  as the plain AI does. Each gets its own place (a post, the objective) as x and z from the runner. */
+	bool AssaultDefence(const FString& Id) { return Id == TEXT("anchor") || Id == TEXT("ai"); }
+	bool AssaultAttack(const FString& Id) { return Id == TEXT("assault") || Id == TEXT("ai"); }
+
+	/** An assault scenario's own checks: kind-specific fields, each team size's places on its layout, both sides. */
+	void CheckAssault(const FTacticalStandScenario& S, const FMapDef& Map, const TArray<FRobotArenaLayout::FBlock>& Solids, const FString& W, TArray<FString>& E)
+	{
+		if (S.Metric != TEXT("defence")) E.Add(FString::Printf(TEXT("%s: an assault's metric is defence"), *W));
+		if (!S.B.Policy.IsEmpty()) E.Add(FString::Printf(TEXT("%s: an assault plays a (the defence) in every episode; leave b out"), *W));
+		if (!S.Level.IsEmpty() || !S.EnemyLevel.IsEmpty()) E.Add(FString::Printf(TEXT("%s: both teams of an assault fly the same level (level=); leave level and enemyLevel out"), *W));
+		if (!(S.Floor >= 0.f && S.Floor < 1.f)) E.Add(FString::Printf(TEXT("%s: floor must be in [0, 1)"), *W));
+		if (!(S.Ceiling > S.Floor && S.Ceiling <= 1.f)) E.Add(FString::Printf(TEXT("%s: ceiling must be above floor and at most 1"), *W));
+		if (!(S.Capture > 0.f && S.Capture < S.Window)) E.Add(FString::Printf(TEXT("%s: capture must be in (0, window) s"), *W));
+		if (!AssaultDefence(S.A.Policy)) E.Add(FString::Printf(TEXT("%s: the defence plays anchor or ai, not %s"), *W, *S.A.Policy));
+		CheckPolicy(S.A, W + TEXT(".a"), E, { TEXT("x"), TEXT("z") });
+		if (S.Situations.IsEmpty()) E.Add(FString::Printf(TEXT("%s: an assault needs at least one team size"), *W));
+		TSet<int32> Sizes;
+		for (const FTacticalStandSituation& X : S.Situations)
+		{
+			const FString Sw = W + TEXT(".") + (X.Name.IsEmpty() ? X.Role : X.Name);
+			if (!X.Role.Equals(TEXT("assault"), ESearchCase::IgnoreCase)) E.Add(FString::Printf(TEXT("%s: an assault's situations are all assault, not %s"), *Sw, *X.Role));
+			if (X.Size != 1 && X.Size != 3 && X.Size != 5) E.Add(FString::Printf(TEXT("%s: size must be 1, 3 or 5 (the game's duel and team battles)"), *Sw));
+			bool bDup = false;
+			Sizes.Add(X.Size, &bDup);
+			if (bDup) E.Add(FString::Printf(TEXT("%s: two situations of the same size"), *Sw));
+			if (X.Posts.Num() != X.Size || X.Starts.Num() != X.Size) E.Add(FString::Printf(TEXT("%s: one post and one start per robot (%d each)"), *Sw, X.Size));
+			if (!AssaultAttack(X.EnemyPolicy.Policy)) E.Add(FString::Printf(TEXT("%s: the attack plays assault or ai, not %s"), *Sw, *X.EnemyPolicy.Policy));
+			CheckPolicy(X.EnemyPolicy, Sw + TEXT(".enemyPolicy"), E, { TEXT("x"), TEXT("z"), TEXT("r") });
+			if (X.Zone.R < 2.f) E.Add(FString::Printf(TEXT("%s: the objective needs a radius of 2 m or more"), *Sw));
+			for (const bool bMirror : { false, true })
+			{
+				const TCHAR* Side = bMirror ? TEXT(" (mirrored)") : TEXT("");
+				// a post is held, so it keeps clear of the AI's wall nudge (1.9 + 1.2 m from a block's face)
+				for (const FTacticalStandPoint& P : X.Posts)
+					if (!InArena(Map, Solids, P, bMirror, 3.05f)) E.Add(FString::Printf(TEXT("%s: post (%g, %g) is outside the ring or within 3.1 m of a block%s"), *Sw, P.X, P.Z, Side));
+				for (const FTacticalStandPoint& P : X.Starts)
+					if (!InArena(Map, Solids, P, bMirror)) E.Add(FString::Printf(TEXT("%s: start (%g, %g) is outside the ring or within 1.5 m of a block%s"), *Sw, P.X, P.Z, Side));
+				const FVector2D Zc(X.Zone.X, bMirror ? -X.Zone.Z : X.Zone.Z);
+				if (Zc.Size() + X.Zone.R > Map.Radius - 2.f) E.Add(FString::Printf(TEXT("%s: the objective reaches the ring%s"), *Sw, Side));
+			}
+			for (const FTacticalStandPoint& P : X.Posts)
+			{
+				if (FVector2D::Distance(FVector2D(P.X, P.Z), FVector2D(X.Zone.X, X.Zone.Z)) <= X.Zone.R)
+					E.Add(FString::Printf(TEXT("%s: post (%g, %g) is inside the objective, so the attack could never take it while that defender lives"), *Sw, P.X, P.Z));
+				for (const FTacticalStandPoint& Q : X.Starts)
+					if (FVector2D::Distance(FVector2D(P.X, P.Z), FVector2D(Q.X, Q.Z)) < 25.f)
+						E.Add(FString::Printf(TEXT("%s: start (%g, %g) is less than 25 m from post (%g, %g)"), *Sw, Q.X, Q.Z, P.X, P.Z));
+			}
+		}
 	}
 
 	/** Follows a JSON path through the data: struct fields, then map entries by key. The leaf is a number or a bool. */
@@ -240,7 +296,7 @@ const FTacticalStandSituation* FRobotTacticalLab::FindSituation(const FTacticalS
 bool FRobotTacticalLab::Implemented(const FTacticalStandScenario& S, FString& Missing)
 {
 	TArray<FString> Ids = { S.A.Policy };
-	if (!IsLadder(S)) Ids.Add(S.B.Policy); // a ladder plays A in every episode
+	if (!IsLadder(S) && !IsAssault(S)) Ids.Add(S.B.Policy); // a ladder and an assault play A in every episode
 	for (const FTacticalStandSituation& X : S.Situations) Ids.Add(X.EnemyPolicy.Policy);
 	for (const FString& Id : Ids)
 		if (!RobotTacticalPolicies::Exists(Id)) { Missing = Id.IsEmpty() ? FString(TEXT("(none)")) : Id; return false; }
@@ -292,16 +348,17 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 		Ids.Add(S.Id.ToUpper(), &bDup);
 		if (S.Id.IsEmpty() || bDup) E.Add(FString::Printf(TEXT("%s: every scenario needs its own id"), *W));
 		if (S.Version < 1) E.Add(FString::Printf(TEXT("%s: version must be 1 or more"), *W));
-		if (S.Metric != TEXT("alive_core") && S.Metric != TEXT("trade") && S.Metric != TEXT("won_alive")) E.Add(FString::Printf(TEXT("%s: metric must be alive_core, trade or won_alive"), *W));
+		if (!IsAssault(S) && S.Metric != TEXT("alive_core") && S.Metric != TEXT("trade") && S.Metric != TEXT("won_alive")) E.Add(FString::Printf(TEXT("%s: metric must be alive_core, trade or won_alive"), *W));
 		if (S.Window <= 0.f || S.Window > 300.f) E.Add(FString::Printf(TEXT("%s: window must be in (0, 300] s"), *W));
 		if ((S.Metric == TEXT("alive_core") || S.Metric == TEXT("trade")) && (S.CoreShare <= 0.f || S.CoreShare > 1.f)) E.Add(FString::Printf(TEXT("%s: coreShare must be in (0, 1]"), *W));
 		if (S.Observe.IsEmpty()) E.Add(FString::Printf(TEXT("%s: observe needs panel and/or cues"), *W));
 		for (const FString& O : S.Observe) { ERobotObserve Mode; if (!RobotTacticalSight::ParseObserve(O, Mode)) E.Add(FString::Printf(TEXT("%s: observe %s is not panel or cues"), *W, *O)); }
-		CheckPolicy(S.A, W + TEXT(".a"), E);
-		CheckPolicy(S.B, W + TEXT(".b"), E);
-		if (!S.Kind.IsEmpty() && S.Kind != TEXT("ab") && S.Kind != TEXT("ladder")) E.Add(FString::Printf(TEXT("%s: kind must be ab or ladder"), *W));
-		if (IsLadder(S))
+		if (!S.Kind.IsEmpty() && S.Kind != TEXT("ab") && S.Kind != TEXT("ladder") && S.Kind != TEXT("assault")) E.Add(FString::Printf(TEXT("%s: kind must be ab, ladder or assault"), *W));
+		if (IsAssault(S)) CheckAssault(S, Map, Solids, W, E); // its own policies, levels, verdict and places
+		else if (IsLadder(S))
 		{
+			CheckPolicy(S.A, W + TEXT(".a"), E);
+			CheckPolicy(S.B, W + TEXT(".b"), E);
 			// a level against a higher one: the subject is the lower level, and every situation is one of its duels
 			const int32 Low = LadderRank(S.Level), High = LadderRank(S.EnemyLevel);
 			if (Low == INDEX_NONE || !Def.Levels.Contains(S.Level)) E.Add(FString::Printf(TEXT("%s: level %s is not a level (rookie, veteran, ace)"), *W, *S.Level));
@@ -315,6 +372,8 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 		}
 		else
 		{
+			CheckPolicy(S.A, W + TEXT(".a"), E);
+			CheckPolicy(S.B, W + TEXT(".b"), E);
 			if (!S.Level.IsEmpty() || !S.EnemyLevel.IsEmpty()) E.Add(FString::Printf(TEXT("%s: level and enemyLevel are for a ladder; an A/B scenario runs at level="), *W));
 			for (const TCHAR* Role : { TEXT("own"), TEXT("opposing") })
 				if (S.Situations.FilterByPredicate([&](const FTacticalStandSituation& X) { return X.Role.Equals(Role, ESearchCase::IgnoreCase); }).Num() != 1)
@@ -327,6 +386,8 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 			if (FRobotArenaLayout::KitIndex(Data, X.EnemyKit) == INDEX_NONE) E.Add(FString::Printf(TEXT("%s: no kit robot %s"), *Sw, *X.EnemyKit));
 			if (X.EnemyCore <= 0.f || X.EnemyCore > 1.f) E.Add(FString::Printf(TEXT("%s: enemyCore must be in (0, 1]"), *Sw));
 			if (X.SubjectCore <= 0.f || X.SubjectCore > 1.f) E.Add(FString::Printf(TEXT("%s: subjectCore must be in (0, 1]"), *Sw));
+			if (IsAssault(S)) continue; // its places are checked above
+			if (X.Size != 0 || X.Posts.Num() || X.Starts.Num() || X.Zone.R > 0.f) E.Add(FString::Printf(TEXT("%s: size, posts, starts and zone are for an assault"), *Sw));
 			// both sides: the subject plays blue in half of the episodes and red (everything mirrored) in the other half
 			for (const bool bMirror : { false, true })
 				if (!InArena(Map, Solids, X.Subject, bMirror) || !InArena(Map, Solids, X.Enemy, bMirror))
@@ -345,6 +406,7 @@ TArray<FString> FRobotTacticalLab::Validate(const FTacticalStandDef& Def, const 
 			FString Who, Param;
 			if (SplitPolicyKnob(Sw.Knob, Who, Param))
 			{
+				if (IsAssault(S) && (Who == TEXT("b") || Param == TEXT("x") || Param == TEXT("z") || Param == TEXT("r"))) E.Add(FString::Printf(TEXT("%s: an assault has no b, and its places are swept by editing them"), *Where));
 				TArray<const FTacticalStandPolicy*> Targets;
 				if (Who == TEXT("a")) Targets.Add(&S.A);
 				else if (Who == TEXT("b")) Targets.Add(&S.B);
@@ -384,6 +446,45 @@ FRobotTacticalCompare FRobotTacticalLab::Compare(const TArray<FRobotTacticalBloc
 bool FRobotTacticalLab::IsLadder(const FTacticalStandScenario& S)
 {
 	return S.Kind.Equals(TEXT("ladder"), ESearchCase::IgnoreCase);
+}
+
+bool FRobotTacticalLab::IsAssault(const FTacticalStandScenario& S)
+{
+	return S.Kind.Equals(TEXT("assault"), ESearchCase::IgnoreCase);
+}
+
+FRobotTacticalJudgement FRobotTacticalLab::JudgeBand(const FRobotTacticalCompare& R, float Floor, float Ceiling, const FTacticalStandVerdict& Rule)
+{
+	FRobotTacticalJudgement J;
+	const FString Nums = FString::Printf(TEXT("the defence won %.0f%% of %d episodes, block mean %.2f [%.2f, %.2f]; floor %.2f, ceiling %.2f"), R.RateA * 100.f, R.RunsA, R.Diff, R.Lo, R.Hi, Floor, Ceiling);
+	if (R.Blocks < Rule.MinBlocks)
+	{
+		J.Verdict = ERobotTacticalVerdict::Inconclusive;
+		J.Cause = FString::Printf(TEXT("only %d blocks, %d needed (%s)"), R.Blocks, Rule.MinBlocks, *Nums);
+	}
+	else if (R.Lo > Floor && R.Hi < Ceiling)
+	{
+		J.Verdict = ERobotTacticalVerdict::Pass;
+		J.Cause = FString::Printf(TEXT("the defence has the edge and is not too strong: the whole interval is above the floor and under the ceiling (%s)"), *Nums);
+	}
+	else if (R.Hi <= Floor)
+	{
+		J.Verdict = ERobotTacticalVerdict::Fail;
+		J.Cause = FString::Printf(TEXT("the defence has no edge: even the top of the interval is at or under the floor (%s)"), *Nums);
+	}
+	else if (R.Lo >= Ceiling)
+	{
+		J.Verdict = ERobotTacticalVerdict::Fail;
+		J.Cause = FString::Printf(TEXT("the defence is too strong: even the bottom of the interval reaches the ceiling (%s)"), *Nums);
+	}
+	else
+	{
+		J.Verdict = ERobotTacticalVerdict::Inconclusive;
+		J.Cause = FString::Printf(TEXT("%s: more blocks would settle it (%s)"),
+			R.Lo <= Floor && R.Hi >= Ceiling ? TEXT("the interval holds both the floor and the ceiling")
+			: R.Lo <= Floor ? TEXT("the interval holds the floor, so the edge is not sure") : TEXT("the interval holds the ceiling, so it may be too strong"), *Nums);
+	}
+	return J;
 }
 
 int32 FRobotTacticalLab::LadderRank(const FString& Level)
@@ -663,11 +764,18 @@ TArray<FString> FRobotTacticalLab::CheckSets(const FTacticalStandDef& Def, const
 		{
 			if (!Def.Scenarios.IsValidIndex(I)) continue;
 			const FTacticalStandScenario& Sc = Def.Scenarios[I];
+			// the stand gives every robot of an assault its post or the objective as x, z (and r): a value set for them would be
+			// overwritten without a word
+			if (IsAssault(Sc) && Who != TEXT("b") && (Param == TEXT("x") || Param == TEXT("z") || Param == TEXT("r")))
+			{
+				E.AddUnique(FString::Printf(TEXT("%s: %s is an assault, which sets the posts and the objective itself"), *S.Knob, *Sc.Id));
+				continue;
+			}
 			TArray<const FTacticalStandPolicy*> Targets;
 			if (Who == TEXT("a")) Targets.Add(&Sc.A);
 			else if (Who == TEXT("b"))
 			{
-				if (IsLadder(Sc)) { E.AddUnique(FString::Printf(TEXT("%s: %s is a ladder, which plays a in every episode"), *S.Knob, *Sc.Id)); continue; }
+				if (IsLadder(Sc) || IsAssault(Sc)) { E.AddUnique(FString::Printf(TEXT("%s: %s plays a in every episode and has no b policy"), *S.Knob, *Sc.Id)); continue; }
 				Targets.Add(&Sc.B);
 			}
 			else for (const FTacticalStandSituation& X : Sc.Situations) Targets.Add(&X.EnemyPolicy);

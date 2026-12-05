@@ -130,7 +130,7 @@ public:
 namespace RobotTacticalPolicies
 {
 	/** ai (no orders: the plain AI), push (walks at the enemy and fights in the open), anchor, stand, peek, core,
-	 *  disarm, bait, kneel. */
+	 *  disarm, bait, kneel, assault (an assault's attackers: go for the objective). */
 	ROBOTDUEL_API TArray<FString> Ids();
 	ROBOTDUEL_API bool Exists(const FString& Id);
 	/** The parameters a policy reads; the stand's data check refuses any other. */

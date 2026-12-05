@@ -79,6 +79,28 @@ walls and crates; no barrels. `RobotDuel.Arena.ProvingLayout` checks, from the d
 
 The picture above is drawn from the data. A capture from the game is a step for the PC that runs Unreal (see below).
 
+## The outpost
+
+![Outpost, drawn from the data](images/outpost-layout.svg)
+
+The layout of the stand's assault (TA01, issue #159): a place where one side holds a line and the other has to come
+and take it. Radius 48 m, spawns 40 m from the centre. Each half is the same, mirrored: a line of five low containers
+(one level, 2.6 m) 18.2 m out from the centre, five posts 4.4 m behind it, the objective (r 4.5 m) 7.4 m behind the
+centre post, and a tall staging wall (four containers three levels high) 36 m out with room behind it for the attack's
+starts. Four pillars and four low walls break up the middle. Blue holds the south half; an attack on blue starts in red's
+staging area, and the stand mirrors everything when red holds. `RobotDuel.Arena.OutpostLayout` checks, from the data:
+
+| What | Mark | Check |
+| --- | --- | --- |
+| Spawns | | 2 m clear of solid pieces and 6 m inside the ring; no line of sight between them |
+| Posts, five per side | `post_blue_1` to `_5`, `post_red_1` to `_5` | 3.1 m clear of every block (the AI's wall nudge); hull-down: a robot's legs (1.2 m) are hidden from at least 75% of the places 15 to 60 m ahead, and its guns (3.9 m) seen from at least 60% (from the data: 81-90% and 70-82%) |
+| Staging area | `staging_blue`, `staging_red` | room for five starts 4 m apart, 1.5 m clear; no post sees into it (eyes to bodies, 2 m either side of each start) |
+| Objective | `objective_blue`, `objective_red` | open and inside the ring; every post outside it and at most 30 m from it on foot (8 to 28 m); a route from every start, at most 1.4 times the straight line (about 86-93 m against 71 m) |
+| Mirror | | every piece and mark has a twin at `(x, -z)` |
+
+A line that hides the legs and not the guns is what holding a position means here: the defender trades with only its
+upper body showing, while an attacker crossing the open middle shows all of itself.
+
 ## The parapet line
 
 `parapet` (issue #158, TC05) is a layout for one question: what kneeling behind waist-high cover is worth. Radius 40 m,
@@ -175,10 +197,11 @@ rd.BotMatch map=0 layout=parapet size=3+5 bluekit=kit_brawler_gun redkit=kit_bra
 ## The tactical stand
 
 The stand asks whether one way of playing a situation beats another: policy A against policy B, flown by the same AI
-pilot, with the real combat code, the `proving` layout (or the scenario's own `layout`) and the core kit. It measures the game and never changes it. No
-balance number, AI default or data file is edited by a run: a sweep, an override or a launch value changes a loaded
-value (or a console variable) for the run and puts it back, test duels pay nothing, and the command-line form refuses
-to start without `-RDProfileDir=`. A
+pilot, with the real combat code, the `proving` layout (or the scenario's own `layout`) and the core kit; an
+assault (below) instead pits a team holding positions on the `outpost` layout against as many attackers. It measures
+the game and never changes it. No balance number, AI default or data file is edited by a run: a sweep, an override or
+a launch value changes a loaded value (or a console variable) for the run and puts it back, test duels pay nothing,
+and the command-line form refuses to start without `-RDProfileDir=`. A
 scenario that does not pass is a valid result, reported with its cause; it is never tuned until it passes.
 
 Code: `RobotTacticalLab.cpp` (the runner), `RobotTacticalStats.cpp` (data, bootstrap, verdict, knobs),
@@ -197,6 +220,8 @@ rd.TacticalLab scenario=TC03 sweep=arm_hp                     (each swept value,
 rd.TacticalLab scenario=all suite=smoke control               (A against A: the stand's own noise)
 rd.TacticalLab scenario=TL01 suite=smoke                      (the level ladder: Rookie against Veteran, 16 blocks)
 rd.TacticalLab scenario=TL01 sweep=aim_error                  (the ladder at each swept Rookie aim error)
+rd.TacticalLab scenario=TA01 suite=smoke                      (the assault: 1v1, 3v3 and 5v5, defence on each side)
+rd.TacticalLab scenario=TA01 sweep=move_bloom                 (the assault at each swept AI aim penalty for moving)
 rd.TacticalLab stop                                           (ends a run; what was measured is still written)
 ```
 
@@ -304,6 +329,7 @@ RobotDuel.exe -RDTacticalLab=scenario=TC01,vary=aiRules.coverExposure:1/1.5/2,bl
 | TC04 v3 | bait: show itself until the enemy runs hot, then push it in the open from 12 m | push at once: walk at the enemy and fight it in the open from 12 m | kit_brawler_laser firing past its heat limit, the subject's own core already at 25% | kit_brawler_gun (ballistic, barely heats) firing the same way, the subject at full health | as TC03 |
 | TC05 v1 | kneel: walk to the place 3.25 m behind a parapet container, go down on both knees and fight from there, getting up for an enemy seen closer than 15 m | stand at the same place and trade | on `parapet`: kit_brawler_gun against kit_brawler_gun holding its ground in the open 30 m away | kit_jugg_close coming round the parapet | as TC01 (a trade won) |
 | TL01 v1 | the plain AI (`ai`) | (none: a level ladder) | Rookie against Veteran, the same kit robot on both sides: kit_scout_close, kit_brawler_gun and kit_jugg_rail, from the layout's spawns | (none) | the Rookie wins (the enemy out, the Rookie not) within 120 s; PASS when it does so at most 15% of the time |
+| TA01 v1 | the defence holds its posts (`anchor`, leash 1.5 m) | (none: an assault) | 1v1, 3v3 and 5v5 on the outpost, kit_brawler_gun on every robot, the attack plays `assault` | (none) | the defence wins (every attacker out, or the objective still held at 180 s); PASS when it does so more than 50% and less than 80% of the time |
 
 TC04 is judged twice: reading the target panel and reading world cues only. TC04 v3 starts the subject handicapped in
 its own situation (`subjectCore` 0.25): in v2 both plays won 96-97% of it at Veteran, so the bait had no room to show
@@ -363,6 +389,60 @@ still open at the window, and the rate with its interval; `summary.csv` has a ro
 verdict (`runs_a` and `rate_a` are every episode and the lower level's rate, `diff`, `lo` and `hi` the mean block rate
 and its interval). `scenario=all` runs the ladder too, 192 more episodes in a smoke run.
 
+### Assault
+
+An assault scenario (`"kind": "assault"`, issue #159) asks whether holding a position pays: a team of defenders on
+posts against as many attackers with the same robots at the same level. The owner's expectation is that five defenders
+beat five attackers with the same equipment; TA01 asks it at 1v1, 3v3 and 5v5 on the `outpost` layout (above).
+
+- **Places.** A scenario names its layout (`"layout": "outpost"`; without it, the stand's own). Each situation is one
+  team size (`size` 1, 3 or 5: the game's duel, 3v3 and 5v5 watch modes) with one `posts` entry per defender, one
+  `starts` entry per attacker and the objective `zone` (`x`, `z`, `r`), all in the defence-on-blue frame. Robot N of
+  each team (in spawn order, the leader first) gets post N and start N. The stand checks every post is 3.1 m clear of
+  every block, every start 1.5 m clear, both mirrored; that no post is inside the objective, and every start is 25 m
+  or more from every post.
+- **Plays.** The defence is `a` (`anchor`: walk to its post and fight from there; or `ai`). The attack is each
+  situation's `enemyPolicy` (`assault`: walk to the objective while no defender is in sight, fight where it is as the
+  AI does when one is, hold the objective once inside; `rush` 1 keeps walking under fire; or `ai`). The stand gives each
+  robot its own post or the objective as `x`, `z` (and `r`), so the data leaves those out. Both teams fly the suite's
+  level (`level=`), and the team brain picks targets for both as it does in a team battle.
+- **End.** The attack wins when every defender is out, or when at least one attacker has stood in the objective with
+  no living defender in it for `capture` seconds (TA01: 10; a defender in the objective pauses the count, and it starts
+  again from 0 when no attacker is left inside). The defence wins when every attacker is out, or when the `window` runs
+  out (TA01: 180 s) with the objective still held.
+- **Blocks.** One seed is one block: each team size with the defence on blue and on red, so a block of TA01 is six
+  episodes (two of each size). Each size is judged on its own.
+- **Verdict.** On the defence's win rate, a percentile bootstrap over blocks at `decideLevel`:
+  - **PASS**: the whole interval is above `floor` (TA01: 50%, an edge over an even fight) and under `ceiling` (TA01:
+    80%, so that a held line can still be taken; the defence should pay off when it has had time to set up, not be a
+    wall).
+  - **FAIL**: the top of the interval is at or under the floor (no edge), or the bottom at or over the ceiling (too
+    strong).
+  - **INCONCLUSIVE**: neither, or fewer than `verdict.minBlocks` blocks.
+- **Report.** One table per assault: each team size with its episodes, how the defence won (attackers out, window)
+  and how the attack won (defenders out, objective taken), the defence's rate with its interval, the mean fight length
+  and the verdict, with the share of each team put out. A second table, "How the window decides", reads the same
+  episodes with a shorter window (60, 90, ... s): an attack win after that time would have been a defence win, so it
+  shows how much of the defence's rate is only the clock. Sweeps and a `vary=` grid get a table with a column per
+  team size.
+- **Launch values.** `set=` and `vary=` reach an assault's policies (`set=enemy.rush:1`, `vary=a.leash:1.5/5`) and
+  the game data as in any scenario; `b.` and the places (`a.x`, `enemy.r`, ...) are refused, since an assault has no B
+  and the stand gives every robot its post or the objective.
+- **CSV.** In `episodes.csv` an assault row is the defence's: `success` is a defence win, `subject_alive` any
+  defender alive, `enemy_out` every attacker out, `core_lost` the share of attackers out, `own_core_lost` the share of
+  defenders out, `dealt` and `taken` the damage each team dealt, `shots` and `hits` the defence's; `end` is
+  `defenders_out`, `captured`, `attackers_out`, `window` or `over`; the notes hold the alive counts, the seconds the
+  objective was held without a defender (`hold_s`), the attackers' seconds in it, and each attacker's first sight of a
+  defender and arrival at the objective. In `summary.csv` a row per team size: `runs_a` and `rate_a` the episodes and
+  the defence's rate, `diff`, `lo` and `hi` the mean block rate and its interval, `mean_core_lost_a` and `_b` the share
+  of attackers and of defenders out.
+
+TA01's sweeps: `move_bloom` (`ai.normal.moveBloom`, the AI's aim penalty while it moves: 0, the shipped 0.5, 1 and
+1.5; the attack moves and the defence mostly does not, so this is the nearest the game has to a cost for shooting on
+the move), `rush` (`enemy.rush`: attackers that keep walking under fire) and `leash` (`a.leash`: defenders that may
+leave their post by up to 5 m). Kneeling (TC05, issue #158) is not in TA01 v1: once it is in the game, a v2 can let the
+defence kneel at its posts.
+
 ### Reading the report
 
 A run folder holds:
@@ -374,7 +454,8 @@ A run folder holds:
   (`complete` or `stopped`).
 - `episodes.csv`: one row per episode, written as it ends: scenario, sweep value, level, observation, situation,
   block, seed, arm (A or B), side, kits, whether it counted, success, alive, enemy out, share of the enemy core
-  taken, duration, how it ended (`window`, `enemy_out`, `subject_out`, `over`, `no_start`, `stopped`), damage dealt and
+  taken, duration, how it ended (`window`, `enemy_out`, `subject_out`, `over`, `no_start`, `stopped`; an assault's
+  own ends are under "Assault"), damage dealt and
   taken, shots and hits, each policy's own notes (peeks, the gun it chose to disarm, when and why it pushed), the wall
   time, and last the share of the subject's own core lost (`own_core_lost`, 1 when it is out).
 - `summary.csv`: per scenario, sweep value, level, observation and situation: blocks, rates of A and B, the mean
@@ -409,6 +490,9 @@ it. Episodes cut short by `stop` are written down but not counted.
    only `FRobotTacticalView`. Until then the scenario reports NOT_IMPLEMENTED.
 4. Run `RobotDuel.Tactics.*` and `python Tools/check_repository.py`, then a smoke run with `blocks=4` to see it work,
    and raise the stand's `version`.
+
+A ladder or an assault has its own fields and checks (above); `RobotDuel.Tactics.Ladder` and `RobotDuel.Tactics.Assault`
+show what each refuses.
 
 ### Not covered
 

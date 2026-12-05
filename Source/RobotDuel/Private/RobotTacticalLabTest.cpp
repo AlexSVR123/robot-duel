@@ -5,6 +5,8 @@
 //    a standing one, and its guns still clear it);
 //  - Verdict: the bootstrap and the PASS / FAIL / INCONCLUSIVE rule on made-up blocks;
 //  - Ladder: a level ladder's rate and ceiling verdict on made-up blocks, the shipped TL01, and what a ladder may not be;
+//  - Assault: the defence's band verdict (an edge, not a wall) on made-up blocks, the shipped TA01 on the outpost layout,
+//    what an assault may not be, and the attackers' assault play;
 //  - FairInformation: what a policy is told depends only on what a person could see or hear, and the policy files reach
 //    nothing else (the same rule as Tools/check_repository.py);
 //  - Policies: each policy does what its scenario needs from the view alone, and two copies fed the same views agree;
@@ -145,21 +147,21 @@ bool FRobotTacticalDataTest::RunTest(const FString&)
 		TestTrue(TEXT("TC04 v3 starts the subject's core handicapped in its own situation only"), Own && Opp && Own->SubjectCore > 0.f && Own->SubjectCore < 1.f && Opp->SubjectCore == 1.f && Tc04->Version >= 3);
 	}
 
-	// ---- the places do what the scenarios say, each on its own layout
-	TArray<FRobotArenaLayout::FBlock> B;
+	// ---- each scenario uses its own layout (assault posts and starts: RobotDuel.Tactics.Assault)
 	const float Eyes[] = { 3.4f, 3.9f, 4.4f, 4.7f }, Bodies[] = { 2.f, 3.f, 4.f, 5.f };
-	auto Lines = [&](const FVector2D& A, const FVector2D& C)
-	{
-		int32 Clear = 0;
-		for (const float E : Eyes) for (const float H : Bodies) Clear += FRobotArenaLayout::SightBlocked(B, FVector(A.X, A.Y, E), FVector(C.X, C.Y, H)) ? 0 : 1;
-		return Clear;
-	};
 	// the AI pushes itself off a wall it stands within 1.9 + 1.2 m of (ARobotAIController::Tick): a mark closer than that
 	// is never held
 	const float Nudge = 3.1f;
 	for (const FTacticalStandScenario& Sc : S.Scenarios)
 	{
-		B = FRobotArenaLayout::Blocks(FRobotArenaLayout::Find(D, FRobotTacticalLab::LayoutOf(S, Sc)));
+		if (FRobotTacticalLab::IsAssault(Sc)) continue;
+		const TArray<FRobotArenaLayout::FBlock> B = FRobotArenaLayout::Blocks(FRobotArenaLayout::Find(D, FRobotTacticalLab::LayoutOf(S, Sc)));
+		auto Lines = [&](const FVector2D& A, const FVector2D& C)
+		{
+			int32 Clear = 0;
+			for (const float E : Eyes) for (const float H : Bodies) Clear += FRobotArenaLayout::SightBlocked(B, FVector(A.X, A.Y, E), FVector(C.X, C.Y, H)) ? 0 : 1;
+			return Clear;
+		};
 		for (const FTacticalStandSituation& X : Sc.Situations)
 		{
 			const FVector2D Sub(X.Subject.X, X.Subject.Z), Foe(X.Enemy.X, X.Enemy.Z);
@@ -184,7 +186,7 @@ bool FRobotTacticalDataTest::RunTest(const FString&)
 		TestEqual(TEXT("TC05 is played on the parapet line"), FRobotTacticalLab::LayoutOf(S, *Tc05), FString(TEXT("parapet")));
 		TestTrue(TEXT("TC05: A kneels and B stands at the same place"), Tc05->A.Policy == TEXT("kneel") && Tc05->B.Policy == TEXT("stand")
 			&& Tc05->A.Params.FindRef(TEXT("x")) == Tc05->B.Params.FindRef(TEXT("x")) && Tc05->A.Params.FindRef(TEXT("z")) == Tc05->B.Params.FindRef(TEXT("z")));
-		B = FRobotArenaLayout::Blocks(FRobotArenaLayout::Find(D, TEXT("parapet")));
+		const TArray<FRobotArenaLayout::FBlock> B = FRobotArenaLayout::Blocks(FRobotArenaLayout::Find(D, TEXT("parapet")));
 		const FChassisDef* Ch = D.Chassis.Find(TEXT("brawler"));
 		const FLegsDef* Lg = D.Legs.Find(TEXT("walker"));
 		const FTacticalStandSituation* Own = FRobotTacticalLab::FindSituation(*Tc05, TEXT("own"));
@@ -309,6 +311,131 @@ bool FRobotTacticalLadderTest::RunTest(const FString&)
 	FTacticalStandDef AbWithLevel = S;
 	AbWithLevel.Scenarios[0].Level = TEXT("rookie");
 	TestFalse(TEXT("an A/B scenario with a ladder's level is refused"), FRobotTacticalLab::Validate(AbWithLevel, D).IsEmpty());
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotTacticalAssaultTest, "RobotDuel.Tactics.Assault", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotTacticalAssaultTest::RunTest(const FString&)
+{
+	using namespace RobotTacticalLabTest;
+	FTacticalStandVerdict Rule; // 95%, 4000 resamples, 10 blocks
+	// an assault block: the defence on blue and on red, Wins of the two won by the defence
+	auto Blocks = [](int32 N, TFunctionRef<int32(int32)> Wins)
+	{
+		TArray<FRobotTacticalBlock> Out;
+		for (int32 I = 0; I < N; ++I) { FRobotTacticalBlock B; B.Seed = I; B.RunsA = 2; B.WinsA = Wins(I); Out.Add(B); }
+		return Out;
+	};
+	auto Band = [&](const TArray<FRobotTacticalBlock>& B) { return FRobotTacticalLab::JudgeBand(FRobotTacticalLab::Rate(B, Rule, 81), 0.5f, 0.8f, Rule); };
+	// 65%: both won in three blocks of ten, one of the two in the rest
+	const TArray<FRobotTacticalBlock> Edge = Blocks(50, [](int32 I) { return I % 10 == 0 || I % 10 == 4 || I % 10 == 7 ? 2 : 1; });
+	const FRobotTacticalCompare R = FRobotTacticalLab::Rate(Edge, Rule, 81);
+	TestTrue(*FString::Printf(TEXT("the defence's rate pools both sides [%.2f, %.2f]"), R.Lo, R.Hi), R.Blocks == 50 && R.RunsA == 100 && FMath::IsNearlyEqual(R.RateA, 0.65f) && R.Lo > 0.5f && R.Hi < 0.8f);
+	const FRobotTacticalJudgement Pass = Band(Edge);
+	TestTrue(*FString::Printf(TEXT("PASS: an edge that is not a wall (%s)"), *Pass.Cause), Pass.Verdict == ERobotTacticalVerdict::Pass && Pass.Cause.Contains(TEXT("has the edge")));
+	const FRobotTacticalJudgement Even = Band(Blocks(20, [](int32) { return 1; }));
+	TestTrue(*FString::Printf(TEXT("FAIL: an even split is no edge (%s)"), *Even.Cause), Even.Verdict == ERobotTacticalVerdict::Fail && Even.Cause.Contains(TEXT("no edge")));
+	TestTrue(TEXT("FAIL: a defence that loses most of its fights"), Band(Blocks(20, [](int32 I) { return I % 2; })).Verdict == ERobotTacticalVerdict::Fail);
+	const FRobotTacticalJudgement Wall = Band(Blocks(20, [](int32) { return 2; }));
+	TestTrue(*FString::Printf(TEXT("FAIL: a defence that wins every fight is too strong (%s)"), *Wall.Cause), Wall.Verdict == ERobotTacticalVerdict::Fail && Wall.Cause.Contains(TEXT("too strong")));
+	const FRobotTacticalJudgement Coin = Band(Blocks(16, [](int32 I) { return I % 2 ? 2 : 0; }));
+	TestTrue(*FString::Printf(TEXT("INCONCLUSIVE: an interval across the floor (%s)"), *Coin.Cause), Coin.Verdict == ERobotTacticalVerdict::Inconclusive && Coin.Cause.Contains(TEXT("more blocks would settle it")));
+	TestTrue(TEXT("INCONCLUSIVE: too few blocks, whatever the numbers"), Band(Blocks(5, [](int32) { return 2; })).Verdict == ERobotTacticalVerdict::Inconclusive);
+
+	// ---- the shipped assault: the outpost's line held by 1, 3 and 5 robots against as many of the same robot
+	FRobotDuelData D;
+	FTacticalStandDef S;
+	if (!LoadGame(*this, D) || !LoadStand(*this, S)) return false;
+	const FTacticalStandScenario* Ta = FRobotTacticalLab::FindScenario(S, TEXT("TA01"));
+	if (!TestNotNull(TEXT("TA01 is in the stand's data"), Ta)) return false;
+	FString Missing;
+	TestTrue(TEXT("TA01 is an assault on the outpost layout, judged by the defence's win rate"), FRobotTacticalLab::IsAssault(*Ta) && FRobotTacticalLab::LayoutOf(S, *Ta) == TEXT("outpost") && Ta->Metric == TEXT("defence"));
+	TestTrue(TEXT("TA01: defenders hold their posts, attackers go for the objective, every policy in the code"), Ta->A.Policy == TEXT("anchor") && Ta->B.Policy.IsEmpty() && FRobotTacticalLab::Implemented(*Ta, Missing));
+	TestTrue(TEXT("TA01: an edge is over half the fights, too strong is at most 85%, the objective falls in 10 s or so of a window of minutes"),
+		Ta->Floor >= 0.5f && Ta->Ceiling > Ta->Floor && Ta->Ceiling <= 0.85f && Ta->Capture >= 5.f && Ta->Capture <= 20.f && Ta->Window >= 120.f);
+	const FMapDef* Out = D.ArenaLayouts.Find(TEXT("outpost"));
+	if (!TestNotNull(TEXT("DATA.arenaLayouts has \"outpost\""), Out)) return false;
+	// on a mark: at its centre; in a mark: inside its circle
+	auto OnMark = [&](const FString& Name, const FVector2D& P) { const FWarZone* Z = FRobotArenaLayout::Mark(*Out, Name); return Z && FVector2D::Distance(FVector2D(Z->CX, Z->CZ), P) < 0.01f; };
+	auto InMark = [&](const FString& Name, const FVector2D& P) { const FWarZone* Z = FRobotArenaLayout::Mark(*Out, Name); return Z && FVector2D::Distance(FVector2D(Z->CX, Z->CZ), P) <= Z->R; };
+	const FTacticalStandSituation* Five = Ta->Situations.FindByPredicate([](const FTacticalStandSituation& X) { return X.Size == 5; });
+	if (!TestNotNull(TEXT("TA01 has a 5v5"), Five)) return false;
+	TSet<int32> Sizes;
+	for (const FTacticalStandSituation& X : Ta->Situations)
+	{
+		Sizes.Add(X.Size);
+		TestTrue(*FString::Printf(TEXT("TA01 %dv%d: the same robot on both sides at full cores, the attack plays assault"), X.Size, X.Size),
+			X.Role == TEXT("assault") && X.SubjectKit == X.EnemyKit && X.SubjectCore == 1.f && X.EnemyCore == 1.f && X.EnemyPolicy.Policy == TEXT("assault"));
+		TestTrue(*FString::Printf(TEXT("TA01 %dv%d: the objective is the outpost's own"), X.Size, X.Size), OnMark(TEXT("objective_blue"), FVector2D(X.Zone.X, X.Zone.Z)) && FMath::IsNearlyEqual(X.Zone.R, FRobotArenaLayout::Mark(*Out, TEXT("objective_blue"))->R));
+		bool bPosts = X.Posts.Num() == X.Size, bStarts = X.Starts.Num() == X.Size;
+		for (int32 I = 0; I < X.Posts.Num(); ++I)
+		{
+			// a smaller team holds the 5v5's first posts: the centre, then outward in pairs
+			bPosts &= Five->Posts.IsValidIndex(I) && FMath::IsNearlyEqual(X.Posts[I].X, Five->Posts[I].X) && FMath::IsNearlyEqual(X.Posts[I].Z, Five->Posts[I].Z);
+			bPosts &= OnMark(FString::Printf(TEXT("post_blue_%d"), I + 1), FVector2D(X.Posts[I].X, X.Posts[I].Z));
+		}
+		for (const FTacticalStandPoint& P : X.Starts) bStarts &= InMark(TEXT("staging_red"), FVector2D(P.X, P.Z));
+		TestTrue(*FString::Printf(TEXT("TA01 %dv%d: the defenders stand on the outpost's marked posts, the 5v5's first ones"), X.Size, X.Size), bPosts);
+		TestTrue(*FString::Printf(TEXT("TA01 %dv%d: the attackers start in the far staging area"), X.Size, X.Size), bStarts);
+	}
+	TestTrue(TEXT("TA01: 1v1, 3v3 and 5v5"), Sizes.Num() == 3 && Sizes.Contains(1) && Sizes.Contains(3) && Sizes.Contains(5));
+	TestTrue(TEXT("TA01: the AI's aim penalty for moving, rushing attackers and a looser leash are swept"),
+		Ta->Sweeps.ContainsByPredicate([](const FTacticalStandSweep& W) { return W.Knob.EndsWith(TEXT(".moveBloom")); })
+		&& Ta->Sweeps.ContainsByPredicate([](const FTacticalStandSweep& W) { return W.Knob == TEXT("enemy.rush"); })
+		&& Ta->Sweeps.ContainsByPredicate([](const FTacticalStandSweep& W) { return W.Knob == TEXT("a.leash"); }));
+
+	// ---- what an assault may not be: each break is refused, and named
+	auto Refused = [&](TFunctionRef<void(FTacticalStandScenario&)> Break, const TCHAR* Expect, const TCHAR* What)
+	{
+		FTacticalStandDef Bad = S;
+		Break(*Bad.Scenarios.FindByPredicate([](const FTacticalStandScenario& X) { return X.Id == TEXT("TA01"); }));
+		const TArray<FString> E = FRobotTacticalLab::Validate(Bad, D);
+		TestTrue(*FString::Printf(TEXT("%s (%s)"), What, E.Num() ? *E[0] : TEXT("no problem found")), E.ContainsByPredicate([&](const FString& P) { return P.Contains(Expect); }));
+	};
+	auto First = [](FTacticalStandScenario& X) -> FTacticalStandSituation& { return X.Situations[0]; };
+	Refused([](FTacticalStandScenario& X) { X.Metric = TEXT("won_alive"); }, TEXT("metric is defence"), TEXT("an assault judged by another metric is refused"));
+	Refused([](FTacticalStandScenario& X) { X.B.Policy = TEXT("ai"); }, TEXT("leave b out"), TEXT("an assault with a B play is refused"));
+	Refused([](FTacticalStandScenario& X) { X.Level = TEXT("rookie"); }, TEXT("same level"), TEXT("an assault with a level per side is refused"));
+	Refused([](FTacticalStandScenario& X) { X.Floor = 0.9f; }, TEXT("ceiling must be above floor"), TEXT("a floor over the ceiling is refused"));
+	Refused([](FTacticalStandScenario& X) { X.Capture = X.Window; }, TEXT("capture must be"), TEXT("a capture as long as the window is refused"));
+	Refused([](FTacticalStandScenario& X) { X.A.Policy = TEXT("peek"); }, TEXT("the defence plays anchor or ai"), TEXT("a defence that does not hold is refused"));
+	Refused([](FTacticalStandScenario& X) { X.A.Params.Add(TEXT("x"), 0.f); }, TEXT("set by the stand"), TEXT("a defence that names its own post is refused"));
+	Refused([&](FTacticalStandScenario& X) { First(X).EnemyPolicy.Params.Add(TEXT("r"), 9.f); }, TEXT("set by the stand"), TEXT("an attack that names its own objective is refused"));
+	Refused([&](FTacticalStandScenario& X) { First(X).EnemyPolicy.Policy = TEXT("anchor"); }, TEXT("the attack plays assault or ai"), TEXT("an attack that holds its start is refused"));
+	Refused([&](FTacticalStandScenario& X) { First(X).Role = TEXT("own"); }, TEXT("all assault"), TEXT("an assault situation of another role is refused"));
+	Refused([&](FTacticalStandScenario& X) { First(X).Size = 2; }, TEXT("size must be 1, 3 or 5"), TEXT("a team size the game has no battle for is refused"));
+	Refused([&](FTacticalStandScenario& X) { const FTacticalStandSituation Twin = X.Situations[0]; X.Situations.Add(Twin); }, TEXT("two situations of the same size"), TEXT("two situations of one size are refused"));
+	Refused([&](FTacticalStandScenario& X) { const FTacticalStandPoint Extra = First(X).Starts[0]; First(X).Starts.Add(Extra); }, TEXT("one post and one start per robot"), TEXT("a start without its post is refused"));
+	Refused([&](FTacticalStandScenario& X) { First(X).Posts[0].Z = -20.f; }, TEXT("within 3.1 m of a block"), TEXT("a post the AI's wall nudge would push it off is refused"));
+	Refused([&](FTacticalStandScenario& X) { First(X).Zone.R = 1.f; }, TEXT("radius of 2 m"), TEXT("a pinpoint objective is refused"));
+	Refused([&](FTacticalStandScenario& X) { First(X).Zone.Z = -24.f; }, TEXT("inside the objective"), TEXT("a post inside the objective is refused"));
+	Refused([&](FTacticalStandScenario& X) { First(X).Starts[0].Z = 0.f; }, TEXT("less than 25 m"), TEXT("an attacker starting on top of the defence is refused"));
+	Refused([](FTacticalStandScenario& X) { X.Sweeps[0].Knob = TEXT("a.x"); }, TEXT("swept by editing them"), TEXT("a sweep of a post is refused"));
+	Refused([](FTacticalStandScenario& X) { X.Layout = TEXT("no_such_layout"); }, TEXT("is not in DATA.arenaLayouts"), TEXT("an unknown layout is refused"));
+	FTacticalStandDef AbWithPosts = S;
+	AbWithPosts.Scenarios[0].Situations[0].Size = 3;
+	TestTrue(TEXT("an A/B situation with a team size is refused"), FRobotTacticalLab::Validate(AbWithPosts, D).ContainsByPredicate([](const FString& P) { return P.Contains(TEXT("are for an assault")); }));
+
+	// ---- the attackers' play: walk to the objective unseen, fight where they are when they see a defender, hold it once in
+	{
+		const FVector2D Goal(0.f, -30.f);
+		TSharedPtr<IRobotTacticalPolicy> P = RobotTacticalPolicies::Make(TEXT("assault"), { { TEXT("x"), 0.f }, { TEXT("z"), -30.f }, { TEXT("r"), 4.5f } });
+		FRobotTacticalView V = View(1.f, FVector2D(0.f, 41.f));
+		FRobotTacticalOrder O;
+		P->Think(V, O);
+		TestTrue(TEXT("assault: nobody in sight, it walks to the objective, into it"), O.MoveTo.IsSet() && O.MoveTo->Equals(Goal) && O.Arrive >= 1.f && O.Arrive < 4.5f);
+		V.Time = 5.f; V.Self.Pos = FVector2D(0.f, 10.f); V.Enemy.bVisible = true; V.Enemy.Pos = FVector2D(0.f, -22.6f); V.Enemy.Dist = 32.6f;
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		TestFalse(TEXT("assault: a defender in sight, it fights where it is, as the AI does"), O.MoveTo.IsSet());
+		V.Time = 9.f; V.Self.Pos = FVector2D(1.f, -29.f);
+		O = FRobotTacticalOrder(); P->Think(V, O);
+		TestTrue(TEXT("assault: in the objective, it holds it whatever it sees"), O.MoveTo.IsSet() && O.MoveTo->Equals(Goal));
+		TestTrue(*FString::Printf(TEXT("assault: notes when it first saw a defender and reached the objective (%s)"), *P->Notes()), P->Notes().Contains(TEXT("first_sight_s=5.0 reached_s=9.0")));
+		TSharedPtr<IRobotTacticalPolicy> Rush = RobotTacticalPolicies::Make(TEXT("assault"), { { TEXT("x"), 0.f }, { TEXT("z"), -30.f }, { TEXT("r"), 4.5f }, { TEXT("rush"), 1.f } });
+		V.Time = 5.f; V.Self.Pos = FVector2D(0.f, 10.f);
+		O = FRobotTacticalOrder(); Rush->Think(V, O);
+		TestTrue(TEXT("assault rush=1: it keeps walking under fire"), O.MoveTo.IsSet() && O.MoveTo->Equals(Goal));
+	}
 	return true;
 }
 
@@ -671,6 +798,24 @@ bool FRobotTacticalLaunchTest::RunTest(const FString&)
 	TestFalse(TEXT("a parameter the policy does not read is refused"), Checks(TEXT("a.no_such_param:1"), OnTc01));
 	TestFalse(TEXT("a factor on a policy knob is refused"), Checks(TEXT("a.exposure:x1.2"), OnTc01));
 	TestFalse(TEXT("b. in a ladder is refused"), Checks(TEXT("b.exposure:1"), OnTl01));
+	// Assaults use the same launch grid while retaining their defence and attack policies.
+	const FTacticalStandScenario* Ta01 = FRobotTacticalLab::FindScenario(S, TEXT("TA01"));
+	if (TestNotNull(TEXT("TA01 is available to the configurator"), Ta01))
+	{
+		const TArray<int32> OnAssault = { int32(Ta01 - S.Scenarios.GetData()) };
+		TestTrue(TEXT("assault launch values reach the defence's leash and the attack's rush"), Checks(TEXT("a.leash:2+enemy.rush:1"), OnAssault));
+		TestFalse(TEXT("an assault has no B policy to configure"), Checks(TEXT("b.leash:2"), OnAssault));
+		TestFalse(TEXT("an assault's posts are the stand's, not a launch value"), Checks(TEXT("a.x:0"), OnAssault));
+		TestFalse(TEXT("an assault's objective is the stand's, not a launch value"), Checks(TEXT("enemy.r:9"), OnAssault));
+		TArray<TArray<FRobotTacticalSet>> AssaultAxes;
+		if (TestTrue(TEXT("an assault can vary both team policies"), FRobotTacticalLab::ParseGrid(TEXT("a.leash:1.5/5+enemy.rush:0/1"), AssaultAxes, Error)))
+		{
+			const TArray<TArray<FRobotTacticalSet>> AssaultGrid = FRobotTacticalLab::GridPoints(AssaultAxes);
+			TestEqual(TEXT("both leash values with both rush values"), AssaultGrid.Num(), 4);
+			for (const TArray<FRobotTacticalSet>& Point : AssaultGrid)
+				TestTrue(TEXT("every assault grid point checks against its policies and game data"), FRobotTacticalLab::CheckSets(S, OnAssault, Point, D).IsEmpty());
+		}
+	}
 	FTacticalStandDef WithCVar = S;
 	WithCVar.Overrides.Add(TEXT("cvar.rd.MovementPercent"), 100.f);
 	TestTrue(TEXT("the stand file's overrides may set a console variable"), FRobotTacticalLab::Validate(WithCVar, D).IsEmpty());
