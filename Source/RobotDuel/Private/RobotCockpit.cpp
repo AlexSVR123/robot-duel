@@ -661,7 +661,8 @@ void URobotCockpitComponent::TickMotion(ARobotPawn& P, float Dt, float Motion)
 	const float Blend = [Dt](float Seconds) { return 1.f - FMath::Exp(-Dt / Seconds); }(0.05f);
 
 	// ---- the cabin rides the walk: the torso dips over each planted leg; the cabin takes part of that, the guns outside all of it
-	const float Drop = bLegged ? FMath::Max(0.f, P.HipM - float(P.TorsoPivot->GetRelativeLocation().Z) / RD_M) : 0.f;
+	// (kneeling is not a step: the cabin goes down with the hull, so its drop is left out)
+	const float Drop = bLegged ? FMath::Max(0.f, P.HipM - (float(P.TorsoPivot->GetRelativeLocation().Z) + P.KneelDropCm()) / RD_M) : 0.f;
 	if (!bHavePrev) DropMean = Drop;
 	DropMean += (Drop - DropMean) * (1.f - FMath::Exp(-Dt / 0.5f));
 	const float Bob = Drop - DropMean; // m; above zero = lower than the average of the last steps
