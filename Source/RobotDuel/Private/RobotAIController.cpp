@@ -54,6 +54,13 @@ namespace
 	}
 	bool VisiblePoint(const ARobotPawn* R,const ARobotPawn* T,const FVector& O,const FVector& P)
 	{return RobotPerception::VisiblePoint(R,T,O,P);}
+	/** DATA.aiRules: what every pilot weighs the same way whatever its level (the code's old constants while no data is loaded). */
+	const FAIRulesDef& AiRulesOf(const UObject* Context)
+	{
+		static const FAIRulesDef Defaults;
+		const URobotDuelDataSubsystem* S = URobotDuelDataSubsystem::Get(Context);
+		return S && S->IsLoaded() ? S->GetData().AiRules : Defaults;
+	}
 
 }
 
@@ -388,21 +395,22 @@ FString ARobotAIController::Decide()
 	const URobotModuleComponent* MC = URobotModuleComponent::Of(R);
 	const bool bFixer = (R->SuperId == TEXT("repair") && R->SuperCd <= 2.f) || (MC && MC->HasFixer()); // repair super or a working repair / patch drone
 	const bool bShieldDown = MC && MC->HasShield() && !MC->ShieldUp() && MC->ShieldReboot > 2.f;
-	const bool bHurt = Core < 0.5f || Me < 0.55f;
+	const FAIRulesDef& Tune = AiRulesOf(this);
+	const bool bHurt = Core < Tune.HurtCore || Me < Tune.HurtHealth;
 	HealCd = FMath::Max(0.f, HealCd - 0.5f);
-	if (Tactic == TEXT("heal")) { HealT += 0.5f; if (HealT > 14.f) { HealCd = 10.f; HealT = 0.f; } }
+	if (Tactic == TEXT("heal")) { HealT += 0.5f; if (HealT > Tune.HealMaxTime) { HealCd = Tune.HealCooldown; HealT = 0.f; } }
 	else HealT = 0.f;
 	const bool bCanHeal = HealCd <= 0.f;
-	if (bCanHeal && Tactic == TEXT("heal") && (bFixer || bShieldDown) && (Core < 0.8f || Me < 0.75f) && Dist > 9.f) return TEXT("heal"); // stay until patched up
-	if (bCanHeal && ((bHurt && bFixer && Me < Them + 0.15f && Dist > 9.f) || (bShieldDown && Me < Them && Dist > 12.f))) return TEXT("heal");
+	if (bCanHeal && Tactic == TEXT("heal") && (bFixer || bShieldDown) && (Core < Tune.HealStayCore || Me < Tune.HealStayHealth) && Dist > Tune.HealMinDist) return TEXT("heal"); // stay until patched up
+	if (bCanHeal && ((bHurt && bFixer && Me < Them + Tune.HealMargin && Dist > Tune.HealMinDist) || (bShieldDown && Me < Them && Dist > Tune.ShieldHealDist))) return TEXT("heal");
 	if(!Visible)return TEXT("hold");
 	// a ready Ground slam only works up close: go in for the stamp while healthy
 	if (R->SuperId == TEXT("slam") && R->SuperReady() && Me > 0.45f && Dist < 45.f && !R->IsImmobile()) return TEXT("rush");
 	const float MyReach = R->Reach(), TheirReach = T->Reach();
-	const bool bFaster = R->Stats.Speed > T->Stats.Speed * 1.12f;
-	if (MyReach <= 24.f) return TEXT("rush");
-	if (bFaster && MyReach > TheirReach + 6.f) return TEXT("kite");
-	if (R->Stats.Turn > T->Stats.Turn * 1.25f && bFaster) return TEXT("flank");
+	const bool bFaster = R->Stats.Speed > T->Stats.Speed * Tune.FasterRatio;
+	if (MyReach <= Tune.RushReach) return TEXT("rush");
+	if (bFaster && MyReach > TheirReach + Tune.KiteReachMargin) return TEXT("kite");
+	if (R->Stats.Turn > T->Stats.Turn * Tune.FlankTurnRatio && bFaster) return TEXT("flank");
 	return TEXT("hold");
 }
 
@@ -637,17 +645,18 @@ void ARobotAIController::Tick(float Dt)
 	DroneSeen=DroneVisible?DroneSeen+Dt:0.f;
 
 	// movement: hold preferred range, orbit, avoid cover and the wall
+	const FAIRulesDef& Tune = DD.AiRules;
 	OrbitT -= Dt;
-	if (OrbitT <= 0.f) { OrbitDir *= -1.f; OrbitT = FMath::FRandRange(3.f, 6.f); }
+	if (OrbitT <= 0.f) { OrbitDir *= -1.f; OrbitT = FMath::FRandRange(Tune.OrbitSwapMin, FMath::Max(Tune.OrbitSwapMin, Tune.OrbitSwapMax)); }
 	Hid = bLos ? 0.f : Hid + Dt;
 	float WantR = InWave > 0.f ? FMath::Min(RangeM, InWave) : RangeM, OrbitK = 1.f;
 	if (Ord) WantR = FMath::Min(WantR * FMath::Clamp(Ord->RangeScale, 0.7f, 1.5f), FMath::Max(WantR, R->Reach() * 0.9f)); // the team plan: closer for a push, further for a line
-	if (Tactic == TEXT("kite") && CurrentVisual) { WantR = FMath::Min(R->Reach() * 0.9f, T->Reach() + 5.f); OrbitK = 1.5f; }
-	else if (Tactic == TEXT("rush") || Tactic == TEXT("close")) { WantR = FMath::Min(RangeM, 7.f); OrbitK = 0.6f; }
+	if (Tactic == TEXT("kite") && CurrentVisual) { WantR = FMath::Min(R->Reach() * Tune.KiteReachShare, T->Reach() + Tune.KiteStandOff); OrbitK = Tune.KiteOrbit; }
+	else if (Tactic == TEXT("rush") || Tactic == TEXT("close")) { WantR = FMath::Min(RangeM, Tune.RushRange); OrbitK = Tune.RushOrbit; }
 	else if (Tactic == TEXT("flank") && CurrentVisual)
 	{
 		// circle the way that gets behind the enemy's torso
-		WantR = RangeM * 0.8f; OrbitK = 1.8f;
+		WantR = RangeM * Tune.FlankRangeShare; OrbitK = Tune.FlankOrbit;
 		const FVector2D Ef(FMath::Cos(T->TorsoYaw), FMath::Sin(T->TorsoYaw));
 		const float Side = Ef.X * -To.Y - Ef.Y * -To.X;
 		OrbitDir = Side > 0.f ? -1.f : 1.f;
@@ -673,11 +682,11 @@ void ARobotAIController::Tick(float Dt)
 		// circling faster lost sight of its target behind cover more often than it gained a side shot.
 		if (FMath::Abs(Gap) < 0.8f) { OrbitDir = Gap > 0.f ? 1.f : -1.f; OrbitT = FMath::Max(OrbitT, 1.f); }
 	}
-	if (Hid > 2.5f && !bHoldBack) { WantR = 7.f; OrbitK = 1.6f; } // the enemy is hiding: go round the cover after it
+	if (Hid > Tune.ChaseAfter && !bHoldBack) { WantR = Tune.ChaseRange; OrbitK = Tune.ChaseOrbit; } // the enemy is hiding: go round the cover after it
 	const float Radial = FMath::Clamp((Dist - WantR) / FMath::Max(4.f, WantR), -1.f, 1.f);
-	const FVector2D Tang = FVector2D(-To.Y, To.X) * (OrbitDir * L.Orbit * OrbitK * (bLos ? 0.8f : 1.4f));
-	FVector2D Mv = To * (Radial * 1.2f) + Tang;
-	if (Tactic == TEXT("rush") || Tactic == TEXT("close")) Mv += FVector2D(-To.Y, To.X) * (FMath::Sin(C->Time * 2.3f + R->Team) * 0.7f); // weave on the way in
+	const FVector2D Tang = FVector2D(-To.Y, To.X) * (OrbitDir * L.Orbit * OrbitK * (bLos ? Tune.OrbitSeen : Tune.OrbitUnseen));
+	FVector2D Mv = To * (Radial * Tune.RadialGain) + Tang;
+	if (Tactic == TEXT("rush") || Tactic == TEXT("close")) Mv += FVector2D(-To.Y, To.X) * (FMath::Sin(C->Time * 2.3f + R->Team) * Tune.RushWeave); // weave on the way in
 
 	// Somewhere to walk to: the war mode's goal first, otherwise the team's order.
 	//  - a firm order (flank, regroup, fall back, cover an ally) is followed by a pilot that is not in a fight of
@@ -752,7 +761,7 @@ void ARobotAIController::Tick(float Dt)
 	// would walk it out of cover whenever the enemy is out of sight; a war goal, a script's place, a leash, backing off to
 	// heal, rushing and flanking come first.
 	const bool bCoverFight = CoverOn() && bKnown && !T->IsOut() && !T->bSafe && !Goal.IsSet() && !Scripted.MoveTo.IsSet() && !Leash.IsSet()
-		&& !bFlee && InWave <= 0.f && !R->IsImmobile() && (Tactic == TEXT("hold") || Tactic == TEXT("kite")) && Dist <= R->Reach() * 1.5f;
+		&& !bFlee && InWave <= 0.f && !R->IsImmobile() && (Tactic == TEXT("hold") || Tactic == TEXT("kite")) && Dist <= R->Reach() * Tune.CoverReachShare;
 	bool bCoverWay = false;
 	if (!bCoverFight) Cover.Drop();
 	else if (FightFromCover(P, Tp, Dt, CurrentVisual, Mv, bCoverWay)) { Travel.Reset(); bRouted = false; }
@@ -989,7 +998,7 @@ bool ARobotAIController::CoverOn() const
 {
 	const int32 V = CVarCover.GetValueOnGameThread();
 	const ARobotPawn* R = Robot();
-	if (!R || L.Tactics < 0.5f || !(V == 1 || (V == 2 && R->Team == 0) || (V == 3 && R->Team == 1))) return false;
+	if (!R || L.Tactics < AiRulesOf(this).CoverMinTactics || !(V == 1 || (V == 2 && R->Team == 0) || (V == 3 && R->Team == 1))) return false;
 	const UWorld* W = GetWorld();
 	const ARobotDuelGameMode* G = W ? W->GetAuthGameMode<ARobotDuelGameMode>() : nullptr;
 	const ARobotArena* A = ARobotArena::Find(this);
@@ -1041,9 +1050,14 @@ FRobotCoverRhythm::FRules ARobotAIController::CoverRules() const
 {
 	// a careful pilot (DATA.ai tactics) shows itself for less time; a slow one waits longer behind the block
 	FRobotCoverRhythm::FRules Rules;
+	const FAIRulesDef& Tune = AiRulesOf(this);
 	const float Care = FMath::Clamp(L.Tactics, 0.f, 1.f);
-	Rules.Exposure = 1.5f + 2.f * (1.f - Care);
-	Rules.Rest = 0.6f + 0.8f * (1.f - Care) + L.Reaction;
+	Rules.Exposure = Tune.CoverExposure + Tune.CoverExposureCare * (1.f - Care);
+	Rules.Rest = Tune.CoverRest + Tune.CoverRestCare * (1.f - Care) + L.Reaction;
+	Rules.Wound = Tune.CoverWound;
+	Rules.OutTimeout = Tune.CoverOutTimeout;
+	Rules.Quiet = Tune.CoverQuiet;
+	Rules.Push = Tune.CoverPush;
 	return Rules;
 }
 
@@ -1111,7 +1125,8 @@ bool ARobotAIController::FightFromCover(const FVector& P, const FVector& Tp, flo
 	const FVector2D Enemy = CoverMetres(V2(Tp));
 	CoverPickT -= Dt;
 	// a spot is kept until the enemy has moved some way, or the pilot is seen where it hides
-	if (CoverPickT <= 0.f && (!CoverSpot.IsSet() || FVector2D::Distance(Enemy, CoverVs) > 6.f || CoverExposed > 0.8f))
+	const FAIRulesDef& Tune = AiRulesOf(this);
+	if (CoverPickT <= 0.f && (!CoverSpot.IsSet() || FVector2D::Distance(Enemy, CoverVs) > Tune.CoverRepick || CoverExposed > Tune.CoverSeenRepick))
 	{
 		CoverPickT = 1.f;
 		FRobotCoverAsk Ask;

@@ -162,6 +162,31 @@ The tactical stand's level ladder `TL01` checks the result: a Rookie flying the 
 most about one duel in ten ([TACTICS.md](TACTICS.md), "Level ladder"). `RobotDuel.AI.Levels` checks the ordering and the
 pacing arithmetic.
 
+## Shared rules (`aiRules`)
+
+What every pilot weighs the same way whatever its level is DATA `aiRules` (`FAIRulesDef`), so that the tactical stand
+can turn each value at launch (`set=aiRules.rushReach:30`, `vary=aiRules.coverExposure:1/1.5/2`; [TACTICS.md](TACTICS.md),
+"Launch values") without a new build. The values are the ones the code had before they were data, and
+`RobotDuel.Tactics.Launch` checks that the data still holds them:
+
+- **choosing a tactic** (`Decide`): hurt below `hurtCore` 0.5 of its core or `hurtHealth` 0.55 of its health; backing
+  off to heal (`healMargin`, `healMinDist`, `shieldHealDist`, `healStayCore`, `healStayHealth`, `healMaxTime`,
+  `healCooldown`); rush with a reach of at most `rushReach` 24 m; faster than the enemy by `fasterRatio` 1.12, kite
+  with `kiteReachMargin` 6 m more reach, flank with `flankTurnRatio` 1.25 times its turn rate;
+- **the range held** (`Tick`): kiting at `kiteReachShare` 0.9 of its reach or `kiteStandOff` 5 m beyond the enemy's,
+  rushing to `rushRange` 7 m weaving by `rushWeave`, flanking at `flankRangeShare` 0.8, going round the cover after an
+  enemy hidden for `chaseAfter` 2.5 s to `chaseRange` 7 m, how hard it circles (`kiteOrbit`, `rushOrbit`,
+  `flankOrbit`, `chaseOrbit`, `orbitSeen`, `orbitUnseen`), walks in or out (`radialGain`) and turns the way it circles
+  (`orbitSwapMin` to `orbitSwapMax` s);
+- **fighting from cover** (below): who (`coverMinTactics`, `coverReachShare`), the peek's length (`coverExposure` plus
+  `coverExposureCare` times one less `tactics`), the rest behind the block (`coverRest`, `coverRestCare`, plus the
+  reaction), going back early (`coverWound`, `coverOutTimeout`), the stand-off breaker (`coverQuiet`, `coverPush`) and a
+  new spot (`coverRepick` m, `coverSeenRepick` s).
+
+How the legs answer the throttle, for every robot whoever drives it, is DATA `rules.movement` (`FMovementRules`): walking
+backwards at `reverse` 0.55 of top speed, braking at `brake` 1.6 times the acceleration, damaged legs cutting
+acceleration to no less than `accelFloor` 0.35.
+
 ## Long shots
 
 A gun's authored range is where it is meant to be used, not where its rounds stop: bullets, shells, rockets

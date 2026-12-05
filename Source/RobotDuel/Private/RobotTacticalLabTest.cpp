@@ -8,7 +8,10 @@
 //  - FairInformation: what a policy is told depends only on what a person could see or hear, and the policy files reach
 //    nothing else (the same rule as Tools/check_repository.py);
 //  - Policies: each policy does what its scenario needs from the view alone, and two copies fed the same views agree;
-//  - Knobs: sweeps and overrides read and write the game's data by path and can put every value back.
+//  - Knobs: sweeps and overrides read and write the game's data by path and can put every value back;
+//  - Launch: set= and vary= read as the docs say, a grid has every combination, launch values are checked against the
+//    stand and the data, every listed knob resolves, and the AI and movement constants moved into the data (aiRules,
+//    rules.movement) hold the values the code had, so moving them changed no fight.
 #include "RobotTacticalLab.h"
 #if WITH_DEV_AUTOMATION_TESTS
 #include "RobotArenaLayout.h"
@@ -16,10 +19,14 @@
 #include "RobotTacticalPolicy.h"
 #include "RobotTacticalSight.h"
 #include "RobotLegFit.h"
+#include "Dom/JsonObject.h"
 #include "JsonObjectConverter.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "UObject/UnrealType.h"
 
 namespace RobotTacticalLabTest
 {
@@ -572,6 +579,121 @@ bool FRobotTacticalKnobsTest::RunTest(const FString&)
 	if (LoadStand(*this, S))
 		if (const FTacticalStandScenario* Tc04 = FRobotTacticalLab::FindScenario(S, TEXT("TC04")))
 			TestTrue(*FString::Printf(TEXT("the TC04 sweep includes the laser's own heat store (%.0f)"), Derived), Tc04->Sweeps.Num() > 0 && Tc04->Sweeps[0].Values.ContainsByPredicate([&](float X) { return FMath::IsNearlyEqual(X, Derived, 0.5f); }));
+	return true;
+}
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRobotTacticalLaunchTest, "RobotDuel.Tactics.Launch", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FRobotTacticalLaunchTest::RunTest(const FString&)
+{
+	using namespace RobotTacticalLabTest;
+	FString Error;
+
+	// set=: knob:value pairs joined by +, a value a number or a factor
+	TArray<FRobotTacticalSet> Sets;
+	TestTrue(TEXT("set= reads a data knob, a policy knob and a factor"), FRobotTacticalLab::ParseSets(TEXT("reactors.standard.cooling:22+a.exposure:1.2+weapons.laser.damage:x1.1"), Sets, Error));
+	if (TestEqual(TEXT("three values"), Sets.Num(), 3))
+	{
+		TestTrue(TEXT("cooling 22"), Sets[0].Knob == TEXT("reactors.standard.cooling") && Sets[0].Value == 22. && !Sets[0].bScale);
+		TestTrue(TEXT("exposure 1.2"), Sets[1].Knob == TEXT("a.exposure") && FMath::IsNearlyEqual(Sets[1].Value, 1.2));
+		TestTrue(TEXT("laser damage times 1.1"), Sets[2].bScale && FMath::IsNearlyEqual(Sets[2].Value, 1.1) && Sets[2].ValueText() == TEXT("x1.1"));
+		TestTrue(TEXT("a factor works on the value the knob holds"), FMath::IsNearlyEqual(FRobotTacticalLab::Resolve(Sets[2], 20.), 22.) && FRobotTacticalLab::Resolve(Sets[0], 28.) == 22.);
+	}
+	TestTrue(TEXT("negative values"), FRobotTacticalLab::ParseSets(TEXT("b.x:-4.5"), Sets, Error) && Sets.Num() == 1 && Sets[0].Value == -4.5);
+	TestFalse(TEXT("a knob without a value is refused"), FRobotTacticalLab::ParseSets(TEXT("reactors.standard.cooling"), Sets, Error));
+	TestFalse(TEXT("an empty value is refused"), FRobotTacticalLab::ParseSets(TEXT("a.exposure:"), Sets, Error));
+	TestFalse(TEXT("a value that is not a number is refused"), FRobotTacticalLab::ParseSets(TEXT("a.exposure:long"), Sets, Error));
+	TestFalse(TEXT("a knob given twice is refused"), FRobotTacticalLab::ParseSets(TEXT("a.exposure:1+A.Exposure:2"), Sets, Error));
+
+	// vary=: one axis per knob, values by / or as a range lo..hi@n; the grid is every combination
+	TArray<TArray<FRobotTacticalSet>> Axes;
+	TestTrue(TEXT("vary= reads a list and a range"), FRobotTacticalLab::ParseGrid(TEXT("reactors.standard.cooling:28/22/18+a.exposure:1..2@3"), Axes, Error));
+	if (TestEqual(TEXT("two axes"), Axes.Num(), 2) && TestEqual(TEXT("three values on each"), Axes[0].Num() + Axes[1].Num(), 6))
+	{
+		TestTrue(TEXT("the list in the order given"), Axes[0][0].Value == 28. && Axes[0][2].Value == 18.);
+		TestTrue(TEXT("the range evenly from lo to hi, both included"), Axes[1][0].Value == 1. && FMath::IsNearlyEqual(Axes[1][1].Value, 1.5) && Axes[1][2].Value == 2.);
+		const TArray<TArray<FRobotTacticalSet>> Grid = FRobotTacticalLab::GridPoints(Axes);
+		if (TestEqual(TEXT("3 x 3 points"), Grid.Num(), 9))
+		{
+			TestTrue(TEXT("each point sets both knobs"), Grid[4].Num() == 2 && Grid[4][0].Knob == TEXT("reactors.standard.cooling") && Grid[4][1].Knob == TEXT("a.exposure"));
+			TestTrue(TEXT("the last axis turns fastest"), Grid[0][0].Value == 28. && Grid[0][1].Value == 1. && FMath::IsNearlyEqual(Grid[1][1].Value, 1.5) && Grid[3][0].Value == 22. && Grid[8][0].Value == 18. && Grid[8][1].Value == 2.);
+		}
+	}
+	TestTrue(TEXT("a factor range"), FRobotTacticalLab::ParseGrid(TEXT("legs.walker.speed:x0.8..x1.2@5"), Axes, Error) && Axes.Num() == 1 && Axes[0].Num() == 5 && Axes[0][0].bScale && Axes[0][4].bScale && FMath::IsNearlyEqual(Axes[0][2].Value, 1.));
+	TestTrue(TEXT("lists and ranges mix"), FRobotTacticalLab::ParseGrid(TEXT("rules.overheatResume:0/0.2..0.6@3"), Axes, Error) && Axes.Num() == 1 && Axes[0].Num() == 4);
+	TestFalse(TEXT("a range needs @n"), FRobotTacticalLab::ParseGrid(TEXT("a.exposure:1..2"), Axes, Error));
+	TestFalse(TEXT("a range needs at least two values"), FRobotTacticalLab::ParseGrid(TEXT("a.exposure:1..2@1"), Axes, Error));
+	TestFalse(TEXT("a range is numbers or factors at both ends"), FRobotTacticalLab::ParseGrid(TEXT("legs.walker.speed:x0.8..1.2@3"), Axes, Error));
+	TestFalse(TEXT("an axis given twice is refused"), FRobotTacticalLab::ParseGrid(TEXT("a.exposure:1/2+a.exposure:3"), Axes, Error));
+	TestFalse(*FString::Printf(TEXT("a grid of more than %d points is refused"), FRobotTacticalLab::MaxGridPoints), FRobotTacticalLab::ParseGrid(TEXT("a.exposure:1..2@64+a.rest:0..1@64"), Axes, Error));
+	TestEqual(TEXT("no axes, no points"), FRobotTacticalLab::GridPoints(TArray<TArray<FRobotTacticalSet>>()).Num(), 0);
+
+	// launch values are checked against the stand and the data before a run starts
+	FRobotDuelData D;
+	FTacticalStandDef S;
+	if (!LoadGame(*this, D) || !LoadStand(*this, S)) return false;
+	const FTacticalStandScenario* Tc01 = FRobotTacticalLab::FindScenario(S, TEXT("TC01"));
+	const FTacticalStandScenario* Tl01 = FRobotTacticalLab::FindScenario(S, TEXT("TL01"));
+	if (!TestNotNull(TEXT("TC01"), Tc01) || !TestNotNull(TEXT("TL01"), Tl01)) return false;
+	const TArray<int32> OnTc01 = { int32(Tc01 - S.Scenarios.GetData()) }, OnTl01 = { int32(Tl01 - S.Scenarios.GetData()) };
+	auto Checks = [&](const TCHAR* Spec, const TArray<int32>& On)
+	{
+		TArray<FRobotTacticalSet> Given;
+		FString Why;
+		return FRobotTacticalLab::ParseSets(Spec, Given, Why) && FRobotTacticalLab::CheckSets(S, On, Given, D).IsEmpty();
+	};
+	TestTrue(TEXT("data knobs, the shared AI rules, the movement rules and a console variable check"), Checks(TEXT("reactors.standard.cooling:22+aiRules.rushReach:30+rules.movement.reverse:0.7+ai.normal.peekReaction:x0.5+cvar.rd.MovementPercent:100"), OnTc01));
+	TestTrue(TEXT("a policy parameter TC01's peek reads checks"), Checks(TEXT("a.exposure:1"), OnTc01));
+	TestFalse(TEXT("a data path that does not resolve is refused"), Checks(TEXT("reactors.no_such.cooling:22"), OnTc01));
+	TestFalse(TEXT("a console variable the game does not have is refused"), Checks(TEXT("cvar.rd.NoSuchVariable:1"), OnTc01));
+	TestFalse(TEXT("a parameter the policy does not read is refused"), Checks(TEXT("a.no_such_param:1"), OnTc01));
+	TestFalse(TEXT("a factor on a policy knob is refused"), Checks(TEXT("a.exposure:x1.2"), OnTc01));
+	TestFalse(TEXT("b. in a ladder is refused"), Checks(TEXT("b.exposure:1"), OnTl01));
+	FTacticalStandDef WithCVar = S;
+	WithCVar.Overrides.Add(TEXT("cvar.rd.MovementPercent"), 100.f);
+	TestTrue(TEXT("the stand file's overrides may set a console variable"), FRobotTacticalLab::Validate(WithCVar, D).IsEmpty());
+	FString Name;
+	TestTrue(TEXT("cvar.<name> is a console variable"), FRobotTacticalLab::SplitCVarKnob(TEXT("cvar.rd.AI.Cover"), Name) && Name == TEXT("rd.AI.Cover"));
+	TestFalse(TEXT("a data path is not"), FRobotTacticalLab::SplitCVarKnob(TEXT("reactors.standard.cooling"), Name));
+
+	// every knob the list names resolves, and holds what the data holds
+	TArray<TPair<FString, double>> Knobs;
+	FRobotTacticalLab::ListKnobs(D, Knobs);
+	TestTrue(TEXT("the list has the game data's numbers"), Knobs.Num() > 500);
+	auto Listed = [&](const TCHAR* Path, double Want)
+	{
+		const TPair<FString, double>* K = Knobs.FindByPredicate([&](const TPair<FString, double>& P) { return P.Key.Equals(Path, ESearchCase::IgnoreCase); });
+		return K && FMath::IsNearlyEqual(K->Value, Want, 1.e-4);
+	};
+	TestTrue(TEXT("reactors.standard.cooling is listed with its value"), Listed(TEXT("reactors.standard.cooling"), D.Reactors[TEXT("standard")].Cooling));
+	TestTrue(TEXT("ai.normal.peekReaction is listed"), Listed(TEXT("ai.normal.peekReaction"), D.Ai[TEXT("normal")].PeekReaction));
+	TestTrue(TEXT("aiRules.rushReach is listed"), Listed(TEXT("aiRules.rushReach"), D.AiRules.RushReach));
+	TestTrue(TEXT("rules.movement.brake is listed"), Listed(TEXT("rules.movement.brake"), D.Rules.Movement.Brake));
+	TestFalse(TEXT("the transient movement pace is not a knob"), Knobs.ContainsByPredicate([](const TPair<FString, double>& P) { return P.Key.Contains(TEXT("movementPace")); }));
+	int32 Unresolved = 0;
+	for (const TPair<FString, double>& K : Knobs) { double V = 0.; if (!FRobotTacticalLab::GetKnob(D, K.Key, V, Error)) ++Unresolved; }
+	TestEqual(TEXT("every listed knob resolves"), Unresolved, 0);
+
+	// the AI and movement constants came out of the code with the values it had: the data holds them, every one
+	const FAIRulesDef CodeAi;
+	int32 AiFields = 0;
+	for (TFieldIterator<FFloatProperty> It(FAIRulesDef::StaticStruct()); It; ++It, ++AiFields)
+		TestEqual(*FString::Printf(TEXT("aiRules.%s is the value the code had"), *It->GetName()), It->GetPropertyValue_InContainer(&D.AiRules), It->GetPropertyValue_InContainer(&CodeAi));
+	const FMovementRules CodeMove;
+	int32 MoveFields = 0;
+	for (TFieldIterator<FFloatProperty> It(FMovementRules::StaticStruct()); It; ++It, ++MoveFields)
+		TestEqual(*FString::Printf(TEXT("rules.movement.%s is the value the code had"), *It->GetName()), It->GetPropertyValue_InContainer(&D.Rules.Movement), It->GetPropertyValue_InContainer(&CodeMove));
+	FString Json;
+	TSharedPtr<FJsonObject> Root;
+	const bool bRead = FFileHelper::LoadFileToString(Json, *(FPaths::ProjectContentDir() / TEXT("Data/RobotDuelData.json")));
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(Json);
+	if (bRead && FJsonSerializer::Deserialize(Reader, Root) && Root.IsValid())
+	{
+		const TSharedPtr<FJsonObject>* Ai = nullptr;
+		const TSharedPtr<FJsonObject>* Rules = nullptr;
+		const TSharedPtr<FJsonObject>* MoveJson = nullptr;
+		TestTrue(TEXT("RobotDuelData.json writes every aiRules value"), Root->TryGetObjectField(TEXT("aiRules"), Ai) && Ai && (*Ai)->Values.Num() == AiFields);
+		TestTrue(TEXT("RobotDuelData.json writes every rules.movement value"), Root->TryGetObjectField(TEXT("rules"), Rules) && Rules && (*Rules)->TryGetObjectField(TEXT("movement"), MoveJson) && MoveJson && (*MoveJson)->Values.Num() == MoveFields);
+	}
+	else AddError(TEXT("RobotDuelData.json does not read as JSON"));
 	return true;
 }
 #endif
