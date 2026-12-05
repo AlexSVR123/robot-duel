@@ -1,6 +1,7 @@
 #include "RobotWar.h"
 #include "RobotLocale.h"
 #include "RobotHitCallouts.h"
+#include "RobotMatchStats.h"
 #include "RobotDiagnostics.h"
 #include "RobotCodex.h"
 #include "RobotOnline.h"
@@ -1446,6 +1447,7 @@ void ARobotWar::PickLoot(ARobotPawn* R, FWarLoot& Q)
 	const int32 Idx = EconomyIndex(R);
 	if (Idx == INDEX_NONE) return;
 	FWarSide& P = Economy(Idx);
+	++R->Tally.Loot; // the results table's activity
 	TArray<FString> Got, Ups;
 	for (const FString& Key : Q.Keys)
 	{
@@ -1956,6 +1958,9 @@ void ARobotWar::TickPoints(float Dt)
 			for (ARobotPawn* R : C->AllRobots())
 				if (IsValid(R) && !R->IsOut() && R->Team >= 0 && R->Team < 2 && DistM(R, Cc) < Z.R) ++N[R->Team];
 		PointCount[p] = FIntPoint(N[0], N[1]);
+		if (bFight && C && N[0] + N[1] > 0) // the results table: time on the point, contested or not
+			for (ARobotPawn* R : C->AllRobots())
+				if (IsValid(R) && !R->IsOut() && R->Team >= 0 && R->Team < 2 && DistM(R, Cc) < Z.R) FRobotMatchStats::NotePoint(*R, Dt, N[0] > 0 && N[1] > 0);
 		const int32 OldOwner = PointOwner[p];
 		if (bFight && (N[0] == 0) != (N[1] == 0))
 		{

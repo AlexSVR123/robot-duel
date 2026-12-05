@@ -9,6 +9,7 @@
 #include "RobotAtmosphere.h"
 #include "RobotHitFeedback.h"
 #include "RobotHitCallouts.h"
+#include "RobotMatchStats.h"
 #include "RobotPartLockTelemetry.h"
 #include "RobotCritZones.h"
 #include "RobotLossCause.h"
@@ -120,6 +121,7 @@ void URobotCombatSubsystem::Tick(float Dt)
 		if (F.Age > 1.1f) Floaters.RemoveAtSwap(i);
 	}
 	FRobotHitCallouts::Tick(GetWorld());
+	FRobotMatchStats::Tick(GetWorld(), Dt);
 }
 
 // ------------------------------------------------------------------ robots
@@ -604,6 +606,7 @@ void URobotCombatSubsystem::CreditSupers(ARobotPawn* T, ARobotPawn* Src, float D
 	T->CreditSuperAction(Dealt, true);
 	if (Src && Src != T && Src->Team != T->Team) Src->CreditSuperAction(Dealt, false);
 	FRobotHitCallouts::ReportDealt(Src, T, Dealt, Zone); // the damage counter (RobotHitCallouts.h)
+	FRobotMatchStats::NoteDamage(T, Src, Dealt); // assists and time in combat for the results table
 }
 
 float URobotCombatSubsystem::DamageTileRaw(ARobotPawn* T, int32 TileIdx, float Dmg, ARobotPawn* Src, float Pen, bool bNoBleed)
@@ -734,6 +737,7 @@ void URobotCombatSubsystem::HurtPilot(ARobotPawn* T, float D, ARobotPawn* Src)
 		T->bKO = true;
 		++T->Tally.Deaths;
 		if(IsValid(Src) && Src!=T && Src->Team!=T->Team)++Src->Tally.Kills;
+		FRobotMatchStats::NoteKill(Src, T);
 		FRobotHitCallouts::ReportKill(Src, T);
 		T->OnCockpitBroken();
 		Log(FString::Printf(TEXT("%s: pilot knocked out"), *T->RobotName), T->TeamColor);
@@ -836,7 +840,7 @@ void URobotCombatSubsystem::DestroyRobot(ARobotPawn* T, ARobotPawn* Src)
 		if(IsValid(Src) && Src!=T && Src->Team!=T->Team)++Src->Tally.Kills;
 	}
 	T->bDead = true;
-	if (bWasIn) FRobotHitCallouts::ReportKill(Src, T); // a pilot knocked out earlier was reported then
+	if (bWasIn) { FRobotMatchStats::NoteKill(Src, T); FRobotHitCallouts::ReportKill(Src, T); } // a pilot knocked out earlier was reported then
 	FRobotPartLockTelemetry::PartDestroyed(T, NTorso, Src);
 	Log(FString::Printf(TEXT("%s: core destroyed"), *T->RobotName), T->TeamColor);
 	const FVector Tp = T->TorsoPos();

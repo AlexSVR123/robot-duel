@@ -297,13 +297,32 @@ struct ROBOTDUEL_API FRobotNetHealth
 	UPROPERTY() uint16 Kills = 0;
 	UPROPERTY() uint16 Deaths = 0;
 	UPROPERTY() uint16 Captures = 0;
+	// the results table (RobotMatchScore.h): whole seconds; Feats bit 0 the first kill
+	UPROPERTY() uint16 Assists = 0;
+	UPROPERTY() uint16 PointSec = 0;
+	UPROPERTY() uint16 ContestSec = 0;
+	UPROPERTY() uint16 AliveSec = 0;
+	UPROPERTY() uint16 CombatSec = 0;
+	UPROPERTY() uint8 BestStreak = 0;
+	UPROPERTY() uint8 BestChain = 0;
+	UPROPERTY() uint8 LastStanding = 0;
+	UPROPERTY() uint8 HeldLine = 0;
+	UPROPERTY() uint8 Feats = 0;
+	UPROPERTY() uint16 DistanceM = 0;
+	UPROPERTY() uint16 PursuitSec = 0;
+	UPROPERTY() uint16 NearPointSec = 0;
+	UPROPERTY() uint16 PressureSec = 0;
+	UPROPERTY() uint16 Loot = 0;
 
 	bool operator==(const FRobotNetHealth& O) const
 	{
 		return PartHp == O.PartHp && PartFlags == O.PartFlags && TileHp == O.TileHp && TileFlags == O.TileFlags && GunHeat == O.GunHeat && GunFlags == O.GunFlags
 			&& PilotHp == O.PilotHp && PilotMax == O.PilotMax && Heat == O.Heat && Bits == O.Bits && SuperCd == O.SuperCd && SuperBusy == O.SuperBusy && SuperCharges == O.SuperCharges
 			&& ShieldHp == O.ShieldHp && FxTurn == O.FxTurn && TallyDmg == O.TallyDmg && TallyShots == O.TallyShots && TallyHits == O.TallyHits
-			&& TallyParts == O.TallyParts && TallyPlates == O.TallyPlates && TallyRics == O.TallyRics && TallyDrones == O.TallyDrones && Kills == O.Kills && Deaths == O.Deaths && Captures == O.Captures;
+			&& TallyParts == O.TallyParts && TallyPlates == O.TallyPlates && TallyRics == O.TallyRics && TallyDrones == O.TallyDrones && Kills == O.Kills && Deaths == O.Deaths && Captures == O.Captures
+			&& Assists == O.Assists && PointSec == O.PointSec && ContestSec == O.ContestSec && AliveSec == O.AliveSec && CombatSec == O.CombatSec
+			&& BestStreak == O.BestStreak && BestChain == O.BestChain && LastStanding == O.LastStanding && HeldLine == O.HeldLine && Feats == O.Feats
+			&& DistanceM == O.DistanceM && PursuitSec == O.PursuitSec && NearPointSec == O.NearPointSec && PressureSec == O.PressureSec && Loot == O.Loot;
 	}
 };
 

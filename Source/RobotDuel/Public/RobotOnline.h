@@ -105,6 +105,8 @@ struct ROBOTDUEL_API FRobotNetSlot
 	/** The person's pilot rank as their own game reported it (-1 for the AI). Shown in the lobby and used to
 	 *  split teams; it is not checked and never changes a robot. */
 	UPROPERTY() int32 Rank = -1;
+	/** Rank as it stood until the match ended: the results table shows a promotion arrow when Rank has gone past it. */
+	UPROPERTY() int32 StartRank = -1;
 	/** The name of the person's garage robot (RobotGarage.h) as their own game sent it; empty for a preset. Shown only. */
 	UPROPERTY() FString Robot;
 	bool IsHuman() const { return Player != nullptr; }
