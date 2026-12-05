@@ -8,6 +8,7 @@
 #include "RobotCoreArmor.h"
 #include "RobotAtmosphere.h"
 #include "RobotHitFeedback.h"
+#include "RobotHitCallouts.h"
 #include "RobotPartLockTelemetry.h"
 #include "RobotCritZones.h"
 #include "RobotLossCause.h"
@@ -118,6 +119,7 @@ void URobotCombatSubsystem::Tick(float Dt)
 		F.Pos.Z += 120.f * Dt;
 		if (F.Age > 1.1f) Floaters.RemoveAtSwap(i);
 	}
+	FRobotHitCallouts::Tick(GetWorld());
 }
 
 // ------------------------------------------------------------------ robots
@@ -587,6 +589,7 @@ void URobotCombatSubsystem::CreditSupers(ARobotPawn* T, ARobotPawn* Src, float D
 	if (Dealt <= 0.f || !T) return;
 	T->CreditSuperAction(Dealt, true);
 	if (Src && Src != T && Src->Team != T->Team) Src->CreditSuperAction(Dealt, false);
+	FRobotHitCallouts::ReportDealt(Src, T, Dealt); // the damage counter (RobotHitCallouts.h)
 }
 
 float URobotCombatSubsystem::DamageTileRaw(ARobotPawn* T, int32 TileIdx, float Dmg, ARobotPawn* Src, float Pen, bool bNoBleed)
@@ -672,6 +675,7 @@ float URobotCombatSubsystem::ApplyPartDamage(ARobotPawn* T, FName Key, float Dmg
 				Log(FString::Printf(TEXT("%s: cockpit broken open, pilot exposed"), *T->RobotName), T->TeamColor);
 				FxSparks(T->PartPos(Key), FLinearColor(0.75f, 0.94f, 1.f), 2.f);
 				if (Src && Src != T) Src->Tally.Parts++;
+				FRobotHitCallouts::ReportPart(Src, T, ERobotHitEvent::CockpitBreach);
 			}
 		}
 		else Dealt = Dmg;
@@ -716,6 +720,7 @@ void URobotCombatSubsystem::HurtPilot(ARobotPawn* T, float D, ARobotPawn* Src)
 		T->bKO = true;
 		++T->Tally.Deaths;
 		if(IsValid(Src) && Src!=T && Src->Team!=T->Team)++Src->Tally.Kills;
+		FRobotHitCallouts::ReportKill(Src, T);
 		T->OnCockpitBroken();
 		Log(FString::Printf(TEXT("%s: pilot knocked out"), *T->RobotName), T->TeamColor);
 		TGuardValue<TWeakObjectPtr<ARobotPawn>> DefeatScope(DefeatSource,TWeakObjectPtr<ARobotPawn>(Src));
@@ -784,13 +789,20 @@ void URobotCombatSubsystem::DestroyPart(ARobotPawn* T, FName Key, ARobotPawn* Sr
 	}
 	else if (Part->Kind == ERobotPartKind::Weapon) { LostGunKey = Key; LostGun = Part->Label; }
 	Log(Msg, T->TeamColor);
+	bool bLostMainGun = false;
 	if (!LostGun.IsEmpty())
 	{
 		const int32 Main = T->MainGunIndex();
 		const bool bMainGun = T->Weapons.IsValidIndex(Main) && T->Weapons[Main].PartKey == LostGunKey;
+		bLostMainGun = bMainGun;
 		if (bMainGun && T->Facts.MainGunLostAt < 0.f) T->Facts.MainGunLostAt = FRobotLossCause::Now(this);
 		FRobotLossFeedback::Report(Src, T, LostGun, LostArm, bMainGun);
 	}
+	// the attacker's callout (RobotHitCallouts.h): losing the main gun outranks the limb it hung on
+	if (Part->Kind == ERobotPartKind::Arm || Part->Kind == ERobotPartKind::Leg || Part->Kind == ERobotPartKind::Weapon)
+		FRobotHitCallouts::ReportPart(Src, T, bLostMainGun ? ERobotHitEvent::Disarmed
+			: Part->Kind == ERobotPartKind::Arm ? ERobotHitEvent::ArmOff
+			: Part->Kind == ERobotPartKind::Leg ? ERobotHitEvent::LegOff : ERobotHitEvent::GunOff);
 	FxBlast(Pos, 1.2f, FLinearColor(1.f, 0.6f, 0.25f));
 	FRobotSound::PartDestroyed(this, Pos);
 	T->DetachPart(Key);
@@ -802,13 +814,15 @@ void URobotCombatSubsystem::DestroyRobot(ARobotPawn* T, ARobotPawn* Src)
 	if (!T || T->bDead) return;
 	// A wreck's core can break after the pilot was already knocked out.
 	// That is still one elimination, one death and one credited killing blow.
-	if(!T->IsOut())
+	const bool bWasIn = !T->IsOut();
+	if(bWasIn)
 	{
 		FRobotLossCause::NoteOut(*T, false); // before the arms come off below
 		++T->Tally.Deaths;
 		if(IsValid(Src) && Src!=T && Src->Team!=T->Team)++Src->Tally.Kills;
 	}
 	T->bDead = true;
+	if (bWasIn) FRobotHitCallouts::ReportKill(Src, T); // a pilot knocked out earlier was reported then
 	FRobotPartLockTelemetry::PartDestroyed(T, NTorso, Src);
 	Log(FString::Printf(TEXT("%s: core destroyed"), *T->RobotName), T->TeamColor);
 	const FVector Tp = T->TorsoPos();
