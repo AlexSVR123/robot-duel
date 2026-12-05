@@ -441,9 +441,8 @@ void FRobotHitCallouts::ReportDealt(ARobotPawn* Src, ARobotPawn* Victim, float D
 	if (!Hostile(Src, Victim) || !(Dealt > 0.f) || !FMath::IsFinite(Dealt)) return;
 	UWorld* World = Src->GetWorld();
 	if (!World || FRobotNet::IsClient(World)) return;
-	// the victim's side: who is hurting a person's robot, for holding the line
-	if (Victim->IsPlayerControlled())
-		Facts(World).Pilots.FindOrAdd(Identity(*Victim)).Pressed.Hit(Src, World->GetTimeSeconds(), FRobotHitTuning::Current());
+	// the victim's side: who is hurting it, for holding the line (bots too: the results table counts it for everyone)
+	Facts(World).Pilots.FindOrAdd(Identity(*Victim)).Pressed.Hit(Src, World->GetTimeSeconds(), FRobotHitTuning::Current());
 	if (!Src->IsPlayerControlled()) return;
 	if (ARobotPlayerController* PC = RemotePilot(Src))
 	{
@@ -490,14 +489,8 @@ void FRobotHitCallouts::ReportKill(ARobotPawn* Src, ARobotPawn* Victim)
 	const int32 Streak = K.Chain.Streak;
 	const bool bPayback = !K.LastKiller.IsEmpty() && K.LastKiller == Identity(*Victim);
 	if (bPayback) K.LastKiller.Reset();
-	if (!Src->IsPlayerControlled()) return;
-	const FString& Name = Victim->RobotName;
-	Deliver(Src, ERobotHitEvent::Kill, Chain, Victim, Name);
-	if (bFirst) Deliver(Src, ERobotHitEvent::FirstKill, 1, Victim, Name);
-	if (FRobotKillChain::StreakTier(Streak, T)) Deliver(Src, ERobotHitEvent::Streak, Streak, Victim, Name);
-	if (VictimStreak >= T.Streak[0]) Deliver(Src, ERobotHitEvent::StreakEnded, VictimStreak, Victim, Name);
-	if (bPayback) Deliver(Src, ERobotHitEvent::Payback, 1, Victim, Name);
 	// the last one standing: alone on a team of two or more, and the enemy has nobody left up
+	bool bLastStanding = false;
 	if (const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(World))
 	{
 		int32 Mates = 0, MatesUp = 0, EnemiesUp = 0;
@@ -507,8 +500,21 @@ void FRobotHitCallouts::ReportKill(ARobotPawn* Src, ARobotPawn* Victim)
 			if (R->Team == Src->Team) { ++Mates; MatesUp += R->IsOut() ? 0 : 1; }
 			else if (R->Team == Victim->Team && !R->IsOut()) ++EnemiesUp;
 		}
-		if (Mates >= 2 && MatesUp == 1 && !Src->IsOut() && EnemiesUp == 0) Deliver(Src, ERobotHitEvent::LastStanding, 1, Victim, Name);
+		bLastStanding = Mates >= 2 && MatesUp == 1 && !Src->IsOut() && EnemiesUp == 0;
 	}
+	// the results table's match achievements (RobotMatchScore.h), for bots and people alike
+	Src->Tally.BestChain = FMath::Max(Src->Tally.BestChain, Chain);
+	Src->Tally.BestStreak = FMath::Max(Src->Tally.BestStreak, Streak);
+	Src->Tally.bFirstKill |= bFirst;
+	Src->Tally.LastStanding += bLastStanding ? 1 : 0;
+	if (!Src->IsPlayerControlled()) return;
+	const FString& Name = Victim->RobotName;
+	Deliver(Src, ERobotHitEvent::Kill, Chain, Victim, Name);
+	if (bFirst) Deliver(Src, ERobotHitEvent::FirstKill, 1, Victim, Name);
+	if (FRobotKillChain::StreakTier(Streak, T)) Deliver(Src, ERobotHitEvent::Streak, Streak, Victim, Name);
+	if (VictimStreak >= T.Streak[0]) Deliver(Src, ERobotHitEvent::StreakEnded, VictimStreak, Victim, Name);
+	if (bPayback) Deliver(Src, ERobotHitEvent::Payback, 1, Victim, Name);
+	if (bLastStanding) Deliver(Src, ERobotHitEvent::LastStanding, 1, Victim, Name);
 }
 
 void FRobotHitCallouts::ReportPointTaken(ARobotPawn* Robot, const FString& Name)
@@ -547,9 +553,13 @@ void FRobotHitCallouts::Tick(UWorld* World)
 	const double Now = World->GetTimeSeconds();
 	if (const URobotCombatSubsystem* C = URobotCombatSubsystem::Get(World))
 		for (ARobotPawn* R : C->AllRobots())
-			if (IsValid(R) && R->IsPlayerControlled() && !R->IsOut())
+			if (IsValid(R) && !R->IsOut())
 				if (FPilotFacts* P = F->Pilots.Find(Identity(*R)))
-					if (const int32 Held = P->Pressed.Check(Now, T)) Deliver(R, ERobotHitEvent::HeldLine, Held, nullptr, FString());
+					if (const int32 Held = P->Pressed.Check(Now, T))
+					{
+						++R->Tally.HeldLine; // the results table counts it for bots too; only a person is told
+						Deliver(R, ERobotHitEvent::HeldLine, Held, nullptr, FString());
+					}
 	// online pilots: the running totals, at most fifteen times a second each
 	const double Real = FPlatformTime::Seconds();
 	for (int32 I = F->Net.Num() - 1; I >= 0; --I)
